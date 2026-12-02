@@ -5,13 +5,13 @@
 import { BB7, type Coach, type MatchState, type Sq } from '@bb/rules';
 import { useRef, type ReactNode } from 'react';
 import { spriteUrl, useSpritesReady } from './sprites';
-import { css, rosterIndex, type RGB, type Roster } from './teams';
+import { css, rosterPlayer, type RGB, type Roster } from './teams';
 
 export type Orientation = 'v' | 'h';
 
 export interface Overlay {
     at: Sq;
-    kind: 'reach' | 'marked' | 'rush' | 'path' | 'dest' | 'sel' | 'target' | 'push';
+    kind: 'reach' | 'marked' | 'rush' | 'path' | 'dest' | 'sel' | 'target' | 'push' | 'band0' | 'band1' | 'band2' | 'band3';
 }
 export interface Badge { at: Sq; text: string; tone: 'gold' | 'white' | 'red' }
 
@@ -51,6 +51,10 @@ const OVERLAY_STYLE: Record<Overlay['kind'], React.CSSProperties> = {
     sel:    { border: '2px solid #F5C518', borderRadius: 7, boxShadow: '0 0 0 3px rgba(245,197,24,.25)' },
     target: { border: '2px solid #FF5A5F', borderRadius: 7 },
     push:   { border: '2px solid #F5C518', background: 'rgba(245,197,24,.22)', borderRadius: 7 },
+    band0:  { background: 'rgba(111,155,255,.30)' },
+    band1:  { background: 'rgba(111,155,255,.20)' },
+    band2:  { background: 'rgba(111,155,255,.12)' },
+    band3:  { background: 'rgba(111,155,255,.06)' },
 };
 
 export function Pitch(p: Props) {
@@ -132,7 +136,7 @@ export function Pitch(p: Props) {
             {Object.values(state.players).map(pl => {
                 if (!pl.at) return null;
                 const { left, top } = toPx(pl.at, o, cell);
-                const r = p.rosters[pl.team].players[rosterIndex(pl.id)];
+                const r = rosterPlayer(p.rosters[pl.team], pl);
                 const url = r ? spriteUrl(r.sprite, p.colours[pl.team]) : undefined;
                 const down = pl.state === 'prone' || pl.state === 'stunned';
                 return (

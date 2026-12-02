@@ -51,4 +51,7 @@ export function kitColours(home: Roster, away: Roster): Record<Coach, RGB> {
 }
 
 export const rosterIndex = (playerId: string) => Number(playerId.slice(1)) - 1;
+/** The roster entry for a match player: by name first (a setup may reorder players), else by position in the list. */
+export const rosterPlayer = (r: Roster, p: { id: string; name: string }) =>
+    r.players.find(x => x.name === p.name) ?? r.players[rosterIndex(p.id)];
 export const css = ([r, g, b]: RGB, a = 1) => `rgba(${r},${g},${b},${a})`;

@@ -172,3 +172,9 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; col
 .gameover .card { background: var(--surface); border-radius: 16px; padding: 24px; min-width: 280px; text-align: center; }
 .final { font-family: var(--display); font-weight: 700; font-size: 26px; }
 .link.quit { align-self: center; }
+
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 10px; background: var(--sunk); }
+.seg button { height: 36px; border: 0; border-radius: 7px; background: transparent; color: var(--dim); font-weight: 600; font-size: 13px; }
+.seg button.on { background: var(--gold); color: #111; }
+.aim { display: flex; flex-direction: column; gap: 10px; }
+.aim .row b { font-family: var(--display); font-size: 20px; }

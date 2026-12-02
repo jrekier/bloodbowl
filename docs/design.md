@@ -80,5 +80,9 @@ Principle: **the app proposes, people decide.** Anything the app works out (SPP,
 v1 keeps running until v2 reaches parity for BB7.
 
 ## Rules to double-check against the rulebook
+- Passing follows v1: range by whole-square straight-line distance (≤3 Quick, ≤6 Short, ≤9 Long, beyond Long Bomb); v2 caps the Long Bomb at 13 squares (v1 had no cap). Outcomes: natural 1 fumble, 6 or ≥ target accurate, else inaccurate — no "wildly inaccurate" result.
+- Interception: AG + 3 (accurate) / + 2 (inaccurate) + markers + 1 for Stunty, corridor two squares wide (v1 geometry). No reroll.
+- Foul: doubles on armour or injury → sent off and turnover. Arguing the call and bribes are not in yet.
+- Throw Team-Mate follows v1 (quick ≤3 / short ≤6, modified ≤1 fumbles, landing −1 unless superb, crowd always a turnover). v2 change: after a crash landing the thrown player keeps bouncing until he finds an empty square, then is placed prone (v1 could leave two players on one square).
 - Thick Skull: v1 turns injury 8 **and 9** into Stunned; v2 turns only 8 into Stunned (9 stays KO). Confirm which matches BB2020/2025.
 - Placeholder scoring/turn accounting after a touchdown and at half time.

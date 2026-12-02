@@ -9,7 +9,7 @@ const FACE: Record<BlockFace, string> = {
 };
 export const faceLabel = (f: BlockFace) => FACE[f];
 const needed = (target: number, mod: number) => `${Math.min(6, Math.max(2, target - mod))}+`;
-const TEST: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up' };
+const TEST: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing' };
 
 export function describe(ev: GameEvent, s: MatchState): LogLine | null {
     const n = (id: string) => s.players[id]?.name ?? id;
@@ -17,7 +17,7 @@ export function describe(ev: GameEvent, s: MatchState): LogLine | null {
     switch (ev.e) {
         case 'turnStart': return { text: `Turn ${ev.turn} · ${team(ev.coach)}${ev.turn === 1 ? ` · half ${ev.half}` : ''}`, kind: 'turn' };
         case 'turnEnd': return null;
-        case 'activate': return { text: `${n(ev.player)} — ${ev.as === 'move' ? 'Move' : ev.as === 'block' ? 'Block' : 'Blitz'}` };
+        case 'activate': return { text: `${n(ev.player)} — ${({ move: 'Move', block: 'Block', blitz: 'Blitz', pass: 'Pass', handoff: 'Hand-off', foul: 'Foul', ttm: 'Throw team-mate' } as const)[ev.as]}` };
         case 'standUp': return { text: `${n(ev.player)} stands up.` };
         case 'move': return null;
         case 'roll': return {
@@ -39,6 +39,15 @@ export function describe(ev: GameEvent, s: MatchState): LogLine | null {
         case 'teamReroll': return { text: `${team(ev.coach)} use a team reroll.` };
         case 'turnover': return { text: `TURNOVER — ${ev.reason}.`, kind: 'bad' };
         case 'touchdown': return { text: `TOUCHDOWN ${team(ev.coach)}! ${n(ev.player)} scores.`, kind: 'td' };
+        case 'pass': return { text: `${n(ev.player)} throws a ${ev.range.toLowerCase()} pass (${ev.target}+): rolled ${ev.die}${ev.reroll ? ` (${ev.reroll === 'team' ? 'team reroll' : 'Pass'})` : ''} — ${ev.result}.`, kind: ev.result === 'accurate' ? 'good' : 'bad' };
+        case 'scatter': return null;
+        case 'intercept': return { text: `${n(ev.player)} tries to intercept (${ev.target}+): rolled ${ev.die} — ${ev.ok ? 'INTERCEPTED!' : 'misses.'}`, kind: ev.ok ? 'bad' : undefined };
+        case 'handoff': return { text: `${n(ev.player)} hands off to ${n(ev.to)}.` };
+        case 'foul': return { text: `${n(ev.player)} puts the boot into ${n(ev.target)}!` };
+        case 'sentOff': return { text: `The referee saw that — ${n(ev.player)} is sent off!`, kind: 'bad' };
+        case 'alwaysHungry': return { text: ev.eaten ? `${n(ev.player)} gets hungry… and EATS ${n(ev.missile)}!` : ev.eatDie ? `${n(ev.player)} gets hungry; ${n(ev.missile)} squirms free (fumble).` : `${n(ev.player)} resists a snack (${ev.die}).`, kind: ev.eaten || ev.eatDie ? 'bad' : undefined };
+        case 'throwMate': return { text: `${n(ev.player)} throws ${n(ev.missile)} (${ev.target}+): rolled ${ev.die} — ${ev.result}.`, kind: ev.result === 'fumble' ? 'bad' : ev.result === 'superb' ? 'good' : undefined };
+        case 'crashLanding': return { text: `${n(ev.missile)} crash-lands on ${n(ev.onto)}!`, kind: 'bad' };
         case 'halfTime': return { text: 'Half time.', kind: 'turn' };
         case 'gameOver': return { text: `Full time: ${ev.score.home}–${ev.score.away}.`, kind: 'turn' };
     }

@@ -120,3 +120,104 @@ export function blockDice(state: MatchState, attId: string, defId: string): { n:
     const n = sa === sd ? 1 : sa > sd ? (sa > 2 * sd ? 3 : 2) : (sd > 2 * sa ? 3 : 2);
     return { n, chooser: sd > sa ? def.team : att.team };
 }
+
+// ── Passing geometry and previews ─────────────────────────────────────────
+
+export type PassRange = 'Quick' | 'Short' | 'Long' | 'Long Bomb';
+export const MAX_PASS = 13;
+export const MAX_TTM = 6;
+
+/** v1 range: whole-square Euclidean distance; ≤3 Quick, ≤6 Short, ≤9 Long, else Long Bomb. */
+export function passDistance(a: Sq, b: Sq): number {
+    return Math.floor(Math.hypot(a.x - b.x, a.y - b.y));
+}
+export function passRange(dist: number): { label: PassRange; mod: number } {
+    return dist <= 3 ? { label: 'Quick', mod: 0 } : dist <= 6 ? { label: 'Short', mod: 1 }
+         : dist <= 9 ? { label: 'Long', mod: 2 } : { label: 'Long Bomb', mod: 3 };
+}
+
+function ptSegDist(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
+    const dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
+    if (len < 1e-10) return Math.hypot(px - ax, py - ay);
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len));
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+/** Standing opponents whose square touches the 2-square-wide corridor from thrower to landing (v1 geometry). */
+export function interceptors(state: MatchState, passerId: string, to: Sq): string[] {
+    const p = state.players[passerId];
+    if (!p?.at) return [];
+    const ax = p.at.x + 0.5, ay = p.at.y + 0.5, bx = to.x + 0.5, by = to.y + 0.5;
+    const dx = bx - ax, dy = by - ay;
+    return Object.values(state.players).filter(e => {
+        if (e.team === p.team || e.state !== 'standing' || !e.at) return false;
+        if (sqEq(e.at, p.at) || sqEq(e.at, to)) return false;
+        const cx = e.at.x + 0.5, cy = e.at.y + 0.5;
+        const proj = (cx - ax) * dx + (cy - ay) * dy;
+        if (proj <= 0 || proj >= dx * dx + dy * dy) return false;
+        const pts: [number, number][] = [[e.at.x, e.at.y], [e.at.x + 1, e.at.y], [e.at.x, e.at.y + 1], [e.at.x + 1, e.at.y + 1], [cx, cy]];
+        return pts.some(([px, py]) => ptSegDist(px, py, ax, ay, bx, by) < 1.0);
+    }).map(e => e.id);
+}
+
+/** Target number for a pass (natural 6 always accurate, natural 1 always a fumble). */
+export function passTarget(state: MatchState, passerId: string, to: Sq) {
+    const p = state.players[passerId] as Player;
+    const dist = passDistance(p.at!, to);
+    const range = passRange(dist);
+    const tz = markers(state, p.at!, other(p.team)).length;
+    return { dist, range: range.label, target: Math.min((p.pa ?? 6) + range.mod + tz, 6), tz };
+}
+
+export interface PassPreview {
+    dist: number; range: PassRange; target: number;
+    pAccurate: number; pFumble: number; pInaccurate: number;
+    /** With the Pass skill reroll (if he has it) or a team reroll, used on a fumble or inaccurate throw. */
+    pAccurateReroll: number;
+    interceptors: string[];
+    receiver: string | null;
+    /** Chance the receiver then catches an accurate pass, including Catch. */
+    pCatch: number | null;
+}
+
+export function passPreview(state: MatchState, passerId: string, to: Sq): PassPreview {
+    const p = state.players[passerId] as Player;
+    const { dist, range, target } = passTarget(state, passerId, to);
+    let acc = 0, fum = 1 / 6;
+    for (let d = 2; d <= 6; d++) if (d === 6 || d >= target) acc += 1 / 6;
+    const canReroll = has(p, 'Pass') || (p.team === state.active && state.rerolls[p.team] > 0 && !state.rerollUsed[p.team]);
+    const recv = playerAt(state, to);
+    const receiver = recv && recv.state === 'standing' ? recv.id : null;
+    let pCatch: number | null = null;
+    if (recv && receiver) {
+        const c = rollChance(recv.ag, 0 - markers(state, to, other(recv.team)).length);
+        pCatch = has(recv, 'Catch') ? c + (1 - c) * c : c;
+    }
+    return {
+        dist, range, target, pAccurate: acc, pFumble: fum, pInaccurate: 1 - acc - fum,
+        pAccurateReroll: canReroll ? acc + (1 - acc) * acc : acc,
+        interceptors: interceptors(state, passerId, to), receiver, pCatch,
+    };
+}
+
+export interface TtmPreview { dist: number; range: 'Quick' | 'Short'; target: number; pSuperb: number; pFumble: number }
+
+export function ttmPreview(state: MatchState, throwerId: string, to: Sq): TtmPreview {
+    const p = state.players[throwerId] as Player;
+    const dist = passDistance(p.at!, to);
+    const mods = (dist <= 3 ? 0 : 1) + markers(state, p.at!, other(p.team)).length;
+    let sup = 0, fum = 0;
+    for (let d = 1; d <= 6; d++) {
+        const fumble = d === 1 || d - mods <= 1;
+        if (fumble) fum += 1 / 6;
+        else if (d === 6 || d >= (p.pa ?? 6) + mods) sup += 1 / 6;
+    }
+    return { dist, range: dist <= 3 ? 'Quick' : 'Short', target: (p.pa ?? 6) + mods, pSuperb: sup, pFumble: fum };
+}
+
+/** Chance an opponent intercepts: AG + 3 (accurate) or + 2 (inaccurate), +1 per marker, +1 Stunty, natural 6 always. */
+export function interceptChance(state: MatchState, playerId: string, accurate: boolean): { target: number; p: number } {
+    const i = state.players[playerId] as Player;
+    const target = Math.min(i.ag + (accurate ? 3 : 2) + markers(state, i.at!, other(i.team)).length + (has(i, 'Stunty') ? 1 : 0), 6);
+    return { target, p: (7 - target) / 6 };
+}

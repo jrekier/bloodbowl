@@ -7,7 +7,7 @@ export const other = (c: Coach): Coach => (c === 'home' ? 'away' : 'home');
 
 export interface Sq { x: number; y: number }
 
-export type PlayerState = 'standing' | 'prone' | 'stunned' | 'reserve' | 'ko' | 'cas';
+export type PlayerState = 'standing' | 'prone' | 'stunned' | 'reserve' | 'ko' | 'cas' | 'sentOff';
 
 export interface Player {
     id: string;
@@ -38,19 +38,23 @@ export interface Ball { at: Sq | null; carrier: string | null }
 // dodge → reroll offer…). Each frame is a small serialisable record; the
 // engine in procedures.ts advances the top frame until one needs a coach.
 
-export type ActivationKind = 'move' | 'block' | 'blitz';
+export type ActivationKind = 'move' | 'block' | 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm';
+/** Actions a team may declare only once per turn. */
+export type OncePerTurn = 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm';
 
 export interface TurnFrame { kind: 'turn'; coach: Coach; ended: boolean }
 export interface ActivationFrame {
     kind: 'activation'; playerId: string; as: ActivationKind;
-    phase: 'start' | 'standing' | 'act'; blockDone: boolean;
+    phase: 'start' | 'standing' | 'act';
+    blockDone: boolean;          // blitz/block: the block has been thrown
+    done: boolean;               // pass / hand-off / foul / TTM: the action itself has happened
 }
 export interface StepFrame {
     kind: 'step'; playerId: string; from: Sq; to: Sq;
     phase: 'start' | 'rush' | 'preDodge' | 'dodge' | 'enter' | 'pickup';
     needDodge: boolean;
 }
-export type RollTest = 'rush' | 'dodge' | 'pickup' | 'catch' | 'standUp';
+export type RollTest = 'rush' | 'dodge' | 'pickup' | 'catch' | 'standUp' | 'landing';
 export interface RollFrame {
     kind: 'roll'; test: RollTest; playerId: string;
     target: number; mod: number;         // success: d6 !== 1 && (d6 === 6 || d6 + mod >= target)
@@ -73,15 +77,38 @@ export interface PushFrame {
     options: Sq[]; to: Sq | null; chooser: Coach;
 }
 export interface FollowUpFrame { kind: 'followUp'; attId: string; to: Sq }
-export interface KnockDownFrame { kind: 'knockDown'; playerId: string; byId: string | null; phase: 'start' | 'bounce' }
+export interface KnockDownFrame {
+    kind: 'knockDown'; playerId: string; byId: string | null; phase: 'start' | 'bounce';
+    quiet?: boolean;                     // never a turnover (e.g. a thrown team-mate without the ball)
+    armourMod?: number;                  // fouls: assists and Dirty Player
+    foul?: boolean;
+}
 export interface BounceFrame {
-    kind: 'bounce'; from: Sq; phase: 'start' | 'catch'; catcherId: string | null;
+    kind: 'bounce'; from: Sq; phase: 'start' | 'catch' | 'land'; catcherId: string | null;
     throwIn: boolean;                    // ball left the pitch at `from`: the crowd throws it back
+    catchMod?: number;                   // 'land': extra modifier on the first catch (e.g. -1 inaccurate pass)
+}
+export type PassResult = 'accurate' | 'inaccurate' | 'fumble';
+export interface PassFrame {
+    kind: 'pass'; passerId: string; to: Sq; target: number; rangeLabel: string;
+    phase: 'roll' | 'offer' | 'flight' | 'intercept' | 'land' | 'done';
+    rolls: number[]; result: PassResult | null;
+    passSkillUsed: boolean; teamRerollUsed: boolean; offer: 'Pass' | 'team' | null;
+    landing: Sq | null; interceptors: string[];
+}
+/** Pushed below a pass / hand-off / thrown carrier: once the ball settles, a turnover unless `team` holds it. */
+export interface PossessionFrame { kind: 'possession'; team: Coach; always?: boolean }
+export interface TtmFrame {
+    kind: 'ttm'; throwerId: string; missileId: string; to: Sq;
+    phase: 'hungry' | 'throw' | 'fly' | 'land' | 'landed';
+    quality: 'superb' | 'subpar' | 'fumble' | null;
+    at: Sq | null; hadBall: boolean;
 }
 
 export type Frame =
     | TurnFrame | ActivationFrame | StepFrame | RollFrame | BlockFrame
-    | PushFrame | FollowUpFrame | KnockDownFrame | BounceFrame;
+    | PushFrame | FollowUpFrame | KnockDownFrame | BounceFrame
+    | PassFrame | PossessionFrame | TtmFrame;
 
 export interface TeamInfo { name: string; rerolls: number }
 
@@ -98,7 +125,7 @@ export interface MatchState {
     teams: Record<Coach, TeamInfo>;
     rerolls: Record<Coach, number>;
     rerollUsed: Record<Coach, boolean>;
-    blitzUsed: boolean;
+    used: Record<OncePerTurn, boolean>;
     turnover: boolean;
     scoredBy: Coach | null;            // set by a touchdown until the drive is reset
     players: Record<string, Player>;
@@ -120,7 +147,12 @@ export type Action =
     | { t: 'reroll'; use: boolean }
     | { t: 'chooseDie'; i: number }
     | { t: 'pushTo'; to: Sq }
-    | { t: 'followUp'; yes: boolean };
+    | { t: 'followUp'; yes: boolean }
+    | { t: 'throw'; to: Sq }
+    | { t: 'intercept'; player: string | null }
+    | { t: 'handoff'; to: string }
+    | { t: 'foul'; target: string }
+    | { t: 'throwMate'; missile: string; to: Sq };
 
 // ── Events (what happened) — drive the log, animations and match stats ──
 export type GameEvent =
@@ -145,6 +177,15 @@ export type GameEvent =
     | { e: 'teamReroll'; coach: Coach }
     | { e: 'turnover'; coach: Coach; reason: string }
     | { e: 'touchdown'; player: string; coach: Coach }
+    | { e: 'pass'; player: string; to: Sq; range: string; die: number; target: number; result: PassResult; reroll?: string }
+    | { e: 'scatter'; from: Sq; to: Sq; die: number }
+    | { e: 'intercept'; player: string; die: number; target: number; ok: boolean }
+    | { e: 'handoff'; player: string; to: string }
+    | { e: 'foul'; player: string; target: string }
+    | { e: 'sentOff'; player: string }
+    | { e: 'alwaysHungry'; player: string; die: number; eatDie?: number; eaten?: boolean; missile: string }
+    | { e: 'throwMate'; player: string; missile: string; to: Sq; die: number; target: number; result: 'superb' | 'subpar' | 'fumble' }
+    | { e: 'crashLanding'; missile: string; onto: string }
     | { e: 'halfTime' }
     | { e: 'gameOver'; score: Record<Coach, number> };
 

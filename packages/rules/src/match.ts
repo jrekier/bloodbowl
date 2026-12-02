@@ -56,7 +56,7 @@ export function newMatch(setup: MatchSetup, forced: number[] = []): { state: Mat
         teams: { home: { name: setup.home.name, rerolls: setup.home.rerolls }, away: { name: setup.away.name, rerolls: setup.away.rerolls } },
         rerolls: { home: setup.home.rerolls, away: setup.away.rerolls },
         rerollUsed: { home: false, away: false },
-        blitzUsed: false, turnover: false, scoredBy: null,
+        used: { blitz: false, pass: false, handoff: false, foul: false, ttm: false }, turnover: false, scoredBy: null,
         players, ball: { at: null, carrier: null },
         stack: [], ret: null, status: 'play', seq: 0,
     };

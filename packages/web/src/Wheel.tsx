@@ -17,6 +17,9 @@ export const ICONS = {
     foul: 'M7 20l3-9 4 3 3-11',
     special: 'M12 3l2.5 6 6.5.5-5 4.2 1.6 6.3L12 16.6 6.4 20l1.6-6.3-5-4.2 6.5-.5z',
     stop: 'M7 7h10v10H7z',
+    pass: 'M4 18L18 6M18 6h-7M18 6v7',
+    handoff: 'M4 12h10M10 8l4 4-4 4M18 6v12',
+    ttm: 'M6 20c2-6 6-10 12-12M14 4l4 4-4 4M6 14a2 2 0 1 0 0-.01',
     back: 'M10 6l-6 6 6 6M4 12h16',
 };
 
@@ -57,7 +60,7 @@ export function Wheel({ cx, cy, bounds, items, onClose, radius = 108 }: Props) {
                     return (
                         <button key={it.key} className="wheel-btn" style={{ left: lx - 36, top: ly - 30 }} onClick={it.onPick}>
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={it.accent} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={it.icon} /></svg>
-                            <span>{it.label}{it.shortcut && <kbd className="mini">{it.shortcut}</kbd>}</span>
+                            <span>{it.label.split('|').map((l, j) => <span key={j} style={{ display: 'block' }}>{l}</span>)}{it.shortcut && <kbd className="mini">{it.shortcut}</kbd>}</span>
                         </button>
                     );
                 })}
