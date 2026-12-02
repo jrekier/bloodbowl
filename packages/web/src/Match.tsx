@@ -490,7 +490,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                     {area.w > 0 && (
                         <Pitch state={s} rosters={rosters} colours={colours} orientation={orientation} cell={cell}
                                overlays={overlays} badges={badges} dots={dots} dimmed={dimmed} scars={g.scars}
-                               onSquare={onSquare} onHover={q => setHover(q && desktop ? sqKey(q) : null)}>
+                               onSquare={onSquare} onHover={q => setHover(q && desktop ? sqKey(q) : null)} drag={layer?.drag}>
                             {wheel}
                         </Pitch>
                     )}

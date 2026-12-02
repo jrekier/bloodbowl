@@ -3,7 +3,8 @@
 // Orientation 'h' (desktop): the same pitch turned sideways, row 0 on the left.
 
 import { BB7, type Coach, type MatchState, type Sq } from '@bb/rules';
-import { memo, useRef, type ReactNode } from 'react';
+import { memo, useEffect, useRef, type ReactNode } from 'react';
+import { LIFT, registerPitch, useDrag } from './drag';
 import { hash, type Scar } from './decor';
 import { spriteUrl, useSpritesReady } from './sprites';
 import { css, rosterPlayer, type RGB, type Roster } from './teams';
@@ -29,6 +30,8 @@ interface Props {
     scars?: Scar[];
     onSquare: (q: Sq, how: 'tap' | 'context' | 'long') => void;
     onHover?: (q: Sq | null) => void;
+    /** Set-up: which players can be dragged, where they may land, and how a drag starts. */
+    drag?: { can: (id: string) => boolean; ok: (id: string, q: Sq) => boolean; start: (e: React.PointerEvent, id: string) => void };
     children?: ReactNode;         // extra layers positioned in pitch pixels (the wheel)
 }
 
@@ -88,6 +91,13 @@ const Turf = memo(function Turf({ cell, o, home, away }: { cell: number; o: Orie
 
 const SPRITES = { blood: 6, goo: 3, divot: 4 } as const;
 
+/** Sprite height in px at this cell size: one scale for everyone, but never much wider than a square. */
+function spriteHeight(sprite: { base: { w: number; h: number }; armour: { w: number; h: number } } | undefined, cell: number) {
+    const nh = sprite ? Math.max(sprite.base.h, sprite.armour.h) : REF_H;
+    const nw = sprite ? Math.max(sprite.base.w, sprite.armour.w) : 25;
+    return cell * Math.min(SCALE / REF_H, MAX_W / nw) * nh;
+}
+
 /** A human Lineman's sprite (26 px tall) is drawn at SCALE of a square; everyone else in proportion. */
 const REF_H = 26, SCALE = 0.82, MAX_W = 1.06;
 
@@ -114,6 +124,17 @@ export function Pitch(p: Props) {
     const { state, orientation: o, cell } = p;
     const size = pitchSize(o, cell);
     const press = useRef<{ t: number; q: Sq; fired: boolean } | null>(null);
+    const el = useRef<HTMLDivElement>(null);
+    const dragging = useDrag();
+    const dragOn = dragging?.active ? dragging : null;
+    useEffect(() => {
+        registerPitch((x, y) => {
+            const r = el.current?.getBoundingClientRect();
+            if (!r || x < r.left || x >= r.right || y < r.top || y >= r.bottom) return null;
+            return fromPx(x - r.left, y - r.top, o, cell);
+        });
+        return () => registerPitch(null);
+    }, [o, cell]);
 
     const sqAt = (e: React.PointerEvent | React.MouseEvent) => {
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -126,6 +147,7 @@ export function Pitch(p: Props) {
     return (
         <div
             className="pitch"
+            ref={el}
             style={bg}
             onPointerDown={e => {
                 const q = sqAt(e);
@@ -168,13 +190,9 @@ export function Pitch(p: Props) {
                 const url = r ? spriteUrl(r.sprite, p.colours[pl.team]) : undefined;
                 const down = pl.state === 'prone' || pl.state === 'stunned';
                 // One scale for everyone, so an Ogre stands a head taller than a Lineman and a Goblin shorter.
-                const nh = r ? Math.max(r.sprite.base.h, r.sprite.armour.h) : REF_H;
-                const nw = r ? Math.max(r.sprite.base.w, r.sprite.armour.w) : 25;
-                // …but never much wider than its square, so nobody disappears behind a Troll.
-                const k = Math.min(SCALE / REF_H, MAX_W / nw);
-                const h = cell * k * nh;
+                const h = spriteHeight(r?.sprite, cell);
                 return (
-                    <div key={pl.id} className="token" style={{ left, top, width: cell, height: cell, opacity: p.dimmed.has(pl.id) ? 0.5 : 1 }}>
+                    <div key={pl.id} className="token" style={{ left, top, width: cell, height: cell, opacity: dragOn?.id === pl.id ? 0.28 : p.dimmed.has(pl.id) ? 0.5 : 1 }}>
                         {url
                             ? <img className="px" src={url} alt={pl.name} style={{ height: h, transform: down ? `rotate(${pl.state === 'stunned' ? -90 : 90}deg)` : undefined, filter: down ? 'saturate(.5) brightness(.85)' : undefined }} />
                             : <span className="token-fallback" style={{ background: css(p.colours[pl.team]) }}>{pl.name[0]}</span>}
@@ -184,6 +202,27 @@ export function Pitch(p: Props) {
                     </div>
                 );
             })}
+
+            {p.drag && Object.values(state.players).filter(pl => pl.at && p.drag!.can(pl.id)).map(pl => {
+                const { left, top } = toPx(pl.at!, o, cell);
+                return <div key={`drag-${pl.id}`} className="drag-handle" style={{ left, top, width: cell, height: cell }} onPointerDown={e => p.drag!.start(e, pl.id)} />;
+            })}
+
+            {dragOn?.over && p.drag?.ok(dragOn.id, dragOn.over) && (() => {
+                const { left, top } = toPx(dragOn.over, o, cell);
+                return <div className="drop-target" style={{ left, top, width: cell, height: cell }} />;
+            })()}
+
+            {dragOn && (() => {
+                const pl = state.players[dragOn.id];
+                if (!pl) return null;
+                const r = rosterPlayer(p.rosters[pl.team], pl);
+                const url = r ? spriteUrl(r.sprite, p.colours[pl.team]) : undefined;
+                if (!url) return null;
+                const h = spriteHeight(r?.sprite, cell) * (dragOn.touch ? 1.4 : 1.15);
+                const feet = dragOn.touch ? dragOn.y - LIFT * 0.45 : dragOn.y + h * 0.4;
+                return <img className="px drag-ghost" src={url} alt="" style={{ left: dragOn.x, top: feet - h, height: h }} />;
+            })()}
 
             {ball.at && !ball.carrier && (() => {
                 const { left, top } = toPx(ball.at, o, cell);

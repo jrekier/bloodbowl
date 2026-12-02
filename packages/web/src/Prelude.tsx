@@ -10,6 +10,7 @@ import {
 } from '@bb/rules';
 import type { ReactNode } from 'react';
 import type { Badge, Overlay } from './Pitch';
+import { startDrag, swallowClick, useDrag } from './drag';
 import { spriteUrl } from './sprites';
 import { css, rosterPlayer, type RGB, type Roster } from './teams';
 import { pct } from './text';
@@ -36,20 +37,32 @@ export interface PreludeLayer {
     badges: Badge[];
     onTap: (q: Sq) => void;
     panel: ReactNode;
+    drag?: { can: (id: string) => boolean; ok: (id: string, q: Sq) => boolean; start: (e: React.PointerEvent, id: string) => void };
 }
 
 const has = (legal: Action[], a: Action) => legal.some(x => JSON.stringify(x) === JSON.stringify(a));
 const teamName = (s: MatchState, c: Coach) => s.teams[c].name;
 
+/** The bench doubles as a drop zone: drag a player here to take him off the pitch. */
+function Bench({ children, empty }: { children: ReactNode; empty: boolean }) {
+    const d = useDrag();
+    return (
+        <div className={`bench ${d?.active && d.overBench ? 'over' : ''}`}>
+            {children}
+            {empty && <div className="bench-empty">Drag a player here to send him to the bench.</div>}
+        </div>
+    );
+}
+
 function Waiting({ s, coach, what }: { s: MatchState; coach: Coach; what: string }) {
     return <div className="card"><div className="h">{teamName(s, coach)}</div><div className="sub">Waiting for {teamName(s, coach)} to {what}. Patience, noble coach.</div></div>;
 }
 
-function Chip({ p, roster, colour, on, onClick }: { p: Player; roster: Roster; colour: RGB; on: boolean; onClick: () => void }) {
+function Chip({ p, roster, colour, on, onClick, onDragStart }: { p: Player; roster: Roster; colour: RGB; on: boolean; onClick: () => void; onDragStart?: (e: React.PointerEvent) => void }) {
     const r = rosterPlayer(roster, p);
     const url = r ? spriteUrl(r.sprite, colour) : undefined;
     return (
-        <button className={`bench-chip ${on ? 'on' : ''}`} onClick={onClick}>
+        <button className={`bench-chip ${on ? 'on' : ''}`} onClick={() => { if (!swallowClick()) onClick(); }} onPointerDown={onDragStart}>
             <span className="bench-sprite" style={{ background: css(colour, 0.9) }}>{url && <img className="px" src={url} alt="" />}</span>
             <span className="bench-name">{p.name}<small>{p.position} · ST {p.st}</small></span>
         </button>
@@ -116,14 +129,27 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
             if (occ && occ.team === c && moves.some(x => x.player === occ.id)) { a.setSetupSel(a.setupSel === occ.id ? null : occ.id); return; }
             a.setSetupSel(null);
         };
+        const dropTo = (id: string, to: Sq | 'bench') => {
+            const m = to === 'bench' ? moves.find(x => x.player === id && x.to === null) : moves.find(x => x.player === id && x.to && sqEq(x.to, to));
+            if (m) a.act(m);
+            a.setSetupSel(null);
+        };
+        const drag = {
+            can: (id: string) => moves.some(x => x.player === id && x.to),
+            ok: (id: string, q: Sq) => moves.some(x => x.player === id && x.to && sqEq(x.to, q)),
+            start: (e: React.PointerEvent, id: string) => {
+                const at = s.players[id]?.at;
+                startDrag(e, id, { onDrop: dropTo, onActive: () => a.setSetupSel(id), onTap: at ? () => onTap(at) : undefined });
+            },
+        };
         const title = f.mode === 'setup' ? 'Set up' : f.mode === 'solidDefence' ? 'Solid Defence' : 'Quick Snap!';
         const hint = f.mode === 'quickSnap'
-            ? `Move up to ${left} more player${left === 1 ? '' : 's'} one square each — tap a player, then a gold square.`
+            ? `Move up to ${left} more player${left === 1 ? '' : 's'} one square each: drag a player, or tap him then a gold square.`
             : f.mode === 'solidDefence'
                 ? `Set up to ${left} more player${left === 1 ? '' : 's'} again — same rules as set-up.`
-                : 'Tap a player on the bench or the pitch, then a square in your half. Three must stand on the line (brighter row).';
+                : 'Drag players from the bench onto your half (or tap one, then a square). Drop one on a team-mate to swap them. Three must stand on the line (brighter row).';
         return {
-            overlays, badges, onTap,
+            overlays, badges, onTap, drag,
             panel: (
                 <>
                     {news}
@@ -131,8 +157,12 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
                         <div className="row spread"><div className="h">{teamName(s, c)} · {title}</div>
                             {f.mode === 'setup' && <button className="btn sec small" onClick={() => { a.act({ t: 'setupAuto' }); a.setSetupSel(null); }}>Default formation</button>}</div>
                         <div className="sub">{hint}</div>
-                        {f.mode !== 'quickSnap' && bench.length > 0 && (
-                            <div className="bench">{bench.map(p => <Chip key={p.id} p={p} roster={a.rosters[c]} colour={a.colours[c]} on={a.setupSel === p.id} onClick={() => a.setSetupSel(a.setupSel === p.id ? null : p.id)} />)}</div>
+                        {f.mode !== 'quickSnap' && (
+                            <Bench empty={bench.length === 0}>{bench.map(p => (
+                                <Chip key={p.id} p={p} roster={a.rosters[c]} colour={a.colours[c]} on={a.setupSel === p.id}
+                                      onClick={() => a.setSetupSel(a.setupSel === p.id ? null : p.id)}
+                                      onDragStart={drag.can(p.id) ? e => drag.start(e, p.id) : undefined} />
+                            ))}</Bench>
                         )}
                         {sel?.at && f.mode !== 'quickSnap' && has(legal, { t: 'setupMove', player: sel.id, to: null }) && (
                             <button className="btn sec small" onClick={() => { a.act({ t: 'setupMove', player: sel.id, to: null }); a.setSetupSel(null); }}>Back to the bench: {sel.name}</button>
