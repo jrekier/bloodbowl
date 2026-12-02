@@ -29,6 +29,38 @@ describe('planner', () => {
         expect(back.pReroll).toBeCloseTo(4 / 6 + (2 / 6) * (4 / 6));
     });
 
+    it('equally safe routes go straight, not zigzagging', () => {
+        const { state } = newMatch(setup(), [1], { quickStart: true });
+        for (const pl of Object.values(state.players)) if (pl.id !== 'h7') pl.at = null;   // an empty pitch
+        state.ball = { ...state.ball, at: { x: 0, y: 0 }, carrier: null };
+        const opts = moveOptions(state, 'h7');            // (5,14)
+        const turns = (path: { x: number; y: number }[]) => {
+            let n = 0, last = '';
+            let from = { x: 5, y: 14 };
+            for (const to of path) {
+                const d = `${to.x - from.x},${to.y - from.y}`;
+                if (last && d !== last) n++;
+                last = d; from = to;
+            }
+            return n;
+        };
+        expect(opts[sqKey({ x: 5, y: 10 })]!.path.every(q => q.x === 5)).toBe(true);    // straight up
+        expect(opts[sqKey({ x: 9, y: 14 })]!.path.every(q => q.y === 14)).toBe(true);   // straight across
+        expect(turns(opts[sqKey({ x: 8, y: 10 })]!.path)).toBe(1);                       // diagonals, then straight
+        expect(turns(opts[sqKey({ x: 2, y: 9 })]!.path)).toBe(1);
+        for (const o of Object.values(opts)) {
+            expect(turns(o.path)).toBeLessThanOrEqual(1);
+            // never a step away from where it ends up
+            let from = { x: 5, y: 14 };
+            for (const q of o.path) {
+                const dx = Math.sign(o.to.x - 5), dy = Math.sign(o.to.y - 14);
+                expect(q.x - from.x === 0 || q.x - from.x === dx).toBe(true);
+                expect(q.y - from.y === 0 || q.y - from.y === dy).toBe(true);
+                from = q;
+            }
+        }
+    });
+
     it('Dodge skill is folded into the odds', () => {
         let { state } = newMatch(setup(), [1], { quickStart: true });
         state = apply(state, 'home', { t: 'activate', player: 'h4', as: 'move' }).state;

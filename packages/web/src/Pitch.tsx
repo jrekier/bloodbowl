@@ -88,6 +88,9 @@ const Turf = memo(function Turf({ cell, o, home, away }: { cell: number; o: Orie
 
 const SPRITES = { blood: 6, goo: 3, divot: 4 } as const;
 
+/** A human Lineman's sprite (26 px tall) is drawn at SCALE of a square; everyone else in proportion. */
+const REF_H = 26, REF_W = 25, SCALE = 0.82, MAX_W = 1.06;
+
 /** The mess the match leaves behind: divots, blood, the odd puddle of Troll vomit. */
 function ScarLayer({ scars, cell, o }: { scars: Scar[]; cell: number; o: Orientation }) {
     return (
@@ -156,17 +159,26 @@ export function Pitch(p: Props) {
                 return <div key={i} style={{ position: 'absolute', left: left + m, top: top + m, width: cell - 2 * m, height: cell - 2 * m, boxSizing: 'border-box', ...s, margin: 0 }} />;
             })}
 
-            {Object.values(state.players).map(pl => {
-                if (!pl.at) return null;
-                const { left, top } = toPx(pl.at, o, cell);
+            {Object.values(state.players)
+                .filter(pl => pl.at)
+                .map(pl => ({ pl, ...toPx(pl.at!, o, cell) }))
+                .sort((a, b) => a.top - b.top || a.left - b.left)          // further down the screen = in front
+                .map(({ pl, left, top }) => {
                 const r = rosterPlayer(p.rosters[pl.team], pl);
                 const url = r ? spriteUrl(r.sprite, p.colours[pl.team]) : undefined;
                 const down = pl.state === 'prone' || pl.state === 'stunned';
+                // One scale for everyone, so an Ogre stands a head taller than a Lineman and a Goblin shorter.
+                const nh = r ? Math.max(r.sprite.base.h, r.sprite.armour.h) : REF_H;
+                const nw = r ? Math.max(r.sprite.base.w, r.sprite.armour.w) : REF_W;
+                // …but never much wider than its square, so nobody disappears behind a Troll.
+                const k = Math.min(SCALE / REF_H, MAX_W / nw);
+                const h = cell * k * nh;
+                const bw = Math.min(cell * 0.95, cell * 0.72 * (nw / REF_W));
                 return (
                     <div key={pl.id} className="token" style={{ left, top, width: cell, height: cell, opacity: p.dimmed.has(pl.id) ? 0.5 : 1 }}>
-                        <span className="token-base" style={{ background: css(p.colours[pl.team]) }} />
+                        <span className="token-base" style={{ background: css(p.colours[pl.team]), left: (cell - bw) / 2, right: 'auto', width: bw }} />
                         {url
-                            ? <img className="px" src={url} alt={pl.name} style={{ height: cell * 0.86, transform: down ? `rotate(${pl.state === 'stunned' ? -90 : 90}deg)` : undefined, filter: down ? 'saturate(.5) brightness(.85)' : undefined }} />
+                            ? <img className="px" src={url} alt={pl.name} style={{ height: h, transform: down ? `rotate(${pl.state === 'stunned' ? -90 : 90}deg)` : undefined, filter: down ? 'saturate(.5) brightness(.85)' : undefined }} />
                             : <span className="token-fallback" style={{ background: css(p.colours[pl.team]) }}>{pl.name[0]}</span>}
                         {pl.state === 'stunned' && <span className="token-tag">S</span>}
                         {pl.distracted && <span className="token-tag dz">zz</span>}

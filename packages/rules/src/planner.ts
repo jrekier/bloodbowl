@@ -32,7 +32,18 @@ export function rollChance(target: number, mod: number): number {
 
 export const sqKey = (s: Sq) => `${s.x},${s.y}`;
 
-interface Node { at: Sq; prob: number; path: Sq[]; rolls: PlannedRoll[]; skills: string[]; carrying: boolean }
+interface Node { at: Sq; prob: number; path: Sq[]; rolls: PlannedRoll[]; skills: string[]; carrying: boolean; dir: number; turns: number; wander: number }
+
+const EPS = 1e-12;
+/**
+ * Safer first. Among equally safe routes of the same length: the one that wanders least (counting each diagonal
+ * step as two, so no needless diagonals and no step away from where it ends up), then the one with fewer turns.
+ */
+const better = (a: Node, b: Node | undefined) => {
+    if (!b || a.prob > b.prob + EPS) return true;
+    if (Math.abs(a.prob - b.prob) > EPS || a.path.length !== b.path.length) return false;
+    return a.wander < b.wander || (a.wander === b.wander && a.turns < b.turns);
+};
 
 /**
  * Every square the player can reach this activation, each with its safest route.
@@ -49,7 +60,7 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
     const loose = state.ball.carrier === null ? state.ball.at : null;
 
     let layer = new Map<string, Node>([[sqKey(p.at), {
-        at: p.at, prob: 1, path: [], rolls: [], skills: [...p.usedThisTurn], carrying: state.ball.carrier === p.id,
+        at: p.at, prob: 1, path: [], rolls: [], skills: [...p.usedThisTurn], carrying: state.ball.carrier === p.id, dir: -1, turns: 0, wander: 0,
     }]]);
     const best = new Map<string, Node>();
 
@@ -88,16 +99,18 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
                     carrying = true;
                 }
                 const prob = rolls.reduce((acc, r) => acc * r.p, node.prob);
-                const key = sqKey(to);
-                const prev = next.get(key);
-                if (!prev || prob > prev.prob + 1e-12) {
-                    next.set(key, { at: to, prob, path: [...node.path, to], rolls: [...node.rolls, ...rolls], skills, carrying });
-                }
+                const dir = (to.y - node.at.y + 1) * 3 + (to.x - node.at.x + 1);
+                const turns = node.turns + (node.dir >= 0 && node.dir !== dir ? 1 : 0);
+                // Keep the best route per square *and* heading, so a straight line can win the tie later on.
+                const key = `${sqKey(to)}|${dir}`;
+                const wander = node.wander + Math.abs(to.x - node.at.x) + Math.abs(to.y - node.at.y);
+                const cand: Node = { at: to, prob, path: [...node.path, to], rolls: [...node.rolls, ...rolls], skills, carrying, dir, turns, wander };
+                if (better(cand, next.get(key))) next.set(key, cand);
             }
         }
-        for (const [key, node] of next) {
-            const b = best.get(key);
-            if (!b || node.prob > b.prob + 1e-12) best.set(key, node);
+        for (const node of next.values()) {
+            const key = sqKey(node.at);
+            if (better(node, best.get(key))) best.set(key, node);
         }
         layer = next;
     }
