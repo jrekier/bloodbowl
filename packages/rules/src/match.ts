@@ -1,0 +1,121 @@
+// Public API of the rules kernel.
+//
+//   newMatch(setup)                → { state, events }
+//   legalActions(state, coach)     → Action[] this coach may send right now
+//   apply(state, coach, action)    → { state, events }   (pure: input is not mutated)
+//   awaiting(state)                → who the game is waiting for, or null when over
+//   viewFor(state, who)            → what may be sent to a client (no PRNG state)
+//   replay(setup, log)             → rebuild a match from its setup and action log
+//
+// A match is fully described by its setup (teams + seed) and the ordered list
+// of { coach, action } it has received — that is what gets stored.
+
+import { BB7 } from './board.js';
+import { procFor, run, startTurn, resetDrive } from './procedures.js';
+import { roll, seedRng, type Ctx } from './rng.js';
+import type { Action, Awaiting, Coach, GameEvent, MatchState, Player, Sq } from './types.js';
+
+export interface PlayerDef {
+    name: string; position: string;
+    ma: number; st: number; ag: number; pa: number | null; av: number;
+    skills?: string[];
+}
+export interface TeamDef { name: string; rerolls: number; players: PlayerDef[] }
+export interface MatchSetup { seed: string; home: TeamDef; away: TeamDef }
+export interface LoggedAction { coach: Coach; action: Action }
+
+export class IllegalAction extends Error {}
+
+/** Placeholder BB7 formation (milestone 1): 3 on the line of scrimmage, 4 behind. */
+const FORMATION_HOME: Sq[] = [
+    { x: 3, y: 10 }, { x: 5, y: 10 }, { x: 7, y: 10 },
+    { x: 1, y: 12 }, { x: 5, y: 12 }, { x: 9, y: 12 }, { x: 5, y: 14 },
+];
+const mirror = (s: Sq): Sq => ({ x: s.x, y: BB7.rows - 1 - s.y });
+
+function buildPlayers(team: Coach, def: TeamDef): Player[] {
+    const formation = team === 'home' ? FORMATION_HOME : FORMATION_HOME.map(mirror);
+    return def.players.map((p, i) => {
+        const slot = formation[i] ?? null;
+        return {
+            id: `${team[0]}${i + 1}`, team, name: p.name, position: p.position,
+            ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...(p.skills ?? [])],
+            at: slot ? { ...slot } : null, state: slot ? 'standing' : 'reserve', slot,
+            acted: false, moveUsed: 0, stunnedThisTurn: false, usedThisTurn: [],
+        };
+    });
+}
+
+export function newMatch(setup: MatchSetup, forced: number[] = []): { state: MatchState; events: GameEvent[] } {
+    const players: Record<string, Player> = {};
+    for (const p of [...buildPlayers('home', setup.home), ...buildPlayers('away', setup.away)]) players[p.id] = p;
+    const state: MatchState = {
+        v: 1, ruleset: 'bb7', rng: seedRng(setup.seed),
+        half: 1, turn: { home: 0, away: 0 }, active: 'home', receivingFirst: 'home',
+        score: { home: 0, away: 0 },
+        teams: { home: { name: setup.home.name, rerolls: setup.home.rerolls }, away: { name: setup.away.name, rerolls: setup.away.rerolls } },
+        rerolls: { home: setup.home.rerolls, away: setup.away.rerolls },
+        rerollUsed: { home: false, away: false },
+        blitzUsed: false, turnover: false, scoredBy: null,
+        players, ball: { at: null, carrier: null },
+        stack: [], ret: null, status: 'play', seq: 0,
+    };
+    const ctx: Ctx = { events: [], forced: [...forced] };
+    // Placeholder for toss + kickoff: a coin decides who receives first.
+    state.receivingFirst = roll(state, ctx) <= 3 ? 'home' : 'away';
+    resetDrive(state, state.receivingFirst);
+    startTurn(state, ctx, state.receivingFirst);
+    run(state, ctx);
+    return { state, events: ctx.events };
+}
+
+/** Canonical JSON (sorted keys) so actions compare by value. */
+const canon = (v: unknown): string =>
+    JSON.stringify(v, (_k, val) =>
+        val && typeof val === 'object' && !Array.isArray(val)
+            ? Object.fromEntries(Object.entries(val).sort(([a], [b]) => (a < b ? -1 : 1)))
+            : val);
+
+export function awaiting(state: MatchState): Awaiting | null {
+    if (state.status === 'over') return null;
+    const top = state.stack[state.stack.length - 1];
+    if (!top) return null;
+    const l = procFor(top).legal(state, top);
+    return l ? { coach: l.coach, prompt: top.kind } : null;
+}
+
+export function legalActions(state: MatchState, coach: Coach): Action[] {
+    if (state.status === 'over') return [];
+    const top = state.stack[state.stack.length - 1];
+    if (!top) return [];
+    const l = procFor(top).legal(state, top);
+    return l && l.coach === coach ? l.actions : [];
+}
+
+export function apply(state: MatchState, coach: Coach, action: Action, forced: number[] = []):
+    { state: MatchState; events: GameEvent[] } {
+    const key = canon(action);
+    if (!legalActions(state, coach).some(a => canon(a) === key))
+        throw new IllegalAction(`${coach} may not ${key} now`);
+    const next = structuredClone(state);
+    const ctx: Ctx = { events: [], forced: [...forced] };
+    const top = next.stack[next.stack.length - 1]!;
+    procFor(top).handle(next, top, action, ctx);
+    run(next, ctx);
+    next.seq += 1;
+    return { state: next, events: ctx.events };
+}
+
+export function replay(setup: MatchSetup, log: LoggedAction[]): MatchState {
+    let { state } = newMatch(setup);
+    for (const { coach, action } of log) state = apply(state, coach, action).state;
+    return state;
+}
+
+export type MatchView = Omit<MatchState, 'rng'>;
+
+export function viewFor(state: MatchState, _who: Coach | 'spectator'): MatchView {
+    // Nothing in BB7 is hidden from either coach except the dice to come.
+    const { rng: _rng, ...view } = structuredClone(state);
+    return view;
+}
