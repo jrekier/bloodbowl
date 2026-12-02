@@ -11,7 +11,7 @@ const act = (s: MatchState, c: Coach, a: Action, forced: number[] = []) => apply
 
 /** Test-only shortcut: start a match, then rearrange it. */
 function game(patch?: (m: MatchSetup) => void, arrange?: (s: MatchState) => void) {
-    const { state } = newMatch(setup('pass', patch), HOME_FIRST);
+    const { state } = newMatch(setup('pass', patch), HOME_FIRST, { quickStart: true });
     arrange?.(state);
     return state;
 }
@@ -210,6 +210,15 @@ describe('fuzz with passing and throwing', () => {
             for (let i = 0; i < 6000 && state.status === 'play'; i++) {
                 const w = awaiting(state)!;
                 const acts = legalActions(state, w.coach);
+                const auto = acts.find(a => a.t === 'setupAuto'), done = acts.find(a => a.t === 'setupDone');
+                const top = state.stack[state.stack.length - 1];
+                if (top?.kind === 'setup') {
+                    const placed = Object.values(state.players).some(p => p.team === top.coach && p.at);
+                    const a = (top.mode !== 'setup' || placed) && done ? done : auto ?? done ?? acts[0]!;
+                    const res = apply(state, w.coach, a); state = res.state; log.push({ coach: w.coach, action: a });
+                    for (const e of res.events) counts[e.e] = (counts[e.e] ?? 0) + 1;
+                    continue;
+                }
                 const fancy = acts.filter(a => FANCY.has(a.t) || (a.t === 'activate' && a.as !== 'move'));
                 const toBall = acts.filter(a => a.t === 'step' && state.ball.at && Math.abs(a.to.x - state.ball.at.x) + Math.abs(a.to.y - state.ball.at.y) <= 2);
                 const pool = fancy.length && rnd() < 0.6 ? fancy : toBall.length && rnd() < 0.5 ? toBall : acts;

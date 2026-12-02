@@ -15,7 +15,7 @@ const kinds = (ev: GameEvent[]) => ev.map(e => e.e);
 
 describe('setup', () => {
     it('starts with the receiving team on the move', () => {
-        const { state, events } = newMatch(setup(), HOME_FIRST);
+        const { state, events } = newMatch(setup(), HOME_FIRST, { quickStart: true });
         expect(state.active).toBe('home');
         expect(awaiting(state)).toEqual({ coach: 'home', prompt: 'turn' });
         expect(kinds(events)).toEqual(['turnStart']);
@@ -28,14 +28,14 @@ describe('setup', () => {
     });
 
     it('only the awaited coach may act, and only legally', () => {
-        const { state } = newMatch(setup(), HOME_FIRST);
+        const { state } = newMatch(setup(), HOME_FIRST, { quickStart: true });
         expect(legalActions(state, 'away')).toEqual([]);
         expect(() => act(state, 'away', { t: 'endTurn' })).toThrow(IllegalAction);
         expect(() => act(state, 'home', { t: 'step', to: { x: 0, y: 0 } })).toThrow(IllegalAction);
     });
 
     it('apply does not mutate its input', () => {
-        const { state } = newMatch(setup(), HOME_FIRST);
+        const { state } = newMatch(setup(), HOME_FIRST, { quickStart: true });
         const before = JSON.stringify(state);
         act(state, 'home', { t: 'endTurn' });
         expect(JSON.stringify(state)).toBe(before);
@@ -44,7 +44,7 @@ describe('setup', () => {
 
 describe('movement', () => {
     it('a failed dodge offers the reroll, then knocks the player down and ends the turn', () => {
-        let { state } = newMatch(setup(), HOME_FIRST);
+        let { state } = newMatch(setup(), HOME_FIRST, { quickStart: true });
         // Aldo (h1) on the line at (3,10) is marked by Grukk (3,9).
         state = act(state, 'home', { t: 'activate', player: 'h1', as: 'move' }).state;
         let r = act(state, 'home', { t: 'step', to: { x: 3, y: 11 } }, [1]);
@@ -59,7 +59,7 @@ describe('movement', () => {
     });
 
     it('Dodge rerolls a failed dodge for free, once per turn', () => {
-        let { state } = newMatch(setup(), HOME_FIRST);
+        let { state } = newMatch(setup(), HOME_FIRST, { quickStart: true });
         // Kurt (h4, Dodge) at (1,12): walk him up next to an orc, then dodge away twice.
         state = act(state, 'home', { t: 'activate', player: 'h4', as: 'move' }).state;
         state = act(state, 'home', { t: 'step', to: { x: 2, y: 11 } }).state;
@@ -72,7 +72,7 @@ describe('movement', () => {
     });
 
     it('rushing past MA needs a 2+', () => {
-        let { state } = newMatch(setup(), HOME_FIRST);
+        let { state } = newMatch(setup(), HOME_FIRST, { quickStart: true });
         state = act(state, 'home', { t: 'activate', player: 'h7', as: 'move' }).state;   // Otto MA6 at (5,14)
         const path = [[4, 15], [4, 16], [4, 17], [4, 18], [3, 18], [2, 18]];   // avoids the ball at (5,15)
         for (const [x, y] of path) state = act(state, 'home', { t: 'step', to: { x: x!, y: y! } }).state;
@@ -83,7 +83,7 @@ describe('movement', () => {
     });
 
     it('picking up the ball and walking into the end zone scores', () => {
-        let { state } = newMatch(setup(), HOME_FIRST);
+        let { state } = newMatch(setup(), HOME_FIRST, { quickStart: true });
         // Test-only shortcut: hand Otto the ball one square from the end zone.
         state.players.h7!.at = { x: 0, y: 1 };
         state.ball = { at: { x: 0, y: 1 }, carrier: 'h7' };
@@ -91,15 +91,16 @@ describe('movement', () => {
         const r = act(state, 'home', { t: 'step', to: { x: 0, y: 0 } });
         expect(kinds(r.events)).toContain('touchdown');
         expect(r.state.score).toEqual({ home: 1, away: 0 });
-        expect(r.state.active).toBe('away');
-        expect(r.state.ball).toEqual({ at: { x: 5, y: 4 }, carrier: null });   // away receives
-        expect(r.state.players.h7!.at).toEqual({ x: 5, y: 14 });              // back in formation
+        // A new drive: the scorers kick, so they set up first.
+        expect(awaiting(r.state)).toEqual({ coach: 'home', prompt: 'setup' });
+        expect(r.state.ball).toEqual({ at: null, carrier: null });
+        expect(r.state.players.h7!.at).toBeNull();
     });
 });
 
 describe('the ball', () => {
     it('a failed pick-up bounces the ball and is a turnover', () => {
-        let { state } = newMatch(setup(), HOME_FIRST);
+        let { state } = newMatch(setup(), HOME_FIRST, { quickStart: true });
         state = act(state, 'home', { t: 'activate', player: 'h7', as: 'move' }).state;   // Otto (5,14), ball (5,15)
         let r = act(state, 'home', { t: 'step', to: { x: 5, y: 15 } }, [1]);
         expect(awaiting(r.state)?.prompt).toBe('roll');
@@ -111,7 +112,7 @@ describe('the ball', () => {
     });
 
     it('a bounce off the pitch is thrown back in by the crowd', () => {
-        let { state } = newMatch(setup(), HOME_FIRST);
+        let { state } = newMatch(setup(), HOME_FIRST, { quickStart: true });
         state.ball = { at: { x: 0, y: 15 }, carrier: null };
         state.players.h7!.at = { x: 1, y: 15 };
         state = act(state, 'home', { t: 'activate', player: 'h7', as: 'move' }).state;
@@ -126,7 +127,7 @@ describe('the ball', () => {
 describe('blocking', () => {
     it('2 dice, attacker picks POW: push, follow up, knock down', () => {
         const s = setup('block', m => { m.home.players[1]!.st = 4; });
-        let { state } = newMatch(s, HOME_FIRST);
+        let { state } = newMatch(s, HOME_FIRST, { quickStart: true });
         state = act(state, 'home', { t: 'activate', player: 'h2', as: 'block' }).state;   // Jorgen (5,10)
         let r = act(state, 'home', { t: 'block', target: 'a2' }, [6, 3]);                // POW, PUSH
         expect(r.events.find(e => e.e === 'blockDice')).toMatchObject({ dice: ['POW', 'PUSH'], chooser: 'home' });
@@ -145,7 +146,7 @@ describe('blocking', () => {
 
     it('the weaker side lets the defender choose', () => {
         const s = setup('weak', m => { m.away.players[1]!.st = 4; });
-        let { state } = newMatch(s, HOME_FIRST);
+        let { state } = newMatch(s, HOME_FIRST, { quickStart: true });
         state = act(state, 'home', { t: 'activate', player: 'h2', as: 'block' }).state;
         const r = act(state, 'home', { t: 'block', target: 'a2' }, [1, 6]);
         // Home can still decide to reroll first; then away picks the die.
@@ -172,7 +173,7 @@ function invariants(s: MatchState) {
         expect(c.at).toEqual(s.ball.at);
     } else if (s.status === 'play' && s.ball.at) {
         const occ = playerAt(s, s.ball.at);
-        if (occ && s.stack.every(f => f.kind !== 'bounce')) expect(occ.state).not.toBe('standing');
+        if (occ && s.stack.every(f => f.kind === 'turn' || f.kind === 'activation')) expect(occ.state).not.toBe('standing');
     }
 }
 
@@ -189,9 +190,12 @@ function randomGame(seed: string, maxActions = 4000) {
         const acts = legalActions(state, w.coach);
         expect(acts.length).toBeGreaterThan(0);
         expect(legalActions(state, w.coach === 'home' ? 'away' : 'home')).toEqual([]);
-        // Bias towards finishing activations/turns so games end.
+        // Set up with the default formation; bias towards finishing activations/turns so games end.
+        const auto = acts.find(a => a.t === 'setupAuto');
+        const done = acts.find(a => a.t === 'setupDone');
         const ender = acts.find(a => a.t === 'endActivation' || a.t === 'endTurn');
-        const a = ender && next() < 0.15 ? ender : acts[Math.floor(next() * acts.length)]!;
+        const a = done && (!auto || state.stack.some(f => f.kind === 'setup' && f.mode === 'setup' && Object.values(state.players).some(p => p.team === f.coach && p.at)))
+            ? done : auto ?? (ender && next() < 0.15 ? ender : acts[Math.floor(next() * acts.length)]!);
         state = apply(state, w.coach, a).state;
         log.push({ coach: w.coach, action: a });
         invariants(state);

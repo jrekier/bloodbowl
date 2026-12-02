@@ -11,7 +11,9 @@
 // of { coach, action } it has received — that is what gets stored.
 
 import { BB7 } from './board.js';
-import { procFor, run, startTurn, resetDrive } from './procedures.js';
+import { startToss } from './kickoff.js';
+import { resetDrive, startTurn } from './procedures.js';
+import { procFor, run } from './registry.js';
 import { roll, seedRng, type Ctx } from './rng.js';
 import type { Action, Awaiting, Coach, GameEvent, MatchState, Player, Sq } from './types.js';
 
@@ -20,13 +22,13 @@ export interface PlayerDef {
     ma: number; st: number; ag: number; pa: number | null; av: number;
     skills?: string[];
 }
-export interface TeamDef { name: string; rerolls: number; players: PlayerDef[] }
+export interface TeamDef { name: string; rerolls: number; apothecary?: boolean; players: PlayerDef[] }
 export interface MatchSetup { seed: string; home: TeamDef; away: TeamDef }
 export interface LoggedAction { coach: Coach; action: Action }
 
 export class IllegalAction extends Error {}
 
-/** Placeholder BB7 formation (milestone 1): 3 on the line of scrimmage, 4 behind. */
+/** Test shortcut formation (`quickStart`): not a legal BB7 set-up — lines touch at the middle. */
 const FORMATION_HOME: Sq[] = [
     { x: 3, y: 10 }, { x: 5, y: 10 }, { x: 7, y: 10 },
     { x: 1, y: 12 }, { x: 5, y: 12 }, { x: 9, y: 12 }, { x: 5, y: 14 },
@@ -42,29 +44,49 @@ function buildPlayers(team: Coach, def: TeamDef): Player[] {
             ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...(p.skills ?? [])],
             at: slot ? { ...slot } : null, state: slot ? 'standing' : 'reserve', slot,
             acted: false, moveUsed: 0, stunnedThisTurn: false, usedThisTurn: [],
+            distracted: false, usedPro: false, playedThisDrive: false,
         };
     });
 }
 
-export function newMatch(setup: MatchSetup, forced: number[] = []): { state: MatchState; events: GameEvent[] } {
+export interface NewMatchOptions {
+    /** Tests only: skip toss, set-up and kick-off; this team starts with the ball on the ground in its half. */
+    quickStart?: boolean;
+}
+
+/**
+ * A new match starts at the coin toss. With `quickStart` (tests) the first die is
+ * the coin (1–3: home receives) and play begins at once from a fixed formation.
+ */
+export function newMatch(setup: MatchSetup, forced: number[] = [], opts: NewMatchOptions = {}): { state: MatchState; events: GameEvent[] } {
     const players: Record<string, Player> = {};
     for (const p of [...buildPlayers('home', setup.home), ...buildPlayers('away', setup.away)]) players[p.id] = p;
     const state: MatchState = {
         v: 1, ruleset: 'bb7', rng: seedRng(setup.seed),
         half: 1, turn: { home: 0, away: 0 }, active: 'home', receivingFirst: 'home',
         score: { home: 0, away: 0 },
-        teams: { home: { name: setup.home.name, rerolls: setup.home.rerolls }, away: { name: setup.away.name, rerolls: setup.away.rerolls } },
+        teams: {
+            home: { name: setup.home.name, rerolls: setup.home.rerolls, apothecary: !!setup.home.apothecary },
+            away: { name: setup.away.name, rerolls: setup.away.rerolls, apothecary: !!setup.away.apothecary },
+        },
         rerolls: { home: setup.home.rerolls, away: setup.away.rerolls },
         rerollUsed: { home: false, away: false },
         used: { blitz: false, pass: false, handoff: false, foul: false, ttm: false }, turnover: false, scoredBy: null,
         players, ball: { at: null, carrier: null },
         stack: [], ret: null, status: 'play', seq: 0,
+        kicker: null, weather: null, fansBonus: null, apothecaryUsed: { home: false, away: false }, diver: null,
     };
     const ctx: Ctx = { events: [], forced: [...forced] };
-    // Placeholder for toss + kickoff: a coin decides who receives first.
-    state.receivingFirst = roll(state, ctx) <= 3 ? 'home' : 'away';
-    resetDrive(state, state.receivingFirst);
-    startTurn(state, ctx, state.receivingFirst);
+    if (opts.quickStart) {
+        state.receivingFirst = roll(state, ctx) <= 3 ? 'home' : 'away';
+        state.kicker = state.receivingFirst === 'home' ? 'away' : 'home';
+        state.weather = 'Perfect Conditions';
+        resetDrive(state, state.receivingFirst);
+        startTurn(state, ctx, state.receivingFirst);
+    } else {
+        for (const p of Object.values(state.players)) { p.at = null; p.state = 'reserve'; }
+        startToss(state, ctx);
+    }
     run(state, ctx);
     return { state, events: ctx.events };
 }
@@ -106,8 +128,8 @@ export function apply(state: MatchState, coach: Coach, action: Action, forced: n
     return { state: next, events: ctx.events };
 }
 
-export function replay(setup: MatchSetup, log: LoggedAction[]): MatchState {
-    let { state } = newMatch(setup);
+export function replay(setup: MatchSetup, log: LoggedAction[], opts: NewMatchOptions = {}): MatchState {
+    let { state } = newMatch(setup, [], opts);
     for (const { coach, action } of log) state = apply(state, coach, action).state;
     return state;
 }

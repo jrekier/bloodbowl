@@ -1,0 +1,360 @@
+// Before the ball is in play: the coin toss, setting up, the kick and the
+// kick-off table, touchbacks, and the start of each drive (KO recovery,
+// Secret Weapons sent off). Behaviour follows the v1 engine.
+
+import {
+    BB7, DIRS, adjacent, has, inSetupZone, inWideZone, isStanding, kickTargetOk, losRow, onPitch, playerAt, sqEq,
+} from './board.js';
+import { roll, type Ctx } from './rng.js';
+import { popFrame, pushFrame, startTurn, takeRet, type Legal, type Proc } from './procedures.js';
+import {
+    other, type Action, type Coach, type KickFrame, type KickoffEvent, type MatchState, type Player,
+    type SetupFrame, type Sq, type TossFrame, type Weather,
+} from './types.js';
+
+// ── helpers ──────────────────────────────────────────────────────────────
+
+const available = (p: Player) => p.state !== 'ko' && p.state !== 'cas' && p.state !== 'sentOff';
+const teamPlayers = (s: MatchState, c: Coach) => Object.values(s.players).filter(p => p.team === c);
+
+export function rollWeather(s: MatchState, ctx: Ctx): Weather {
+    const t = roll(s, ctx) + roll(s, ctx);
+    return t === 2 ? 'Sweltering Heat' : t === 3 ? 'Very Sunny' : t === 11 ? 'Pouring Rain' : t === 12 ? 'Blizzard' : 'Perfect Conditions';
+}
+
+/** Why a set-up is not legal yet (empty when it is). */
+export function setupErrors(s: MatchState, team: Coach): string[] {
+    const avail = teamPlayers(s, team).filter(available);
+    const on = avail.filter(p => p.at);
+    const must = Math.min(avail.length, BB7.onPitch);
+    const errors: string[] = [];
+    if (on.length < must) errors.push(`Field ${must} players (${on.length} so far).`);
+    if (on.length > BB7.onPitch) errors.push(`No more than ${BB7.onPitch} players on the pitch.`);
+    const los = Math.min(3, must);
+    if (on.filter(p => p.at!.y === losRow(team)).length < los) errors.push(`At least ${los} on the line of scrimmage.`);
+    if (on.filter(p => p.at!.x <= 1).length > 2) errors.push('No more than 2 in the left wide zone.');
+    if (on.filter(p => p.at!.x >= BB7.cols - 2).length > 2) errors.push('No more than 2 in the right wide zone.');
+    return errors;
+}
+
+const FORMATION: Sq[] = [
+    { x: 3, y: 13 }, { x: 5, y: 13 }, { x: 7, y: 13 },     // the line
+    { x: 1, y: 15 }, { x: 9, y: 15 }, { x: 5, y: 15 }, { x: 5, y: 17 },
+];
+const mirror = (q: Sq): Sq => ({ x: q.x, y: BB7.rows - 1 - q.y });
+
+/** A legal default formation: strongest players on the line. */
+export function autoSetup(s: MatchState, team: Coach) {
+    const avail = teamPlayers(s, team).filter(available);
+    for (const p of avail) { p.at = null; p.state = 'reserve'; }
+    const order = [...avail].sort((a, b) => b.st - a.st || b.av - a.av);
+    const squares = team === 'home' ? FORMATION : FORMATION.map(mirror);
+    order.slice(0, BB7.onPitch).forEach((p, i) => { p.at = { ...squares[i]! }; p.state = 'standing'; });
+}
+
+/** Start a drive: clear the pitch, KO recovery, Secret Weapons off, then set-ups and the kick. */
+export function startDrive(s: MatchState, ctx: Ctx, kicker: Coach) {
+    s.kicker = kicker;
+    s.ball = { at: null, carrier: null };
+    s.fansBonus = null;
+    s.turnover = false;
+    s.scoredBy = null;
+    for (const p of Object.values(s.players)) {
+        if (p.restore) { p.ma = p.restore.ma; p.av = p.restore.av; delete p.restore; }
+        if (p.playedThisDrive && has(p, 'Secret Weapon') && p.state !== 'cas' && p.state !== 'ko' && p.state !== 'sentOff') {
+            p.at = null; p.state = 'sentOff';
+            ctx.events.push({ e: 'sentOff', player: p.id });
+        }
+        p.playedThisDrive = false;
+        p.acted = false; p.moveUsed = 0; p.usedThisTurn = []; p.distracted = false; p.stunnedThisTurn = false; p.usedPro = false;
+        if (available(p)) { p.at = null; p.state = 'reserve'; }
+    }
+    for (const p of Object.values(s.players)) {
+        if (p.state !== 'ko') continue;
+        const d = roll(s, ctx);
+        ctx.events.push({ e: 'koRecovery', player: p.id, die: d, ok: d >= 4 });
+        if (d >= 4) p.state = 'reserve';
+    }
+    ctx.events.push({ e: 'driveStart', kicker, half: s.half });
+    s.active = kicker;
+    pushFrame(s, { kind: 'kick', kicker, phase: 'aim', aim: null, spot: null, event: null, highKick: false });
+    pushFrame(s, { kind: 'setup', coach: other(kicker), mode: 'setup', moved: [] });
+    pushFrame(s, { kind: 'setup', coach: kicker, mode: 'setup', moved: [] });
+}
+
+// ── Toss ─────────────────────────────────────────────────────────────────
+
+export const Toss: Proc<TossFrame> = {
+    step: () => 'await',
+    legal: (_s, f) => ({ coach: f.winner, actions: [{ t: 'tossChoice', kick: true }, { t: 'tossChoice', kick: false }] }),
+    handle(s, f, a, ctx) {
+        if (a.t !== 'tossChoice') return;
+        const kicker = a.kick ? f.winner : other(f.winner);
+        ctx.events.push({ e: 'toss', winner: f.winner, kick: a.kick });
+        s.receivingFirst = other(kicker);
+        popFrame(s, f);
+        if (!s.weather) { s.weather = rollWeather(s, ctx); ctx.events.push({ e: 'weather', weather: s.weather }); }
+        startDrive(s, ctx, kicker);
+    },
+};
+
+// ── Set-up (also Solid Defence and Quick Snap) ──────────────────────────
+
+function setupTargets(s: MatchState, f: SetupFrame, p: Player): (Sq | null)[] {
+    const out: (Sq | null)[] = [];
+    if (f.mode === 'quickSnap') {
+        const o = f.origins?.[p.id];
+        if (!o) return out;
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+            const q = { x: o.x + dx, y: o.y + dy };
+            if (!onPitch(q) || sqEq(q, p.at)) continue;
+            if (!playerAt(s, q)) out.push(q);
+        }
+        return out;
+    }
+    for (let x = 0; x < BB7.cols; x++) for (let y = 0; y < BB7.rows; y++) {
+        const q = { x, y };
+        if (!inSetupZone(f.coach, q) || sqEq(q, p.at)) continue;
+        const occ = playerAt(s, q);
+        if (!occ || (occ.team === f.coach && occ.id !== p.id && f.mode === 'setup')) out.push(q);
+    }
+    if (p.at) out.push(null);
+    return out;
+}
+
+function movable(s: MatchState, f: SetupFrame, p: Player): boolean {
+    if (p.team !== f.coach || !available(p)) return false;
+    if (f.mode === 'setup') return p.state === 'reserve' || p.state === 'standing';
+    const fresh = !f.moved.includes(p.id);
+    if (fresh && f.moved.length >= (f.limit ?? 0)) return false;
+    if (f.mode === 'quickSnap') return !!p.at && p.state === 'standing';
+    return p.state === 'reserve' || p.state === 'standing';
+}
+
+export const Setup: Proc<SetupFrame> = {
+    step: () => 'await',
+    legal(s, f): Legal {
+        const actions: Action[] = [];
+        for (const p of teamPlayers(s, f.coach)) {
+            if (!movable(s, f, p)) continue;
+            for (const to of setupTargets(s, f, p)) actions.push({ t: 'setupMove', player: p.id, to });
+        }
+        if (f.mode === 'setup') actions.push({ t: 'setupAuto' });
+        if (f.mode === 'quickSnap' || setupErrors(s, f.coach).length === 0) actions.push({ t: 'setupDone' });
+        return { coach: f.coach, actions };
+    },
+    handle(s, f, a, ctx) {
+        if (a.t === 'setupAuto') { autoSetup(s, f.coach); return; }
+        if (a.t === 'setupDone') {
+            for (const p of teamPlayers(s, f.coach)) if (p.at) p.playedThisDrive = true;
+            popFrame(s, f);
+            return;
+        }
+        if (a.t !== 'setupMove') return;
+        const p = s.players[a.player]!;
+        if (!f.moved.includes(p.id)) f.moved.push(p.id);
+        const from = p.at ? { ...p.at } : null;
+        if (a.to === null) { p.at = null; p.state = 'reserve'; return; }
+        const occ = playerAt(s, a.to);
+        if (occ && occ.id !== p.id) {           // swap with a team-mate
+            occ.at = from; occ.state = from ? 'standing' : 'reserve';
+            if (!f.moved.includes(occ.id)) f.moved.push(occ.id);
+        }
+        p.at = { ...a.to }; p.state = 'standing';
+        void ctx;
+    },
+};
+
+// ── Kick ─────────────────────────────────────────────────────────────────
+
+const d3 = (s: MatchState, ctx: Ctx) => Math.ceil(roll(s, ctx) / 2);
+
+function randomOnPitch(s: MatchState, ctx: Ctx, c: Coach): Player | undefined {
+    const on = teamPlayers(s, c).filter(p => p.at && p.state === 'standing');
+    return on.length ? on[roll(s, ctx, on.length) - 1] : undefined;
+}
+
+function applyEvent(s: MatchState, ctx: Ctx, f: KickFrame, ev: KickoffEvent, dice: [number, number]) {
+    const kicker = f.kicker, receiver = other(kicker);
+    let detail = '';
+    const contest = () => { const h = roll(s, ctx), a = roll(s, ctx); return { h, a, low: h === a ? (['home', 'away'] as Coach[]) : [h < a ? 'home' : 'away'] as Coach[], high: h === a ? (['home', 'away'] as Coach[]) : [h > a ? 'home' : 'away'] as Coach[] }; };
+    switch (ev) {
+        case 'Get the Ref':
+            s.rerolls.home += 1; s.rerolls.away += 1;
+            detail = 'Each team gains a reroll.';
+            break;
+        case 'Time-Out': {
+            const late = Math.max(s.turn.home, s.turn.away) >= 4;
+            const d = late ? -1 : 1;
+            s.turn.home = Math.max(0, s.turn.home + d); s.turn.away = Math.max(0, s.turn.away + d);
+            detail = late ? 'Late in the half: both teams gain a turn.' : 'Early squabble: both teams lose a turn.';
+            break;
+        }
+        case 'Solid Defence': {
+            const n = d3(s, ctx) + 3;
+            pushFrame(s, { kind: 'setup', coach: kicker, mode: 'solidDefence', limit: n, moved: [] });
+            detail = `${s.teams[kicker].name} may set up ${n} players again.`;
+            break;
+        }
+        case 'High Kick':
+            f.highKick = true;
+            detail = `${s.teams[receiver].name} may move a player under the ball.`;
+            break;
+        case 'Cheering Fans': {
+            const c = contest();
+            s.fansBonus = c.high.length === 2 ? 'both' : c.high[0]!;
+            detail = `Home ${c.h}, away ${c.a}: +1 assist on the next block for ${c.high.length === 2 ? 'both teams' : s.teams[c.high[0]!].name}.`;
+            break;
+        }
+        case 'Brilliant Coaching': {
+            const c = contest();
+            for (const t of c.high) s.rerolls[t] += 1;
+            detail = `Home ${c.h}, away ${c.a}: an extra reroll for ${c.high.length === 2 ? 'both teams' : s.teams[c.high[0]!].name}.`;
+            break;
+        }
+        case 'Changing Weather': {
+            const prev = s.weather;
+            s.weather = rollWeather(s, ctx);
+            ctx.events.push({ e: 'weather', weather: s.weather });
+            detail = `${prev ?? 'The weather'} turns to ${s.weather}.`;
+            if (s.weather === 'Perfect Conditions' && f.spot) {
+                for (let i = 0; i < 3; i++) { const dir = DIRS[roll(s, ctx, 8) - 1]!; f.spot = { x: f.spot.x + dir.x, y: f.spot.y + dir.y }; }
+                detail += ' The ball drifts further in the air.';
+            }
+            break;
+        }
+        case 'Quick Snap': {
+            const n = d3(s, ctx) + 1;
+            const origins: Record<string, Sq | null> = {};
+            for (const p of teamPlayers(s, receiver)) origins[p.id] = p.at ? { ...p.at } : null;
+            pushFrame(s, { kind: 'setup', coach: receiver, mode: 'quickSnap', limit: n, moved: [], origins });
+            detail = `${s.teams[receiver].name} may move ${n} players one square.`;
+            break;
+        }
+        case 'Charge!': {
+            const n = d3(s, ctx) + 1;
+            s.active = kicker;
+            pushFrame(s, { kind: 'turn', coach: kicker, ended: false, charge: n });
+            detail = `${s.teams[kicker].name} get a free Move or Blitz with ${n} players.`;
+            break;
+        }
+        case 'Dodgy Snack': {
+            const c = contest();
+            const parts: string[] = [];
+            for (const t of c.low) {
+                const p = randomOnPitch(s, ctx, t);
+                if (!p) continue;
+                const d = roll(s, ctx);
+                if (d === 1) { p.at = null; p.state = 'reserve'; parts.push(`${p.name} is violently ill — off for the drive.`); }
+                else { p.restore = { ma: p.ma, av: p.av }; p.ma = Math.max(1, p.ma - 1); p.av = Math.max(2, p.av - 1); parts.push(`${p.name} feels off: −1 MA and AV this drive.`); }
+            }
+            detail = `Home ${c.h}, away ${c.a}. ${parts.join(' ')}`;
+            break;
+        }
+        case 'Pitch Invasion': {
+            const c = contest();
+            const parts: string[] = [];
+            for (const t of c.low) {
+                const p = randomOnPitch(s, ctx, t);
+                if (!p) continue;
+                p.state = 'stunned'; p.stunnedThisTurn = true;
+                parts.push(`${p.name} is trampled by fans — stunned.`);
+            }
+            detail = `Home ${c.h}, away ${c.a}. ${parts.join(' ')}`;
+            break;
+        }
+    }
+    ctx.events.push({ e: 'kickoffEvent', event: ev, dice, detail });
+}
+
+const EVENTS: Record<number, KickoffEvent> = {
+    2: 'Get the Ref', 3: 'Time-Out', 4: 'Solid Defence', 5: 'High Kick', 6: 'Cheering Fans', 7: 'Brilliant Coaching',
+    8: 'Changing Weather', 9: 'Quick Snap', 10: 'Charge!', 11: 'Dodgy Snack', 12: 'Pitch Invasion',
+};
+
+function finishKick(s: MatchState, ctx: Ctx, f: KickFrame) {
+    popFrame(s, f);
+    startTurn(s, ctx, other(f.kicker));
+}
+
+export const Kick: Proc<KickFrame> = {
+    step(s, f, ctx) {
+        const receiver = other(f.kicker);
+        switch (f.phase) {
+            case 'aim': case 'highKick': case 'touchback': return 'await';
+            case 'event': f.phase = 'land'; return 'go';
+            case 'land': {
+                const spot = f.spot!;
+                if (!onPitch(spot) || !kickTargetOk(f.kicker, spot)) {
+                    ctx.events.push({ e: 'touchback' });
+                    f.phase = 'touchback';
+                    if (!teamPlayers(s, receiver).some(p => p.at && p.state === 'standing')) { finishKick(s, ctx, f); return 'go'; }
+                    return 'await';
+                }
+                s.ball = { at: { ...spot }, carrier: null };
+                if (f.highKick && !playerAt(s, spot) && teamPlayers(s, receiver).some(p => p.at && p.state === 'standing')) {
+                    f.phase = 'highKick';
+                    return 'await';
+                }
+                f.phase = 'caught';
+                pushFrame(s, { kind: 'bounce', from: { ...spot }, phase: 'land', catcherId: null, throwIn: false, catchMod: 0, kickoff: f.kicker });
+                return 'go';
+            }
+            case 'caught':
+                if (takeRet(s) === 'touchback') {
+                    ctx.events.push({ e: 'touchback' });
+                    f.phase = 'touchback';
+                    return 'await';
+                }
+                finishKick(s, ctx, f);
+                return 'go';
+        }
+    },
+    legal(s, f) {
+        const receiver = other(f.kicker);
+        if (f.phase === 'aim') {
+            const actions: Action[] = [];
+            for (let x = 0; x < BB7.cols; x++) for (let y = 0; y < BB7.rows; y++) if (kickTargetOk(f.kicker, { x, y })) actions.push({ t: 'kick', to: { x, y } });
+            return { coach: f.kicker, actions };
+        }
+        if (f.phase === 'touchback')
+            return { coach: receiver, actions: teamPlayers(s, receiver).filter(p => p.at && p.state === 'standing').map(p => ({ t: 'touchback', player: p.id }) as Action) };
+        if (f.phase === 'highKick')
+            return { coach: receiver, actions: [...teamPlayers(s, receiver).filter(p => p.at && p.state === 'standing').map(p => ({ t: 'highKick', player: p.id }) as Action), { t: 'highKick', player: null }] };
+        return null;
+    },
+    handle(s, f, a, ctx) {
+        if (a.t === 'kick') {
+            f.aim = a.to;
+            const dir = roll(s, ctx, 8), dist = Math.min(roll(s, ctx), roll(s, ctx));
+            const v = DIRS[dir - 1]!;
+            f.spot = { x: a.to.x + v.x * dist, y: a.to.y + v.y * dist };
+            ctx.events.push({ e: 'kick', kicker: f.kicker, aim: a.to, spot: { ...f.spot }, dir, dist });
+            const d1 = roll(s, ctx), d2 = roll(s, ctx);
+            f.event = EVENTS[d1 + d2]!;
+            f.phase = 'event';
+            applyEvent(s, ctx, f, f.event, [d1, d2]);
+            return;
+        }
+        if (a.t === 'touchback') {
+            const p = s.players[a.player]!;
+            s.ball = { at: { ...p.at! }, carrier: p.id };
+            ctx.events.push({ e: 'touchback', player: p.id });
+            finishKick(s, ctx, f);
+            return;
+        }
+        if (a.t === 'highKick') {
+            if (a.player) { const p = s.players[a.player]!; p.at = { ...f.spot! }; }
+            f.phase = 'caught';
+            pushFrame(s, { kind: 'bounce', from: { ...f.spot! }, phase: 'land', catcherId: null, throwIn: false, catchMod: 0, kickoff: f.kicker });
+        }
+    },
+};
+
+/** Coin toss: winner chooses to kick or receive. */
+export function startToss(s: MatchState, ctx: Ctx) {
+    const winner: Coach = roll(s, ctx) <= 3 ? 'home' : 'away';
+    ctx.events.push({ e: 'toss', winner });
+    pushFrame(s, { kind: 'toss', winner });
+}
+

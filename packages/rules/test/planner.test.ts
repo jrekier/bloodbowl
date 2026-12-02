@@ -11,7 +11,7 @@ describe('planner', () => {
     });
 
     it('free squares cost nothing, marked starts need a dodge, rush squares are flagged', () => {
-        const { state } = newMatch(setup(), [1]);
+        const { state } = newMatch(setup(), [1], { quickStart: true });
         const opts = moveOptions(state, 'h7');            // Otto MA6 at (5,14), unmarked
         expect(opts[sqKey({ x: 5, y: 13 })]).toMatchObject({ p: 1, rush: false, rolls: [] });
         const far = opts[sqKey({ x: 5, y: 19 })]!;        // 5 squares straight back… but (5,15) holds the ball
@@ -30,7 +30,7 @@ describe('planner', () => {
     });
 
     it('Dodge skill is folded into the odds', () => {
-        let { state } = newMatch(setup(), [1]);
+        let { state } = newMatch(setup(), [1], { quickStart: true });
         state = apply(state, 'home', { t: 'activate', player: 'h4', as: 'move' }).state;
         state = apply(state, 'home', { t: 'step', to: { x: 2, y: 11 } }).state;
         state = apply(state, 'home', { t: 'step', to: { x: 2, y: 10 } }).state;   // now marked
@@ -40,7 +40,7 @@ describe('planner', () => {
     });
 
     it('blockDice counts strength and assists', () => {
-        const { state } = newMatch(setup('b', m => { m.home.players[1]!.st = 4; }), [1]);
+        const { state } = newMatch(setup('b', m => { m.home.players[1]!.st = 4; }), [1], { quickStart: true });
         expect(blockDice(state, 'h2', 'a2')).toEqual({ n: 2, chooser: 'home' });
         expect(blockDice(state, 'h1', 'a1')).toEqual({ n: 1, chooser: 'home' });
     });

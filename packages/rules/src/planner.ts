@@ -2,7 +2,7 @@
 // which rolls and what chance; how many block dice and who picks. Nothing here
 // rolls dice or changes state — the coach still sends one `step` at a time.
 
-import { BB7, assists, has, markers, neighbours, playerAt, sqEq } from './board.js';
+import { assists, dodgeMod, has, markers, maxRush, neighbours, playerAt, sqEq } from './board.js';
 import { other, type Coach, type MatchState, type Player, type Sq } from './types.js';
 
 export interface PlannedRoll {
@@ -44,7 +44,7 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
     if (!p || !p.at || (p.state !== 'standing' && p.state !== 'prone')) return {};
     const enemy = other(p.team);
     const used = p.state === 'prone' ? Math.min(3, p.ma) : p.moveUsed;
-    const allowance = p.ma + BB7.maxRush - used;
+    const allowance = p.ma + maxRush(p) - used;
     const teamReroll = p.team === state.active && state.rerolls[p.team] > 0 && !state.rerollUsed[p.team];
     const loose = state.ball.carrier === null ? state.ball.at : null;
 
@@ -72,9 +72,18 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
                     rolls.push({ at: to, test, target, mod, p: chance });
                 };
                 if (used + k - 1 >= p.ma) add('rush', 2, 0, 'Sure Feet');
-                if (fromMarkers.length > 0) add('dodge', p.ag, (0 - markers(state, to, enemy).length), tackled ? null : 'Dodge');
+                if (fromMarkers.length > 0) {
+                    const mod = dodgeMod(state, p, node.at, to);
+                    add('dodge', p.ag, mod, tackled ? null : 'Dodge');
+                    // Break Tackle (once per turn): +1, or +2 at ST 5+.
+                    if (has(p, 'Break Tackle') && !skills.includes('Break Tackle')) {
+                        const r = rolls[rolls.length - 1]!;
+                        const better = rollChance(p.ag, mod + (p.st >= 5 ? 2 : 1));
+                        if (better > rollChance(p.ag, mod)) { r.p = Math.max(r.p, better); skills.push('Break Tackle'); }
+                    }
+                }
                 let carrying = node.carrying;
-                if (!carrying && loose && sqEq(loose, to)) {
+                if (!carrying && loose && sqEq(loose, to) && !has(p, 'No Ball')) {
                     add('pickup', p.ag, (0 - markers(state, to, enemy).length), 'Sure Hands');
                     carrying = true;
                 }
@@ -112,10 +121,11 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
     return out;
 }
 
-/** Number of block dice and who chooses, with assists, for att blocking def from where they stand. */
-export function blockDice(state: MatchState, attId: string, defId: string): { n: 1 | 2 | 3; chooser: Coach } {
+/** Number of block dice and who chooses, with assists (and Cheering Fans), for att blocking def from where they stand. */
+export function blockDice(state: MatchState, attId: string, defId: string, attSt?: number): { n: 1 | 2 | 3; chooser: Coach } {
     const att = state.players[attId] as Player, def = state.players[defId] as Player;
-    const sa = att.st + assists(state, att.team, def, att, def);
+    const fans = (t: Coach) => (state.fansBonus === t || state.fansBonus === 'both' ? 1 : 0);
+    const sa = (attSt ?? att.st) + assists(state, att.team, def, att, def) + fans(att.team);
     const sd = def.st + assists(state, def.team, att, att, def);
     const n = sa === sd ? 1 : sa > sd ? (sa > 2 * sd ? 3 : 2) : (sd > 2 * sa ? 3 : 2);
     return { n, chooser: sd > sa ? def.team : att.team };
