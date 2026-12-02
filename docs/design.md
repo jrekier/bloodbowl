@@ -11,6 +11,13 @@
 ## Look: "Floodlit"
 Dark stadium ground (#0B0F0D / #151B18 / #1E2622), crisp turf (#2D6A39), team colours carry the screen, one accent — referee gold #F5C518 — for "your move". Barlow Condensed for scores and names, Inter for everything read. v1 pixel sprites kept, drawn at whole-pixel scale. Mockups: https://claude.ai/artifact/X6X8v45u5NjkkjQdctuMYS
 
+## Interaction
+- **The board is the menu.** Tap/click a player: reachable squares light up (plain = free, red tint = marked so leaving needs a dodge, dashed = rush), adjacent enemies show a block-dice badge ("1D", "2D them"). Tap a square to plan a move; tap an adjacent enemy to block.
+- **Your v1 wheel declares actions**, restyled: only legal actions, Special layer, colour coding kept (red block/blitz, purple special, orange Desperate Measures, teal prayers). Opens on long-press / right-click, plus a tap on the already-selected player. Hint for the first games. Desktop: keyboard shortcuts per slice (B, Z, F, S…).
+- **Plan, then go.** A planned route shows every roll and the odds with and without a team reroll; nothing moves until Go (Enter on desktop). Hovering previews on desktop.
+- **Prompts stay out of the pitch.** Reroll offers, block dice, push and follow-up appear in a bottom sheet on phones and in the side panel on desktop; the die that failed is shown on the pitch.
+- **Desktop** lays the pitch horizontally (BB7 20×11, BB2025 26×15) with a side panel for the player card, prompts and match log.
+
 ## Stack
 - **TypeScript monorepo** (pnpm workspaces):
   - `packages/rules` — the rules kernel. Pure TS, zero dependencies, no I/O. Runs on server, in tests, and in a Web Worker for hot-seat.
