@@ -55,18 +55,25 @@ replay(setup, log)                             → MatchState
 - Triggers: your turn; a prompt needs you; opponent sent a message; match finished; new fixture / deadline approaching.
 - iOS: only once the app is **added to the Home Screen** from Safari (iOS 16.4+), EU included. Onboarding walks people through it.
 
-## Leagues & team management
-- `users`, `teams`, `team_players`, `team_snapshots` (frozen at kickoff — the match plays from this), `player_history`.
-- `leagues` (ruleset; clock, inducement and prize rules), `seasons`, `league_members`, `fixtures`, standings from results.
-- **Post-game sequence** driven by match events: winnings, dedicated fans, SPP + MVP, advancements, lasting injuries/deaths, firing, hiring, treasury. Writes a new team version.
-- Friendlies use the same pipeline with an optional "don't update team" switch. Pre-match: CTV, petty cash, inducements.
+## Leagues & team management — flexible by design
+Principle: **the app proposes, people decide.** Anything the app works out (SPP, injuries, winnings, standings, even a match result) can be corrected by hand, quickly, and every correction is visible.
+
+- **One ledger per team.** A team's current state is not edited in place: it is the fold of an append-only list of `team_entries` — `{ kind, payload, source, author, reason, at }`. Kinds: hire, fire, retire, spp, advancement, injury, recovery, treasury, rerolls, staff, rename, *adjust* (any field). `source` is `match:<id>`, `league:<id>` or `manual`.
+  - A manual edit in the UI ("Jorgen actually has Guard", "+20k treasury, prize from the cup") is one entry with a reason. Nothing is lost: undoing an edit is another entry, and the team page shows the history.
+  - The post-game sequence writes **proposed** entries; both coaches can edit them before confirming, and a commissioner can reopen a confirmed post-game.
+- **Results are separate from games.** `results` hold what the league counts (score, casualties, MVP, SPP awards, concession). A digital match fills one in automatically; a commissioner can amend it without touching the game log; and a **game played on the tabletop** can be entered by hand — same pipeline, same post-game sequence.
+- **League rules are data with house-rule overrides**: turn clock, inducement list and prices, petty cash, SPP values, prize money, star players allowed, roster limits on/off. v1's "the coaches' business" stance stays available as a setting.
+- **Standings are computed**, never stored as truth: results + ledger adjustments (points penalties, bonuses, forfeits) → table. Changing a result re-computes everything.
+- **Roles**: commissioner(s) can edit anything in their league; coaches edit their own team freely in a *relaxed* league or propose changes for approval in a *strict* one. Every change carries an author.
+- **Fixing a live match**: corrections are explicit `adjust` actions in the match log (place a player, set a status, give back a reroll, move the ball) — allowed when both coaches agree or the commissioner applies them, and shown in the play-by-play. This replaces v1's hidden debug messages: same power, but logged and honest.
+- Tables: `users`, `teams`, `team_entries`, `team_snapshots` (frozen at kickoff — the match plays from this), `leagues`, `league_rules`, `seasons`, `league_members` (role), `fixtures`, `matches`, `match_actions`, `results`, `result_amendments`.
 
 ## Milestones
-1. **Kernel skeleton** — done except the browser hot-seat: see README for what is in.
+1. **Kernel skeleton + hot-seat** — done: see README for what is in.
 2. Online: server match runner, WebSocket, views per coach, resumable matches.
 3. Async + turn clock + reaction policies + web push / PWA.
 4. Remaining skills, toss/set-up/kick-off table, passing, hand-off, foul, special actions, inducements — v1 engine as the reference, each with forced-dice tests.
-5. Teams, snapshots, post-game sequence.
+5. Teams on the ledger, snapshots, post-game sequence with editable proposals, manual results, match `adjust` actions.
 6. Leagues, fixtures, standings.
 7. BB2025 ruleset + desktop/tablet layout.
 

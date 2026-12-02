@@ -1,0 +1,125 @@
+// Hot-seat match runner: plays both sides in this browser, saving the match as
+// setup + action log (exactly what the server will store later), so a reload
+// resumes by replaying it.
+
+import {
+    apply, awaiting, legalActions, newMatch,
+    type Action, type GameEvent, type LoggedAction, type MatchSetup, type MatchState,
+} from '@bb/rules';
+import { useCallback, useState } from 'react';
+import { ROSTERS, toTeamDef } from './teams';
+import { describe, type LogLine } from './text';
+
+export interface Game {
+    setup: MatchSetup;
+    homeKey: string;
+    awayKey: string;
+    state: MatchState;
+    log: LoggedAction[];
+    lines: LogLine[];
+    /** Planned actions still to send (the rest of a route after a reroll prompt, say). */
+    queue: Action[];
+    lastEvents: GameEvent[];
+}
+
+const STORAGE = 'bb.hotseat.v1';
+
+const canon = (v: unknown): string => JSON.stringify(v, (_k, val) =>
+    val && typeof val === 'object' && !Array.isArray(val)
+        ? Object.fromEntries(Object.entries(val).sort(([a], [b]) => (a < b ? -1 : 1))) : val);
+
+export function isLegal(state: MatchState, action: Action): boolean {
+    const w = awaiting(state);
+    if (!w) return false;
+    const k = canon(action);
+    return legalActions(state, w.coach).some(a => canon(a) === k);
+}
+
+function lines(events: GameEvent[], state: MatchState): LogLine[] {
+    return events.map(e => describe(e, state)).filter((l): l is LogLine => l !== null);
+}
+
+function step(g: Game, action: Action): Game {
+    const w = awaiting(g.state)!;
+    const { state, events } = apply(g.state, w.coach, action);
+    return {
+        ...g, state,
+        log: [...g.log, { coach: w.coach, action }],
+        lines: [...g.lines, ...lines(events, state)].slice(-300),
+        lastEvents: [...g.lastEvents, ...events],
+    };
+}
+
+/** Send queued actions while they stay legal; stop (keeping the rest) at a prompt. */
+function drain(g: Game): Game {
+    let cur = g;
+    while (cur.queue.length) {
+        const [next, ...rest] = cur.queue as [Action, ...Action[]];
+        if (!isLegal(cur.state, next)) {
+            const top = cur.state.stack[cur.state.stack.length - 1];
+            // A prompt is waiting: keep the route for afterwards. Otherwise the plan is stale.
+            const promptOpen = top && top.kind !== 'turn' && top.kind !== 'activation';
+            return promptOpen ? cur : { ...cur, queue: [] };
+        }
+        cur = step({ ...cur, queue: rest }, next);
+    }
+    return cur;
+}
+
+function save(g: Game | null) {
+    try {
+        if (!g) localStorage.removeItem(STORAGE);
+        else localStorage.setItem(STORAGE, JSON.stringify({ setup: g.setup, homeKey: g.homeKey, awayKey: g.awayKey, log: g.log }));
+    } catch { /* private mode etc. — the game just won't survive a reload */ }
+}
+
+function restore(): Game | null {
+    try {
+        const raw = localStorage.getItem(STORAGE);
+        if (!raw) return null;
+        const { setup, homeKey, awayKey, log } = JSON.parse(raw) as { setup: MatchSetup; homeKey: string; awayKey: string; log: LoggedAction[] };
+        const start = newMatch(setup);
+        let g: Game = { setup, homeKey, awayKey, state: start.state, log: [], lines: lines(start.events, start.state), queue: [], lastEvents: [] };
+        for (const { action } of log) g = step(g, action);
+        return { ...g, lastEvents: [] };
+    } catch {
+        return null;
+    }
+}
+
+function randomSeed() {
+    const a = new Uint32Array(2);
+    crypto.getRandomValues(a);
+    return `${a[0]!.toString(36)}${a[1]!.toString(36)}`;
+}
+
+export function useHotseat() {
+    const [game, setGame] = useState<Game | null>(() => restore());
+
+    const update = useCallback((f: (g: Game) => Game) => {
+        setGame(g => {
+            if (!g) return g;
+            const next = f({ ...g, lastEvents: [] });
+            save(next);
+            return next;
+        });
+    }, []);
+
+    const start = useCallback((homeKey: string, awayKey: string) => {
+        const home = ROSTERS.find(r => r.key === homeKey)!, away = ROSTERS.find(r => r.key === awayKey)!;
+        const setup: MatchSetup = { seed: randomSeed(), home: toTeamDef(home), away: toTeamDef(away) };
+        const s = newMatch(setup);
+        const g: Game = { setup, homeKey, awayKey, state: s.state, log: [], lines: lines(s.events, s.state), queue: [], lastEvents: s.events };
+        save(g);
+        setGame(g);
+    }, []);
+
+    /** Answer a prompt or take a single action, then carry on with any queued route. */
+    const act = useCallback((a: Action) => update(g => (isLegal(g.state, a) ? drain(step(g, a)) : g)), [update]);
+    /** Run a planned sequence (activate → steps → block…). */
+    const run = useCallback((actions: Action[]) => update(g => drain({ ...g, queue: actions })), [update]);
+    const clearQueue = useCallback(() => update(g => ({ ...g, queue: [] })), [update]);
+    const quit = useCallback(() => { save(null); setGame(null); }, []);
+
+    return { game, start, act, run, clearQueue, quit };
+}

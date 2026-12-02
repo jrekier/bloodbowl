@@ -1,0 +1,70 @@
+// The v1 action wheel, in Floodlit: donut slices sized to the number of legal
+// actions, a centre that closes it, kept inside the pitch.
+
+export interface WheelItem {
+    key: string;
+    label: string;
+    accent: string;
+    fill?: string;
+    icon: string;            // svg path
+    shortcut?: string;
+    onPick: () => void;
+}
+
+export const ICONS = {
+    block: 'M5 5l14 14M19 5L5 19',
+    blitz: 'M13 3L5 13h6l-1 8 8-10h-6z',
+    foul: 'M7 20l3-9 4 3 3-11',
+    special: 'M12 3l2.5 6 6.5.5-5 4.2 1.6 6.3L12 16.6 6.4 20l1.6-6.3-5-4.2 6.5-.5z',
+    stop: 'M7 7h10v10H7z',
+    back: 'M10 6l-6 6 6 6M4 12h16',
+};
+
+interface Props {
+    cx: number; cy: number;          // centre in pitch pixels
+    bounds: { w: number; h: number };
+    items: WheelItem[];
+    onClose: () => void;
+    radius?: number;
+}
+
+export function Wheel({ cx, cy, bounds, items, onClose, radius = 108 }: Props) {
+    const ri = Math.round(radius * 0.36), ro = radius;
+    const x = Math.max(ro, Math.min(bounds.w - ro, cx)), y = Math.max(ro, Math.min(bounds.h - ro, cy));
+    const n = items.length;
+    const sweep = (2 * Math.PI) / n, gap = n > 1 ? 0.045 : 0;
+    const C = ro + 2, W = 2 * C;
+    const pt = (r: number, a: number) => [C + r * Math.cos(a), C + r * Math.sin(a)] as const;
+
+    return (
+        <div className="wheel-layer" onPointerDown={e => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}
+             onPointerUp={e => e.stopPropagation()} onContextMenu={e => { e.preventDefault(); onClose(); }}>
+            <div style={{ position: 'absolute', left: x - C, top: y - C, width: W, height: W }}>
+                <svg width={W} height={W} viewBox={`0 0 ${W} ${W}`} aria-hidden="true" style={{ position: 'absolute', inset: 0 }}>
+                    {items.map((it, i) => {
+                        const a0 = -Math.PI / 2 + i * sweep + gap / 2, a1 = a0 + sweep - gap;
+                        const large = a1 - a0 > Math.PI ? 1 : 0;
+                        if (n === 1) return <circle key={it.key} cx={C} cy={C} r={(ri + ro) / 2} fill="none" stroke={it.fill ?? '#1A211E'} strokeWidth={ro - ri} />;
+                        const [x0, y0] = pt(ro, a0), [x1, y1] = pt(ro, a1), [x2, y2] = pt(ri, a1), [x3, y3] = pt(ri, a0);
+                        return <path key={it.key} d={`M${x0} ${y0}A${ro} ${ro} 0 ${large} 1 ${x1} ${y1}L${x2} ${y2}A${ri} ${ri} 0 ${large} 0 ${x3} ${y3}Z`}
+                                     fill={it.fill ?? '#1A211E'} stroke={it.accent} strokeOpacity={0.55} strokeWidth={1.5} />;
+                    })}
+                    <circle cx={C} cy={C} r={ri - 4} fill="rgba(11,15,13,.88)" stroke="rgba(255,255,255,.18)" />
+                </svg>
+                {items.map((it, i) => {
+                    const mid = -Math.PI / 2 + (i + 0.5) * sweep;
+                    const [lx, ly] = n === 1 ? [C, C - (ri + ro) / 2] : pt((ri + ro) / 2, mid);
+                    return (
+                        <button key={it.key} className="wheel-btn" style={{ left: lx - 36, top: ly - 30 }} onClick={it.onPick}>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={it.accent} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={it.icon} /></svg>
+                            <span>{it.label}{it.shortcut && <kbd className="mini">{it.shortcut}</kbd>}</span>
+                        </button>
+                    );
+                })}
+                <button className="wheel-close" aria-label="Close" style={{ left: C - 18, top: C - 18 }} onClick={onClose}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
+            </div>
+        </div>
+    );
+}

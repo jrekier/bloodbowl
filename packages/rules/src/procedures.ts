@@ -7,10 +7,11 @@
 // reference, so the whole stack serialises as JSON.
 
 import {
-    BB7, DIRS, adjacent, assists, endZoneRow, has, isStanding, markers,
+    BB7, DIRS, adjacent, endZoneRow, has, isStanding, markers,
     neighbours, onPitch, playerAt, sqEq,
 } from './board.js';
 import { roll, type Ctx } from './rng.js';
+import { blockDice } from './planner.js';
 import {
     other, type Action, type ActivationFrame, type BlockFace, type BlockFrame, type BounceFrame,
     type Coach, type FollowUpFrame, type Frame, type KnockDownFrame, type MatchState,
@@ -267,7 +268,7 @@ const Step: Proc<StepFrame> = {
                 const tz = markers(s, f.to, enemy).length;
                 const tackled = markers(s, f.from, enemy).some(e => has(e, 'Tackle'));
                 f.phase = 'dodge';
-                pushFrame(s, newRoll('dodge', p, p.ag, -tz, tackled));
+                pushFrame(s, newRoll('dodge', p, p.ag, 0 - tz, tackled));
                 return 'go';
             }
             case 'dodge':
@@ -280,7 +281,7 @@ const Step: Proc<StepFrame> = {
                 ctx.events.push({ e: 'move', player: p.id, from: f.from, to: f.to });
                 if (looseBallAt(s, f.to)) {
                     f.phase = 'pickup';
-                    pushFrame(s, newRoll('pickup', p, p.ag, -markers(s, f.to, enemy).length));
+                    pushFrame(s, newRoll('pickup', p, p.ag, (0 - markers(s, f.to, enemy).length)));
                     return 'go';
                 }
                 popFrame(s, f);
@@ -442,7 +443,7 @@ function arrive(s: MatchState, ctx: Ctx, f: BounceFrame, to: Sq): StepResult {
         f.phase = 'catch';
         f.catcherId = occ.id;
         f.from = { ...to };
-        pushFrame(s, newRoll('catch', occ, occ.ag, -markers(s, to, other(occ.team)).length));
+        pushFrame(s, newRoll('catch', occ, occ.ag, 0 - markers(s, to, other(occ.team)).length));
         return 'go';
     }
     if (occ) { f.from = { ...to }; f.throwIn = false; return 'go'; }   // bounces off a prone player
@@ -499,10 +500,8 @@ const Block: Proc<BlockFrame> = {
                 att.moveUsed += 1; f.phase = 'roll';
                 return 'go';
             case 'roll': {
-                const sa = att.st + assists(s, att.team, def, att, def);
-                const sd = def.st + assists(s, def.team, att, att, def);
-                const n = sa === sd ? 1 : sa > sd ? (sa > 2 * sd ? 3 : 2) : (sd > 2 * sa ? 3 : 2);
-                f.chooser = sd > sa ? def.team : att.team;
+                const { n, chooser } = blockDice(s, att.id, def.id);
+                f.chooser = chooser;
                 f.dice = Array.from({ length: n }, () => FACES[roll(s, ctx) - 1]!);
                 ctx.events.push({ e: 'blockDice', att: att.id, def: def.id, dice: [...f.dice], chooser: f.chooser });
                 const canReroll = !f.rerolled && teamRerollAvailable(s, att.team);

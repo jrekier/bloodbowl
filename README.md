@@ -9,7 +9,7 @@ over days; leagues. Design: [docs/design.md](docs/design.md).
 packages/
   rules/   the rules kernel — pure TypeScript, no I/O, no dependencies
   server/  (next) HTTP + WebSocket, auth, lobby, leagues, match runner, push
-  web/     (next) PWA client
+  web/     the client — hot-seat for now (Vite + React)
 ```
 
 ## Rules kernel in one paragraph
@@ -25,9 +25,12 @@ strips it). Tests can force dice.
 
 ```sh
 pnpm install
+pnpm dev         # hot-seat game at http://localhost:5173 (phone: vertical pitch; desktop: sideways + side panel)
 pnpm test        # vitest, includes full random games replayed bit-for-bit
 pnpm typecheck
 ```
+
+The hot-seat game saves itself in the browser as setup + action log; reload and it carries on.
 
 ## Milestone 1 status
 
@@ -37,8 +40,12 @@ block dice (assists, who chooses, rerolls), push incl. chain pushes and the
 crowd, follow-up, armour / injury, turnovers, touchdowns. Skills: Block,
 Dodge, Tackle, Sure Hands, Sure Feet, Catch, Mighty Blow, Thick Skull, Stunty.
 
+UI: tap/click a player to see where he can go (red outline = marked, dashed = rush), plan a route with its odds, tap an opponent to block (badge shows the dice), tap again / long-press / right-click for your wheel, prompts for rerolls, block dice, pushes and follow-ups. Desktop keys: Enter, Esc, E, B, Z, 1–3, R, A.
+
 Placeholders: coin toss, set-up and kick-off (players return to a fixed
 formation and the ball is placed in the receiver's half).
+
+Skills in the rosters that aren't wired yet (Bone Head, Really Stupid, Loner, Pro, …) are shown but have no effect.
 
 Not yet: passing, hand-off, foul, kick-off table, KO recovery, apothecary,
 the rest of the skills, inducements, BB2025.
