@@ -89,7 +89,7 @@ const Turf = memo(function Turf({ cell, o, home, away }: { cell: number; o: Orie
 const SPRITES = { blood: 6, goo: 3, divot: 4 } as const;
 
 /** A human Lineman's sprite (26 px tall) is drawn at SCALE of a square; everyone else in proportion. */
-const REF_H = 26, REF_W = 25, SCALE = 0.82, MAX_W = 1.06;
+const REF_H = 26, SCALE = 0.82, MAX_W = 1.06;
 
 /** The mess the match leaves behind: divots, blood, the odd puddle of Troll vomit. */
 function ScarLayer({ scars, cell, o }: { scars: Scar[]; cell: number; o: Orientation }) {
@@ -169,14 +169,12 @@ export function Pitch(p: Props) {
                 const down = pl.state === 'prone' || pl.state === 'stunned';
                 // One scale for everyone, so an Ogre stands a head taller than a Lineman and a Goblin shorter.
                 const nh = r ? Math.max(r.sprite.base.h, r.sprite.armour.h) : REF_H;
-                const nw = r ? Math.max(r.sprite.base.w, r.sprite.armour.w) : REF_W;
+                const nw = r ? Math.max(r.sprite.base.w, r.sprite.armour.w) : 25;
                 // …but never much wider than its square, so nobody disappears behind a Troll.
                 const k = Math.min(SCALE / REF_H, MAX_W / nw);
                 const h = cell * k * nh;
-                const bw = Math.min(cell * 0.95, cell * 0.72 * (nw / REF_W));
                 return (
                     <div key={pl.id} className="token" style={{ left, top, width: cell, height: cell, opacity: p.dimmed.has(pl.id) ? 0.5 : 1 }}>
-                        <span className="token-base" style={{ background: css(p.colours[pl.team]), left: (cell - bw) / 2, right: 'auto', width: bw }} />
                         {url
                             ? <img className="px" src={url} alt={pl.name} style={{ height: h, transform: down ? `rotate(${pl.state === 'stunned' ? -90 : 90}deg)` : undefined, filter: down ? 'saturate(.5) brightness(.85)' : undefined }} />
                             : <span className="token-fallback" style={{ background: css(p.colours[pl.team]) }}>{pl.name[0]}</span>}
