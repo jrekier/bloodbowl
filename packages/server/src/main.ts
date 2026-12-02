@@ -19,7 +19,10 @@ import { Store, type StoredMatch } from './store.js';
 const PORT = Number(process.env.PORT ?? 8787);
 const here = fileURLToPath(new URL('.', import.meta.url));
 const WEB_DIST = resolve(process.env.WEB_DIST ?? join(here, '../../web/dist'));
-const store = new Store(process.env.DB_PATH ?? join(here, '../data/bloodbowl.db'));
+// Where matches are kept: DB_PATH if set, else on a Railway volume if one is mounted, else next to the code.
+const DB = process.env.DB_PATH
+    ?? (process.env.RAILWAY_VOLUME_MOUNT_PATH ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'bloodbowl.db') : join(here, '../data/bloodbowl.db'));
+const store = new Store(DB);
 
 // ── live matches (rebuilt from the log on first use) ─────────────────────
 
@@ -142,4 +145,4 @@ wss.on('connection', ws => {
     });
 });
 
-http.listen(PORT, () => console.log(`Blood Bowl server on http://localhost:${PORT} (web: ${WEB_DIST})`));
+http.listen(PORT, () => console.log(`Blood Bowl server on http://localhost:${PORT} (web: ${WEB_DIST}, matches: ${DB})`));
