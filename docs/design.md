@@ -14,7 +14,7 @@ Tongue-in-cheek medieval fantasy, and messy. Pompous heraldry and gothic letteri
 - Accents: rubric red #A3201A for primary actions (wax buttons) and the first letter of headings; gold #E0AC3A for "your move", selection and the score.
 - Type: Germania One (display: headings, names, score), IM Fell English SC (labels, chronicle turn lines), Alegreya Sans (everything read). Self-hosted via @fontsource.
 - Score bug: team-colour swallowtail banners with gold trim and an iron score plaque.
-- Pitch: textured grass, worn mud at the scrimmage lines, wobbly chalk, hatched heraldic end zones, a spiked ball. The match leaves its mark: a divot wherever a player goes down, blood where one is KO'd or hurt (from the `at` on knockedDown/injury events).
+- Pitch: a baked turf texture (tools/textures/gen.py: mown stripes, worn grass and bare earth at the scrimmage lines and midfield, straight painted lines that fade in the mud), team colours blended onto the end zones, a spiked ball. The match leaves its mark: a divot (torn turf, clod, crumbs) wherever a player goes down, blood soaked into the grass where one is KO'd or hurt, the odd puddle of vomit (sprites from the same generator, placed from the `at` on knockedDown/injury events).
 - The herald: a wax-sealed proclamation with a cheeky quip for kick-offs, touchdowns, casualties, KOs, turnovers, fumbles, interceptions, send-offs, players eaten and full time.
 - Copy plays along ("make thy move", "Shove Ugroth", "The Chronicle of this Match") but instructions stay plain.
 - v1 pixel sprites kept, drawn at whole-pixel scale.

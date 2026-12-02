@@ -59,125 +59,50 @@ const OVERLAY_STYLE: Record<Overlay['kind'], React.CSSProperties> = {
     band3:  { background: 'rgba(255,226,140,.06)' },
 };
 
-// ── the turf, drawn once per size: grass, mud, chalk, heraldic end zones ──
+// ── the turf: a baked texture (tools/textures/gen.py) with the team colours painted on the end zones ──
 
 const W = BB7.cols, H = BB7.rows;
-
-/** A hand-drawn line from a to b: wobbles a little, like it was chalked by a goblin. */
-function wobble(x0: number, y0: number, x1: number, y1: number, cell: number, seed: number) {
-    const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / (cell * 0.6)));
-    const nx = -(y1 - y0), ny = x1 - x0, len = Math.hypot(nx, ny) || 1;
-    let d = `M${x0.toFixed(1)} ${y0.toFixed(1)}`;
-    for (let i = 1; i <= n; i++) {
-        const t = i / n, j = i === n ? 0 : (hash(seed * 97 + i) - 0.5) * cell * 0.09;
-        d += `L${(x0 + (x1 - x0) * t + (nx / len) * j).toFixed(1)} ${(y0 + (y1 - y0) * t + (ny / len) * j).toFixed(1)}`;
-    }
-    return d;
-}
-
-/** An irregular blob (mud, blood, divots), radius r around (cx, cy). */
-function blob(cx: number, cy: number, r: number, seed: number, rough = 0.35, points = 11) {
-    let d = '';
-    for (let i = 0; i < points; i++) {
-        const a = (i / points) * Math.PI * 2, rr = r * (1 - rough / 2 + hash(seed * 31 + i) * rough);
-        d += `${i ? 'L' : 'M'}${(cx + Math.cos(a) * rr).toFixed(1)} ${(cy + Math.sin(a) * rr * 0.85).toFixed(1)}`;
-    }
-    return d + 'Z';
-}
+const ASSET = '/assets/pitch/';
 
 const Turf = memo(function Turf({ cell, o, home, away }: { cell: number; o: Orientation; home: string; away: string }) {
     const w = W * cell, h = H * cell;
-    const flip = o === 'h' ? 'matrix(0 1 1 0 0 0)' : undefined;     // (x, y) → (y, x): the same pitch turned sideways
-    const chalk = 'rgba(246,240,222,.86)';
-    const lines: string[] = [];
-    let seed = 1;
-    for (const row of [1, 7, 10, 13, 19]) lines.push(wobble(2, row * cell, w - 2, row * cell, cell, seed++));
-    for (const col of [2, W - 2]) lines.push(wobble(col * cell, cell, col * cell, (H - 1) * cell, cell, seed++));
-    lines.push(wobble(3, 3, w - 3, 3, cell, seed++), wobble(w - 3, 3, w - 3, h - 3, cell, seed++), wobble(w - 3, h - 3, 3, h - 3, cell, seed++), wobble(3, h - 3, 3, 3, cell, seed++));
-    const mud: string[] = [];
-    // worn ground where the scrums happen: both lines of scrimmage and midfield, mostly down the middle
-    for (let i = 0; i < 22; i++) {
-        const row = [6.6, 7.4, 10, 12.6, 13.4][i % 5]!;
-        const x = (5.5 + (hash(i * 7 + 3) - 0.5) * (i % 3 ? 5 : 8)) * cell, y = (row + (hash(i * 13 + 5) - 0.5) * 1.3) * cell;
-        mud.push(blob(x, y, cell * (0.3 + hash(i * 3 + 1) * 0.45), i + 40, 0.6, 13));
-    }
+    const vw = o === 'h' ? h : w, vh = o === 'h' ? w : h;
     const grid: string[] = [];
     for (let x = 1; x < W; x++) grid.push(`M${x * cell} 0V${h}`);
     for (let y = 1; y < H; y++) grid.push(`M0 ${y * cell}H${w}`);
-    const stripes = Array.from({ length: H / 2 }, (_, i) => <rect key={i} x={0} y={(2 * i + 1) * cell} width={w} height={cell} fill={i % 2 ? 'rgba(0,0,0,.07)' : 'rgba(255,255,200,.035)'} />);
-    const vw = o === 'h' ? h : w, vh = o === 'h' ? w : h;
     return (
-        <svg className="turf" width={vw} height={vh} viewBox={`0 0 ${vw} ${vh}`} aria-hidden="true">
-            <defs>
-                <filter id="grain" x="0" y="0" width="100%" height="100%">
-                    <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" />
-                    <feColorMatrix values="0 0 0 0 0.1  0 0 0 0 0.18  0 0 0 0 0.05  0 0 0 0.5 0" />
-                    <feComposite in2="SourceGraphic" operator="in" />
-                </filter>
-                <filter id="patchy" x="0" y="0" width="100%" height="100%">
-                    <feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="8" />
-                    <feColorMatrix values="0 0 0 0 0.42  0 0 0 0 0.45  0 0 0 0 0.16  0 0 0 0.9 -0.42" />
-                    <feComposite in2="SourceGraphic" operator="in" />
-                </filter>
-                <filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="2" /><feDisplacementMap in="SourceGraphic" scale={cell * 0.22} /></filter>
-                <filter id="chalky"><feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="1" seed="5" result="n" /><feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" /></filter>
-                <pattern id="herald-home" width={cell * 0.7} height={cell * 0.7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                    <rect width={cell * 0.35} height={cell * 0.7} fill="rgba(0,0,0,.16)" />
-                </pattern>
-                <pattern id="herald-away" width={cell * 0.7} height={cell * 0.7} patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-                    <rect width={cell * 0.35} height={cell * 0.7} fill="rgba(0,0,0,.16)" />
-                </pattern>
-            </defs>
-            <g transform={flip}>
-                <rect width={w} height={h} fill="#456F2C" />
-                {stripes}
-                <rect width={w} height={h} fill="#000" filter="url(#patchy)" />
-                <g filter="url(#rough)" opacity={0.7}>
-                    {mud.map((d, i) => <path key={i} d={d} fill={i % 4 ? '#6B4A2A' : '#4E331B'} opacity={i % 4 ? 0.7 : 0.8} />)}
+        <>
+            <img className="turf" src={`${ASSET}turf-${o}.webp`} width={vw} height={vh} alt="" draggable={false} />
+            <svg className="turf" width={vw} height={vh} viewBox={`0 0 ${vw} ${vh}`} aria-hidden="true">
+                <g transform={o === 'h' ? 'matrix(0 1 1 0 0 0)' : undefined}>
+                    <rect y={0} width={w} height={cell} fill={away} style={{ mixBlendMode: 'color' }} opacity={0.6} />
+                    <rect y={0} width={w} height={cell} fill={away} style={{ mixBlendMode: 'multiply' }} opacity={0.18} />
+                    <rect y={h - cell} width={w} height={cell} fill={home} style={{ mixBlendMode: 'color' }} opacity={0.6} />
+                    <rect y={h - cell} width={w} height={cell} fill={home} style={{ mixBlendMode: 'multiply' }} opacity={0.18} />
+                    <path d={grid.join('')} stroke="rgba(10,20,5,.2)" strokeWidth={1} />
                 </g>
-                <rect y={0} width={w} height={cell} fill={away} opacity={0.5} />
-                <rect y={0} width={w} height={cell} fill="url(#herald-away)" />
-                <rect y={h - cell} width={w} height={cell} fill={home} opacity={0.5} />
-                <rect y={h - cell} width={w} height={cell} fill="url(#herald-home)" />
-                <rect width={w} height={h} fill="#000" filter="url(#grain)" opacity={0.55} />
-                <path d={grid.join('')} stroke="rgba(20,30,10,.22)" strokeWidth={1} />
-                <g filter="url(#chalky)" fill="none" stroke={chalk} strokeWidth={Math.max(2, cell * 0.05)} strokeLinecap="round">
-                    {lines.map((d, i) => <path key={i} d={d} opacity={i === 2 ? 0.6 : i >= 7 ? 0.5 : 0.9} />)}
-                </g>
-            </g>
-        </svg>
+            </svg>
+        </>
     );
 });
 
+const SPRITES = { blood: 6, goo: 3, divot: 4 } as const;
+
 /** The mess the match leaves behind: divots, blood, the odd puddle of Troll vomit. */
 function ScarLayer({ scars, cell, o }: { scars: Scar[]; cell: number; o: Orientation }) {
-    const w = W * cell, h = H * cell;
-    const vw = o === 'h' ? h : w, vh = o === 'h' ? w : h;
     return (
-        <svg className="turf" width={vw} height={vh} viewBox={`0 0 ${vw} ${vh}`} aria-hidden="true">
-            <g transform={o === 'h' ? 'matrix(0 1 1 0 0 0)' : undefined}>
-                {scars.map(sc => {
-                    const cx = (sc.at.x + 0.5 + (hash(sc.n * 5) - 0.5) * 0.5) * cell, cy = (sc.at.y + 0.5 + (hash(sc.n * 7) - 0.5) * 0.5) * cell;
-                    if (sc.kind === 'divot') return (
-                        <g key={sc.n} opacity={0.85}>
-                            <path d={blob(cx, cy, cell * 0.3, sc.n, 0.6)} fill="#4A3019" />
-                            <path d={blob(cx + cell * 0.05, cy - cell * 0.04, cell * 0.17, sc.n + 9, 0.6)} fill="#2E1D0E" />
-                            {[0, 1, 2].map(i => <path key={i} d={blob(cx + (hash(sc.n * 11 + i) - 0.5) * cell * 0.9, cy + (hash(sc.n * 17 + i) - 0.5) * cell * 0.9, cell * 0.06, sc.n + i, 0.5, 6)} fill="#5C4024" />)}
-                        </g>
-                    );
-                    const fill = sc.kind === 'blood' ? '#7E0F0B' : '#8C9A23';
-                    return (
-                        <g key={sc.n} opacity={sc.kind === 'blood' ? 0.82 : 0.7}>
-                            <path d={blob(cx, cy, cell * 0.32, sc.n, 0.75, 14)} fill={fill} />
-                            {[0, 1, 2, 3].map(i => {
-                                const a = hash(sc.n * 23 + i) * Math.PI * 2, r = cell * (0.35 + hash(sc.n * 29 + i) * 0.3);
-                                return <circle key={i} cx={cx + Math.cos(a) * r} cy={cy + Math.sin(a) * r} r={cell * (0.03 + hash(sc.n + i) * 0.04)} fill={fill} />;
-                            })}
-                        </g>
-                    );
-                })}
-            </g>
-        </svg>
+        <div className="turf">
+            {scars.map(sc => {
+                const v = Math.floor(hash(sc.n * 7919 + 3) * SPRITES[sc.kind]);
+                const size = cell * (sc.kind === 'divot' ? 1.15 : 1.4) * (0.85 + hash(sc.n * 13) * 0.3);
+                const lx = sc.at.x + 0.5 + (hash(sc.n * 5) - 0.5) * 0.4, ly = sc.at.y + 0.5 + (hash(sc.n * 7) - 0.5) * 0.4;
+                const [px, py] = o === 'h' ? [ly * cell, lx * cell] : [lx * cell, ly * cell];
+                return (
+                    <img key={sc.n} src={`${ASSET}${sc.kind}-${v}.webp`} alt="" draggable={false}
+                         style={{ position: 'absolute', left: px - size / 2, top: py - size / 2, width: size, height: size, transform: `rotate(${Math.floor(hash(sc.n * 11) * 360)}deg)` }} />
+                );
+            })}
+        </div>
     );
 }
 
