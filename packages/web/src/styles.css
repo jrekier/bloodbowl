@@ -178,3 +178,23 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; col
 .seg button.on { background: var(--gold); color: #111; }
 .aim { display: flex; flex-direction: column; gap: 10px; }
 .aim .row b { font-family: var(--display); font-size: 20px; }
+
+.token-tag.dz { background: #6F9BFF; left: auto; right: 2px; }
+.seg.three { grid-template-columns: repeat(3, 1fr); }
+.news { padding: 10px 12px; border-radius: 10px; background: #1B2440; border: 1px solid rgba(111,155,255,.4); color: #D6E0FF; font-size: 13px; line-height: 1.4; }
+.desktop .news { margin-bottom: 0; }
+.bench { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.bench-chip { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised); text-align: left; }
+.desktop .bench-chip { background: var(--sunk); }
+.bench-chip.on { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.bench-sprite { width: 30px; height: 30px; border-radius: 7px; display: flex; align-items: center; justify-content: center; flex: none; }
+.bench-sprite img { height: 26px; }
+.bench-name { font-size: 13px; font-weight: 600; display: flex; flex-direction: column; min-width: 0; }
+.bench-name small { font-size: 11px; color: var(--faint); font-weight: 500; }
+
+.center-msg { height: 100dvh; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; }
+.conn-banner { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 40; padding: 6px 12px; border-radius: 999px; background: #2A2A12; border: 1px solid rgba(245,197,24,.5); color: var(--gold); font-size: 12px; font-weight: 600; }
+.conn-banner.err { background: #2A1416; border-color: rgba(255,90,95,.5); color: #F3C9CC; top: 40px; }
+.invite { background: var(--surface); border-radius: 14px; padding: 16px; }
+.linkbox { padding: 10px 12px; border-radius: 10px; background: var(--sunk); font: 500 13px ui-monospace, monospace; word-break: break-all; user-select: all; }
+.linkbox.mine { color: var(--faint); font-size: 12px; }

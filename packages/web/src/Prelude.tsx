@@ -1,0 +1,270 @@
+// Everything that isn't a normal turn: coin toss, set-up (and Solid Defence /
+// Quick Snap), aiming the kick, touchback, High Kick, the apothecary, Diving
+// Tackle, Animal Savagery and the kick-off "Charge!". Given the current top
+// frame, returns what to draw, what a tap means, and what the panel says.
+
+import {
+    BB7, inSetupZone, kickTargetOk, losRow, playerAt, setupErrors, sqEq, sqKey,
+    type Action, type ActivationFrame, type Coach, type KickFrame, type MatchState, type Player,
+    type RollFrame, type SetupFrame, type Sq,
+} from '@bb/rules';
+import type { ReactNode } from 'react';
+import type { Badge, Overlay } from './Pitch';
+import { spriteUrl } from './sprites';
+import { css, rosterPlayer, type RGB, type Roster } from './teams';
+import { pct } from './text';
+
+export interface PreludeArgs {
+    s: MatchState;
+    legal: Action[];
+    coach: Coach | null;                 // who is being asked
+    mine: (c: Coach) => boolean;         // may this browser answer for that coach?
+    desktop: boolean;
+    rosters: Record<Coach, Roster>;
+    colours: Record<Coach, RGB>;
+    setupSel: string | null;
+    setSetupSel: (id: string | null) => void;
+    kickTo: string | null;
+    setKickTo: (k: string | null) => void;
+    hover: string | null;
+    act: (a: Action) => void;
+    kickoffNews: string | null;
+}
+
+export interface PreludeLayer {
+    overlays: Overlay[];
+    badges: Badge[];
+    onTap: (q: Sq) => void;
+    panel: ReactNode;
+}
+
+const has = (legal: Action[], a: Action) => legal.some(x => JSON.stringify(x) === JSON.stringify(a));
+const teamName = (s: MatchState, c: Coach) => s.teams[c].name;
+
+function Waiting({ s, coach, what }: { s: MatchState; coach: Coach; what: string }) {
+    return <div className="card"><div className="h">{teamName(s, coach).toUpperCase()}</div><div className="sub">Waiting for {teamName(s, coach)} to {what}…</div></div>;
+}
+
+function Chip({ p, roster, colour, on, onClick }: { p: Player; roster: Roster; colour: RGB; on: boolean; onClick: () => void }) {
+    const r = rosterPlayer(roster, p);
+    const url = r ? spriteUrl(r.sprite, colour) : undefined;
+    return (
+        <button className={`bench-chip ${on ? 'on' : ''}`} onClick={onClick}>
+            <span className="bench-sprite" style={{ background: css(colour, 0.9) }}>{url && <img className="px" src={url} alt="" />}</span>
+            <span className="bench-name">{p.name}<small>{p.position} · ST {p.st}</small></span>
+        </button>
+    );
+}
+
+export function prelude(a: PreludeArgs): PreludeLayer | null {
+    const { s, legal } = a;
+    const top = s.stack[s.stack.length - 1];
+    if (!top || s.status === 'over') return null;
+    const overlays: Overlay[] = [];
+    const badges: Badge[] = [];
+    const news = a.kickoffNews ? <div className="news">{a.kickoffNews}</div> : null;
+
+    // ── coin toss ─────────────────────────────────────────────────────────
+    if (top.kind === 'toss') {
+        const c = top.winner;
+        return {
+            overlays, badges, onTap: () => {},
+            panel: !a.mine(c) ? <Waiting s={s} coach={c} what="choose" /> : (
+                <div className="card prompt">
+                    <div className="h">{teamName(s, c).toUpperCase()} WIN THE TOSS</div>
+                    <div className="sub">Kick off first, or receive the ball?</div>
+                    <div className="btns two">
+                        <button className="btn sec" onClick={() => a.act({ t: 'tossChoice', kick: true })}>Kick</button>
+                        <button className="btn pri" onClick={() => a.act({ t: 'tossChoice', kick: false })}>Receive</button>
+                    </div>
+                </div>
+            ),
+        };
+    }
+
+    // ── set-up, Solid Defence, Quick Snap ─────────────────────────────────
+    if (top.kind === 'setup') {
+        const f = top as SetupFrame;
+        const c = f.coach;
+        if (!a.mine(c)) return { overlays, badges, onTap: () => {}, panel: <>{news}<Waiting s={s} coach={c} what="set up" /></> };
+        const moves = legal.filter((x): x is Extract<Action, { t: 'setupMove' }> => x.t === 'setupMove');
+        const sel = a.setupSel ? s.players[a.setupSel] : undefined;
+        if (f.mode !== 'quickSnap')
+            for (let x = 0; x < BB7.cols; x++) for (let y = 0; y < BB7.rows; y++)
+                if (inSetupZone(c, { x, y })) overlays.push({ at: { x, y }, kind: y === losRow(c) ? 'band1' : 'band3' });
+        if (sel?.at) overlays.push({ at: sel.at, kind: 'sel' });
+        const targets = sel ? moves.filter(m => m.player === sel.id && m.to).map(m => m.to!) : [];
+        for (const q of targets) overlays.push({ at: q, kind: f.mode === 'quickSnap' ? 'push' : 'reach' });
+        if (f.mode === 'quickSnap')
+            for (const id of new Set(moves.map(m => m.player))) { const p = s.players[id]!; if (p.at) badges.push({ at: p.at, text: f.moved.includes(id) ? 'Moved' : 'Snap', tone: 'gold' }); }
+
+        const bench = Object.values(s.players).filter(p => p.team === c && !p.at && (p.state === 'reserve'));
+        const errors = setupErrors(s, c);
+        const left = f.limit !== undefined ? Math.max(0, f.limit - f.moved.length) : null;
+        const onTap = (q: Sq) => {
+            const occ = playerAt(s, q);
+            if (sel) {
+                const m = moves.find(x => x.player === sel.id && x.to && sqEq(x.to, q));
+                if (m) {
+                    a.act(m);
+                    // Placing from the bench: pick the next bench player straight away.
+                    const next = !sel.at ? bench.find(b => b.id !== sel.id) : undefined;
+                    a.setSetupSel(next && f.mode === 'setup' ? next.id : null);
+                    return;
+                }
+            }
+            if (occ && occ.team === c && moves.some(x => x.player === occ.id)) { a.setSetupSel(a.setupSel === occ.id ? null : occ.id); return; }
+            a.setSetupSel(null);
+        };
+        const title = f.mode === 'setup' ? 'SET UP' : f.mode === 'solidDefence' ? 'SOLID DEFENCE' : 'QUICK SNAP';
+        const hint = f.mode === 'quickSnap'
+            ? `Move up to ${left} more player${left === 1 ? '' : 's'} one square each — tap a player, then a gold square.`
+            : f.mode === 'solidDefence'
+                ? `Set up to ${left} more player${left === 1 ? '' : 's'} again — same rules as set-up.`
+                : 'Tap a player on the bench or the pitch, then a square in your half. Three must stand on the line (brighter row).';
+        return {
+            overlays, badges, onTap,
+            panel: (
+                <>
+                    {news}
+                    <div className="card prompt">
+                        <div className="row spread"><div className="h">{teamName(s, c).toUpperCase()} · {title}</div>
+                            {f.mode === 'setup' && <button className="btn sec small" onClick={() => { a.act({ t: 'setupAuto' }); a.setSetupSel(null); }}>Default formation</button>}</div>
+                        <div className="sub">{hint}</div>
+                        {f.mode !== 'quickSnap' && bench.length > 0 && (
+                            <div className="bench">{bench.map(p => <Chip key={p.id} p={p} roster={a.rosters[c]} colour={a.colours[c]} on={a.setupSel === p.id} onClick={() => a.setSetupSel(a.setupSel === p.id ? null : p.id)} />)}</div>
+                        )}
+                        {sel?.at && f.mode !== 'quickSnap' && has(legal, { t: 'setupMove', player: sel.id, to: null }) && (
+                            <button className="btn sec small" onClick={() => { a.act({ t: 'setupMove', player: sel.id, to: null }); a.setSetupSel(null); }}>Back to the bench: {sel.name}</button>
+                        )}
+                        {f.mode !== 'quickSnap' && errors.length > 0 && <div className="warn">{errors.join(' ')}</div>}
+                        <button className="btn pri" disabled={!has(legal, { t: 'setupDone' })} onClick={() => { a.act({ t: 'setupDone' }); a.setSetupSel(null); }}>Done</button>
+                    </div>
+                </>
+            ),
+        };
+    }
+
+    // ── the kick, touchback, High Kick ────────────────────────────────────
+    if (top.kind === 'kick') {
+        const f = top as KickFrame;
+        if (f.phase === 'aim') {
+            if (!a.mine(f.kicker)) return { overlays, badges, onTap: () => {}, panel: <Waiting s={s} coach={f.kicker} what="kick off" /> };
+            for (let x = 0; x < BB7.cols; x++) for (let y = 0; y < BB7.rows; y++) if (kickTargetOk(f.kicker, { x, y })) overlays.push({ at: { x, y }, kind: 'band3' });
+            const key = a.kickTo ?? (a.desktop ? a.hover : null);
+            const aim = key ? key.split(',').map(Number) as [number, number] : null;
+            const ok = aim && kickTargetOk(f.kicker, { x: aim[0], y: aim[1] });
+            if (ok && aim) {
+                overlays.push({ at: { x: aim[0], y: aim[1] }, kind: 'dest' });
+                for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) {
+                    const q = { x: aim[0] + dx, y: aim[1] + dy };
+                    if ((dx || dy) && q.x >= 0 && q.x < BB7.cols && q.y >= 0 && q.y < BB7.rows) overlays.push({ at: q, kind: 'band2' });
+                }
+            }
+            const kick = () => { if (ok && aim) { a.act({ t: 'kick', to: { x: aim[0], y: aim[1] } }); a.setKickTo(null); } };
+            return {
+                overlays, badges,
+                onTap: q => {
+                    if (!kickTargetOk(f.kicker, q)) return;
+                    if (a.desktop || a.kickTo === sqKey(q)) { a.act({ t: 'kick', to: q }); a.setKickTo(null); } else a.setKickTo(sqKey(q));
+                },
+                panel: (
+                    <div className="card prompt">
+                        <div className="h">{teamName(s, f.kicker).toUpperCase()} · KICK OFF</div>
+                        <div className="sub">Aim anywhere outside your half. The ball scatters 1–6 squares (usually 1–3), then the kick-off table is rolled.</div>
+                        <button className="btn pri" disabled={!ok} onClick={kick}>Kick{a.desktop && <kbd>Enter</kbd>}</button>
+                    </div>
+                ),
+            };
+        }
+        const receiver: Coach = f.kicker === 'home' ? 'away' : 'home';
+        if (f.phase === 'touchback' || f.phase === 'highKick') {
+            if (!a.mine(receiver)) return { overlays, badges, onTap: () => {}, panel: <>{news}<Waiting s={s} coach={receiver} what={f.phase === 'touchback' ? 'pick who gets the ball' : 'decide on the High Kick'} /></> };
+            const t = f.phase === 'touchback' ? 'touchback' : 'highKick';
+            const candidates = legal.filter((x): x is Extract<Action, { t: 'touchback' | 'highKick' }> => x.t === t && !!(x as { player: string | null }).player);
+            for (const c of candidates) { const p = s.players[c.player!]!; overlays.push({ at: p.at!, kind: 'push' }); badges.push({ at: p.at!, text: t === 'touchback' ? 'Give ball' : 'Go', tone: 'gold' }); }
+            if (f.phase === 'highKick' && f.spot) overlays.push({ at: f.spot, kind: 'dest' });
+            return {
+                overlays, badges,
+                onTap: q => { const occ = playerAt(s, q); const c = occ && candidates.find(x => x.player === occ.id); if (c) a.act(c); },
+                panel: (
+                    <>
+                        {news}
+                        <div className="card prompt">
+                            <div className="h">{f.phase === 'touchback' ? 'TOUCHBACK' : 'HIGH KICK'}</div>
+                            <div className="sub">{f.phase === 'touchback'
+                                ? `The kick went out or stayed in ${teamName(s, f.kicker)}'s half. ${teamName(s, receiver)}: tap a player to give him the ball.`
+                                : `${teamName(s, receiver)}: tap a player to run under the ball (dashed square), or leave it.`}</div>
+                            {f.phase === 'highKick' && <button className="btn sec" onClick={() => a.act({ t: 'highKick', player: null })}>Leave it</button>}
+                        </div>
+                    </>
+                ),
+            };
+        }
+        return null;
+    }
+
+    // ── apothecary ───────────────────────────────────────────────────────
+    if (top.kind === 'apothecary') {
+        const p = s.players[top.playerId]!;
+        if (!a.mine(p.team)) return { overlays, badges, onTap: () => {}, panel: <Waiting s={s} coach={p.team} what="decide on the apothecary" /> };
+        return {
+            overlays, badges, onTap: () => {},
+            panel: (
+                <div className="card prompt">
+                    <div className="h">APOTHECARY?</div>
+                    <div className="sub">{p.name} is {top.result === 'ko' ? "knocked out" : 'a casualty'}. The apothecary can patch him up once per game: he goes to the reserves instead.</div>
+                    <div className="btns two">
+                        <button className="btn sec" onClick={() => a.act({ t: 'apothecary', use: false })}>Save it</button>
+                        <button className="btn pri" onClick={() => a.act({ t: 'apothecary', use: true })}>Use apothecary</button>
+                    </div>
+                </div>
+            ),
+        };
+    }
+
+    // ── Diving Tackle ────────────────────────────────────────────────────
+    if (top.kind === 'roll' && (top.phase as string) === 'diving') {
+        const rf = top as RollFrame;
+        const dodger = s.players[rf.playerId]!;
+        const c: Coach = dodger.team === 'home' ? 'away' : 'home';
+        if (!a.mine(c)) return { overlays, badges, onTap: () => {}, panel: <Waiting s={s} coach={c} what="decide on Diving Tackle" /> };
+        for (const id of rf.divers ?? []) { const p = s.players[id]!; overlays.push({ at: p.at!, kind: 'push' }); badges.push({ at: p.at!, text: 'Dive', tone: 'gold' }); }
+        const die = rf.rolls[rf.rolls.length - 1];
+        return {
+            overlays, badges,
+            onTap: q => { const occ = playerAt(s, q); if (occ && rf.divers?.includes(occ.id)) a.act({ t: 'divingTackle', player: occ.id }); },
+            panel: (
+                <div className="card prompt">
+                    <div className="h">DIVING TACKLE?</div>
+                    <div className="sub">{dodger.name} dodged with a {die}. Diving makes it −2 — he'd fail — but your player ends up on the ground.</div>
+                    <div className="btns">
+                        {(rf.divers ?? []).map(id => <button key={id} className="btn pri" onClick={() => a.act({ t: 'divingTackle', player: id })}>Dive: {s.players[id]!.name}</button>)}
+                        <button className="btn sec" onClick={() => a.act({ t: 'divingTackle', player: null })}>Let him go</button>
+                    </div>
+                </div>
+            ),
+        };
+    }
+
+    // ── Animal Savagery ──────────────────────────────────────────────────
+    if (top.kind === 'activation' && (top as ActivationFrame).phase === 'savage') {
+        const f = top as ActivationFrame;
+        const p = s.players[f.playerId]!;
+        if (!a.mine(p.team)) return { overlays, badges, onTap: () => {}, panel: <Waiting s={s} coach={p.team} what="pick a victim" /> };
+        for (const id of f.savageTargets ?? []) { const m = s.players[id]!; overlays.push({ at: m.at!, kind: 'target' }); badges.push({ at: m.at!, text: 'Lash out', tone: 'red' }); }
+        return {
+            overlays, badges,
+            onTap: q => { const occ = playerAt(s, q); if (occ && f.savageTargets?.includes(occ.id)) a.act({ t: 'lashOut', target: occ.id }); },
+            panel: (
+                <div className="card prompt">
+                    <div className="h">ANIMAL SAVAGERY</div>
+                    <div className="sub">{p.name} loses it and lashes out at a team-mate next to him, then carries on. Pick the victim.</div>
+                    <div className="btns">{(f.savageTargets ?? []).map(id => <button key={id} className="btn sec" onClick={() => a.act({ t: 'lashOut', target: id })}>{s.players[id]!.name}</button>)}</div>
+                </div>
+            ),
+        };
+    }
+    void pct;
+    return null;
+}

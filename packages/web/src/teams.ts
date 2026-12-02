@@ -2,32 +2,11 @@
 // The kernel never sees sprites or colours; the UI looks them up by player index
 // (player id "h3" → home roster index 2).
 
-import type { Coach, TeamDef } from '@bb/rules';
-import dwarfs from './teams/team-dwarfs.json';
-import humans from './teams/team-humans.json';
-import nobility from './teams/team-imperialnobility.json';
-import orcs from './teams/team-orcs.json';
-import skaven from './teams/team-skaven.json';
+import type { Coach } from '@bb/rules';
+import { ROSTERS, toTeamDef, type RGB, type Roster, type RosterPlayer, type SpriteRef } from '@bb/shared';
 
-export type RGB = [number, number, number];
-export interface SpriteRef {
-    sheet: string;
-    base: { x: number; y: number; w: number; h: number };
-    armour: { x: number; y: number; w: number; h: number };
-    armourTrimLeft?: number;
-}
-interface RosterPlayer { name: string; pos: string; ma: number; st: number; ag: number; pa: number | null; av: number; skills: string[]; sprite: SpriteRef }
-export interface Roster { key: string; name: string; race: string; colour: RGB; awayColour: RGB; rerolls: number; players: RosterPlayer[] }
-
-const load = (key: string, j: unknown): Roster => {
-    const t = j as Omit<Roster, 'key'> & { homeColour?: RGB };
-    return { ...t, key, colour: t.homeColour ?? t.colour };
-};
-
-export const ROSTERS: Roster[] = [
-    load('humans', humans), load('orcs', orcs), load('dwarfs', dwarfs),
-    load('skaven', skaven), load('imperialnobility', nobility),
-];
+export { ROSTERS, toTeamDef };
+export type { RGB, Roster, RosterPlayer, SpriteRef };
 
 export const LOGOS: Record<string, string> = {
     humans: '/assets/logos/Human_BB2025.svg', orcs: '/assets/logos/Orc_BB2025.svg',
@@ -35,14 +14,6 @@ export const LOGOS: Record<string, string> = {
     imperialnobility: '/assets/logos/ImperialNobility_BB2025.svg',
 };
 
-export function toTeamDef(r: Roster): TeamDef {
-    return {
-        name: r.name, rerolls: r.rerolls,
-        players: r.players.map(p => ({
-            name: p.name, position: p.pos, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa ?? null, av: p.av, skills: p.skills,
-        })),
-    };
-}
 
 /** Colours for a fixture: home keeps its colour; away switches to its away kit on a clash. */
 export function kitColours(home: Roster, away: Roster): Record<Coach, RGB> {

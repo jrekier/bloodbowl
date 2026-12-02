@@ -9,14 +9,25 @@ import {
     type MoveOption, type PassFrame, type Player, type PushFrame, type RollFrame, type Sq,
 } from '@bb/rules';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { useHotseat } from './hotseat';
+import type { LogLine as LL } from './text';
 import { Pitch, pitchSize, toPx, type Badge, type Overlay } from './Pitch';
 import { spriteUrl } from './sprites';
 import { css, kitColours, LOGOS, rosterPlayer, ROSTERS, type Roster } from './teams';
 import { faceLabel, neededLabel, pct, type LogLine } from './text';
 import { ICONS, Wheel, type WheelItem } from './Wheel';
+import { prelude } from './Prelude';
 
-type HS = ReturnType<typeof useHotseat>;
+/** What the match screen needs from a runner: hot-seat (local) or online (server). */
+export interface Runner {
+    game: { homeKey: string; awayKey: string; state: MatchState; lines: LL[]; news: string | null } | null;
+    act: (a: Action) => void;
+    run: (actions: Action[]) => void;
+    clearQueue: () => void;
+    quit: () => void;
+}
+type HS = Runner;
+/** Which coach(es) this browser plays: 'both' for hot-seat. */
+export type Seat = Coach | 'both' | 'spectator';
 
 interface Plan {
     label: string;
@@ -49,7 +60,7 @@ function useBox<T extends HTMLElement>() {
 const ROLL_NAME: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing' };
 const BAND = { Quick: 'band0', Short: 'band1', Long: 'band2', 'Long Bomb': 'band3' } as const;
 
-export function Match({ hs }: { hs: HS }) {
+export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const g = hs.game!;
     const s = g.state;
     const desktop = useDesktop();
@@ -74,6 +85,10 @@ export function Match({ hs }: { hs: HS }) {
     const [aimMode, setAimMode] = useState(true);          // pass / TTM: aiming (true) or moving first (false)
     const [throwTo, setThrowTo] = useState<string | null>(null);
     const [missileId, setMissileId] = useState<string | null>(null);
+    const [setupSel, setSetupSel] = useState<string | null>(null);
+    const [kickTo, setKickTo] = useState<string | null>(null);
+    const [strike, setStrike] = useState<'block' | 'stab' | 'vomit'>('block');
+    const mineC = useCallback((c: Coach) => seat === 'both' || seat === c, [seat]);
 
     const clearPlan = useCallback(() => { setDest(null); setBlitzTarget(null); hs.clearQueue(); }, [hs]);
     useEffect(() => {
@@ -84,7 +99,7 @@ export function Match({ hs }: { hs: HS }) {
 
     const sel = activation?.playerId ?? selId;
     const selP: Player | undefined = sel ? s.players[sel] : undefined;
-    const mine = !!(selP && w && selP.team === w.coach && (atTurn || atActivation));
+    const mine = !!(selP && w && selP.team === w.coach && mineC(w.coach) && (atTurn || atActivation));
     const activations = useMemo(() => legal.filter((a): a is Extract<Action, { t: 'activate' }> => a.t === 'activate' && a.player === sel), [legal, sel]);
     // Actions that belong to the declared action (throw, hand-off, foul, team-mate throw).
     const acting = !!activation && atActivation && activation.playerId === sel;
@@ -117,9 +132,13 @@ export function Match({ hs }: { hs: HS }) {
                 if (e.team !== selP.team && e.state === 'standing' && e.at && adjacent(e.at, selP.at!))
                     add(e.id, [{ t: 'activate', player: selP.id, as: 'block' }, { t: 'block', target: e.id }]);
         if (atActivation)
-            for (const a of legal) if (a.t === 'block') add(a.target, [a]);
+            for (const a of legal) {
+                if (a.t !== 'block') continue;
+                const alt = legal.find(x => x.t === strike && (x as { target: string }).target === a.target);
+                add(a.target, [alt ?? a]);
+            }
         return out;
-    }, [s, mine, selP, atTurn, atActivation, activations, legal]);
+    }, [s, mine, selP, atTurn, atActivation, activations, legal, strike]);
 
     // Blitz to a non-adjacent enemy: safest route to a square next to him, then the block.
     const blitzPlan = useCallback((targetId: string): Plan | null => {
@@ -222,7 +241,14 @@ export function Match({ hs }: { hs: HS }) {
     // ── input ────────────────────────────────────────────────────────────
     const pushFrame = top?.kind === 'push' && top.phase === 'choose' ? (top as PushFrame) : null;
 
+    const layer = prelude({
+        s, legal, coach: w?.coach ?? null, mine: mineC, desktop, rosters, colours,
+        setupSel, setSetupSel, kickTo, setKickTo, hover, act: hs.act, kickoffNews: hs.game?.news ?? null,
+    });
+
     const onSquare = (q: Sq, how: 'tap' | 'context' | 'long') => {
+        if (layer) { if (how === 'tap') layer.onTap(q); return; }
+        if (w && !mineC(w.coach)) return;
         if (wheelFor) { setWheelFor(null); return; }
         if (pushFrame) {
             const opt = pushFrame.options.find(o => sqEq(o, q));
@@ -360,6 +386,7 @@ export function Match({ hs }: { hs: HS }) {
         const d = s.players[bf.defId]?.at;
         if (d) overlays.push({ at: d, kind: 'target' });
     }
+    if (layer) { overlays.splice(0, overlays.length, ...layer.overlays); badges.splice(0, badges.length, ...layer.badges); dots.splice(0); }
     const dimmed = new Set(Object.values(s.players).filter(p => p.team === s.active && p.acted && p.id !== activation?.playerId).map(p => p.id));
 
     // ── sizing ────────────────────────────────────────────────────────────
@@ -370,12 +397,14 @@ export function Match({ hs }: { hs: HS }) {
     const size = pitchSize(orientation, cell);
 
     // Phone: keep the action in view — follow the ball at each new turn, the selected player otherwise.
-    const focus = selP?.at ?? s.ball.at;
+    const focus = top?.kind === 'setup' ? { x: 5, y: top.coach === 'home' ? 15 : 4 }
+        : top?.kind === 'kick' && top.phase === 'aim' ? { x: 5, y: top.kicker === 'home' ? 6 : 13 }
+        : selP?.at ?? s.ball.at;
     useEffect(() => {
         const el = areaRef.current;
         if (desktop || !el || !focus) return;
         el.scrollTo({ top: Math.max(0, (focus.y + 0.5) * cell - el.clientHeight / 2), behavior: 'smooth' });
-    }, [desktop, cell, s.active, s.half, focus?.y]);   // eslint-disable-line react-hooks/exhaustive-deps
+    }, [desktop, cell, s.active, s.half, focus?.y, top?.kind]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     const wheelPlayer = wheelFor ? s.players[wheelFor] : undefined;
     const wheel = wheelPlayer?.at ? (() => {
@@ -426,6 +455,14 @@ export function Match({ hs }: { hs: HS }) {
                     ) : aimMode && <div className="sub">Tap where to throw {m.name} (up to 6 squares).</div>}
                 </>
             );
+        } else if ((activation.as === 'block' || activation.as === 'blitz') && legal.some(a => a.t === 'stab' || a.t === 'vomit')) {
+            extra = (
+                <div className="seg three">
+                    <button className={strike === 'block' ? 'on' : ''} onClick={() => setStrike('block')}>Block</button>
+                    {legal.some(a => a.t === 'stab') && <button className={strike === 'stab' ? 'on' : ''} onClick={() => setStrike('stab')}>Stab</button>}
+                    {legal.some(a => a.t === 'vomit') && <button className={strike === 'vomit' ? 'on' : ''} onClick={() => setStrike('vomit')}>Vomit</button>}
+                </div>
+            );
         } else if (activation.as === 'handoff') {
             extra = <div className="sub">{s.ball.carrier === selP.id ? 'Hand-off: tap a team-mate next to him (gold).' : 'Hand-off: get the ball first.'}</div>;
         } else if (activation.as === 'foul') {
@@ -433,7 +470,9 @@ export function Match({ hs }: { hs: HS }) {
         }
     }
 
-    const panel = (
+    const panel = layer ? layer.panel : (w && !mineC(w.coach) && s.status !== 'over') ? (
+        <div className="card"><div className="h">{s.teams[w.coach].name.toUpperCase()}</div><div className="sub">Waiting for {s.teams[w.coach].name}…</div></div>
+    ) : (
         <PanelContent extra={extra}
             s={s} w={w} top={top} legal={legal} plan={plan} selP={selP} activation={activation}
             rosters={rosters} colours={colours} desktop={desktop}
@@ -444,7 +483,7 @@ export function Match({ hs }: { hs: HS }) {
 
     return (
         <div className={`match ${desktop ? 'desktop' : 'phone'}`}>
-            <ScoreBug s={s} rosters={rosters} colours={colours} desktop={desktop} onEndTurn={endTurn} canEnd={atTurn || atActivation} onQuit={hs.quit} />
+            <ScoreBug s={s} rosters={rosters} colours={colours} desktop={desktop} onEndTurn={endTurn} canEnd={(atTurn || atActivation) && !!w && mineC(w.coach)} onQuit={hs.quit} who={w?.coach ?? s.active} />
             <div className="match-body">
                 <main className="pitch-area" ref={areaRef}>
                     {area.w > 0 && (
@@ -466,9 +505,9 @@ export function Match({ hs }: { hs: HS }) {
 
 // ── pieces ───────────────────────────────────────────────────────────────
 
-function ScoreBug({ s, rosters, colours, desktop, onEndTurn, canEnd, onQuit }: {
+function ScoreBug({ s, rosters, colours, desktop, onEndTurn, canEnd, onQuit, who }: {
     s: MatchState; rosters: Record<Coach, Roster>; colours: Record<Coach, [number, number, number]>;
-    desktop: boolean; onEndTurn: () => void; canEnd: boolean; onQuit: () => void;
+    desktop: boolean; onEndTurn: () => void; canEnd: boolean; onQuit: () => void; who: Coach;
 }) {
     const side = (c: Coach) => (
         <div className={`bug-team ${c}`} style={{ background: css(colours[c]) }}>
@@ -486,9 +525,10 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, canEnd, onQuit }: {
                 {side('away')}
             </div>
             <div className="bug-info">
-                <span><b>Turn {s.turn[s.active]}</b> · Half {s.half}</span>
+                <span><b>{s.turn[s.active] ? `Turn ${s.turn[s.active]}` : 'Kick-off'}</b> · Half {s.half}</span>
                 <span className="pips">{pips.map((p, i) => <span key={i} className={`pip ${p}`} />)}</span>
-                <span className="to-play"><span className="dot-team" style={{ background: css(colours[s.active]) }} />{s.teams[s.active].name} to play</span>
+                <span className="to-play"><span className="dot-team" style={{ background: css(colours[who]) }} />{s.teams[who].name} to play</span>
+                {s.weather && desktop && <span>{s.weather}</span>}
                 {!desktop && <span className="rr">RR {s.rerolls.home}·{s.rerolls.away}</span>}
                 {desktop && canEnd && <button className="btn sec small" onClick={onEndTurn}>End turn <kbd>E</kbd></button>}
                 {desktop && <button className="link" onClick={() => { if (confirm('Abandon this match?')) onQuit(); }}>Quit</button>}
@@ -580,7 +620,8 @@ function PanelContent(props: {
         const die = rf.rolls[rf.rolls.length - 1] ?? 0;
         const need = Math.min(6, Math.max(2, rf.target - rf.mod));
         const pReroll = (7 - need) / 6;
-        const failMeans = rf.test === 'pickup' ? 'the ball bounces and your turn ends'
+        const failMeans = rf.trait ? `${n(rf.playerId)} does nothing this turn and loses his tackle zone`
+            : rf.test === 'pickup' ? 'the ball bounces and your turn ends'
             : rf.test === 'catch' ? 'the ball bounces'
             : rf.test === 'landing' ? `${n(rf.playerId)} crashes to the ground${s.ball.carrier === rf.playerId ? ', drops the ball and your turn ends' : ''}`
             : `${n(rf.playerId)} falls and your turn ends`;
@@ -589,14 +630,14 @@ function PanelContent(props: {
                 <div className="row">
                     <div className="die bad">{die}</div>
                     <div className="grow">
-                        <div className="h">{ROLL_NAME[rf.test]?.toUpperCase()} FAILED</div>
+                        <div className="h">{rf.trait ? rf.trait.toUpperCase() : ROLL_NAME[rf.test]?.toUpperCase()} FAILED</div>
                         <div className="sub">Rolled {die} · needed {need}+ · reroll succeeds {pct(pReroll)}</div>
                     </div>
                 </div>
                 <div className="warn">If you accept, {failMeans}.</div>
                 <div className="btns two">
                     <button className="btn sec" onClick={() => onAct({ t: 'reroll', use: false })}>Accept{desktop && <kbd>A</kbd>}</button>
-                    <button className="btn pri" onClick={() => onAct({ t: 'reroll', use: true })}>Team reroll · {s.rerolls[w!.coach]} left{desktop && <kbd>R</kbd>}</button>
+                    <button className="btn pri" onClick={() => onAct({ t: 'reroll', use: true })}>{rf.offer === 'Pro' ? 'Use Pro (3+ to reroll)' : `Team reroll · ${s.rerolls[w!.coach]} left`}{rf.offer !== 'Pro' && s.players[rf.playerId]?.skills.includes('Loner') ? ' · Loner 4+' : ''}{desktop && <kbd>R</kbd>}</button>
                 </div>
                 <div className="note">{teamName(w!.coach)} to decide</div>
             </div>
@@ -706,7 +747,8 @@ function PanelContent(props: {
     return (
         <>
             <div className="card">
-                <div className="h">{w ? `${teamName(w.coach).toUpperCase()} TO PLAY` : ''}</div>
+                <div className="h">{w ? `${teamName(w.coach).toUpperCase()} ${top?.kind === 'turn' && top.charge !== undefined ? '· CHARGE!' : 'TO PLAY'}` : ''}</div>
+                {top?.kind === 'turn' && top.charge !== undefined && <div className="warn">Kick-off Charge!: {top.charge} more player{top.charge === 1 ? '' : 's'} may Move or Blitz before the ball lands. End turn when done.</div>}
                 <div className="sub">Tap one of your players to see where he can go. Players who have acted are faded.</div>
                 <div className="legend">
                     <span><i className="sw reach" />Free</span><span><i className="sw marked" />Marked: dodge to leave</span><span><i className="sw rush" />Rush 2+</span>

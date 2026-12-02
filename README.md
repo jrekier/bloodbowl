@@ -32,27 +32,46 @@ pnpm typecheck
 
 The hot-seat game saves itself in the browser as setup + action log; reload and it carries on.
 
-## Milestone 1 status
+## Run it
 
-Done: procedure stack, seeded dice, action log + replay, BB7 pitch, turns and
-halves, move / rush / dodge / stand up, pick-up, bounce, throw-in, catch,
-block dice (assists, who chooses, rerolls), push incl. chain pushes and the
-crowd, follow-up, armour / injury, turnovers, touchdowns, **pass** (range
-bands, accurate / inaccurate / fumble, Pass skill and team rerolls, scatter,
-interception corridor and the defender's choice, catch at −1 after an
-inaccurate throw), **hand-off**, **foul** (assists, Dirty Player, sent off on
-doubles), **Throw Team-Mate** (Always Hungry, superb / subpar / fumble,
-scatter, landing roll, crash landings, the crowd). One Blitz, Pass, Hand-off,
-Foul and Throw Team-Mate per turn. Skills: Block, Dodge, Tackle, Sure Hands,
-Sure Feet, Catch, Pass, Mighty Blow, Dirty Player, Thick Skull, Stunty,
-Right Stuff, Throw Team-Mate, Always Hungry.
+```sh
+pnpm install
+pnpm build          # builds the web app into packages/web/dist
+pnpm start          # match server on http://localhost:8787 (serves the app too)
+```
 
-UI: tap/click a player to see where he can go (red outline = marked, dashed = rush), plan a route with its odds, tap an opponent to block (badge shows the dice), tap again / long-press / right-click for your wheel, prompts for rerolls, block dice, pushes and follow-ups. Pass / Throw Team-Mate: aim mode with range bands, odds, interceptors and catch chance. Desktop keys: Enter, Esc, E, B, Z, P, H, F, T, 1–3, R, A.
+Open http://localhost:8787, pick two teams and choose **Both on this device**
+(hot-seat, saved in the browser) or **Play a friend online** (creates a match
+and gives you a link for your opponent and one for yourself). Online matches
+are stored in `packages/server/data/bloodbowl.db` as setup + action log and
+can be resumed from either link at any time, on any device.
 
-Placeholders: coin toss, set-up and kick-off (players return to a fixed
-formation and the ball is placed in the receiver's half).
+For development: `pnpm dev:server` and `pnpm dev` (Vite on :5173 proxies
+`/api` and `/ws` to the server). For a friend outside your network, put the
+server behind any HTTPS host or tunnel; the app uses `wss://` automatically.
 
-Skills in the rosters that aren't wired yet (Bone Head, Really Stupid, Loner, Pro, …) are shown but have no effect.
+## Prototype status
 
-Not yet: arguing the call and bribes after a foul, kick-off table, KO recovery, apothecary,
-the rest of the skills, inducements, BB2025.
+A full BB7 match: coin toss, set-up (with errors shown live and a default
+formation), kick with scatter, all 11 kick-off events (Get the Ref, Riot,
+Perfect Defence, High Kick, Cheering Fans, Brilliant Coaching, Changing
+Weather, Quick Snap, Blitz/Charge!, Officious Ref, Pitch Invasion),
+touchbacks, two halves of 6 turns, KO recovery, apothecary, Regeneration,
+touchdowns and new drives, final whistle.
+
+Actions: move / rush / dodge / stand up, block and blitz (assists, who
+chooses, pushes incl. chain pushes and the crowd, follow-up), pass with range
+bands and interception, hand-off, foul (sent off on doubles), Throw
+Team-Mate. Team rerolls, Loner, Pro.
+
+Skills on the five rosters that work: Always Hungry, Animal Savagery, Block,
+Bone Head, Break Tackle, Catch, Dauntless, Dirty Player, Diving Tackle, Dodge,
+Fend, Frenzy, Give and Go, Juggernaut, Loner, Mighty Blow, No Ball, Pass,
+Prehensile Tail, Pro, Projectile Vomit, Really Stupid, Regeneration, Right
+Stuff, Secret Weapon, Sprint, Stab, Stand Firm, Strip Ball, Stunty, Sure
+Feet, Sure Hands, Tackle, Thick Skull, Throw Team-Mate, Wrestle.
+
+Simplified for now: weather is shown but has no effect; the apothecary sends
+the player to the reserves; Bodyguard, Taunt, Unsteady and Defensive do
+nothing yet. Not yet: team special rules, arguing the call, bribes, inducements,
+Pro on block dice, leagues, accounts, push notifications, BB2025.

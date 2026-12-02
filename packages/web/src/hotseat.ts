@@ -20,6 +20,17 @@ export interface Game {
     /** Planned actions still to send (the rest of a route after a reroll prompt, say). */
     queue: Action[];
     lastEvents: GameEvent[];
+    /** The latest kick-off event, shown until the receiving team's first turn ends. */
+    news: string | null;
+}
+
+export function newsFrom(prev: string | null, events: GameEvent[]): string | null {
+    let n = prev;
+    for (const e of events) {
+        if (e.e === 'kickoffEvent') n = `Kick-off: ${e.event} (${e.dice[0]}+${e.dice[1]}). ${e.detail}`;
+        if (e.e === 'driveStart' || e.e === 'turnEnd') n = null;
+    }
+    return n;
 }
 
 const STORAGE = 'bb.hotseat.v1';
@@ -47,6 +58,7 @@ function step(g: Game, action: Action): Game {
         log: [...g.log, { coach: w.coach, action }],
         lines: [...g.lines, ...lines(events, state)].slice(-300),
         lastEvents: [...g.lastEvents, ...events],
+        news: newsFrom(g.news, events),
     };
 }
 
@@ -79,7 +91,7 @@ function restore(): Game | null {
         if (!raw) return null;
         const { setup, homeKey, awayKey, log } = JSON.parse(raw) as { setup: MatchSetup; homeKey: string; awayKey: string; log: LoggedAction[] };
         const start = newMatch(setup);
-        let g: Game = { setup, homeKey, awayKey, state: start.state, log: [], lines: lines(start.events, start.state), queue: [], lastEvents: [] };
+        let g: Game = { setup, homeKey, awayKey, state: start.state, log: [], lines: lines(start.events, start.state), queue: [], lastEvents: [], news: null };
         for (const { action } of log) g = step(g, action);
         return { ...g, lastEvents: [] };
     } catch {
@@ -109,7 +121,7 @@ export function useHotseat() {
         const home = ROSTERS.find(r => r.key === homeKey)!, away = ROSTERS.find(r => r.key === awayKey)!;
         const setup: MatchSetup = { seed: randomSeed(), home: toTeamDef(home), away: toTeamDef(away) };
         const s = newMatch(setup);
-        const g: Game = { setup, homeKey, awayKey, state: s.state, log: [], lines: lines(s.events, s.state), queue: [], lastEvents: s.events };
+        const g: Game = { setup, homeKey, awayKey, state: s.state, log: [], lines: lines(s.events, s.state), queue: [], lastEvents: s.events, news: null };
         save(g);
         setGame(g);
     }, []);

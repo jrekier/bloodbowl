@@ -122,7 +122,9 @@ export function Pitch(p: Props) {
         >
             <div style={zone(0, 'away')} />
             <div style={zone(BB7.rows - 1, 'home')} />
-            <div style={line(BB7.rows / 2, true, 'rgba(255,255,255,.7)')} />
+            <div style={line(BB7.rows / 2, true, 'rgba(255,255,255,.55)')} />
+            <div style={line(7, true, 'rgba(255,255,255,.75)')} />
+            <div style={line(13, true, 'rgba(255,255,255,.75)')} />
             <div style={line(2, false, 'rgba(255,255,255,.28)')} />
             <div style={line(BB7.cols - 2, false, 'rgba(255,255,255,.28)')} />
 
@@ -146,6 +148,7 @@ export function Pitch(p: Props) {
                             ? <img className="px" src={url} alt={pl.name} style={{ height: cell * 0.86, transform: down ? `rotate(${pl.state === 'stunned' ? -90 : 90}deg)` : undefined, filter: down ? 'saturate(.5) brightness(.85)' : undefined }} />
                             : <span className="token-fallback" style={{ background: css(p.colours[pl.team]) }}>{pl.name[0]}</span>}
                         {pl.state === 'stunned' && <span className="token-tag">S</span>}
+                        {pl.distracted && <span className="token-tag dz">zz</span>}
                         {ball.carrier === pl.id && <span className="ball carried" style={{ width: cell * 0.3, height: cell * 0.3 }} />}
                     </div>
                 );

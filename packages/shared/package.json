@@ -1,0 +1,10 @@
+{
+  "name": "@bb/shared",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json", "test": "echo 'no shared tests'" },
+  "dependencies": { "@bb/rules": "workspace:*" }
+}

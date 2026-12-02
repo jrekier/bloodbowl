@@ -5,6 +5,9 @@
   "packageManager": "pnpm@10.28.0",
   "scripts": {
     "dev": "pnpm --filter @bb/web dev",
+    "dev:server": "pnpm --filter @bb/server dev",
+    "build": "pnpm --filter @bb/web build",
+    "start": "pnpm --filter @bb/server start",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
   },

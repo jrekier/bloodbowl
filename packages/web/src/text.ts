@@ -9,7 +9,7 @@ const FACE: Record<BlockFace, string> = {
 };
 export const faceLabel = (f: BlockFace) => FACE[f];
 const needed = (target: number, mod: number) => `${Math.min(6, Math.max(2, target - mod))}+`;
-const TEST: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing' };
+const TEST: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing', trait: 'Trait', pro: 'Pro' };
 
 export function describe(ev: GameEvent, s: MatchState): LogLine | null {
     const n = (id: string) => s.players[id]?.name ?? id;
@@ -21,7 +21,7 @@ export function describe(ev: GameEvent, s: MatchState): LogLine | null {
         case 'standUp': return { text: `${n(ev.player)} stands up.` };
         case 'move': return null;
         case 'roll': return {
-            text: `${TEST[ev.test]} ${needed(ev.target, ev.mod)}: rolled ${ev.die}${ev.reroll ? ` (${ev.reroll === 'team' ? 'team reroll' : ev.reroll})` : ''} — ${ev.ok ? 'made it' : 'failed'}.`,
+            text: `${ev.trait ?? TEST[ev.test]} ${needed(ev.target, ev.mod)}: rolled ${ev.die}${ev.reroll ? ` (${ev.reroll === 'team' ? 'team reroll' : ev.reroll})` : ''} — ${ev.ok ? 'made it' : 'failed'}.`,
             kind: ev.ok ? undefined : 'bad',
         };
         case 'blockDice': return { text: `${n(ev.att)} blocks ${n(ev.def)}: ${ev.dice.map(faceLabel).join(' · ')}${ev.chooser !== s.players[ev.att]?.team ? ' (defender picks)' : ''}` };
@@ -48,6 +48,20 @@ export function describe(ev: GameEvent, s: MatchState): LogLine | null {
         case 'alwaysHungry': return { text: ev.eaten ? `${n(ev.player)} gets hungry… and EATS ${n(ev.missile)}!` : ev.eatDie ? `${n(ev.player)} gets hungry; ${n(ev.missile)} squirms free (fumble).` : `${n(ev.player)} resists a snack (${ev.die}).`, kind: ev.eaten || ev.eatDie ? 'bad' : undefined };
         case 'throwMate': return { text: `${n(ev.player)} throws ${n(ev.missile)} (${ev.target}+): rolled ${ev.die} — ${ev.result}.`, kind: ev.result === 'fumble' ? 'bad' : ev.result === 'superb' ? 'good' : undefined };
         case 'crashLanding': return { text: `${n(ev.missile)} crash-lands on ${n(ev.onto)}!`, kind: 'bad' };
+        case 'toss': return ev.kick === undefined ? { text: `${team(ev.winner)} win the toss.` } : { text: `${team(ev.winner)} choose to ${ev.kick ? 'kick' : 'receive'}.` };
+        case 'weather': return { text: `Weather: ${ev.weather}.` };
+        case 'driveStart': return { text: `New drive — ${team(ev.kicker)} kick.`, kind: 'turn' };
+        case 'kick': return { text: `${team(ev.kicker)} kick: the ball scatters ${ev.dist} square${ev.dist === 1 ? '' : 's'}.` };
+        case 'kickoffEvent': return { text: `Kick-off: ${ev.event} (${ev.dice[0]}+${ev.dice[1]}). ${ev.detail}`, kind: 'good' };
+        case 'touchback': return { text: ev.player ? `Touchback: ${n(ev.player)} gets the ball.` : 'Touchback!' };
+        case 'koRecovery': return { text: `${n(ev.player)} ${ev.ok ? 'comes round' : 'is still out cold'} (${ev.die}).` };
+        case 'trait': return { text: `${n(ev.player)}: ${ev.trait} ${ev.target}+ — rolled ${ev.die}${ev.ok ? '' : ', reroll wasted'}.`, kind: ev.ok ? undefined : 'bad' };
+        case 'lashOut': return { text: `${n(ev.player)} lashes out at ${n(ev.target)}!`, kind: 'bad' };
+        case 'skill': return { text: `${n(ev.player)}: ${ev.skill}${ev.detail ? ` — ${ev.detail}` : ''}.` };
+        case 'apothecary': return { text: `The apothecary patches up ${n(ev.player)}.`, kind: 'good' };
+        case 'regeneration': return { text: `${n(ev.player)} regenerates? ${ev.die} — ${ev.ok ? 'yes, back to the reserves' : 'no'}.`, kind: ev.ok ? 'good' : undefined };
+        case 'stab': return { text: `${n(ev.player)} stabs ${n(ev.target)}!` };
+        case 'vomit': return { text: `${n(ev.player)} vomits ${ev.ok ? `on ${n(ev.target)}` : 'on himself'} (${ev.die}).` };
         case 'halfTime': return { text: 'Half time.', kind: 'turn' };
         case 'gameOver': return { text: `Full time: ${ev.score.home}–${ev.score.away}.`, kind: 'turn' };
     }

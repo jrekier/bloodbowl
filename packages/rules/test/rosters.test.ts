@@ -1,11 +1,11 @@
 // Full games with the five demo rosters (every skill they carry), from the toss to full time.
 import { describe, expect, it } from 'vitest';
 import { apply, awaiting, legalActions, newMatch, playerAt, replay, type LoggedAction, type MatchSetup, type TeamDef } from '../src/index.js';
-import dwarfs from '../../web/src/teams/team-dwarfs.json';
-import humans from '../../web/src/teams/team-humans.json';
-import nobility from '../../web/src/teams/team-imperialnobility.json';
-import orcs from '../../web/src/teams/team-orcs.json';
-import skaven from '../../web/src/teams/team-skaven.json';
+import dwarfs from '../../shared/src/teams/team-dwarfs.json';
+import humans from '../../shared/src/teams/team-humans.json';
+import nobility from '../../shared/src/teams/team-imperialnobility.json';
+import orcs from '../../shared/src/teams/team-orcs.json';
+import skaven from '../../shared/src/teams/team-skaven.json';
 
 type Raw = { name: string; rerolls: number; apothecary?: boolean; players: { name: string; pos: string; ma: number; st: number; ag: number; pa: number | null; av: number; skills: string[] }[] };
 const def = (t: Raw): TeamDef => ({
