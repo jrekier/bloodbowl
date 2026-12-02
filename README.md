@@ -38,11 +38,12 @@ Needs Node.js 22.13 or newer (the server uses Node's built-in SQLite). Nothing e
 
 ```sh
 npm install
-npm run build       # builds the web app into packages/web/dist
-npm start           # match server on http://localhost:8787 (serves the app too)
+npm start           # builds the web app, then runs the match server on http://localhost:8787
 ```
 
 Node may print "SQLite is an experimental feature": harmless.
+
+After `git pull`, run `npm install` (in case dependencies changed), then restart `npm start`; it rebuilds the app each time.
 
 Open http://localhost:8787, pick two teams and choose **Pass the device**
 (hot-seat, saved in the browser) or **Challenge a friend** (creates a match

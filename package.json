@@ -2,12 +2,20 @@
   "name": "bloodbowl",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.13" },
-  "workspaces": ["packages/rules", "packages/shared", "packages/server", "packages/web"],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "workspaces": [
+    "packages/rules",
+    "packages/shared",
+    "packages/server",
+    "packages/web"
+  ],
   "scripts": {
     "dev": "npm run dev -w @bb/web",
     "dev:server": "npm run dev -w @bb/server",
     "build": "npm run build -w @bb/web",
+    "prestart": "npm run build",
     "start": "npm start -w @bb/server",
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present"
