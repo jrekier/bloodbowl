@@ -610,7 +610,7 @@ function armourAndInjury(s: MatchState, ctx: Ctx, p: Player, opts: { bonus?: num
     const i1 = roll(s, ctx), i2 = roll(s, ctx);
     doubles ||= i1 === i2;
     const result = injuryResult(p, i1 + i2 + bonus);
-    ctx.events.push({ e: 'injury', player: p.id, dice: [i1, i2], mod: bonus, result });
+    ctx.events.push({ e: 'injury', player: p.id, dice: [i1, i2], mod: bonus, result, ...(p.at ? { at: { ...p.at } } : {}) });
     return { doubles, result };
 }
 
@@ -622,7 +622,7 @@ const KnockDown: Proc<KnockDownFrame> = {
         const hadBall = s.ball.carrier === p.id;
         if (!f.foul) {
             p.state = 'prone';
-            ctx.events.push({ e: 'knockedDown', player: p.id, by: f.byId });
+            ctx.events.push({ e: 'knockedDown', player: p.id, by: f.byId, at: square });
         }
         if (hadBall) { s.ball.carrier = null; s.ball.at = square; }
         // +1 that may go on armour or injury: Mighty Blow on a block, Dirty Player on a foul.

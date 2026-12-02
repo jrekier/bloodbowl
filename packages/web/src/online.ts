@@ -6,6 +6,7 @@
 import { awaiting, legalActions, type Action, type GameEvent, type MatchState } from '@bb/rules';
 import type { ClientMsg, MatchInfo, Seat, ServerMsg } from '@bb/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { addScars, type Scar } from './decor';
 import { newsFrom } from './hotseat';
 import { describe, type LogLine } from './text';
 
@@ -17,6 +18,8 @@ export interface OnlineGame {
     queue: Action[];
     news: string | null;
     info: MatchInfo;
+    scars: Scar[];
+    lastEvents: GameEvent[];
 }
 
 const canon = (v: unknown): string => JSON.stringify(v, (_k, val) =>
@@ -89,7 +92,7 @@ export function useOnline(matchId: string, token: string | null) {
                     setStatus('live');
                     const g: OnlineGame = {
                         homeKey: m.info.homeKey, awayKey: m.info.awayKey, info: m.info, state,
-                        lines: lines(m.events, state).slice(-300), queue: queueRef.current, news: newsFrom(null, m.events),
+                        lines: lines(m.events, state).slice(-300), queue: queueRef.current, news: newsFrom(null, m.events), scars: addScars([], m.events), lastEvents: [],
                     };
                     setGame(g);
                     pump(g, m.seat);
@@ -97,7 +100,7 @@ export function useOnline(matchId: string, token: string | null) {
                 }
                 setGame(prev => {
                     if (!prev) return prev;
-                    const g = { ...prev, state, lines: [...prev.lines, ...lines(m.events, state)].slice(-300), news: newsFrom(prev.news, m.events), queue: queueRef.current };
+                    const g = { ...prev, state, lines: [...prev.lines, ...lines(m.events, state)].slice(-300), news: newsFrom(prev.news, m.events), queue: queueRef.current, scars: addScars(prev.scars, m.events), lastEvents: m.events };
                     queueMicrotask(() => pump(g, seatRef.current));
                     return g;
                 });

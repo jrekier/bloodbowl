@@ -1,4 +1,4 @@
-// The v1 action wheel, in Floodlit: donut slices sized to the number of legal
+// The v1 action wheel, forged in iron and trimmed with gold: donut slices sized to the number of legal
 // actions, a centre that closes it, kept inside the pitch.
 
 export interface WheelItem {
@@ -43,16 +43,17 @@ export function Wheel({ cx, cy, bounds, items, onClose, radius = 108 }: Props) {
         <div className="wheel-layer" onPointerDown={e => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}
              onPointerUp={e => e.stopPropagation()} onContextMenu={e => { e.preventDefault(); onClose(); }}>
             <div style={{ position: 'absolute', left: x - C, top: y - C, width: W, height: W }}>
-                <svg width={W} height={W} viewBox={`0 0 ${W} ${W}`} aria-hidden="true" style={{ position: 'absolute', inset: 0 }}>
+                <svg width={W} height={W} viewBox={`0 0 ${W} ${W}`} aria-hidden="true" style={{ position: 'absolute', inset: 0, filter: 'drop-shadow(0 6px 8px rgba(0,0,0,.6))' }}>
                     {items.map((it, i) => {
                         const a0 = -Math.PI / 2 + i * sweep + gap / 2, a1 = a0 + sweep - gap;
                         const large = a1 - a0 > Math.PI ? 1 : 0;
-                        if (n === 1) return <circle key={it.key} cx={C} cy={C} r={(ri + ro) / 2} fill="none" stroke={it.fill ?? '#1A211E'} strokeWidth={ro - ri} />;
+                        if (n === 1) return <circle key={it.key} cx={C} cy={C} r={(ri + ro) / 2} fill="none" stroke={it.fill ?? '#2B2520'} strokeWidth={ro - ri} />;
                         const [x0, y0] = pt(ro, a0), [x1, y1] = pt(ro, a1), [x2, y2] = pt(ri, a1), [x3, y3] = pt(ri, a0);
                         return <path key={it.key} d={`M${x0} ${y0}A${ro} ${ro} 0 ${large} 1 ${x1} ${y1}L${x2} ${y2}A${ri} ${ri} 0 ${large} 0 ${x3} ${y3}Z`}
-                                     fill={it.fill ?? '#1A211E'} stroke={it.accent} strokeOpacity={0.55} strokeWidth={1.5} />;
+                                     fill={it.fill ?? '#2B2520'} stroke="#E0AC3A" strokeOpacity={0.8} strokeWidth={2} />;
                     })}
-                    <circle cx={C} cy={C} r={ri - 4} fill="rgba(11,15,13,.88)" stroke="rgba(255,255,255,.18)" />
+                    <circle cx={C} cy={C} r={ri - 4} fill="#EAD9B0" stroke="#2A1A0D" strokeWidth={2} />
+                    <circle cx={C} cy={C} r={ro + 0.5} fill="none" stroke="#2A1A0D" strokeWidth={2} />
                 </svg>
                 {items.map((it, i) => {
                     const mid = -Math.PI / 2 + (i + 0.5) * sweep;

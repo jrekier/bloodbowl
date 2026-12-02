@@ -42,7 +42,7 @@ const has = (legal: Action[], a: Action) => legal.some(x => JSON.stringify(x) ==
 const teamName = (s: MatchState, c: Coach) => s.teams[c].name;
 
 function Waiting({ s, coach, what }: { s: MatchState; coach: Coach; what: string }) {
-    return <div className="card"><div className="h">{teamName(s, coach).toUpperCase()}</div><div className="sub">Waiting for {teamName(s, coach)} to {what}…</div></div>;
+    return <div className="card"><div className="h">{teamName(s, coach)}</div><div className="sub">Waiting for {teamName(s, coach)} to {what}. Patience, noble coach.</div></div>;
 }
 
 function Chip({ p, roster, colour, on, onClick }: { p: Player; roster: Roster; colour: RGB; on: boolean; onClick: () => void }) {
@@ -71,7 +71,7 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
             overlays, badges, onTap: () => {},
             panel: !a.mine(c) ? <Waiting s={s} coach={c} what="choose" /> : (
                 <div className="card prompt">
-                    <div className="h">{teamName(s, c).toUpperCase()} WIN THE TOSS</div>
+                    <div className="h">{teamName(s, c)} win the toss!</div>
                     <div className="sub">Kick off first, or receive the ball?</div>
                     <div className="btns two">
                         <button className="btn sec" onClick={() => a.act({ t: 'tossChoice', kick: true })}>Kick</button>
@@ -116,7 +116,7 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
             if (occ && occ.team === c && moves.some(x => x.player === occ.id)) { a.setSetupSel(a.setupSel === occ.id ? null : occ.id); return; }
             a.setSetupSel(null);
         };
-        const title = f.mode === 'setup' ? 'SET UP' : f.mode === 'solidDefence' ? 'SOLID DEFENCE' : 'QUICK SNAP';
+        const title = f.mode === 'setup' ? 'Set up' : f.mode === 'solidDefence' ? 'Solid Defence' : 'Quick Snap!';
         const hint = f.mode === 'quickSnap'
             ? `Move up to ${left} more player${left === 1 ? '' : 's'} one square each — tap a player, then a gold square.`
             : f.mode === 'solidDefence'
@@ -128,7 +128,7 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
                 <>
                     {news}
                     <div className="card prompt">
-                        <div className="row spread"><div className="h">{teamName(s, c).toUpperCase()} · {title}</div>
+                        <div className="row spread"><div className="h">{teamName(s, c)} · {title}</div>
                             {f.mode === 'setup' && <button className="btn sec small" onClick={() => { a.act({ t: 'setupAuto' }); a.setSetupSel(null); }}>Default formation</button>}</div>
                         <div className="sub">{hint}</div>
                         {f.mode !== 'quickSnap' && bench.length > 0 && (
@@ -170,7 +170,7 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
                 },
                 panel: (
                     <div className="card prompt">
-                        <div className="h">{teamName(s, f.kicker).toUpperCase()} · KICK OFF</div>
+                        <div className="h">{teamName(s, f.kicker)} · Kick off</div>
                         <div className="sub">Aim anywhere outside your half. The ball scatters 1–6 squares (usually 1–3), then the kick-off table is rolled.</div>
                         <button className="btn pri" disabled={!ok} onClick={kick}>Kick{a.desktop && <kbd>Enter</kbd>}</button>
                     </div>
@@ -212,7 +212,7 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
             overlays, badges, onTap: () => {},
             panel: (
                 <div className="card prompt">
-                    <div className="h">APOTHECARY?</div>
+                    <div className="h">Summon the apothecary?</div>
                     <div className="sub">{p.name} is {top.result === 'ko' ? "knocked out" : 'a casualty'}. The apothecary can patch him up once per game: he goes to the reserves instead.</div>
                     <div className="btns two">
                         <button className="btn sec" onClick={() => a.act({ t: 'apothecary', use: false })}>Save it</button>
@@ -236,7 +236,7 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
             onTap: q => { const occ = playerAt(s, q); if (occ && rf.divers?.includes(occ.id)) a.act({ t: 'divingTackle', player: occ.id }); },
             panel: (
                 <div className="card prompt">
-                    <div className="h">DIVING TACKLE?</div>
+                    <div className="h">Diving Tackle?</div>
                     <div className="sub">{dodger.name} dodged with a {die}. Diving makes it −2 — he'd fail — but your player ends up on the ground.</div>
                     <div className="btns">
                         {(rf.divers ?? []).map(id => <button key={id} className="btn pri" onClick={() => a.act({ t: 'divingTackle', player: id })}>Dive: {s.players[id]!.name}</button>)}
@@ -258,7 +258,7 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
             onTap: q => { const occ = playerAt(s, q); if (occ && f.savageTargets?.includes(occ.id)) a.act({ t: 'lashOut', target: occ.id }); },
             panel: (
                 <div className="card prompt">
-                    <div className="h">ANIMAL SAVAGERY</div>
+                    <div className="h">Animal Savagery!</div>
                     <div className="sub">{p.name} loses it and lashes out at a team-mate next to him, then carries on. Pick the victim.</div>
                     <div className="btns">{(f.savageTargets ?? []).map(id => <button key={id} className="btn sec" onClick={() => a.act({ t: 'lashOut', target: id })}>{s.players[id]!.name}</button>)}</div>
                 </div>

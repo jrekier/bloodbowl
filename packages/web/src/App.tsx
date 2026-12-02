@@ -34,11 +34,11 @@ function Local() {
 
 function OnlineMatch({ id, token }: { id: string; token: string | null }) {
     const r = useOnline(id, token);
-    if (r.status === 'missing') return <div className="center-msg"><div className="h">No such match</div><button className="btn sec" onClick={() => go('/')}>Back</button></div>;
-    if (!r.game) return <div className="center-msg"><div className="h">Connecting…</div></div>;
+    if (r.status === 'missing') return <div className="center-msg"><div className="h">No such match. Perhaps the orcs ate it.</div><button className="btn sec" onClick={() => go('/')}>Back</button></div>;
+    if (!r.game) return <div className="center-msg"><div className="h">Summoning the teams…</div></div>;
     return (
         <>
-            {r.status === 'offline' && <div className="conn-banner">Reconnecting…</div>}
+            {r.status === 'offline' && <div className="conn-banner">The raven is lost. Sending another…</div>}
             {r.error && <div className="conn-banner err">{r.error}</div>}
             <Match hs={r} seat={r.seat === 'spectator' ? 'spectator' : r.seat} />
         </>
@@ -51,16 +51,16 @@ function Invite({ id, tokens, home, away }: { id: string; tokens: Record<Coach, 
     const name = (k: string) => ROSTERS.find(r => r.key === k)!.name;
     return (
         <div className="newmatch">
-            <header><div className="wordmark">MATCH READY<span>.</span></div><div className="sub">{name(home)} (you) v {name(away)}</div></header>
+            <header><div className="wordmark">The Gauntlet <span>is Thrown</span></div><div className="sub">{name(home)} (thee) versus {name(away)}</div></header>
             <div className="card invite">
-                <div className="pick-h">SEND THIS TO YOUR OPPONENT</div>
+                <div className="pick-h">Dispatch this to thy foe</div><div className="sub">By raven, or any messaging app.</div>
                 <div className="linkbox">{link('away')}</div>
-                <button className="btn sec" onClick={async () => { try { await navigator.clipboard.writeText(link('away')); setCopied(true); } catch { /* ignore */ } }}>{copied ? 'Copied' : 'Copy link'}</button>
+                <button className="btn sec" onClick={async () => { try { await navigator.clipboard.writeText(link('away')); setCopied(true); } catch { /* ignore */ } }}>{copied ? 'Copied!' : 'Copy the link'}</button>
                 {typeof navigator.share === 'function' && <button className="btn sec" onClick={() => navigator.share({ title: 'Blood Bowl', text: `Play me: ${name(home)} v ${name(away)}`, url: link('away') }).catch(() => {})}>Share…</button>}
-                <div className="sub">Your own link (keep it to come back to the match from any device):</div>
+                <div className="sub">Thine own link. Guard it well: it brings thee back to this match from any device.</div>
                 <div className="linkbox mine">{link('home')}</div>
             </div>
-            <button className="btn pri wide" onClick={() => go(`/m/${id}?t=${tokens.home}`)}>Go to the match</button>
+            <button className="btn pri wide" onClick={() => go(`/m/${id}?t=${tokens.home}`)}>To the pitch!</button>
         </div>
     );
 }
@@ -78,7 +78,7 @@ function NewMatch({ onStart, onOnline }: { onStart: (home: string, away: string)
             const j = await r.json() as CreateMatchResponse;
             onOnline({ ...j, home, away });
         } catch {
-            setErr('Could not reach the match server.');
+            setErr('The ravens could not reach the match server.');
         } finally { setBusy(false); }
     };
     const picker = (label: string, value: string, set: (k: string) => void, other: string) => (
@@ -99,15 +99,15 @@ function NewMatch({ onStart, onOnline }: { onStart: (home: string, away: string)
     );
     return (
         <div className="newmatch">
-            <header><div className="wordmark">BLOOD BOWL<span>.</span></div><div className="sub">BB7 · pick two teams</div></header>
-            {picker('HOME — YOU', home, setHome, away)}
-            {picker('AWAY', away, setAway, home)}
+            <header><div className="wordmark">Blood Bowl <span>Sevens</span></div><div className="sub">Seven brutes a side, one spiky ball, no mercy. Choose thy teams.</div></header>
+            {picker('Thine own team', home, setHome, away)}
+            {picker('The wretched foe', away, setAway, home)}
             <div className="btns two">
-                <button className="btn sec" onClick={() => onStart(home, away)}>Both on this device</button>
-                <button className="btn pri" disabled={busy} onClick={online}>{busy ? 'Creating…' : 'Play a friend online'}</button>
+                <button className="btn sec" onClick={() => onStart(home, away)}>Pass the device</button>
+                <button className="btn pri" disabled={busy} onClick={online}>{busy ? 'Summoning…' : 'Challenge a friend'}</button>
             </div>
             {err && <div className="warn">{err}</div>}
-            <p className="fine">Full BB7 match: coin toss, set-up, kick-off table, passing, hand-offs, fouls, Throw Team-Mate and every skill on these rosters. Team special rules (Brawlin' Brutes, Team Captain, Bribery and Corruption) are not in yet.</p>
+            <p className="fine">A full match of Sevens: coin toss, set-up, kick-off table, passing, hand-offs, fouls and the hurling of team-mates. Team special rules (Brawlin' Brutes, Team Captain, Bribery and Corruption) are still being bribed into the rulebook.</p>
         </div>
     );
 }

@@ -224,9 +224,9 @@ export type GameEvent =
     | { e: 'blockChoice'; face: BlockFace }
     | { e: 'push'; player: string; from: Sq; to: Sq | null }
     | { e: 'followUp'; player: string; to: Sq }
-    | { e: 'knockedDown'; player: string; by: string | null }
+    | { e: 'knockedDown'; player: string; by: string | null; at?: Sq }
     | { e: 'armour'; player: string; dice: [number, number]; mod: number; broken: boolean }
-    | { e: 'injury'; player: string; dice: [number, number]; mod: number; result: 'stunned' | 'ko' | 'cas'; crowd?: boolean }
+    | { e: 'injury'; player: string; dice: [number, number]; mod: number; result: 'stunned' | 'ko' | 'cas'; crowd?: boolean; at?: Sq }
     | { e: 'ballBounce'; from: Sq; to: Sq; die: number }
     | { e: 'throwIn'; from: Sq; to: Sq }
     | { e: 'ballLands'; at: Sq }

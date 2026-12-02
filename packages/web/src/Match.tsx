@@ -5,7 +5,7 @@
 import {
     adjacent, awaiting, blockDice, interceptChance, legalActions, moveOptions, passDistance, passPreview, passRange,
     playerAt, sqEq, sqKey, ttmPreview,
-    type Action, type ActivationFrame, type BlockFrame, type Coach, type MatchState,
+    type Action, type ActivationFrame, type GameEvent, type BlockFrame, type Coach, type MatchState,
     type MoveOption, type PassFrame, type Player, type PushFrame, type RollFrame, type Sq,
 } from '@bb/rules';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -16,10 +16,11 @@ import { css, kitColours, LOGOS, rosterPlayer, ROSTERS, type Roster } from './te
 import { faceLabel, neededLabel, pct, type LogLine } from './text';
 import { ICONS, Wheel, type WheelItem } from './Wheel';
 import { prelude } from './Prelude';
+import { proclaim, type Proclamation, type Scar } from './decor';
 
 /** What the match screen needs from a runner: hot-seat (local) or online (server). */
 export interface Runner {
-    game: { homeKey: string; awayKey: string; state: MatchState; lines: LL[]; news: string | null } | null;
+    game: { homeKey: string; awayKey: string; state: MatchState; lines: LL[]; news: string | null; scars: Scar[]; lastEvents: GameEvent[] } | null;
     act: (a: Action) => void;
     run: (actions: Action[]) => void;
     clearQueue: () => void;
@@ -223,15 +224,15 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         if (atTurn) {
             for (const a of legal) {
                 if (a.t !== 'activate' || a.player !== pid) continue;
-                if (a.as === 'block') items.push({ key: 'block', label: 'Block', accent: '#FF5A5F', icon: ICONS.block, shortcut: desktop ? 'B' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
-                if (a.as === 'blitz') items.push({ key: 'blitz', label: 'Blitz', accent: '#FF5A5F', icon: ICONS.blitz, shortcut: desktop ? 'Z' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
-                if (a.as === 'foul') items.push({ key: 'foul', label: 'Foul', accent: '#E0384A', icon: ICONS.foul, shortcut: desktop ? 'F' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
-                if (a.as === 'handoff') items.push({ key: 'handoff', label: 'Hand-off', accent: '#6F9BFF', icon: ICONS.handoff, shortcut: desktop ? 'H' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
-                if (a.as === 'pass') items.push({ key: 'pass', label: 'Pass', accent: '#6F9BFF', icon: ICONS.pass, shortcut: desktop ? 'P' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
-                if (a.as === 'ttm') items.push({ key: 'ttm', label: 'Throw|team-mate', accent: '#B58CFF', fill: '#221B2E', icon: ICONS.ttm, shortcut: desktop ? 'T' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
+                if (a.as === 'block') items.push({ key: 'block', label: 'Block', accent: '#F06A4F', icon: ICONS.block, shortcut: desktop ? 'B' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
+                if (a.as === 'blitz') items.push({ key: 'blitz', label: 'Blitz', accent: '#F06A4F', icon: ICONS.blitz, shortcut: desktop ? 'Z' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
+                if (a.as === 'foul') items.push({ key: 'foul', label: 'Foul', accent: '#D2281E', fill: '#2E1512', icon: ICONS.foul, shortcut: desktop ? 'F' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
+                if (a.as === 'handoff') items.push({ key: 'handoff', label: 'Hand-off', accent: '#E0AC3A', icon: ICONS.handoff, shortcut: desktop ? 'H' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
+                if (a.as === 'pass') items.push({ key: 'pass', label: 'Pass', accent: '#E0AC3A', icon: ICONS.pass, shortcut: desktop ? 'P' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
+                if (a.as === 'ttm') items.push({ key: 'ttm', label: 'Throw|team-mate', accent: '#B9D46A', fill: '#1F2614', icon: ICONS.ttm, shortcut: desktop ? 'T' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
             }
         } else if (atActivation && activation?.playerId === pid) {
-            items.push({ key: 'stop', label: 'End action', accent: '#A7B2AC', icon: ICONS.stop, onPick: () => { setWheelFor(null); clearPlan(); hs.act({ t: 'endActivation' }); } });
+            items.push({ key: 'stop', label: 'End action', accent: '#CDB27C', icon: ICONS.stop, onPick: () => { setWheelFor(null); clearPlan(); hs.act({ t: 'endActivation' }); } });
         }
         return items;
     }, [atTurn, atActivation, activation, legal, desktop, hs, clearPlan]);
@@ -471,7 +472,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     }
 
     const panel = layer ? layer.panel : (w && !mineC(w.coach) && s.status !== 'over') ? (
-        <div className="card"><div className="h">{s.teams[w.coach].name.toUpperCase()}</div><div className="sub">Waiting for {s.teams[w.coach].name}…</div></div>
+        <div className="card"><div className="h">{s.teams[w.coach].name}</div><div className="sub">{s.teams[w.coach].name} deliberate, scheme and possibly pray. Thou mayest wait.</div></div>
     ) : (
         <PanelContent extra={extra}
             s={s} w={w} top={top} legal={legal} plan={plan} selP={selP} activation={activation}
@@ -488,7 +489,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 <main className="pitch-area" ref={areaRef}>
                     {area.w > 0 && (
                         <Pitch state={s} rosters={rosters} colours={colours} orientation={orientation} cell={cell}
-                               overlays={overlays} badges={badges} dots={dots} dimmed={dimmed}
+                               overlays={overlays} badges={badges} dots={dots} dimmed={dimmed} scars={g.scars}
                                onSquare={onSquare} onHover={q => setHover(q && desktop ? sqKey(q) : null)}>
                             {wheel}
                         </Pitch>
@@ -498,6 +499,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             </div>
             {desktop && <div className="keys"><span><kbd>Click</kbd> select / move</span><span><kbd>Right-click</kbd> wheel</span><span><kbd>B</kbd> block <kbd>Z</kbd> blitz</span><span><kbd>Enter</kbd> go</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span></div>}
             {logOpen && !desktop && <div className="log-sheet" onClick={() => setLogOpen(false)}><Log lines={g.lines} /></div>}
+            <Herald events={g.lastEvents} salt={g.lines.length} />
             {s.status === 'over' && <GameOver s={s} onNew={hs.quit} />}
         </div>
     );
@@ -512,7 +514,7 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, canEnd, onQuit, who
     const side = (c: Coach) => (
         <div className={`bug-team ${c}`} style={{ background: css(colours[c]) }}>
             <img src={LOGOS[rosters[c].key]} alt="" className="logo" />
-            <span className="bug-name">{s.teams[c].name.toUpperCase()}</span>
+            <span className="bug-name">{s.teams[c].name}</span>
             {desktop && <span className="bug-rr">RR {s.rerolls[c]}</span>}
         </div>
     );
@@ -576,7 +578,7 @@ function PanelContent(props: {
         </button>
     );
 
-    if (s.status === 'over') return <div className="card"><div className="h">FULL TIME</div></div>;
+    if (s.status === 'over') return <div className="card"><div className="h">Full time!</div></div>;
 
     // Prompts first: they block everything else.
     if (top?.kind === 'pass' && (top as PassFrame).phase === 'offer') {
@@ -587,7 +589,7 @@ function PanelContent(props: {
                 <div className="row">
                     <div className="die bad">{die}</div>
                     <div className="grow">
-                        <div className="h">{pf.result === 'fumble' ? 'FUMBLE' : 'INACCURATE PASS'}</div>
+                        <div className="h">{pf.result === 'fumble' ? 'Fumble!' : 'A wobbly pass'}</div>
                         <div className="sub">{pf.rangeLabel} pass · rolled {die} · needed {pf.target}+</div>
                     </div>
                 </div>
@@ -603,7 +605,7 @@ function PanelContent(props: {
         const pf = top as PassFrame;
         return (
             <div className="card prompt">
-                <div className="h">INTERCEPT?</div>
+                <div className="h">Snatch it from the air?</div>
                 <div className="sub">{teamName(w!.coach)}: the ball flies past {pf.interceptors.length === 1 ? 'one of your players' : `${pf.interceptors.length} of your players`}. {pf.result === 'accurate' ? 'An accurate pass is hard to pick off.' : 'It is wobbling — a bit easier.'}</div>
                 <div className="btns">
                     {pf.interceptors.map(id => {
@@ -630,7 +632,7 @@ function PanelContent(props: {
                 <div className="row">
                     <div className="die bad">{die}</div>
                     <div className="grow">
-                        <div className="h">{rf.trait ? rf.trait.toUpperCase() : ROLL_NAME[rf.test]?.toUpperCase()} FAILED</div>
+                        <div className="h">{rf.trait ?? ROLL_NAME[rf.test]} failed!</div>
                         <div className="sub">Rolled {die} · needed {need}+ · reroll succeeds {pct(pReroll)}</div>
                     </div>
                 </div>
@@ -649,7 +651,7 @@ function PanelContent(props: {
         const offer = bf.phase === 'offer';
         return (
             <div className="card prompt">
-                <div className="h">{bf.blitz ? 'BLITZ' : 'BLOCK'} · {bf.dice.length} {bf.dice.length === 1 ? 'DIE' : 'DICE'}</div>
+                <div className="h">{bf.blitz ? 'Blitz' : 'Block'} · {bf.dice.length} {bf.dice.length === 1 ? 'die' : 'dice'}</div>
                 <div className="sub">{n(bf.attId)} vs {n(bf.defId)} — {offer ? `${teamName(s.players[bf.attId]!.team)} may reroll first` : `${teamName(chooserTeam)} choose${chooserTeam === s.players[bf.attId]!.team ? '' : ' (defender)'}`}</div>
                 <div className={`dice n${bf.dice.length}`}>
                     {bf.dice.map((f, i) => (
@@ -670,7 +672,7 @@ function PanelContent(props: {
         const pf = top as PushFrame;
         return (
             <div className="card prompt">
-                <div className="h">PUSH {n(pf.targetId).toUpperCase()}</div>
+                <div className="h">Shove {n(pf.targetId)}</div>
                 <div className="sub">{teamName(pf.chooser)}: tap one of the gold squares{pf.options.some(o => o.x < 0 || o.x > 10 || o.y < 0 || o.y > 19) ? ' — or the crowd!' : ''}.</div>
                 {pf.options.some(o => o.x < 0 || o.x > 10 || o.y < 0 || o.y > 19) && (
                     <div className="btns">{pf.options.filter(o => o.x < 0 || o.x > 10 || o.y < 0 || o.y > 19).slice(0, 1).map((o, i) =>
@@ -682,7 +684,7 @@ function PanelContent(props: {
     if (top?.kind === 'followUp') {
         return (
             <div className="card prompt">
-                <div className="h">FOLLOW UP?</div>
+                <div className="h">Follow up?</div>
                 <div className="sub">{n((top as { attId: string }).attId)} can step into the square his opponent left.</div>
                 <div className="btns two">
                     <button className="btn sec" onClick={() => onAct({ t: 'followUp', yes: false })}>Stay</button>
@@ -703,7 +705,7 @@ function PanelContent(props: {
                 {desktop && playerCard}
                 <div className="card">
                     <div className="row spread">
-                        <div className="h">{plan.label.toUpperCase()} · {plan.path.length} {plan.path.length === 1 ? 'SQUARE' : 'SQUARES'}</div>
+                        <div className="h">{plan.label} · {plan.path.length} {plan.path.length === 1 ? 'square' : 'squares'}</div>
                         {plan.targetId && <div className="sub">then block {n(plan.targetId)}</div>}
                     </div>
                     <div className="odds">
@@ -747,9 +749,9 @@ function PanelContent(props: {
     return (
         <>
             <div className="card">
-                <div className="h">{w ? `${teamName(w.coach).toUpperCase()} ${top?.kind === 'turn' && top.charge !== undefined ? '· CHARGE!' : 'TO PLAY'}` : ''}</div>
+                <div className="h">{w ? `${teamName(w.coach)}${top?.kind === 'turn' && top.charge !== undefined ? ' · Charge!' : ', make thy move'}` : ''}</div>
                 {top?.kind === 'turn' && top.charge !== undefined && <div className="warn">Kick-off Charge!: {top.charge} more player{top.charge === 1 ? '' : 's'} may Move or Blitz before the ball lands. End turn when done.</div>}
-                <div className="sub">Tap one of your players to see where he can go. Players who have acted are faded.</div>
+                <div className="sub">Tap one of thy players to see where he may go. Those who have acted are faded.</div>
                 <div className="legend">
                     <span><i className="sw reach" />Free</span><span><i className="sw marked" />Marked: dodge to leave</span><span><i className="sw rush" />Rush 2+</span>
                 </div>
@@ -766,7 +768,7 @@ function Log({ lines }: { lines: LogLine[] }) {
     useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }); }, [lines.length]);
     return (
         <div className="log" ref={ref}>
-            <div className="log-h">MATCH LOG</div>
+            <div className="log-h">The Chronicle of this Match</div>
             {lines.map((l, i) => <div key={i} className={`log-line ${l.kind ?? ''}`}>{l.text}</div>)}
         </div>
     );
@@ -777,10 +779,37 @@ function GameOver({ s, onNew }: { s: MatchState; onNew: () => void }) {
     return (
         <div className="gameover">
             <div className="card">
-                <div className="h big">FULL TIME</div>
+                <div className="h big">The Final Horn!</div>
                 <div className="final">{s.teams.home.name} {s.score.home} – {s.score.away} {s.teams.away.name}</div>
-                <div className="sub">{winner ? `${s.teams[winner].name} win.` : 'A draw.'}</div>
-                <button className="btn pri" onClick={onNew}>New match</button>
+                <div className="sub">{winner ? `${s.teams[winner].name} are victorious! Mead for all, and the apothecary for the rest.` : 'A draw. Nobody is happy, least of all the crowd.'}</div>
+                <button className="btn pri" onClick={onNew}>Another bloodbath</button>
+            </div>
+        </div>
+    );
+}
+
+/** The herald: a wax-sealed proclamation bellowed over the pitch when something remarkable happens. */
+function Herald({ events, salt }: { events: GameEvent[]; salt: number }) {
+    const [shown, setShown] = useState<(Proclamation & { k: number }) | null>(null);
+    useEffect(() => {
+        const p = proclaim(events, salt);
+        if (!p) return;
+        const k = Date.now();
+        setShown({ ...p, k });
+        const t = window.setTimeout(() => setShown(x => (x?.k === k ? null : x)), 2600);
+        return () => window.clearTimeout(t);
+    }, [events]);   // eslint-disable-line react-hooks/exhaustive-deps
+    if (!shown) return null;
+    return (
+        <div className="herald" key={shown.k} onPointerDown={() => setShown(null)}>
+            <div className={`proclamation ${shown.tone}`}>
+                <svg className="seal" viewBox="0 0 60 60" aria-hidden="true">
+                    <path d="M30 3c5 0 6 4 10 5s8-1 10 3-1 7 1 11 6 5 5 10-6 5-7 9 1 8-3 10-7-1-11 1-5 6-10 6-6-4-10-5-8 1-10-3 1-7-1-11-6-5-5-10 6-5 7-9-1-8 3-10 7 1 11-1 5-6 10-6z" />
+                    <circle cx="30" cy="30" r="15" fill="none" stroke="rgba(0,0,0,.28)" strokeWidth="2" />
+                    <path d="M30 19l3 8h8l-6 5 2 8-7-5-7 5 2-8-6-5h8z" fill="rgba(0,0,0,.28)" />
+                </svg>
+                <div className="procl-title">{shown.title}</div>
+                <div className="procl-quip">{shown.quip}</div>
             </div>
         </div>
     );

@@ -8,8 +8,16 @@
 - **Leagues**: teams that evolve between matches (SPP, advancements, injuries, treasury), fixtures, standings, history.
 - Phone-first for BB7; BB2025 targets tablet/desktop (26×15 pitch is too dense for a phone — phone gets a read/notify view and pinch-zoom as a fallback).
 
-## Look: "Floodlit"
-Dark stadium ground (#0B0F0D / #151B18 / #1E2622), crisp turf (#2D6A39), team colours carry the screen, one accent — referee gold #F5C518 — for "your move". Barlow Condensed for scores and names, Inter for everything read. v1 pixel sprites kept, drawn at whole-pixel scale. Mockups: https://claude.ai/artifact/X6X8v45u5NjkkjQdctuMYS
+## Look: "Ye Olde Sevens" (replaced "Floodlit")
+Tongue-in-cheek medieval fantasy, and messy. Pompous heraldry and gothic lettering that get muddied and bloodied.
+- Ground: dark tavern-table wood. Everything you read sits on parchment (#EAD9B0, ink #2A1A0D), with stains and the odd tankard ring.
+- Accents: rubric red #A3201A for primary actions (wax buttons) and the first letter of headings; gold #E0AC3A for "your move", selection and the score.
+- Type: Germania One (display: headings, names, score), IM Fell English SC (labels, chronicle turn lines), Alegreya Sans (everything read). Self-hosted via @fontsource.
+- Score bug: team-colour swallowtail banners with gold trim and an iron score plaque.
+- Pitch: textured grass, worn mud at the scrimmage lines, wobbly chalk, hatched heraldic end zones, a spiked ball. The match leaves its mark: a divot wherever a player goes down, blood where one is KO'd or hurt (from the `at` on knockedDown/injury events).
+- The herald: a wax-sealed proclamation with a cheeky quip for kick-offs, touchdowns, casualties, KOs, turnovers, fumbles, interceptions, send-offs, players eaten and full time.
+- Copy plays along ("make thy move", "Shove Ugroth", "The Chronicle of this Match") but instructions stay plain.
+- v1 pixel sprites kept, drawn at whole-pixel scale.
 
 ## Interaction
 - **The board is the menu.** Tap/click a player: reachable squares light up (plain = free, red tint = marked so leaving needs a dodge, dashed = rush), adjacent enemies show a block-dice badge ("1D", "2D them"). Tap a square to plan a move; tap an adjacent enemy to block.
