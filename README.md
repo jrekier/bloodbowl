@@ -24,29 +24,33 @@ come from a seeded PRNG whose state never leaves the server (`viewFor`
 strips it). Tests can force dice.
 
 ```sh
-pnpm install
-pnpm dev         # hot-seat game at http://localhost:5173 (phone: vertical pitch; desktop: sideways + side panel)
-pnpm test        # vitest, includes full random games replayed bit-for-bit
-pnpm typecheck
+npm install
+npm run dev         # hot-seat game at http://localhost:5173 (phone: vertical pitch; desktop: sideways + side panel)
+npm test            # vitest, includes full random games replayed bit-for-bit
+npm run typecheck
 ```
 
 The hot-seat game saves itself in the browser as setup + action log; reload and it carries on.
 
 ## Run it
 
+Needs Node.js 22.13 or newer (the server uses Node's built-in SQLite). Nothing else to install.
+
 ```sh
-pnpm install
-pnpm build          # builds the web app into packages/web/dist
-pnpm start          # match server on http://localhost:8787 (serves the app too)
+npm install
+npm run build       # builds the web app into packages/web/dist
+npm start           # match server on http://localhost:8787 (serves the app too)
 ```
 
-Open http://localhost:8787, pick two teams and choose **Both on this device**
-(hot-seat, saved in the browser) or **Play a friend online** (creates a match
+Node may print "SQLite is an experimental feature": harmless.
+
+Open http://localhost:8787, pick two teams and choose **Pass the device**
+(hot-seat, saved in the browser) or **Challenge a friend** (creates a match
 and gives you a link for your opponent and one for yourself). Online matches
 are stored in `packages/server/data/bloodbowl.db` as setup + action log and
 can be resumed from either link at any time, on any device.
 
-For development: `pnpm dev:server` and `pnpm dev` (Vite on :5173 proxies
+For development: `npm run dev:server` and `npm run dev` (Vite on :5173 proxies
 `/api` and `/ws` to the server). For a friend outside your network, put the
 server behind any HTTPS host or tunnel; the app uses `wss://` automatically.
 

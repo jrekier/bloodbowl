@@ -2,17 +2,18 @@
   "name": "bloodbowl",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22.13" },
+  "workspaces": ["packages/rules", "packages/shared", "packages/server", "packages/web"],
   "scripts": {
-    "dev": "pnpm --filter @bb/web dev",
-    "dev:server": "pnpm --filter @bb/server dev",
-    "build": "pnpm --filter @bb/web build",
-    "start": "pnpm --filter @bb/server start",
-    "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "dev": "npm run dev -w @bb/web",
+    "dev:server": "npm run dev -w @bb/server",
+    "build": "npm run build -w @bb/web",
+    "start": "npm start -w @bb/server",
+    "test": "npm test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
   },
   "devDependencies": {
     "typescript": "^5.6.0",
-    "vitest": "^2.1.0"
+    "vitest": "^5.1.2"
   }
 }

@@ -27,7 +27,7 @@ Tongue-in-cheek medieval fantasy, and messy. Pompous heraldry and gothic letteri
 - **Desktop** lays the pitch horizontally (BB7 20×11, BB2025 26×15) with a side panel for the player card, prompts and match log.
 
 ## Stack
-- **TypeScript monorepo** (pnpm workspaces):
+- **TypeScript monorepo** (npm workspaces):
   - `packages/rules` — the rules kernel. Pure TS, zero dependencies, no I/O. Runs on server, in tests, and in a Web Worker for hot-seat.
   - `packages/server` — HTTP + WebSocket, auth, lobby, leagues, match runner, push sender. One process.
   - `packages/web` — Vite + React UI, Canvas 2D board (reuse sprite pipeline), installable PWA with service worker.
