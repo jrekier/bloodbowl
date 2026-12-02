@@ -55,6 +55,13 @@ For development: `npm run dev:server` and `npm run dev` (Vite on :5173 proxies
 `/api` and `/ws` to the server). For a friend outside your network, put the
 server behind any HTTPS host or tunnel; the app uses `wss://` automatically.
 
+## Deploy on Railway
+
+1. New Project → Deploy from GitHub repo → `jrekier/bloodbowl`. Railway detects Node and uses `npm run build` / `npm start` as they are.
+2. Add a volume to the service, mount path `/data`. Matches are stored there (the server picks up `RAILWAY_VOLUME_MOUNT_PATH` on its own); without a volume they are lost on every deploy.
+3. Settings → Networking → Generate Domain. Optional: health check path `/api/health`.
+4. Keep it to one replica: live matches are held by the one server process.
+
 ## Prototype status
 
 A full BB7 match: coin toss, set-up (with errors shown live and a default
