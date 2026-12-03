@@ -256,7 +256,7 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .linkbox.mine { color: var(--ink3); font-size: 12px; }
 
 /* ── the herald ── */
-.herald { position: fixed; inset: 0; z-index: 25; display: flex; align-items: center; justify-content: center; pointer-events: auto; padding: 20px; }
+.herald { position: fixed; inset: 0; z-index: 25; display: flex; align-items: center; justify-content: center; pointer-events: none; padding: 20px; }
 .proclamation { position: relative; padding: 18px 34px 18px 70px; min-width: min(420px, 90vw); max-width: 92vw; border-radius: 2px;
                 box-shadow: inset 0 0 30px rgba(110,65,20,.45), 0 14px 40px rgba(0,0,0,.75);
                 clip-path: polygon(0 6%, 3% 0, 11% 4%, 22% 0, 37% 3%, 52% 0, 68% 4%, 83% 0, 97% 3%, 100% 10%, 98% 35%, 100% 62%, 98% 90%, 100% 100%, 86% 96%, 70% 100%, 55% 96%, 38% 100%, 22% 96%, 8% 100%, 0 95%, 2% 70%, 0 42%, 2% 20%);
@@ -445,3 +445,6 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .page .newmatch { padding: 0; }
 /* the tankard ring is for big sheets only; small cards get plain parchment */
 .card.parchment { background-image: radial-gradient(ellipse at 15% 8%, rgba(255,250,230,.45), transparent 45%), radial-gradient(ellipse at 90% 95%, rgba(130,75,25,.2), transparent 50%), var(--noise) !important; }
+.page .newmatch { width: 100%; max-width: 760px; align-self: center; }
+.newmatch .seg, .signin .seg { background: var(--parch) var(--noise); border-color: var(--ink3); }
+.fine a { color: var(--gold); }

@@ -2,7 +2,7 @@
 // which rolls and what chance; how many block dice and who picks. Nothing here
 // rolls dice or changes state — the coach still sends one `step` at a time.
 
-import { assists, dodgeMod, has, markers, maxRush, neighbours, playerAt, sqEq } from './board.js';
+import { assists, BB7, has, markers, maxRush, neighbours, playerAt, sqEq } from './board.js';
 import { other, type Coach, type MatchState, type Player, type Sq } from './types.js';
 
 export interface PlannedRoll {
@@ -58,6 +58,16 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
     const allowance = p.ma + maxRush(p) - used;
     const teamReroll = p.team === state.active && state.rerolls[p.team] > 0 && !state.rerollUsed[p.team];
     const loose = state.ball.carrier === null ? state.ball.at : null;
+    // Who stands where, and who marks each square, worked out once (the planner visits every square many times).
+    const W = BB7.cols;
+    const occupant: (Player | undefined)[] = new Array(W * BB7.rows);
+    const marks: Player[][] = Array.from({ length: W * BB7.rows }, () => []);
+    for (const q of Object.values(state.players)) {
+        if (!q.at) continue;
+        occupant[q.at.y * W + q.at.x] = q;
+        if (q.team === enemy && q.state === 'standing' && !q.distracted) for (const n of neighbours(q.at)) marks[n.y * W + n.x]!.push(q);
+    }
+    const markersAt = (q: Sq) => marks[q.y * W + q.x]!;
 
     let layer = new Map<string, Node>([[sqKey(p.at), {
         at: p.at, prob: 1, path: [], rolls: [], skills: [...p.usedThisTurn], carrying: state.ball.carrier === p.id, dir: -1, turns: 0, wander: 0,
@@ -67,10 +77,10 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
     for (let k = 1; k <= allowance; k++) {
         const next = new Map<string, Node>();
         for (const node of layer.values()) {
-            const fromMarkers = markers(state, node.at, enemy);
+            const fromMarkers = markersAt(node.at);
             const tackled = fromMarkers.some(e => has(e, 'Tackle'));
             for (const to of neighbours(node.at)) {
-                const occ = playerAt(state, to);
+                const occ = occupant[to.y * W + to.x];
                 if (occ && occ.id !== p.id) continue;
                 const rolls: PlannedRoll[] = [];
                 const skills = [...node.skills];
@@ -84,7 +94,8 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
                 };
                 if (used + k - 1 >= p.ma) add('rush', 2, 0, 'Sure Feet');
                 if (fromMarkers.length > 0) {
-                    const mod = dodgeMod(state, p, node.at, to);
+                    // −1 per marker where he lands (Stunty ignores those), −1 per Prehensile Tail on the square he leaves (as dodgeMod)
+                    const mod = 0 - (has(p, 'Stunty') ? 0 : markersAt(to).length) - fromMarkers.filter(e => has(e, 'Prehensile Tail')).length;
                     add('dodge', p.ag, mod, tackled ? null : 'Dodge');
                     // Break Tackle (once per turn): +1, or +2 at ST 5+.
                     if (has(p, 'Break Tackle') && !skills.includes('Break Tackle')) {
@@ -95,7 +106,7 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
                 }
                 let carrying = node.carrying;
                 if (!carrying && loose && sqEq(loose, to) && !has(p, 'No Ball')) {
-                    add('pickup', p.ag, (0 - markers(state, to, enemy).length), 'Sure Hands');
+                    add('pickup', p.ag, (0 - markersAt(to).length), 'Sure Hands');
                     carrying = true;
                 }
                 const prob = rolls.reduce((acc, r) => acc * r.p, node.prob);
@@ -128,7 +139,7 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
         out[key] = {
             to: n.at, path: n.path, rolls: n.rolls, p: all, pReroll: withReroll,
             rush: n.rolls.some(r => r.test === 'rush'),
-            marked: markers(state, n.at, enemy).length > 0,
+            marked: markersAt(n.at).length > 0,
         };
     }
     return out;

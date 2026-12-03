@@ -791,17 +791,20 @@ function GameOver({ s, onNew }: { s: MatchState; onNew: () => void }) {
 /** The herald: a wax-sealed proclamation bellowed over the pitch when something remarkable happens. */
 function Herald({ events, salt }: { events: GameEvent[]; salt: number }) {
     const [shown, setShown] = useState<(Proclamation & { k: number }) | null>(null);
+    // A new proclamation replaces the old one...
     useEffect(() => {
         const p = proclaim(events, salt);
-        if (!p) return;
-        const k = Date.now();
-        setShown({ ...p, k });
-        const t = window.setTimeout(() => setShown(x => (x?.k === k ? null : x)), 2600);
-        return () => window.clearTimeout(t);
+        if (p) setShown({ ...p, k: Date.now() + Math.random() });
     }, [events]);   // eslint-disable-line react-hooks/exhaustive-deps
+    // ...and each one leaves on its own timer, whatever happens meanwhile.
+    useEffect(() => {
+        if (!shown) return;
+        const t = window.setTimeout(() => setShown(null), 2600);
+        return () => window.clearTimeout(t);
+    }, [shown?.k]);   // eslint-disable-line react-hooks/exhaustive-deps
     if (!shown) return null;
     return (
-        <div className="herald" key={shown.k} onPointerDown={() => setShown(null)}>
+        <div className="herald" key={shown.k}>
             <div className={`proclamation ${shown.tone}`}>
                 <svg className="seal" viewBox="0 0 60 60" aria-hidden="true">
                     <path d="M30 3c5 0 6 4 10 5s8-1 10 3-1 7 1 11 6 5 5 10-6 5-7 9 1 8-3 10-7-1-11 1-5 6-10 6-6-4-10-5-8 1-10-3 1-7-1-11-6-5-5-10 6-5 7-9-1-8 3-10 7 1 11-1 5-6 10-6z" />

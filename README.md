@@ -49,7 +49,8 @@ Open http://localhost:8787 and join the league (a coach name and a password).
 Raise a team in **Teams**, then in the **Lobby** throw down a challenge or accept
 someone else's: the match starts for both of you and waits in "Thy move" for
 whoever has to play. **Practice** plays both sides on one device, with your own
-teams or the demo ones, no account needed. (Old match links still work: a match
+teams or the demo ones, no account needed: against the computer, or passing the
+device between two people. (Old match links still work: a match
 and gives you a link for your opponent and one for yourself). Online matches
 are stored in `packages/server/data/bloodbowl.db` as setup + action log and
 can be resumed from either link at any time, on any device.
@@ -69,6 +70,18 @@ server behind any HTTPS host or tunnel; the app uses `wss://` automatically.
 2. Add a volume to the service, mount path `/data`. Matches are stored there (the server picks up `RAILWAY_VOLUME_MOUNT_PATH` on its own); without a volume they are lost on every deploy.
 3. Settings → Networking → Generate Domain. Optional: health check path `/api/health`.
 4. Keep it to one replica: live matches are held by the one server process.
+
+## The computer coach
+
+`packages/ai` is a scripted bot (after botbowl's scripted-bot tutorials). At the
+start of each activation it works down a priority list (score, or hand off or
+pass to someone who can; safe blocks; pick up a loose ball; blitz, their ball
+carrier first; send receivers into space and pass forward when boxed in; walk
+the ball up safely; cage the carrier, mark theirs, swarm a loose ball; risky
+blocks; stand up the fallen; end the turn), using the same planner the screens
+show (safest routes with odds, block dice, pass odds). It decides only from what
+a coach can see. `npx tsx packages/ai/test/measure.ts 1` plays the bot against a
+random coach and against itself across all pairings and prints the numbers.
 
 ## Prototype status
 

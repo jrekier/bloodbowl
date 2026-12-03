@@ -67,7 +67,8 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
     const h = options.find(o => o.id === home) ?? options[0]!;
     const a = options.find(o => o.id === away && o.id !== h.id) ?? options.find(o => o.id !== h.id)!;
 
-    if (hs.game) return <Match hs={{ ...hs, quit: () => { hs.quit(); } }} />;
+    const [vs, setVs] = useState<'both' | 'computer'>('computer');
+    if (hs.game) return <Match hs={{ ...hs, quit: () => { hs.quit(); } }} seat={hs.game.ai ? (hs.game.ai === 'home' ? 'away' : 'home') : 'both'} />;
 
     const picker = (label: string, value: Option, set: (k: string) => void, other: Option) => (
         <section className="pick">
@@ -90,10 +91,14 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
             <TopBar me={me} onSignOut={onSignOut} here="practice" />
             <Page>
                 <div className="newmatch">
-                    <header><h1 className="page-h">Practice</h1><div className="sub">Both teams on this device: pass it back and forth.</div></header>
-                    {picker('Home', h, setHome, a)}
-                    {picker('Away', a, setAway, h)}
-                    <button className="btn pri wide" onClick={() => hs.start(h.roster, a.roster, { home: h.def ?? toTeamDef(h.roster), away: a.def ?? toTeamDef(a.roster) })}>Kick off</button>
+                    <header><h1 className="page-h">Practice</h1><div className="sub">{vs === 'computer' ? 'Thee against the computer, on this device.' : 'Both teams on this device: pass it back and forth.'}</div></header>
+                    <div className="seg">
+                        <button className={vs === 'computer' ? 'on' : ''} onClick={() => setVs('computer')}>Against the computer</button>
+                        <button className={vs === 'both' ? 'on' : ''} onClick={() => setVs('both')}>Pass the device</button>
+                    </div>
+                    {picker(vs === 'computer' ? 'Thy team' : 'Home', h, setHome, a)}
+                    {picker(vs === 'computer' ? 'The computer coaches' : 'Away', a, setAway, h)}
+                    <button className="btn pri wide" onClick={() => hs.start(h.roster, a.roster, { home: h.def ?? toTeamDef(h.roster), away: a.def ?? toTeamDef(a.roster) }, vs === 'computer' ? 'away' : null)}>Kick off</button>
                     {!me && <p className="fine">Sign in to play friends online, from the lobby. <a {...link('/')}>Sign in</a></p>}
                 </div>
             </Page>

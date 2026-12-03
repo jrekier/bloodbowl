@@ -11,6 +11,7 @@
     "test": "echo 'no web tests yet'"
   },
   "dependencies": {
+    "@bb/ai": "*",
     "@bb/rules": "*",
     "@bb/shared": "*",
     "@fontsource/alegreya-sans": "^5.3.0",

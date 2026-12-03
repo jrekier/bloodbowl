@@ -7,6 +7,7 @@
   },
   "workspaces": [
     "packages/rules",
+    "packages/ai",
     "packages/shared",
     "packages/server",
     "packages/web"

@@ -83,6 +83,13 @@ Principle: **the app proposes, people decide.** Anything the app works out (SPP,
 - Teams live on the ledger (`team_entries`): create, rename, colours, hire, fire, renamePlayer, skill (add/remove), staff, treasury (± with a reason), retire/restore. Every entry has an author; the team page shows the history. The builder shows the Sevens budget (600k), team value and limits as notes, never blocks (v1's stance). Race data ported from v1 `roster-defs.js`.
 - Not yet: skills added by hand don't raise team value; assistant coaches, cheerleaders and fans don't feed the kick-off table; Guard, Leap, Side Step and the other unmarked skills have no effect in play (the builder says so).
 
+## Computer coach (as built)
+- `packages/ai`: pure TS, depends only on the rules; runs in the browser (Practice) and could run on the server for lobby matches later.
+- Decides from `viewFor` (no hidden dice) and `legalActions`; keeps a small per-player plan for the current turn only.
+- Priority list per activation: carrier scores (≥70% with a re-roll, anything on the last turn) / hand-off or pass to someone who can score / safe blocks (attacker down ≤6%) / pick-up (≥33%) / blitz (score ≥1.25, their carrier weighted) / receivers into space, pass forward (≥55%) or walk the ball up safely / support: cage corners, screen ahead, mark their carrier, swarm the ball / risky blocks / stand up / end turn.
+- Prompts: receives at the toss, default formation, kicks deep, re-rolls turnover rolls when they matter, picks block dice by value (skills counted), pushes into the crowd or toward the sideline, follows up unless carrying.
+- Measured (20 games per line): beats a random coach 40/40 (≈2.8 TDs a game, none conceded); against itself ≈1.9 TDs a game, carrier escorted by 2+ team-mates at the end of 59% of turns with the ball. Hand-offs most games; forward passes rare.
+
 ## Milestones
 1. **Kernel skeleton + hot-seat** — done: see README for what is in.
 2. Online: server match runner, WebSocket, views per coach, resumable matches.

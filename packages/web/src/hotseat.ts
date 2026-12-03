@@ -6,8 +6,9 @@ import {
     apply, awaiting, legalActions, newMatch,
     type Action, type GameEvent, type LoggedAction, type MatchSetup, type MatchState,
 } from '@bb/rules';
-import { useCallback, useState } from 'react';
-import type { Coach } from '@bb/rules';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { viewFor, type Coach } from '@bb/rules';
+import { Bot } from '@bb/ai';
 import { ROSTERS, toTeamDef, type Roster } from './teams';
 import { addScars, type Scar } from './decor';
 import { describe, type LogLine } from './text';
@@ -26,6 +27,8 @@ export interface Game {
     news: string | null;
     /** Divots and blood left on the turf. */
     scars: Scar[];
+    /** The side the computer coaches, if any. */
+    ai: Coach | null;
 }
 
 export function newsFrom(prev: string | null, events: GameEvent[]): string | null {
@@ -86,7 +89,7 @@ function drain(g: Game): Game {
 function save(g: Game | null) {
     try {
         if (!g) localStorage.removeItem(STORAGE);
-        else localStorage.setItem(STORAGE, JSON.stringify({ setup: g.setup, rosters: g.rosters, log: g.log }));
+        else localStorage.setItem(STORAGE, JSON.stringify({ setup: g.setup, rosters: g.rosters, log: g.log, ai: g.ai }));
     } catch { /* private mode etc. — the game just won't survive a reload */ }
 }
 
@@ -94,12 +97,12 @@ function restore(): Game | null {
     try {
         const raw = localStorage.getItem(STORAGE);
         if (!raw) return null;
-        const saved = JSON.parse(raw) as { setup: MatchSetup; rosters?: Record<Coach, Roster>; homeKey?: string; awayKey?: string; log: LoggedAction[] };
+        const saved = JSON.parse(raw) as { setup: MatchSetup; rosters?: Record<Coach, Roster>; homeKey?: string; awayKey?: string; log: LoggedAction[]; ai?: Coach | null };
         const { setup, log } = saved;
         // Older saves named two demo teams instead of carrying the rosters.
         const rosters = saved.rosters ?? { home: ROSTERS.find(r => r.key === saved.homeKey)!, away: ROSTERS.find(r => r.key === saved.awayKey)! };
         const start = newMatch(setup);
-        let g: Game = { setup, rosters, state: start.state, log: [], lines: lines(start.events, start.state), queue: [], lastEvents: [], news: null, scars: [] };
+        let g: Game = { setup, rosters, state: start.state, log: [], lines: lines(start.events, start.state), queue: [], lastEvents: [], news: null, scars: [], ai: saved.ai ?? null };
         for (const { action } of log) g = step(g, action);
         return { ...g, lastEvents: [] };
     } catch {
@@ -126,10 +129,10 @@ export function useHotseat() {
     }, []);
 
     /** Start a match on this device between two teams (demo rosters or the coach's own). */
-    const start = useCallback((home: Roster, away: Roster, defs?: { home: MatchSetup['home']; away: MatchSetup['away'] }) => {
+    const start = useCallback((home: Roster, away: Roster, defs?: { home: MatchSetup['home']; away: MatchSetup['away'] }, ai: Coach | null = null) => {
         const setup: MatchSetup = { seed: randomSeed(), home: defs?.home ?? toTeamDef(home), away: defs?.away ?? toTeamDef(away) };
         const s = newMatch(setup);
-        const g: Game = { setup, rosters: { home, away }, state: s.state, log: [], lines: lines(s.events, s.state), queue: [], lastEvents: s.events, news: null, scars: [] };
+        const g: Game = { setup, rosters: { home, away }, state: s.state, log: [], lines: lines(s.events, s.state), queue: [], lastEvents: s.events, news: null, scars: [], ai };
         save(g);
         setGame(g);
     }, []);
@@ -140,6 +143,23 @@ export function useHotseat() {
     const run = useCallback((actions: Action[]) => update(g => drain({ ...g, queue: actions })), [update]);
     const clearQueue = useCallback(() => update(g => ({ ...g, queue: [] })), [update]);
     const quit = useCallback(() => { save(null); setGame(null); }, []);
+
+    // The computer coach: when it's his decision, think (from what a coach can see) and play after a short pause.
+    const bot = useRef<{ key: string; bot: Bot } | null>(null);
+    useEffect(() => {
+        if (!game?.ai || game.state.status !== 'play' || game.queue.length) return;
+        const w = awaiting(game.state);
+        if (!w || w.coach !== game.ai) return;
+        const key = `${game.setup.seed}:${game.ai}`;
+        if (bot.current?.key !== key) bot.current = { key, bot: new Bot(game.ai, game.setup.seed.length * 7919) };
+        const view = viewFor(game.state, game.ai) as MatchState;
+        const a = bot.current.bot.decide(view);
+        const top = game.state.stack[game.state.stack.length - 1];
+        // quick steps, a beat before each new player and before answering a prompt, so a human can follow
+        const delay = a.t === 'step' ? 230 : a.t === 'activate' || a.t === 'endTurn' ? 650 : top?.kind === 'setup' ? 300 : 550;
+        const t = window.setTimeout(() => act(a), delay);
+        return () => window.clearTimeout(t);
+    }, [game, act]);
 
     return { game, start, act, run, clearQueue, quit };
 }
