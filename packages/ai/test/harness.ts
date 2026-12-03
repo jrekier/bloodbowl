@@ -26,8 +26,8 @@ export const randomBrain = (me: Coach, seed: number): Brain => {
     } };
 };
 
-export interface Stats { passes: number; completions: number; handoffs: number; turnsWithBall: number; escorted: number; caged: number; blocks: number; cas: number }
-const zero = (): Stats => ({ passes: 0, completions: 0, handoffs: 0, turnsWithBall: 0, escorted: 0, caged: 0, blocks: 0, cas: 0 });
+export interface Stats { passes: number; completions: number; handoffs: number; turnsWithBall: number; escorted: number; caged: number; blocks: number; cas: number; fouls: number; sentOff: number }
+const zero = (): Stats => ({ passes: 0, completions: 0, handoffs: 0, turnsWithBall: 0, escorted: 0, caged: 0, blocks: 0, cas: 0, fouls: 0, sentOff: 0 });
 export interface Result { score: Record<Coach, number>; actions: number; finished: boolean; ms: number; stats: Record<Coach, Stats> }
 
 export function playGame(seed: string, home: TeamDef, away: TeamDef, brains: Record<Coach, Brain>, cap = 30000): Result {
@@ -48,6 +48,8 @@ export function playGame(seed: string, home: TeamDef, away: TeamDef, brains: Rec
             if (e.e === 'catch' && lastPasser && team(e.player) === lastPasser) { stats[lastPasser].completions++; lastPasser = null; }
             if (e.e === 'handoff') stats[team(e.player)].handoffs++;
             if (e.e === 'blockDice') stats[team(e.att)].blocks++;
+            if (e.e === 'foul') stats[team(e.player)].fouls++;
+            if (e.e === 'sentOff') stats[team(e.player)].sentOff++;
             if (e.e === 'injury' && e.result === 'cas') stats[other(team(e.player))].cas++;
             if (e.e === 'turnEnd') {
                 // how well the ball carrier is looked after at the end of his team's turn

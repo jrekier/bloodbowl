@@ -7,7 +7,7 @@ const only = process.argv[3];
 for (const mode of ['bot v random', 'random v bot', 'bot v bot'] as const) {
     if (only && !mode.startsWith(only)) continue;
     let w = 0, d = 0, l = 0, tdFor = 0, tdAg = 0, acts = 0, ms = 0, games = 0, unfinished = 0;
-    const st = { passes: 0, completions: 0, handoffs: 0, turnsWithBall: 0, escorted: 0, caged: 0, blocks: 0, cas: 0 };
+    const st = { passes: 0, completions: 0, handoffs: 0, turnsWithBall: 0, escorted: 0, caged: 0, blocks: 0, cas: 0, fouls: 0, sentOff: 0 };
     const perTeam: Record<string, [number, number]> = {};
     for (let k = 0; k < N; k++) for (let i = 0; i < TEAMS.length; i++) for (let j = 0; j < TEAMS.length; j++) {
         if (i === j) continue;
@@ -29,6 +29,6 @@ for (const mode of ['bot v random', 'random v bot', 'bot v bot'] as const) {
         }
     }
     console.log(`${mode}: ${games} games · W${w} D${d} L${l} · TDs ${(tdFor / games).toFixed(2)} for, ${(tdAg / games).toFixed(2)} against per game · ${Math.round(acts / games)} actions, ${Math.round(ms / games)} ms per game${unfinished ? ` · ${unfinished} UNFINISHED` : ''}`);
-    console.log(`  per game (${mode.startsWith('random') ? 'the bot, away' : 'home side'}): ${(st.blocks / games).toFixed(1)} blocks, ${(st.cas / games).toFixed(2)} casualties caused, ${(st.passes / games).toFixed(2)} passes (${st.completions} caught of ${st.passes}), ${(st.handoffs / games).toFixed(2)} hand-offs; with the ball, carrier had 2+ team-mates next to him at end of turn ${pct(st.escorted, st.turnsWithBall)}, 3+ ${pct(st.caged, st.turnsWithBall)} (${st.turnsWithBall} turns)`);
+    console.log(`  per game (${mode.startsWith('random') ? 'the bot, away' : 'home side'}): ${(st.blocks / games).toFixed(1)} blocks, ${(st.cas / games).toFixed(2)} casualties caused, ${(st.passes / games).toFixed(2)} passes (${st.completions} caught of ${st.passes}), ${(st.handoffs / games).toFixed(2)} hand-offs, ${(st.fouls / games).toFixed(2)} fouls (${st.sentOff} sent off); with the ball, carrier had 2+ team-mates next to him at end of turn ${pct(st.escorted, st.turnsWithBall)}, 3+ ${pct(st.caged, st.turnsWithBall)} (${st.turnsWithBall} turns)`);
     if (mode === 'bot v bot') console.log('  TDs per game by team:', Object.entries(perTeam).map(([n, [td, g]]) => `${n} ${(td / g).toFixed(2)}`).join(', '));
 }

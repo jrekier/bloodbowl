@@ -86,9 +86,12 @@ Principle: **the app proposes, people decide.** Anything the app works out (SPP,
 ## Computer coach (as built)
 - `packages/ai`: pure TS, depends only on the rules; runs in the browser (Practice) and could run on the server for lobby matches later.
 - Decides from `viewFor` (no hidden dice) and `legalActions`; keeps a small per-player plan for the current turn only.
-- Priority list per activation: carrier scores (≥70% with a re-roll, anything on the last turn) / hand-off or pass to someone who can score / safe blocks (attacker down ≤6%) / pick-up (≥33%) / blitz (score ≥1.25, their carrier weighted) / receivers into space, pass forward (≥55%) or walk the ball up safely / support: cage corners, screen ahead, mark their carrier, swarm the ball / risky blocks / stand up / end turn.
-- Prompts: receives at the toss, default formation, kicks deep, re-rolls turnover rolls when they matter, picks block dice by value (skills counted), pushes into the crowd or toward the sideline, follows up unless carrying.
-- Measured (20 games per line): beats a random coach 40/40 (≈2.8 TDs a game, none conceded); against itself ≈1.9 TDs a game, carrier escorted by 2+ team-mates at the end of 59% of turns with the ball. Hand-offs most games; forward passes rare.
+- Priority list per activation: carrier scores / hand-off or pass to someone who can score / safe blocks / pick-up / blitz (their carrier weighted) / receivers into space, pass forward or walk the ball up safely / support: cage corners, screen ahead, mark their carrier, swarm the ball / risky blocks / foul / stand up / end turn.
+- **Playbooks** (`playbook.ts`): Bash, Agile, Balanced. Each is a set of numbers (score/hand-off/pass thresholds, what counts as a safe block, pick-up and blitz appetite, risky-block margin, route safety, contact avoidance, receivers, cage weight, foul appetite) plus attack and defence formations (slots with roles: line, wide, receiver, mid, handler, safety; players assigned by how well they suit the role).
+- The playbook is chosen from the team's make-up (ST, MA, AG, Block, Dodge, Mighty Blow, big guys), so it works for custom teams too: Dwarfs and Orcs play Bash, Skaven Agile, Humans and Imperial Nobility Balanced.
+- **Matchups**: against a harder-hitting team, fewer coin-flip blocks and more contact avoidance; against a softer one, more blitzing and fouling; against a quicker one, fewer of our own receivers.
+- **Fouls**: on a man down, when the chance of taking him off beats the chance of the referee seeing it; stars only foul if they have Dirty Player.
+- **Tuning** (`test/tune.ts`): hill-climbs a playbook's numbers by self-play on fixed seeds; candidates are re-checked on fresh seeds before being adopted.
 
 ## Milestones
 1. **Kernel skeleton + hot-seat** — done: see README for what is in.

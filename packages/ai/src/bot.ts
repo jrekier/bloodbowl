@@ -14,6 +14,7 @@ import {
     type RollFrame, type Sq,
 } from '@bb/rules';
 import { blockOdds, faceValue } from './odds.js';
+import { playbookFor, roleScore, type Playbook, type Style } from './playbook.js';
 
 type Goal =
     | { kind: 'move'; to: Sq; why: string }
@@ -21,6 +22,7 @@ type Goal =
     | { kind: 'blitz'; target: string; via: Sq }
     | { kind: 'handoff'; to: string; via: Sq }
     | { kind: 'pass'; to: Sq }
+    | { kind: 'foul'; target: string; via: Sq }
     | { kind: 'stand' };
 
 const dist = (a: Sq, b: Sq) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -40,7 +42,14 @@ export class Bot {
     private planTurn = '';
     private r: number;
 
-    constructor(readonly me: Coach, seed = 1) { this.r = (seed >>> 0) || 1; }
+    private pb: Playbook | null = null;
+    private setupMoves = 0;
+
+    constructor(readonly me: Coach, seed = 1, private overrides: Parameters<typeof playbookFor>[2] = {}) { this.r = (seed >>> 0) || 1; }
+
+    /** The playbook in use (picked from the team's make-up and the opponent's on first sight). */
+    playbook(s: MatchState): Playbook { return (this.pb ??= playbookFor(s, this.me, this.overrides)); }
+    private get st(): Style { return this.pb!.style; }
 
     private rnd() { this.r = (Math.imul(this.r, 1664525) + 1013904223) >>> 0; return this.r / 2 ** 32; }
 
@@ -49,6 +58,7 @@ export class Bot {
         const acts = legalActions(s, this.me);
         if (acts.length === 0) throw new Error('Bot asked to act with nothing legal');
         if (acts.length === 1) return acts[0]!;
+        this.playbook(s);
         const turnKey = `${s.half}:${s.turn[this.me]}:${s.active}`;
         if (turnKey !== this.planTurn) { this.plans.clear(); this.planTurn = turnKey; }
         const top = s.stack[s.stack.length - 1]!;
@@ -68,9 +78,8 @@ export class Bot {
         const me = this.me;
         // the coin toss: receive
         if (by('tossChoice').length) return by('tossChoice').find(a => !a.kick) ?? null;
-        // set-up: the default formation, then done
-        if (by('setupDone').length) return by('setupDone')[0]!;
-        if (by('setupAuto').length) return by('setupAuto')[0]!;
+        // set-up: the playbook's formation, then done
+        if (top.kind === 'setup') return this.setup(s, top, acts, by);
         // kick deep, down the middle of their half
         if (by('kick').length) {
             const ks = by('kick');
@@ -188,17 +197,17 @@ export class Bot {
             const opts = this.opts(s, carrier.id);
             const tds = Object.values(opts).filter(o => o.to.y === goalRow);
             const bestTd = tds.reduce<MoveOption | null>((b, o) => (!b || o.pReroll > b.pReroll ? o : b), null);
-            if (bestTd && (bestTd.pReroll >= 0.7 || (lastTurn && bestTd.pReroll > 0))) return go(carrier.id, 'move', { kind: 'move', to: bestTd.to, why: 'score' });
+            if (bestTd && (bestTd.pReroll >= this.st.scoreMin || (lastTurn && bestTd.pReroll > 0))) return go(carrier.id, 'move', { kind: 'move', to: bestTd.to, why: 'score' });
             const ho = this.handoffToScore(s, carrier, opts, acts);
-            if (ho && (ho.p >= 0.5 || (lastTurn && ho.p > (bestTd?.pReroll ?? 0)))) return go(carrier.id, 'handoff', { kind: 'handoff', to: ho.to, via: ho.via });
+            if (ho && (ho.p >= this.st.handoffMin || (lastTurn && ho.p > (bestTd?.pReroll ?? 0)))) return go(carrier.id, 'handoff', { kind: 'handoff', to: ho.to, via: ho.via });
             const pa = this.passToScore(s, carrier, acts);
-            if (pa && (pa.p >= 0.45 || (lastTurn && pa.p > Math.max(bestTd?.pReroll ?? 0, ho?.p ?? 0)))) return go(carrier.id, 'pass', { kind: 'pass', to: pa.to });
+            if (pa && (pa.p >= this.st.passScoreMin || (lastTurn && pa.p > Math.max(bestTd?.pReroll ?? 0, ho?.p ?? 0)))) return go(carrier.id, 'pass', { kind: 'pass', to: pa.to });
             if (lastTurn && bestTd) return go(carrier.id, 'move', { kind: 'move', to: bestTd.to, why: 'hail mary' });
         }
 
         // 2. safe blocks (by anyone but the carrier): we stay up, they might not
         const blocks = this.blockOptions(s, standing.filter(p => p.id !== carrier?.id && can(p.id, 'block')));
-        const safe = blocks.filter(b => b.odds.pAttDown <= 0.06 && b.odds.pDefDown > 0.3).sort((a, b) => b.score - a.score)[0];
+        const safe = blocks.filter(b => b.odds.pAttDown <= this.st.safeAttDown && b.odds.pDefDown > this.st.safeDefDown).sort((a, b) => b.score - a.score)[0];
         if (safe) return go(safe.att, 'block', { kind: 'block', target: safe.def });
 
         // 3. a loose ball: the surest pair of hands goes for it
@@ -209,13 +218,13 @@ export class Bot {
                 const o = this.opts(s, p.id)[sqKey(s.ball.at)];
                 if (o && (!best || o.pReroll > best.p)) best = { id: p.id, p: o.pReroll };
             }
-            if (best && best.p >= 0.33) return go(best.id, 'move', { kind: 'move', to: s.ball.at, why: 'pickup' });
+            if (best && best.p >= this.st.pickupMin) return go(best.id, 'move', { kind: 'move', to: s.ball.at, why: 'pickup' });
         }
 
         // 4. blitz: their carrier above all
         if (!s.used.blitz) {
             const bl = this.blitzOptions(s, standing.filter(p => p.id !== carrier?.id && can(p.id, 'blitz')), carrier);
-            if (bl && bl.score >= 1.25) return go(bl.att, 'blitz', { kind: 'blitz', target: bl.def, via: bl.via });
+            if (bl && bl.score >= this.st.blitzMin) return go(bl.att, 'blitz', { kind: 'blitz', target: bl.def, via: bl.via });
         }
 
         // 5. with the ball: receivers run into space first, then the carrier passes to one or walks it up
@@ -245,14 +254,86 @@ export class Bot {
         }
 
         // 7. risky blocks, now that nothing else depends on this turn
-        const risky = blocks.filter(b => b.odds.pDefDown > b.odds.pAttDown + 0.05 && b.score > 0).sort((a, b) => b.score - a.score)[0];
+        const risky = blocks.filter(b => b.odds.pDefDown > b.odds.pAttDown + this.st.riskyMargin && b.score > 0).sort((a, b) => b.score - a.score)[0];
         if (risky) return go(risky.att, 'block', { kind: 'block', target: risky.def });
 
-        // 8. stand up whoever is lying down
+        // 8. a foul, if it's worth the risk of the referee seeing it
+        if (!s.used.foul) {
+            const f = this.foulOption(s, ready.filter(p => p.id !== carrier?.id && p.state === 'standing' && can(p.id, 'foul')));
+            if (f) return go(f.att, 'foul', { kind: 'foul', target: f.def, via: f.via });
+        }
+
+        // 9. stand up whoever is lying down
         const prone = ready.find(p => p.state === 'prone' && can(p.id, 'move'));
         if (prone) return go(prone.id, 'move', { kind: 'stand' });
 
         return by('endTurn')[0] ?? this.fallback(acts, by);
+    }
+
+    /** Place the team in the playbook's formation (attack when receiving, defence when kicking), then done. */
+    private setup(s: MatchState, f: Extract<MatchState['stack'][number], { kind: 'setup' }>, acts: Action[], by: <T extends Action['t']>(t: T) => Act<T>[]): Action {
+        const done = by('setupDone')[0];
+        if (f.mode !== 'setup') return done ?? acts[0]!;            // Solid Defence / Quick Snap: stand pat
+        const want = this.formation(s);
+        if (!want || this.setupMoves > 40) { this.setupMoves = 0; return done ?? by('setupAuto')[0] ?? acts[0]!; }
+        // bench whoever isn't in the plan, then put each planned player on his square
+        for (const p of Object.values(s.players)) {
+            if (p.team !== this.me || !p.at || want.has(p.id)) continue;
+            const a = acts.find(x => x.t === 'setupMove' && x.player === p.id && x.to === null);
+            if (a) { this.setupMoves++; return a; }
+        }
+        for (const [id, to] of want) {
+            if (sqEq(s.players[id]!.at, to)) continue;
+            const a = acts.find(x => x.t === 'setupMove' && x.player === id && x.to && sqEq(x.to, to));
+            if (a) { this.setupMoves++; return a; }
+        }
+        this.setupMoves = 0;
+        return done ?? by('setupAuto')[0] ?? acts[0]!;
+    }
+
+    /** Who stands where: the formation's slots filled greedily, the line first, by how well each player suits the role. */
+    private formation(s: MatchState): Map<string, Sq> | null {
+        const receiving = s.kicker !== this.me;
+        const slots = receiving ? this.pb!.attack : this.pb!.defence;
+        const pool = Object.values(s.players).filter(p => p.team === this.me && p.state !== 'ko' && p.state !== 'cas' && p.state !== 'sentOff');
+        if (pool.length < 3) return null;
+        const los = this.me === 'home' ? 13 : 6, back = this.me === 'home' ? 1 : -1;
+        const order = [...slots].sort((a, b) => (a.role === 'line' ? 0 : a.role === 'handler' ? 1 : 2) - (b.role === 'line' ? 0 : b.role === 'handler' ? 1 : 2));
+        const used = new Set<string>();
+        const out = new Map<string, Sq>();
+        for (const slot of order.slice(0, Math.min(7, pool.length))) {
+            const cand = pool.filter(p => !used.has(p.id)).sort((a, b) => roleScore(b, slot.role) - roleScore(a, slot.role))[0];
+            if (!cand) break;
+            used.add(cand.id);
+            out.set(cand.id, { x: slot.x, y: los + back * slot.d });
+        }
+        return out;
+    }
+
+    /** A foul on a man on the ground, if the odds of hurting him beat the odds of being sent off. */
+    private foulOption(s: MatchState, foulers: Player[]) {
+        if (this.st.foulAppetite <= 0) return null;
+        let best: { att: string; def: string; via: Sq; ev: number } | null = null;
+        const ko = 15 / 36;                                          // broken armour takes him off (KO or worse) about 42% of the time
+        for (const a of foulers) {
+            const key = a.st >= 5 || has(a, 'Catch') || has(a, 'Sure Hands') || a.ma >= 8;
+            if (key && !has(a, 'Dirty Player')) continue;            // don't risk the stars
+            const here: MoveOption = { to: a.at!, path: [], rolls: [], p: 1, pReroll: 1, rush: false, marked: false };
+            for (const d of this.theirs(s)) {
+                if (d.state !== 'prone' && d.state !== 'stunned') continue;
+                for (const o of [here, ...Object.values(this.opts(s, a.id))]) {
+                    if (!adjacent(o.to, d.at!) || o.p < this.st.supportSafe) continue;
+                    const helpers = this.mine(s).filter(m => m.id !== a.id && m.state === 'standing' && adjacent(m.at!, d.at!) && markers(s, m.at!, other(this.me)).length === 0).length;
+                    const foes = this.theirs(s).filter(e => e.id !== d.id && e.state === 'standing' && adjacent(e.at!, o.to)).length;
+                    const mod = helpers - foes + (has(a, 'Dirty Player') ? 1 : 0);
+                    const pBreak = twoD6AtLeast(d.av - mod);
+                    const ev = pBreak * ko * 1.5 - (1 / 6) * 0.9;
+                    if (!best || ev > best.ev) best = { att: a.id, def: d.id, via: o.to, ev };
+                }
+            }
+        }
+        // a dirty team fouls on even odds; a clean one wants an assist or two first
+        return best && best.ev > 0.12 - 0.15 * this.st.foulAppetite ? best : null;
     }
 
     private blockOptions(s: MatchState, attackers: Player[]) {
@@ -346,7 +427,7 @@ export class Bot {
             const pp = passPreview(s, c.id, t.at);
             if (pp.receiver !== t.id || pp.dist > 6) continue;
             const p = pp.pAccurateReroll * (pp.pCatch ?? 0) * (pp.interceptors.length ? 0.6 : 1);
-            if (p < 0.55) continue;
+            if (p < this.st.passForwardMin) continue;
             const v = p * (1 + ahead(t.at) / 10);
             if (!best || v > best.v) best = { to: t.at, v };
         }
@@ -366,7 +447,7 @@ export class Bot {
         const now = score(here);
         let best: { to: Sq; v: number } | null = null;
         for (const o of Object.values(this.opts(s, c.id))) {
-            if (o.p < 0.92) continue;
+            if (o.p < this.st.carrierSafe) continue;
             const v = score(o.to);
             if (!best || v > best.v) best = { to: o.to, v };
         }
@@ -378,7 +459,7 @@ export class Bot {
         return this.mine(s)
             .filter(p => p.id !== carrier.id && p.state === 'standing' && (has(p, 'Catch') || p.ma >= 6))
             .sort((a, b) => (has(b, 'Catch') ? 10 : 0) + b.ma - b.ag - ((has(a, 'Catch') ? 10 : 0) + a.ma - a.ag))
-            .slice(0, 2);
+            .slice(0, this.st.receivers);
     }
 
     /** Open space up the pitch, within a short pass of the carrier, away from their players. Safe routes only. */
@@ -392,7 +473,7 @@ export class Bot {
         const now = value(p.at!);
         let best: { to: Sq; v: number } | null = null;
         for (const o of Object.values(this.opts(s, p.id))) {
-            if (o.p < 0.97 || playerAt(s, o.to)) continue;
+            if (o.p < this.st.supportSafe || playerAt(s, o.to)) continue;
             const v = value(o.to) - o.path.length * 0.05;
             if (!best || v > best.v) best = { to: o.to, v };
         }
@@ -408,7 +489,7 @@ export class Bot {
     /** Where a free player is most useful: by our carrier, on theirs, or by a loose ball. Safe routes only. */
     private supportSquare(s: MatchState, p: Player, carrier: Player | null): Sq | null {
         const me = this.me, goalRow = endZoneRow(me), ourRow = endZoneRow(other(me));
-        const opts = Object.values(this.opts(s, p.id)).filter(o => o.p >= 0.97 && !playerAt(s, o.to));
+        const opts = Object.values(this.opts(s, p.id)).filter(o => o.p >= this.st.supportSafe && !playerAt(s, o.to));
         if (!opts.length) return null;
         let value: (q: Sq) => number;
         if (carrier && carrier.team === me && carrier.at) {
@@ -418,7 +499,9 @@ export class Bot {
                 const d = dist(q, c);
                 const corner = d === 1 && q.x !== c.x && q.y !== c.y;
                 const ahead = Math.abs(q.y - goalRow) < Math.abs(c.y - goalRow);
-                return (d === 1 ? 3 : d === 2 && ahead ? 2 : -d) + (corner ? 1.5 : 0) - markers(s, q, other(me)).length * 0.8;
+                const cage = (d === 1 ? 3 : 0) + (corner ? 1.5 : 0);
+                return cage * this.st.cageWeight + (d === 2 && ahead ? 2 : d === 1 ? 0 : -d)
+                    - markers(s, q, other(me)).length * (0.8 + this.st.contactAvoid);
             };
         } else if (carrier && carrier.at) {
             // their carrier: get next to him, or between him and our end zone
@@ -429,7 +512,7 @@ export class Bot {
             };
         } else if (s.ball.at) {
             const b = s.ball.at;
-            value = q => -dist(q, b) * 1.2 - markers(s, q, other(me)).length * 0.5;
+            value = q => -dist(q, b) * 1.2 - markers(s, q, other(me)).length * (0.5 + this.st.contactAvoid * 0.5);
         } else return null;
         const now = value(p.at!);
         let best: { to: Sq; v: number } | null = null;
@@ -482,6 +565,12 @@ export class Bot {
                 if (t?.at && adjacent(p.at!, t.at)) return acts.find(a => a.t === 'handoff' && a.to === goal!.to) ?? by('endActivation')[0]!;
                 return stepTo(goal.via) ?? by('endActivation')[0] ?? this.fallback(acts, by);
             }
+            case 'foul': {
+                if (f.done) return by('endActivation')[0] ?? this.fallback(acts, by);
+                const t = s.players[goal.target];
+                if (t?.at && adjacent(p.at!, t.at)) return acts.find(a => a.t === 'foul' && a.target === goal!.target) ?? by('endActivation')[0]!;
+                return stepTo(goal.via) ?? by('endActivation')[0] ?? this.fallback(acts, by);
+            }
             case 'pass': {
                 const to = goal.to;
                 return acts.find(a => a.t === 'throw' && sqEq(a.to, to)) ?? by('endActivation')[0] ?? this.fallback(acts, by);
@@ -501,6 +590,13 @@ export class Bot {
         }
         return block ?? stab ?? null;
     }
+}
+
+/** Chance two dice add up to at least n. */
+function twoD6AtLeast(n: number) {
+    let k = 0;
+    for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a + b >= n) k++;
+    return k / 36;
 }
 
 /** Two actions are the same move. */

@@ -1,0 +1,72 @@
+{
+  "style": "Balanced",
+  "best": {
+    "supportSafe": 1,
+    "scoreMin": 0.8,
+    "foulAppetite": 0
+  },
+  "score": {
+    "ppg": 1.1875,
+    "tdd": -0.0625,
+    "games": 16,
+    "value": 1.171875
+  },
+  "history": [
+    {
+      "round": 0,
+      "change": "standard playbook",
+      "ppg": 0.875,
+      "tdd": -0.4375,
+      "games": 16,
+      "value": 0.765625
+    },
+    {
+      "round": 1,
+      "change": "scoreMin 0.7 → 0.6, carrierSafe 0.92 → 0.96 (dropped)",
+      "ppg": 0.875,
+      "tdd": -0.4375,
+      "games": 16,
+      "value": 0.765625
+    },
+    {
+      "round": 2,
+      "change": "cageWeight 1 → 0.6, riskyMargin 0.05 → 0.15 (dropped)",
+      "ppg": 0.8125,
+      "tdd": -0.375,
+      "games": 16,
+      "value": 0.71875
+    },
+    {
+      "round": 3,
+      "change": "supportSafe 0.97 → 1, scoreMin 0.7 → 0.8 (kept)",
+      "ppg": 1.0625,
+      "tdd": -0.1875,
+      "games": 16,
+      "value": 1.015625
+    },
+    {
+      "round": 4,
+      "change": "foulAppetite 0.2 → 0 (kept)",
+      "ppg": 1.1875,
+      "tdd": -0.0625,
+      "games": 16,
+      "value": 1.171875
+    },
+    {
+      "round": 5,
+      "change": "blitzMin 1.25 → 1.4, blitzMin 1.4 → 1.55 (dropped)",
+      "ppg": 0.8125,
+      "tdd": -0.6875,
+      "games": 16,
+      "value": 0.640625
+    },
+    {
+      "round": 6,
+      "change": "foulAppetite 0 → 0.25, riskyMargin 0.05 → -0.05 (dropped)",
+      "ppg": 1.0625,
+      "tdd": -0.1875,
+      "games": 16,
+      "value": 1.015625
+    }
+  ]
+}
