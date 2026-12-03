@@ -1,113 +1,102 @@
-import { useEffect, useState } from 'react';
-import type { Coach } from '@bb/rules';
-import type { CreateMatchResponse } from '@bb/shared';
+import type { TeamDef } from '@bb/rules';
+import { raceName, teamDef, teamRoster, type Me, type Roster } from '@bb/shared';
+import { useEffect, useMemo, useState } from 'react';
+import { api, useMe } from './api';
 import { useHotseat } from './hotseat';
+import { Lobby } from './Lobby';
 import { Match } from './Match';
+import { go, link, usePath } from './nav';
 import { useOnline } from './online';
-import { css, LOGOS, ROSTERS } from './teams';
-
-function usePath() {
-    const [path, setPath] = useState(location.pathname + location.search);
-    useEffect(() => {
-        const f = () => setPath(location.pathname + location.search);
-        addEventListener('popstate', f);
-        return () => removeEventListener('popstate', f);
-    }, []);
-    return path;
-}
-const go = (to: string) => { history.pushState(null, '', to); dispatchEvent(new PopStateEvent('popstate')); };
+import { Page, SignIn, TopBar } from './Shell';
+import { NewTeam, TeamPage, TeamsList, type TeamView } from './Teams';
+import { css, LOGOS, ROSTERS, toTeamDef } from './teams';
 
 export function App() {
     const path = usePath();
-    const m = path.match(/^\/m\/([\w-]+)/);
-    if (m) return <OnlineMatch id={m[1]!} token={new URLSearchParams(location.search).get('t')} />;
-    return <Local />;
-}
+    const { me, setMe, signOut } = useMe();
+    const pathname = path.split('?')[0]!;
 
-function Local() {
-    const hs = useHotseat();
-    const [invite, setInvite] = useState<{ id: string; tokens: Record<Coach, string>; home: string; away: string } | null>(null);
-    if (invite) return <Invite {...invite} />;
-    if (hs.game) return <Match hs={hs} />;
-    return <NewMatch onStart={hs.start} onOnline={setInvite} />;
+    // A match fills the screen; anyone with the link may watch, coaches play their seat.
+    const m = pathname.match(/^\/m\/([\w-]+)/);
+    if (m) return <OnlineMatch id={m[1]!} token={new URLSearchParams(location.search).get('t')} />;
+    if (pathname === '/practice') return <Practice me={me ?? null} onSignOut={signOut} />;
+
+    if (me === undefined) return <div className="center-msg"><div className="h">Opening the gates…</div></div>;
+    if (!me) return <SignIn onSignedIn={setMe} />;
+
+    const t = pathname.match(/^\/teams\/([\w-]+)$/);
+    const here = pathname.startsWith('/teams') ? 'teams' : 'lobby';
+    return (
+        <>
+            <TopBar me={me} onSignOut={async () => { await signOut(); go('/'); }} here={here} />
+            {pathname === '/teams' ? <TeamsList />
+                : pathname === '/teams/new' ? <NewTeam />
+                : t ? <TeamPage key={t[1]} id={t[1]!} me={me} />
+                : <Lobby me={me} />}
+        </>
+    );
 }
 
 function OnlineMatch({ id, token }: { id: string; token: string | null }) {
     const r = useOnline(id, token);
-    if (r.status === 'missing') return <div className="center-msg"><div className="h">No such match. Perhaps the orcs ate it.</div><button className="btn sec" onClick={() => go('/')}>Back</button></div>;
+    if (r.status === 'missing') return <div className="center-msg"><div className="h">No such match. Perhaps the orcs ate it.</div><a className="btn sec" {...link('/')}>Back to the lobby</a></div>;
     if (!r.game) return <div className="center-msg"><div className="h">Summoning the teams…</div></div>;
     return (
         <>
             {r.status === 'offline' && <div className="conn-banner">The raven is lost. Sending another…</div>}
             {r.error && <div className="conn-banner err">{r.error}</div>}
-            <Match hs={r} seat={r.seat === 'spectator' ? 'spectator' : r.seat} />
+            <Match hs={{ ...r, quit: () => go('/') }} seat={r.seat === 'spectator' ? 'spectator' : r.seat} />
         </>
     );
 }
 
-function Invite({ id, tokens, home, away }: { id: string; tokens: Record<Coach, string>; home: string; away: string }) {
-    const link = (c: Coach) => `${location.origin}/m/${id}?t=${tokens[c]}`;
-    const [copied, setCopied] = useState(false);
-    const name = (k: string) => ROSTERS.find(r => r.key === k)!.name;
-    return (
-        <div className="newmatch">
-            <header><div className="wordmark">The Gauntlet <span>is Thrown</span></div><div className="sub">{name(home)} (thee) versus {name(away)}</div></header>
-            <div className="card invite">
-                <div className="pick-h">Dispatch this to thy foe</div><div className="sub">By raven, or any messaging app.</div>
-                <div className="linkbox">{link('away')}</div>
-                <button className="btn sec" onClick={async () => { try { await navigator.clipboard.writeText(link('away')); setCopied(true); } catch { /* ignore */ } }}>{copied ? 'Copied!' : 'Copy the link'}</button>
-                {typeof navigator.share === 'function' && <button className="btn sec" onClick={() => navigator.share({ title: 'Blood Bowl', text: `Play me: ${name(home)} v ${name(away)}`, url: link('away') }).catch(() => {})}>Share…</button>}
-                <div className="sub">Thine own link. Guard it well: it brings thee back to this match from any device.</div>
-                <div className="linkbox mine">{link('home')}</div>
-            </div>
-            <button className="btn pri wide" onClick={() => go(`/m/${id}?t=${tokens.home}`)}>To the pitch!</button>
-        </div>
-    );
-}
+// ── practice: both teams on one device ──────────────────────────────────
 
-function NewMatch({ onStart, onOnline }: { onStart: (home: string, away: string) => void; onOnline: (i: { id: string; tokens: Record<Coach, string>; home: string; away: string }) => void }) {
-    const [home, setHome] = useState('humans');
-    const [away, setAway] = useState('orcs');
-    const [busy, setBusy] = useState(false);
-    const [err, setErr] = useState<string | null>(null);
-    const online = async () => {
-        setBusy(true); setErr(null);
-        try {
-            const r = await fetch('/api/matches', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ home, away }) });
-            if (!r.ok) throw new Error(await r.text());
-            const j = await r.json() as CreateMatchResponse;
-            onOnline({ ...j, home, away });
-        } catch {
-            setErr('The ravens could not reach the match server.');
-        } finally { setBusy(false); }
-    };
-    const picker = (label: string, value: string, set: (k: string) => void, other: string) => (
+interface Option { id: string; name: string; race: string; colour: [number, number, number]; roster: Roster; def?: TeamDef; own: boolean }
+
+function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
+    const hs = useHotseat();
+    const [own, setOwn] = useState<TeamView[]>([]);
+    useEffect(() => { if (me) api<{ teams: TeamView[] }>('GET', '/api/teams').then(r => setOwn(r.teams.filter(t => !t.team.retired && t.team.players.length > 0)), () => {}); }, [me]);
+    const options = useMemo<Option[]>(() => [
+        ...own.map(v => ({ id: `t:${v.team.id}`, name: v.team.name, race: v.team.race, colour: v.team.colour, roster: teamRoster(v.team), def: teamDef(v.team), own: true })),
+        ...ROSTERS.map(r => ({ id: `d:${r.key}`, name: r.name, race: r.race, colour: r.colour, roster: r, own: false })),
+    ], [own]);
+    const [home, setHome] = useState<string | null>(null);
+    const [away, setAway] = useState<string | null>(null);
+    const h = options.find(o => o.id === home) ?? options[0]!;
+    const a = options.find(o => o.id === away && o.id !== h.id) ?? options.find(o => o.id !== h.id)!;
+
+    if (hs.game) return <Match hs={{ ...hs, quit: () => { hs.quit(); } }} />;
+
+    const picker = (label: string, value: Option, set: (k: string) => void, other: Option) => (
         <section className="pick">
             <div className="pick-h">{label}</div>
             <div className="pick-grid">
-                {ROSTERS.map(r => (
-                    <button key={r.key} className={`pick-team ${value === r.key ? 'on' : ''}`} disabled={r.key === other}
-                            style={value === r.key ? { borderColor: css(r.colour), boxShadow: `inset 0 3px 0 ${css(r.colour)}` } : undefined}
-                            onClick={() => set(r.key)}>
-                        <img src={LOGOS[r.key]} alt="" />
-                        <span className="pick-name">{r.name}</span>
-                        <span className="pick-race">{r.race === 'imperialnobility' ? 'Imperial Nobility' : r.race[0]!.toUpperCase() + r.race.slice(1)}</span>
+                {options.map(o => (
+                    <button key={o.id} className={`pick-team ${value.id === o.id ? 'on' : ''}`} disabled={o.id === other.id}
+                            style={value.id === o.id ? { borderColor: css(o.colour), boxShadow: `inset 0 3px 0 ${css(o.colour)}` } : undefined}
+                            onClick={() => set(o.id)}>
+                        <img src={LOGOS[o.race]} alt="" />
+                        <span className="pick-name">{o.name}</span>
+                        <span className="pick-race">{raceName(o.race)}{o.own ? ' · thine' : ''}</span>
                     </button>
                 ))}
             </div>
         </section>
     );
     return (
-        <div className="newmatch">
-            <header><div className="wordmark">Blood Bowl <span>Sevens</span></div><div className="sub">Seven brutes a side, one spiky ball, no mercy. Choose thy teams.</div></header>
-            {picker('Thine own team', home, setHome, away)}
-            {picker('The wretched foe', away, setAway, home)}
-            <div className="btns two">
-                <button className="btn sec" onClick={() => onStart(home, away)}>Pass the device</button>
-                <button className="btn pri" disabled={busy} onClick={online}>{busy ? 'Summoning…' : 'Challenge a friend'}</button>
-            </div>
-            {err && <div className="warn">{err}</div>}
-            <p className="fine">A full match of Sevens: coin toss, set-up, kick-off table, passing, hand-offs, fouls and the hurling of team-mates. Team special rules (Brawlin' Brutes, Team Captain, Bribery and Corruption) are still being bribed into the rulebook.</p>
-        </div>
+        <>
+            <TopBar me={me} onSignOut={onSignOut} here="practice" />
+            <Page>
+                <div className="newmatch">
+                    <header><h1 className="page-h">Practice</h1><div className="sub">Both teams on this device: pass it back and forth.</div></header>
+                    {picker('Home', h, setHome, a)}
+                    {picker('Away', a, setAway, h)}
+                    <button className="btn pri wide" onClick={() => hs.start(h.roster, a.roster, { home: h.def ?? toTeamDef(h.roster), away: a.def ?? toTeamDef(a.roster) })}>Kick off</button>
+                    {!me && <p className="fine">Sign in to play friends online, from the lobby. <a {...link('/')}>Sign in</a></p>}
+                </div>
+            </Page>
+        </>
     );
 }

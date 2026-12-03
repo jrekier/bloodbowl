@@ -1,0 +1,39 @@
+// Race data for building teams: positions, costs, limits, sprites, and the
+// Sevens price list. Ported from v1 (bbauth/public/roster-defs.js).
+// Limits are reference data: the builder warns, it never blocks.
+
+import data from './races.json' with { type: 'json' };
+import type { RGB, SpriteRef } from './rosters.js';
+
+export interface PositionDef {
+    pos: string; ma: number; st: number; ag: number; pa: number | null; av: number;
+    skills: string[]; cost: number; limit: number; sprites: SpriteRef[];
+}
+export interface RaceDef { specialRules: string[]; colour: RGB; min: number; max: number; positions: PositionDef[] }
+
+export const RACES = data.races as unknown as Record<string, RaceDef>;
+export const RACE_KEYS = Object.keys(RACES);
+export const RACE_NAMES: Record<string, string> = {
+    humans: 'Humans', orcs: 'Orcs', skaven: 'Skaven', dwarfs: 'Dwarfs', imperialnobility: 'Imperial Nobility',
+};
+export const SKILLS: string[] = data.skills;
+export const COLOURS = data.colours as { name: string; rgb: RGB }[];
+export const PLAYER_NAMES = data.names as Record<string, string[]>;
+export const SPECIAL_RULES = data.specialRules as Record<string, string>;
+
+/** Sevens: 600,000 to draft with. */
+export const BUDGET: number = data.budget;
+/** Sevens re-rolls: a flat 100,000 for every team. */
+export const REROLL_COST: number = data.rerollCost;
+export const STAFF_COSTS = data.staffCosts as { cheerleader: number; assistantCoach: number; dedicatedFan: number; apothecary: number };
+export const STAFF_LIMITS = data.staffLimits as { rerolls: number; cheerleaders: number; assistantCoaches: number; fanFactor: number; fanFactorMin: number; apothecary: number };
+
+/** Skills the rules engine acts on. The rest can be given to a player but do nothing yet. */
+export const SKILLS_IN_PLAY = new Set([
+    'Block', 'Dodge', 'Sure Hands', 'Pass', 'Catch', 'Tackle', 'Strip Ball', 'Frenzy', 'Mighty Blow', 'Juggernaut', 'Wrestle',
+    'Stab', 'Regeneration', 'Thick Skull', 'Stand Firm', 'Sprint', 'Sure Feet', 'Stunty', 'Loner', 'Bone Head', 'Really Stupid',
+    'Right Stuff', 'Break Tackle', 'Always Hungry', 'Projectile Vomit', 'Throw Team-Mate', 'Animal Savagery', 'Prehensile Tail',
+    'Dauntless', 'Dirty Player', 'No Ball', 'Secret Weapon', 'Fend', 'Give and Go', 'Pro', 'Diving Tackle',
+]);
+
+export const position = (race: string, pos: string) => RACES[race]?.positions.find(p => p.pos === pos);

@@ -1,0 +1,377 @@
+// Teams: the list, raising a new one, and the builder. Every change is one
+// entry in the team's ledger (with its author); the builder shows the Sevens
+// limits and the budget as warnings and never stops a coach.
+
+import {
+    BUDGET, COLOURS, describeEntry, foldTeam, gp, PLAYER_NAMES, RACE_KEYS, RACES, raceName, REROLL_COST,
+    SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, STAFF_COSTS, STAFF_LIMITS, teamRoster,
+    type EntryBody, type Me, type RGB, type Team, type TeamEntry,
+} from '@bb/shared';
+import { useEffect, useMemo, useState } from 'react';
+import { api, ApiError } from './api';
+import { go, link } from './nav';
+import { ago, Logo, Page, Sprite } from './Shell';
+import { css } from './teams';
+
+export interface TeamView { team: Team; cost: number; tv: number; warnings: string[]; history?: TeamEntry[] }
+
+// ── the list ────────────────────────────────────────────────────────────
+
+export function TeamsList() {
+    const [teams, setTeams] = useState<TeamView[] | null>(null);
+    const [showRetired, setShowRetired] = useState(false);
+    useEffect(() => { api<{ teams: TeamView[] }>('GET', '/api/teams').then(r => setTeams(r.teams), () => setTeams([])); }, []);
+    if (!teams) return <Page><div className="empty">Fetching thy rosters…</div></Page>;
+    const active = teams.filter(t => !t.team.retired), retired = teams.filter(t => t.team.retired);
+    return (
+        <Page>
+            <h1 className="page-h">Thy teams</h1>
+            <div className="team-grid">
+                {active.map(t => <TeamCard key={t.team.id} t={t} />)}
+                <a className="team-card new card parchment" {...link('/teams/new')}>
+                    <span className="plus">+</span>
+                    <span className="tc-name">Raise a new team</span>
+                    <span className="sub">{gp(BUDGET)} to spend on brutes</span>
+                </a>
+            </div>
+            {retired.length > 0 && (
+                <>
+                    <button className="link retired-toggle" onClick={() => setShowRetired(!showRetired)}>{showRetired ? 'Hide' : 'Show'} {retired.length} retired team{retired.length === 1 ? '' : 's'}</button>
+                    {showRetired && <div className="team-grid">{retired.map(t => <TeamCard key={t.team.id} t={t} />)}</div>}
+                </>
+            )}
+        </Page>
+    );
+}
+
+function TeamCard({ t }: { t: TeamView }) {
+    return (
+        <a className={`team-card card parchment ${t.team.retired ? 'retired' : ''}`} {...link(`/teams/${t.team.id}`)}>
+            <span className="tc-banner" style={{ background: css(t.team.colour) }}><Logo race={t.team.race} size={34} /></span>
+            <span className="tc-name">{t.team.name}</span>
+            <span className="sub">{raceName(t.team.race)} · {t.team.players.length} player{t.team.players.length === 1 ? '' : 's'} · TV {gp(t.tv)}</span>
+            {t.warnings.length > 0 && <span className="tc-warn">{t.warnings.length} note{t.warnings.length === 1 ? '' : 's'} from the rulebook</span>}
+        </a>
+    );
+}
+
+// ── raising a team ──────────────────────────────────────────────────────
+
+export function NewTeam() {
+    const [race, setRace] = useState('humans');
+    const [name, setName] = useState('');
+    const [colour, setColour] = useState<RGB>(RACES.humans!.colour);
+    const [awayColour, setAway] = useState<RGB>([230, 230, 230]);
+    const [err, setErr] = useState<string | null>(null);
+    const [busy, setBusy] = useState(false);
+    const pickRace = (r: string) => { setRace(r); setColour(RACES[r]!.colour); };
+    const create = async () => {
+        setBusy(true); setErr(null);
+        try {
+            const v = await api<TeamView>('POST', '/api/teams', { race, name: name.trim(), colour, awayColour });
+            go(`/teams/${v.team.id}`);
+        } catch (x) { setErr(x instanceof ApiError ? x.message : 'Something went wrong.'); setBusy(false); }
+    };
+    return (
+        <Page>
+            <h1 className="page-h">Raise a new team</h1>
+            <section className="section">
+                <h2 className="section-h">Choose thy race</h2>
+                <div className="race-grid">
+                    {RACE_KEYS.map(r => (
+                        <button key={r} className={`race-card card parchment ${race === r ? 'on' : ''}`} onClick={() => pickRace(r)}>
+                            <Logo race={r} size={52} />
+                            <span className="tc-name">{raceName(r)}</span>
+                            <span className="sub">{RACES[r]!.positions.map(p => p.pos).join(', ')}</span>
+                            {RACES[r]!.specialRules.length > 0 && <span className="race-rules">{RACES[r]!.specialRules.join(' · ')}</span>}
+                        </button>
+                    ))}
+                </div>
+            </section>
+            <section className="section card parchment form-card">
+                <label className="field">
+                    <span>Name of the team</span>
+                    <input value={name} onChange={e => setName(e.target.value)} maxLength={40} placeholder={race === 'orcs' ? 'Da Krumpaz' : race === 'dwarfs' ? 'Karak Grudgebearers' : 'The Altdorf Reavers'} />
+                </label>
+                <ColourPick label="Home kit" value={colour} onChange={setColour} />
+                <ColourPick label="Away kit (worn on a clash)" value={awayColour} onChange={setAway} withWhite />
+                {err && <div className="warn">{err}</div>}
+                <button className="btn pri wide" disabled={busy || !name.trim()} onClick={create}>Found the team</button>
+            </section>
+        </Page>
+    );
+}
+
+function ColourPick({ label, value, onChange, withWhite }: { label: string; value: RGB; onChange: (c: RGB) => void; withWhite?: boolean }) {
+    const list = withWhite ? [{ name: 'White', rgb: [230, 230, 230] as RGB }, ...COLOURS] : COLOURS;
+    const same = (a: RGB, b: RGB) => a.every((v, i) => v === b[i]);
+    return (
+        <div className="field">
+            <span>{label}</span>
+            <div className="swatches">
+                {list.map(c => (
+                    <button key={c.name} type="button" title={c.name} className={`swatch ${same(c.rgb, value) ? 'on' : ''}`} style={{ background: css(c.rgb) }} onClick={() => onChange(c.rgb)} />
+                ))}
+            </div>
+        </div>
+    );
+}
+
+// ── the builder ─────────────────────────────────────────────────────────
+
+type Tab = 'roster' | 'hire' | 'staff' | 'kit' | 'history';
+
+export function TeamPage({ id, me }: { id: string; me: Me }) {
+    const [v, setV] = useState<TeamView | null>(null);
+    const [missing, setMissing] = useState(false);
+    const [tab, setTab] = useState<Tab>('roster');
+    const [err, setErr] = useState<string | null>(null);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => { api<TeamView>('GET', `/api/teams/${id}`).then(setV, () => setMissing(true)); }, [id]);
+
+    if (missing) return <Page><div className="empty">No such team. Perhaps it was eaten.</div></Page>;
+    if (!v) return <Page><div className="empty">Unrolling the roster…</div></Page>;
+    const t = v.team;
+    const mine = t.owner.toLowerCase() === me.username.toLowerCase();
+
+    /** Every change is one ledger entry. */
+    const add = async (body: EntryBody, reason?: string) => {
+        if (!mine || busy) return;
+        setBusy(true); setErr(null);
+        try { setV(await api<TeamView>('POST', `/api/teams/${id}/entries`, { body, reason })); }
+        catch (x) { setErr(x instanceof ApiError ? x.message : 'Something went wrong.'); }
+        finally { setBusy(false); }
+    };
+
+    const roster = teamRoster(t);
+    const tabs: [Tab, string][] = [['roster', `Roster (${t.players.length})`], ...(mine ? [['hire', 'Hire'] as [Tab, string]] : []), ['staff', 'Staff & gold'], ['kit', 'Kit'], ['history', 'History']];
+    const pct = Math.min(100, (v.cost / BUDGET) * 100);
+    return (
+        <Page>
+            <div className="team-head" style={{ ['--kit' as string]: css(t.colour) }}>
+                <span className="tc-banner big" style={{ background: css(t.colour) }}><Logo race={t.race} size={48} /></span>
+                <div className="grow">
+                    <EditableName value={t.name} editable={mine} onSave={name => add({ kind: 'rename', name })} className="page-h" />
+                    <div className="sub">{raceName(t.race)} · coached by {mine ? 'thee' : t.owner}{t.retired ? ' · retired' : ''}</div>
+                </div>
+            </div>
+
+            <div className="budget card parchment">
+                <div className="budget-row">
+                    <div><small>Spent drafting</small><b className={v.cost > BUDGET ? 'over' : ''}>{gp(v.cost)}</b><small> of {gp(BUDGET)}</small></div>
+                    <div><small>Team value</small><b>{gp(v.tv)}</b></div>
+                    <div><small>Players</small><b>{t.players.length}</b><small> of 7–11</small></div>
+                    <div><small>Treasury</small><b>{gp(t.treasury)}</b></div>
+                </div>
+                <div className="budget-bar"><i style={{ width: `${pct}%` }} className={v.cost > BUDGET ? 'over' : ''} /></div>
+            </div>
+
+            {v.warnings.length > 0 && (
+                <div className="notes card parchment">
+                    <div className="notes-h">Notes from the rulebook <small>(advice only: the coaches decide)</small></div>
+                    <ul>{v.warnings.map(w => <li key={w}>{w}</li>)}</ul>
+                </div>
+            )}
+            {err && <div className="warn">{err}</div>}
+
+            <div className="tabs">
+                {tabs.map(([k, label]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}
+            </div>
+
+            {tab === 'roster' && (
+                <div className="roster">
+                    {t.players.length === 0 && <div className="empty">Nobody signed yet. {mine && <button className="link" onClick={() => setTab('hire')}>Hire some brutes.</button>}</div>}
+                    {t.players.map((p, i) => (
+                        <PlayerRow key={p.pid} p={p} sprite={roster.players[i]!.sprite} colour={t.colour} mine={mine} busy={busy}
+                                   onRename={name => add({ kind: 'renamePlayer', pid: p.pid, name })}
+                                   onSkill={(skill, on) => add({ kind: 'skill', pid: p.pid, skill, add: on })}
+                                   onFire={() => { if (confirm(`Let ${p.name} go?`)) add({ kind: 'fire', pid: p.pid }); }} />
+                    ))}
+                </div>
+            )}
+
+            {tab === 'hire' && mine && (
+                <div className="hire">
+                    {RACES[t.race]!.positions.map(pd => {
+                        const n = t.players.filter(p => p.position === pd.pos).length;
+                        return (
+                            <div key={pd.pos} className="hire-row card parchment">
+                                <Sprite sprite={pd.sprites[n % pd.sprites.length]!} colour={t.colour} height={40} />
+                                <div className="grow">
+                                    <div className="pr-name">{pd.pos} <span className={`count ${n >= pd.limit ? 'full' : ''}`}>{n} / {pd.limit}</span></div>
+                                    <Stats p={pd} />
+                                    <div className="skills">{pd.skills.map(s => <span key={s} className="skill">{s}</span>)}</div>
+                                </div>
+                                <div className="hire-buy">
+                                    <b>{gp(pd.cost)}</b>
+                                    <button className="btn pri small" disabled={busy} onClick={() => add({ kind: 'hire', pid: '', position: pd.pos, name: randomName(t.race, pd.pos, t), sprite: n })}>Hire</button>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+
+            {tab === 'staff' && <Staff t={t} mine={mine} busy={busy} add={add} />}
+
+            {tab === 'kit' && (
+                <div className="card parchment form-card">
+                    {mine ? (
+                        <>
+                            <ColourPick label="Home kit" value={t.colour} onChange={c => add({ kind: 'colours', colour: c, awayColour: t.awayColour })} />
+                            <ColourPick label="Away kit (worn on a clash)" value={t.awayColour} onChange={c => add({ kind: 'colours', colour: t.colour, awayColour: c })} withWhite />
+                        </>
+                    ) : <div className="sub">Home kit <span className="swatch on" style={{ background: css(t.colour) }} /> Away kit <span className="swatch on" style={{ background: css(t.awayColour) }} /></div>}
+                    <div className="kit-preview">
+                        {roster.players.slice(0, 4).map((p, i) => <Sprite key={i} sprite={p.sprite} colour={t.colour} height={44} />)}
+                        {roster.players.slice(0, 4).map((p, i) => <Sprite key={`a${i}`} sprite={p.sprite} colour={t.awayColour} height={44} />)}
+                    </div>
+                    {SPECIAL_RULES && RACES[t.race]!.specialRules.map(r => <div key={r} className="note left"><b>{r}.</b> {SPECIAL_RULES[r]} <i>(not in play yet)</i></div>)}
+                </div>
+            )}
+
+            {tab === 'history' && <History entries={v.history ?? []} />}
+
+            {mine && (
+                <div className="team-foot">
+                    {t.retired
+                        ? <button className="btn sec small" onClick={() => add({ kind: 'restore' })}>Bring the team back</button>
+                        : <button className="link" onClick={() => { if (confirm(`Retire ${t.name}? You can bring it back later.`)) add({ kind: 'retire' }); }}>Retire this team</button>}
+                </div>
+            )}
+        </Page>
+    );
+}
+
+function Stats({ p }: { p: { ma: number; st: number; ag: number; pa: number | null; av: number } }) {
+    return (
+        <span className="stat-row">
+            <span><small>MA</small>{p.ma}</span><span><small>ST</small>{p.st}</span><span><small>AG</small>{p.ag}+</span>
+            <span><small>PA</small>{p.pa ? `${p.pa}+` : '–'}</span><span><small>AV</small>{p.av}+</span>
+        </span>
+    );
+}
+
+function PlayerRow({ p, sprite, colour, mine, busy, onRename, onSkill, onFire }: {
+    p: Team['players'][number]; sprite: Parameters<typeof Sprite>[0]['sprite']; colour: RGB; mine: boolean; busy: boolean;
+    onRename: (n: string) => void; onSkill: (s: string, on: boolean) => void; onFire: () => void;
+}) {
+    const [picking, setPicking] = useState(false);
+    const [q, setQ] = useState('');
+    const options = useMemo(() => SKILLS.filter(s => !p.skills.includes(s) && s.toLowerCase().includes(q.toLowerCase())), [p.skills, q]);
+    return (
+        <div className="player-row card parchment">
+            <Sprite sprite={sprite} colour={colour} height={44} />
+            <div className="grow">
+                <div className="pr-top">
+                    <EditableName value={p.name} editable={mine} onSave={onRename} className="pr-name" />
+                    <span className="sub">{p.position} · {gp(p.cost)}</span>
+                </div>
+                <Stats p={p} />
+                <div className="skills">
+                    {p.skills.map(s => {
+                        const extra = p.extra.includes(s);
+                        return (
+                            <span key={s} className={`skill ${extra ? 'extra' : ''} ${SKILLS_IN_PLAY.has(s) ? '' : 'idle'}`} title={SKILLS_IN_PLAY.has(s) ? undefined : 'No effect in the game yet'}>
+                                {s}{extra && mine && <button className="x" aria-label={`Remove ${s}`} disabled={busy} onClick={() => onSkill(s, false)}>×</button>}
+                            </span>
+                        );
+                    })}
+                    {mine && <button className="skill add" onClick={() => setPicking(!picking)}>{picking ? 'Close' : '+ Skill'}</button>}
+                </div>
+                {picking && (
+                    <div className="picker">
+                        <input autoFocus placeholder="Find a skill…" value={q} onChange={e => setQ(e.target.value)} />
+                        <div className="picker-list">
+                            {options.map(s => (
+                                <button key={s} disabled={busy} onClick={() => { onSkill(s, true); setPicking(false); setQ(''); }}>
+                                    {s}{!SKILLS_IN_PLAY.has(s) && <small> · no effect yet</small>}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+            </div>
+            {mine && <button className="link fire" disabled={busy} onClick={onFire}>Let go</button>}
+        </div>
+    );
+}
+
+function Staff({ t, mine, busy, add }: { t: Team; mine: boolean; busy: boolean; add: (b: EntryBody, reason?: string) => void }) {
+    const [delta, setDelta] = useState('');
+    const [reason, setReason] = useState('');
+    const row = (label: string, cost: string, value: number, max: number, set: (n: number) => EntryBody, min = 0) => (
+        <div className="staff-row">
+            <div className="grow"><b>{label}</b><div className="sub">{cost} · up to {max}</div></div>
+            {mine && <button className="btn sec small step" disabled={busy || value <= min} onClick={() => add(set(value - 1))}>−</button>}
+            <b className={`staff-n ${value > max ? 'over' : ''}`}>{value}</b>
+            {mine && <button className="btn sec small step" disabled={busy} onClick={() => add(set(value + 1))}>+</button>}
+        </div>
+    );
+    const amount = Math.round(Number(delta) * 1000);
+    return (
+        <div className="card parchment form-card">
+            {row('Team re-rolls', `${gp(REROLL_COST)} each`, t.rerolls, STAFF_LIMITS.rerolls, n => ({ kind: 'staff', rerolls: n }))}
+            <div className="staff-row">
+                <div className="grow"><b>Apothecary</b><div className="sub">{gp(STAFF_COSTS.apothecary)} · patches up one player a match</div></div>
+                {mine ? <button className={`btn ${t.apothecary ? 'pri' : 'sec'} small`} disabled={busy} onClick={() => add({ kind: 'staff', apothecary: !t.apothecary })}>{t.apothecary ? 'Hired' : 'Hire'}</button> : <b>{t.apothecary ? 'Yes' : 'No'}</b>}
+            </div>
+            {row('Assistant coaches', `${gp(STAFF_COSTS.assistantCoach)} each`, t.assistantCoaches, STAFF_LIMITS.assistantCoaches, n => ({ kind: 'staff', assistantCoaches: n }))}
+            {row('Cheerleaders', `${gp(STAFF_COSTS.cheerleader)} each`, t.cheerleaders, STAFF_LIMITS.cheerleaders, n => ({ kind: 'staff', cheerleaders: n }))}
+            {row('Dedicated fans', `first free, then ${gp(STAFF_COSTS.dedicatedFan)} each`, t.fans, STAFF_LIMITS.fanFactor, n => ({ kind: 'staff', fans: n }), STAFF_LIMITS.fanFactorMin)}
+            <div className="note left">Assistant coaches, cheerleaders and fans count for the budget but don't change the kick-off table yet.</div>
+            <div className="treasury">
+                <div className="grow"><b>Treasury</b><div className="sub">Kept in step with thy league by hand: every change is noted in the history.</div></div>
+                <b className="staff-n">{gp(t.treasury)}</b>
+            </div>
+            {mine && (
+                <form className="treasury-form" onSubmit={e => { e.preventDefault(); if (amount) { add({ kind: 'treasury', delta: amount }, reason.trim() || undefined); setDelta(''); setReason(''); } }}>
+                    <input inputMode="decimal" placeholder="± thousands, e.g. 40 or -20" value={delta} onChange={e => setDelta(e.target.value)} />
+                    <input placeholder="Why? (optional)" value={reason} onChange={e => setReason(e.target.value)} maxLength={200} />
+                    <button className="btn sec small" disabled={busy || !amount}>{amount >= 0 ? 'Add' : 'Take'} {amount ? gp(Math.abs(amount)) : ''}</button>
+                </form>
+            )}
+        </div>
+    );
+}
+
+function History({ entries }: { entries: TeamEntry[] }) {
+    // Describe each entry against the team as it stood just before it, so names read right.
+    const lines = entries.map((e, i) => ({ e, text: describeEntry(e, foldTeam(e.teamId, '', entries.slice(0, i + 1))) })).reverse();
+    return (
+        <div className="history card parchment">
+            {lines.map(({ e, text }) => (
+                <div key={e.id} className="hist-line">
+                    <span className="hist-when">{ago(e.at)}</span>
+                    <span className="grow">{text}{e.reason && <i> “{e.reason}”</i>}</span>
+                    <span className="hist-who">{e.author}{e.source !== 'manual' ? ` · ${e.source}` : ''}</span>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+function EditableName({ value, editable, onSave, className }: { value: string; editable: boolean; onSave: (v: string) => void; className: string }) {
+    const [edit, setEdit] = useState<string | null>(null);
+    if (edit === null) return (
+        <div className={`${className} editable`}>
+            {value}{editable && <button className="pencil" aria-label="Rename" onClick={() => setEdit(value)}>✎</button>}
+        </div>
+    );
+    const save = () => { const n = edit.trim(); if (n && n !== value) onSave(n); setEdit(null); };
+    return (
+        <form className={`${className} editing`} onSubmit={e => { e.preventDefault(); save(); }}>
+            <input autoFocus value={edit} maxLength={40} onChange={e => setEdit(e.target.value)} onBlur={save} onKeyDown={e => { if (e.key === 'Escape') setEdit(null); }} />
+        </form>
+    );
+}
+
+function randomName(race: string, pos: string, t: Team) {
+    const key = pos.toLowerCase().split(' ')[0]!;
+    const pool = PLAYER_NAMES[key] ?? PLAYER_NAMES[race] ?? ['Rookie'];
+    const taken = new Set(t.players.map(p => p.name));
+    const free = pool.filter(n => !taken.has(n));
+    const list = free.length ? free : pool;
+    return list[Math.floor(Math.random() * list.length)] ?? 'Rookie';
+}
+

@@ -4,15 +4,14 @@
 // is sent step by step as long as each next step is still legal for us.
 
 import { awaiting, legalActions, type Action, type GameEvent, type MatchState } from '@bb/rules';
-import type { ClientMsg, MatchInfo, Seat, ServerMsg } from '@bb/shared';
+import type { ClientMsg, MatchInfo, Roster, Seat, ServerMsg } from '@bb/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addScars, type Scar } from './decor';
 import { newsFrom } from './hotseat';
 import { describe, type LogLine } from './text';
 
 export interface OnlineGame {
-    homeKey: string;
-    awayKey: string;
+    rosters: Record<'home' | 'away', Roster>;
     state: MatchState;
     lines: LogLine[];
     queue: Action[];
@@ -84,6 +83,7 @@ export function useOnline(matchId: string, token: string | null) {
                     window.setTimeout(() => setError(null), 3000);
                     return;
                 }
+                if (m.t === 'lobby' || m.t === 'chat') return;
                 const state = m.view as MatchState;
                 seqRef.current = m.seq;
                 inFlight.current = false;
@@ -91,7 +91,7 @@ export function useOnline(matchId: string, token: string | null) {
                     setSeat(m.seat);
                     setStatus('live');
                     const g: OnlineGame = {
-                        homeKey: m.info.homeKey, awayKey: m.info.awayKey, info: m.info, state,
+                        rosters: m.info.rosters, info: m.info, state,
                         lines: lines(m.events, state).slice(-300), queue: queueRef.current, news: newsFrom(null, m.events), scars: addScars([], m.events), lastEvents: [],
                     };
                     setGame(g);

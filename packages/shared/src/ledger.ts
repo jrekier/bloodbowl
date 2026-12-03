@@ -1,0 +1,214 @@
+// A team is its history. Nothing about a team is ever edited in place: every
+// change (hiring, a skill, a new name, gold in the treasury) is an entry with an
+// author, and the team as it stands is the fold of its entries. Undoing a change
+// is another entry. Leagues build on this: post-game updates and commissioner
+// fixes are entries too (see docs/design.md, "Leagues & team management").
+
+import type { TeamDef } from '@bb/rules';
+import { BUDGET, position, RACE_NAMES, RACES, REROLL_COST, STAFF_COSTS, STAFF_LIMITS } from './races.js';
+import type { RGB, Roster } from './rosters.js';
+
+export type EntryBody =
+    | { kind: 'create'; race: string; name: string; colour: RGB; awayColour: RGB }
+    | { kind: 'rename'; name: string }
+    | { kind: 'colours'; colour: RGB; awayColour: RGB }
+    | { kind: 'hire'; pid: string; position: string; name: string; sprite: number }
+    | { kind: 'fire'; pid: string }
+    | { kind: 'renamePlayer'; pid: string; name: string }
+    | { kind: 'skill'; pid: string; skill: string; add: boolean }
+    | { kind: 'staff'; rerolls?: number; apothecary?: boolean; assistantCoaches?: number; cheerleaders?: number; fans?: number }
+    | { kind: 'treasury'; delta: number }
+    | { kind: 'retire' }
+    | { kind: 'restore' };
+
+export interface TeamEntry {
+    id: number;
+    teamId: string;
+    body: EntryBody;
+    author: string;          // username
+    reason?: string;
+    source: string;          // 'manual' | 'match:<id>' | 'league:<id>'
+    at: number;              // ms
+}
+
+export interface TeamPlayer {
+    pid: string; name: string; position: string; sprite: number;
+    ma: number; st: number; ag: number; pa: number | null; av: number;
+    skills: string[];        // the position's own skills, then extras
+    extra: string[];         // skills added on top of the position's
+    cost: number;
+}
+
+export interface Team {
+    id: string;
+    owner: string;
+    race: string;
+    name: string;
+    colour: RGB;
+    awayColour: RGB;
+    players: TeamPlayer[];
+    rerolls: number;
+    apothecary: boolean;
+    assistantCoaches: number;
+    cheerleaders: number;
+    fans: number;
+    treasury: number;
+    retired: boolean;
+    created: number;
+    updated: number;
+}
+
+const clampInt = (n: unknown, lo = 0, hi = 99) => Math.max(lo, Math.min(hi, Math.floor(Number(n) || 0)));
+
+/** The team as it stands after its entries, oldest first. */
+export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team {
+    const t: Team = {
+        id, owner, race: 'humans', name: 'Unnamed', colour: [200, 30, 30], awayColour: [230, 230, 230], players: [],
+        rerolls: 0, apothecary: false, assistantCoaches: 0, cheerleaders: 0, fans: 1, treasury: 0, retired: false,
+        created: entries[0]?.at ?? 0, updated: entries[entries.length - 1]?.at ?? 0,
+    };
+    for (const { body: b } of entries) {
+        switch (b.kind) {
+            case 'create': t.race = b.race; t.name = b.name; t.colour = b.colour; t.awayColour = b.awayColour; break;
+            case 'rename': t.name = b.name; break;
+            case 'colours': t.colour = b.colour; t.awayColour = b.awayColour; break;
+            case 'hire': {
+                const pd = position(t.race, b.position);
+                if (!pd) break;
+                t.players.push({ pid: b.pid, name: b.name, position: pd.pos, sprite: b.sprite, ma: pd.ma, st: pd.st, ag: pd.ag, pa: pd.pa, av: pd.av,
+                    skills: [...pd.skills], extra: [], cost: pd.cost });
+                break;
+            }
+            case 'fire': t.players = t.players.filter(p => p.pid !== b.pid); break;
+            case 'renamePlayer': { const p = t.players.find(x => x.pid === b.pid); if (p) p.name = b.name; break; }
+            case 'skill': {
+                const p = t.players.find(x => x.pid === b.pid);
+                if (!p) break;
+                if (b.add && !p.skills.includes(b.skill)) { p.skills.push(b.skill); p.extra.push(b.skill); }
+                if (!b.add) { p.skills = p.skills.filter(s => s !== b.skill); p.extra = p.extra.filter(s => s !== b.skill); }
+                break;
+            }
+            case 'staff':
+                if (b.rerolls !== undefined) t.rerolls = clampInt(b.rerolls);
+                if (b.apothecary !== undefined) t.apothecary = !!b.apothecary;
+                if (b.assistantCoaches !== undefined) t.assistantCoaches = clampInt(b.assistantCoaches);
+                if (b.cheerleaders !== undefined) t.cheerleaders = clampInt(b.cheerleaders);
+                if (b.fans !== undefined) t.fans = clampInt(b.fans);
+                break;
+            case 'treasury': t.treasury = Math.max(0, t.treasury + Math.floor(Number(b.delta) || 0)); break;
+            case 'retire': t.retired = true; break;
+            case 'restore': t.retired = false; break;
+        }
+    }
+    return t;
+}
+
+/** Gold spent drafting: players, re-rolls and staff (dedicated fans beyond the first included). */
+export function teamCost(t: Team) {
+    return t.players.reduce((s, p) => s + p.cost, 0) + t.rerolls * REROLL_COST + (t.apothecary ? STAFF_COSTS.apothecary : 0)
+        + t.assistantCoaches * STAFF_COSTS.assistantCoach + t.cheerleaders * STAFF_COSTS.cheerleader
+        + Math.max(0, t.fans - STAFF_LIMITS.fanFactorMin) * STAFF_COSTS.dedicatedFan;
+}
+
+/** Team Value: players, re-rolls and sideline staff (not fans, not treasury). */
+export function teamValue(t: Team) {
+    return t.players.reduce((s, p) => s + p.cost, 0) + t.rerolls * REROLL_COST + (t.apothecary ? STAFF_COSTS.apothecary : 0)
+        + t.assistantCoaches * STAFF_COSTS.assistantCoach + t.cheerleaders * STAFF_COSTS.cheerleader;
+}
+
+/** What doesn't match the Sevens rules. Shown, never enforced: the coaches decide. */
+export function teamWarnings(t: Team): string[] {
+    const w: string[] = [];
+    const race = RACES[t.race];
+    if (!race) return ['Unknown race.'];
+    const cost = teamCost(t);
+    if (cost > BUDGET) w.push(`Over the draft budget by ${gp(cost - BUDGET)}.`);
+    if (t.players.length < race.min) w.push(`Only ${t.players.length} player${t.players.length === 1 ? '' : 's'}: a Sevens team needs at least ${race.min}.`);
+    if (t.players.length > race.max) w.push(`${t.players.length} players: a Sevens team has at most ${race.max}.`);
+    for (const pd of race.positions) {
+        const n = t.players.filter(p => p.position === pd.pos).length;
+        if (n > pd.limit) w.push(`${n} × ${pd.pos}: the roster allows ${pd.limit}.`);
+    }
+    if (t.rerolls > STAFF_LIMITS.rerolls) w.push(`${t.rerolls} re-rolls: at most ${STAFF_LIMITS.rerolls}.`);
+    if (t.assistantCoaches > STAFF_LIMITS.assistantCoaches) w.push(`${t.assistantCoaches} assistant coaches: at most ${STAFF_LIMITS.assistantCoaches}.`);
+    if (t.cheerleaders > STAFF_LIMITS.cheerleaders) w.push(`${t.cheerleaders} cheerleaders: at most ${STAFF_LIMITS.cheerleaders}.`);
+    if (t.fans > STAFF_LIMITS.fanFactor) w.push(`${t.fans} dedicated fans: at most ${STAFF_LIMITS.fanFactor}.`);
+    const added = t.players.filter(p => p.extra.length);
+    if (added.length) w.push(`Skills added by hand on ${added.length} player${added.length === 1 ? '' : 's'} (not counted in team value).`);
+    return w;
+}
+
+export const gp = (n: number) => `${Math.round(n / 1000).toLocaleString('en')}k`;
+
+/** What the match screen needs to draw the team: names, kit, sprites. */
+export function teamRoster(t: Team): Roster {
+    return {
+        key: t.race, name: t.name, race: t.race, colour: t.colour, awayColour: t.awayColour, rerolls: t.rerolls, apothecary: t.apothecary,
+        players: t.players.map(p => {
+            const pd = position(t.race, p.position);
+            const sprite = pd?.sprites[p.sprite % pd.sprites.length] ?? RACES.humans!.positions[1]!.sprites[0]!;
+            return { name: p.name, pos: p.position, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: p.skills, sprite };
+        }),
+    };
+}
+
+/** What the rules engine plays with. */
+export function teamDef(t: Team): TeamDef {
+    return {
+        name: t.name, rerolls: t.rerolls, apothecary: t.apothecary,
+        players: t.players.map(p => ({ name: p.name, position: p.position, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...p.skills] })),
+    };
+}
+
+export const raceName = (key: string) => RACE_NAMES[key] ?? key;
+
+/** A one-line description of an entry, for the team's history. */
+export function describeEntry(e: TeamEntry, t?: Team): string {
+    const b = e.body;
+    const who = (pid: string) => t?.players.find(p => p.pid === pid)?.name ?? 'a player';
+    switch (b.kind) {
+        case 'create': return `Founded ${b.name} (${raceName(b.race)}).`;
+        case 'rename': return `Renamed the team ${b.name}.`;
+        case 'colours': return 'Changed the team colours.';
+        case 'hire': return `Hired ${b.name}, ${b.position}.`;
+        case 'fire': return `Let ${who(b.pid)} go.`;
+        case 'renamePlayer': return `Renamed a player ${b.name}.`;
+        case 'skill': return `${b.add ? 'Gave' : 'Took'} ${b.skill} ${b.add ? 'to' : 'from'} ${who(b.pid)}.`;
+        case 'staff': {
+            const parts: string[] = [];
+            if (b.rerolls !== undefined) parts.push(`re-rolls ${b.rerolls}`);
+            if (b.apothecary !== undefined) parts.push(b.apothecary ? 'hired an apothecary' : 'no apothecary');
+            if (b.assistantCoaches !== undefined) parts.push(`assistant coaches ${b.assistantCoaches}`);
+            if (b.cheerleaders !== undefined) parts.push(`cheerleaders ${b.cheerleaders}`);
+            if (b.fans !== undefined) parts.push(`dedicated fans ${b.fans}`);
+            return `Staff: ${parts.join(', ')}.`;
+        }
+        case 'treasury': return `${b.delta >= 0 ? '+' : '−'}${gp(Math.abs(b.delta))} to the treasury.`;
+        case 'retire': return 'Retired the team.';
+        case 'restore': return 'Brought the team back.';
+    }
+}
+
+/** Check an entry from a client before it goes in the ledger: shape and data only, never the rules. */
+export function validEntry(b: unknown, t: Team | null): string | null {
+    const e = b as EntryBody;
+    if (!e || typeof e !== 'object' || typeof e.kind !== 'string') return 'Malformed entry.';
+    const name = (s: unknown) => typeof s === 'string' && s.trim().length > 0 && s.length <= 40;
+    const rgb = (c: unknown) => Array.isArray(c) && c.length === 3 && c.every(n => Number.isInteger(n) && n >= 0 && n <= 255);
+    if (e.kind === 'create') return !t && RACES[e.race] && name(e.name) && rgb(e.colour) && rgb(e.awayColour) ? null : 'Bad team.';
+    if (!t) return 'No such team.';
+    const hasP = (pid: unknown) => t.players.some(p => p.pid === pid);
+    switch (e.kind) {
+        case 'rename': return name(e.name) ? null : 'Bad name.';
+        case 'colours': return rgb(e.colour) && rgb(e.awayColour) ? null : 'Bad colours.';
+        case 'hire': return position(t.race, e.position) && name(e.name) && Number.isInteger(e.sprite) && e.sprite >= 0 ? null : 'Bad hire.';
+        case 'fire': return hasP(e.pid) ? null : 'No such player.';
+        case 'renamePlayer': return hasP(e.pid) && name(e.name) ? null : 'Bad name.';
+        case 'skill': return hasP(e.pid) && typeof e.skill === 'string' && e.skill.length > 0 && e.skill.length <= 40 && typeof e.add === 'boolean' ? null : 'Bad skill.';
+        case 'staff': return ['rerolls', 'assistantCoaches', 'cheerleaders', 'fans'].every(k => (e as Record<string, unknown>)[k] === undefined || Number.isInteger((e as Record<string, unknown>)[k]))
+            && (e.apothecary === undefined || typeof e.apothecary === 'boolean') ? null : 'Bad staff.';
+        case 'treasury': return Number.isInteger(e.delta) && Math.abs(e.delta) <= 10_000_000 ? null : 'Bad amount.';
+        case 'retire': case 'restore': return null;
+        default: return 'Unknown entry.';
+    }
+}

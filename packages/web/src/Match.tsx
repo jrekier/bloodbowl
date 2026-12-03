@@ -12,7 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { LogLine as LL } from './text';
 import { Pitch, pitchSize, toPx, type Badge, type Overlay } from './Pitch';
 import { spriteUrl } from './sprites';
-import { css, kitColours, LOGOS, rosterPlayer, ROSTERS, type Roster } from './teams';
+import { css, kitColours, LOGOS, rosterPlayer, type Roster } from './teams';
 import { faceLabel, neededLabel, pct, type LogLine } from './text';
 import { ICONS, Wheel, type WheelItem } from './Wheel';
 import { prelude } from './Prelude';
@@ -20,7 +20,7 @@ import { proclaim, type Proclamation, type Scar } from './decor';
 
 /** What the match screen needs from a runner: hot-seat (local) or online (server). */
 export interface Runner {
-    game: { homeKey: string; awayKey: string; state: MatchState; lines: LL[]; news: string | null; scars: Scar[]; lastEvents: GameEvent[] } | null;
+    game: { rosters: Record<Coach, Roster>; state: MatchState; lines: LL[]; news: string | null; scars: Scar[]; lastEvents: GameEvent[] } | null;
     act: (a: Action) => void;
     run: (actions: Action[]) => void;
     clearQueue: () => void;
@@ -65,9 +65,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const g = hs.game!;
     const s = g.state;
     const desktop = useDesktop();
-    const rosters = useMemo<Record<Coach, Roster>>(() => ({
-        home: ROSTERS.find(r => r.key === g.homeKey)!, away: ROSTERS.find(r => r.key === g.awayKey)!,
-    }), [g.homeKey, g.awayKey]);
+    const rosters = g.rosters;
     const colours = useMemo(() => kitColours(rosters.home, rosters.away), [rosters]);
 
     const w = awaiting(s);

@@ -7,14 +7,15 @@ import {
     type Action, type GameEvent, type LoggedAction, type MatchSetup, type MatchState,
 } from '@bb/rules';
 import { useCallback, useState } from 'react';
-import { ROSTERS, toTeamDef } from './teams';
+import type { Coach } from '@bb/rules';
+import { ROSTERS, toTeamDef, type Roster } from './teams';
 import { addScars, type Scar } from './decor';
 import { describe, type LogLine } from './text';
 
 export interface Game {
     setup: MatchSetup;
-    homeKey: string;
-    awayKey: string;
+    /** The two teams as drawn (names, kit, sprites). */
+    rosters: Record<Coach, Roster>;
     state: MatchState;
     log: LoggedAction[];
     lines: LogLine[];
@@ -85,7 +86,7 @@ function drain(g: Game): Game {
 function save(g: Game | null) {
     try {
         if (!g) localStorage.removeItem(STORAGE);
-        else localStorage.setItem(STORAGE, JSON.stringify({ setup: g.setup, homeKey: g.homeKey, awayKey: g.awayKey, log: g.log }));
+        else localStorage.setItem(STORAGE, JSON.stringify({ setup: g.setup, rosters: g.rosters, log: g.log }));
     } catch { /* private mode etc. — the game just won't survive a reload */ }
 }
 
@@ -93,9 +94,12 @@ function restore(): Game | null {
     try {
         const raw = localStorage.getItem(STORAGE);
         if (!raw) return null;
-        const { setup, homeKey, awayKey, log } = JSON.parse(raw) as { setup: MatchSetup; homeKey: string; awayKey: string; log: LoggedAction[] };
+        const saved = JSON.parse(raw) as { setup: MatchSetup; rosters?: Record<Coach, Roster>; homeKey?: string; awayKey?: string; log: LoggedAction[] };
+        const { setup, log } = saved;
+        // Older saves named two demo teams instead of carrying the rosters.
+        const rosters = saved.rosters ?? { home: ROSTERS.find(r => r.key === saved.homeKey)!, away: ROSTERS.find(r => r.key === saved.awayKey)! };
         const start = newMatch(setup);
-        let g: Game = { setup, homeKey, awayKey, state: start.state, log: [], lines: lines(start.events, start.state), queue: [], lastEvents: [], news: null, scars: [] };
+        let g: Game = { setup, rosters, state: start.state, log: [], lines: lines(start.events, start.state), queue: [], lastEvents: [], news: null, scars: [] };
         for (const { action } of log) g = step(g, action);
         return { ...g, lastEvents: [] };
     } catch {
@@ -121,11 +125,11 @@ export function useHotseat() {
         });
     }, []);
 
-    const start = useCallback((homeKey: string, awayKey: string) => {
-        const home = ROSTERS.find(r => r.key === homeKey)!, away = ROSTERS.find(r => r.key === awayKey)!;
-        const setup: MatchSetup = { seed: randomSeed(), home: toTeamDef(home), away: toTeamDef(away) };
+    /** Start a match on this device between two teams (demo rosters or the coach's own). */
+    const start = useCallback((home: Roster, away: Roster, defs?: { home: MatchSetup['home']; away: MatchSetup['away'] }) => {
+        const setup: MatchSetup = { seed: randomSeed(), home: defs?.home ?? toTeamDef(home), away: defs?.away ?? toTeamDef(away) };
         const s = newMatch(setup);
-        const g: Game = { setup, homeKey, awayKey, state: s.state, log: [], lines: lines(s.events, s.state), queue: [], lastEvents: s.events, news: null, scars: [] };
+        const g: Game = { setup, rosters: { home, away }, state: s.state, log: [], lines: lines(s.events, s.state), queue: [], lastEvents: s.events, news: null, scars: [] };
         save(g);
         setGame(g);
     }, []);

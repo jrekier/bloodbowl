@@ -76,6 +76,13 @@ Principle: **the app proposes, people decide.** Anything the app works out (SPP,
 - **Fixing a live match**: corrections are explicit `adjust` actions in the match log (place a player, set a status, give back a reroll, move the ball) — allowed when both coaches agree or the commissioner applies them, and shown in the play-by-play. This replaces v1's hidden debug messages: same power, but logged and honest.
 - Tables: `users`, `teams`, `team_entries`, `team_snapshots` (frozen at kickoff — the match plays from this), `leagues`, `league_rules`, `seasons`, `league_members` (role), `fixtures`, `matches`, `match_actions`, `results`, `result_amendments`.
 
+## Lobby, accounts and teams (as built)
+- Accounts: coach name + password (scrypt), cookie sessions. Google sign-in later.
+- Lobby (one WebSocket with the matches): my matches with "Thy move" first, open challenges (throw one down with a team, accept with one of yours), who's in the tavern (in a match or not), chat, games in progress to watch.
+- A challenge accepted creates the match from snapshots of both teams; each seat is tied to its coach's account, so a match opens from any device once signed in.
+- Teams live on the ledger (`team_entries`): create, rename, colours, hire, fire, renamePlayer, skill (add/remove), staff, treasury (± with a reason), retire/restore. Every entry has an author; the team page shows the history. The builder shows the Sevens budget (600k), team value and limits as notes, never blocks (v1's stance). Race data ported from v1 `roster-defs.js`.
+- Not yet: skills added by hand don't raise team value; assistant coaches, cheerleaders and fans don't feed the kick-off table; Guard, Leap, Side Step and the other unmarked skills have no effect in play (the builder says so).
+
 ## Milestones
 1. **Kernel skeleton + hot-seat** — done: see README for what is in.
 2. Online: server match runner, WebSocket, views per coach, resumable matches.

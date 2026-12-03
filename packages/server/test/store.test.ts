@@ -7,7 +7,7 @@ describe('store', () => {
     it('a match rebuilt from stored actions equals the live one', () => {
         const store = new Store(':memory:');
         const setup = { seed: 'store-test', home: toTeamDef(rosterByKey('humans')!), away: toTeamDef(rosterByKey('orcs')!) };
-        store.createMatch({ id: 'm1', setup, homeKey: 'humans', awayKey: 'orcs', tokens: { home: 'h', away: 'a' }, created: 0 });
+        store.createMatch({ id: 'm1', setup, homeKey: 'humans', awayKey: 'orcs', tokens: { home: 'h', away: 'a' }, created: 0, rosters: null, users: { home: null, away: null } });
         let s: MatchState = newMatch(setup).state;
         for (let i = 0; i < 60; i++) {
             const w = awaiting(s);

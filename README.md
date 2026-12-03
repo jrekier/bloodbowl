@@ -45,8 +45,11 @@ Node may print "SQLite is an experimental feature": harmless.
 
 After `git pull`, run `npm install` (in case dependencies changed), then restart `npm start`; it rebuilds the app each time.
 
-Open http://localhost:8787, pick two teams and choose **Pass the device**
-(hot-seat, saved in the browser) or **Challenge a friend** (creates a match
+Open http://localhost:8787 and join the league (a coach name and a password).
+Raise a team in **Teams**, then in the **Lobby** throw down a challenge or accept
+someone else's: the match starts for both of you and waits in "Thy move" for
+whoever has to play. **Practice** plays both sides on one device, with your own
+teams or the demo ones, no account needed. (Old match links still work: a match
 and gives you a link for your opponent and one for yourself). Online matches
 are stored in `packages/server/data/bloodbowl.db` as setup + action log and
 can be resumed from either link at any time, on any device.

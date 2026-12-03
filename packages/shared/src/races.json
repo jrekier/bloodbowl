@@ -1,0 +1,1951 @@
+{
+ "races": {
+  "humans": {
+   "specialRules": [
+    "Team Captain"
+   ],
+   "colour": [
+    200,
+    30,
+    30
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Halfling Hopeful",
+     "ma": 5,
+     "st": 2,
+     "ag": 3,
+     "pa": 4,
+     "av": 7,
+     "skills": [
+      "Dodge",
+      "Right Stuff",
+      "Stunty"
+     ],
+     "cost": 30000,
+     "limit": 3,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/halfling.gif",
+       "base": {
+        "x": 2,
+        "y": 0,
+        "w": 19,
+        "h": 24
+       },
+       "armour": {
+        "x": 40,
+        "y": 0,
+        "w": 21,
+        "h": 24
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.gif",
+       "base": {
+        "x": 2,
+        "y": 25,
+        "w": 18,
+        "h": 22
+       },
+       "armour": {
+        "x": 41,
+        "y": 25,
+        "w": 19,
+        "h": 22
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.gif",
+       "base": {
+        "x": 2,
+        "y": 48,
+        "w": 18,
+        "h": 21
+       },
+       "armour": {
+        "x": 41,
+        "y": 48,
+        "w": 19,
+        "h": 19
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Lineman",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [],
+     "cost": 50000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/human.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 25,
+        "h": 26
+       },
+       "armour": {
+        "x": 26,
+        "y": 0,
+        "w": 23,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/human.gif",
+       "base": {
+        "x": 0,
+        "y": 27,
+        "w": 25,
+        "h": 26
+       },
+       "armour": {
+        "x": 26,
+        "y": 27,
+        "w": 23,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Catcher",
+     "ma": 8,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Catch",
+      "Dodge"
+     ],
+     "cost": 75000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/human.gif",
+       "base": {
+        "x": 0,
+        "y": 54,
+        "w": 24,
+        "h": 26
+       },
+       "armour": {
+        "x": 26,
+        "y": 54,
+        "w": 24,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/human.gif",
+       "base": {
+        "x": 0,
+        "y": 81,
+        "w": 26,
+        "h": 26
+       },
+       "armour": {
+        "x": 26,
+        "y": 81,
+        "w": 24,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/human.gif",
+       "base": {
+        "x": 0,
+        "y": 108,
+        "w": 24,
+        "h": 26
+       },
+       "armour": {
+        "x": 26,
+        "y": 108,
+        "w": 24,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/human.gif",
+       "base": {
+        "x": 0,
+        "y": 135,
+        "w": 25,
+        "h": 26
+       },
+       "armour": {
+        "x": 26,
+        "y": 135,
+        "w": 24,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Thrower",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 3,
+     "av": 9,
+     "skills": [
+      "Pass",
+      "Sure Hands"
+     ],
+     "cost": 75000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/human.gif",
+       "base": {
+        "x": 2,
+        "y": 162,
+        "w": 24,
+        "h": 27
+       },
+       "armour": {
+        "x": 28,
+        "y": 162,
+        "w": 22,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Blitzer",
+     "ma": 7,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Block",
+      "Tackle"
+     ],
+     "cost": 85000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/human.gif",
+       "base": {
+        "x": 0,
+        "y": 190,
+        "w": 26,
+        "h": 26
+       },
+       "armour": {
+        "x": 26,
+        "y": 190,
+        "w": 24,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Ogre",
+     "ma": 5,
+     "st": 5,
+     "ag": 4,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Bone Head",
+      "Loner",
+      "Mighty Blow",
+      "Thick Skull",
+      "Throw Team-Mate"
+     ],
+     "cost": 140000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/ogre.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 38,
+        "h": 38
+       },
+       "armour": {
+        "x": 36,
+        "y": 0,
+        "w": 34,
+        "h": 38
+       },
+       "armourTrimLeft": 2
+      }
+     ]
+    }
+   ]
+  },
+  "orcs": {
+   "specialRules": [
+    "Brawlin' Brutes",
+    "Team Captain"
+   ],
+   "colour": [
+    30,
+    80,
+    180
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Goblin Lineman",
+     "ma": 6,
+     "st": 2,
+     "ag": 3,
+     "pa": 3,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "Right Stuff",
+      "Stunty"
+     ],
+     "cost": 40000,
+     "limit": 4,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 19,
+        "h": 24
+       },
+       "armour": {
+        "x": 39,
+        "y": 0,
+        "w": 19,
+        "h": 22
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 24,
+        "w": 20,
+        "h": 26
+       },
+       "armour": {
+        "x": 38,
+        "y": 24,
+        "w": 20,
+        "h": 23
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 1,
+        "y": 50,
+        "w": 18,
+        "h": 27
+       },
+       "armour": {
+        "x": 38,
+        "y": 50,
+        "w": 21,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 77,
+        "w": 21,
+        "h": 25
+       },
+       "armour": {
+        "x": 39,
+        "y": 77,
+        "w": 18,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 102,
+        "w": 18,
+        "h": 22
+       },
+       "armour": {
+        "x": 38,
+        "y": 102,
+        "w": 18,
+        "h": 22
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 149,
+        "w": 19,
+        "h": 27
+       },
+       "armour": {
+        "x": 38,
+        "y": 149,
+        "w": 19,
+        "h": 24
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Orc Lineman",
+     "ma": 5,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 10,
+     "skills": [],
+     "cost": 50000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 26,
+        "h": 26
+       },
+       "armour": {
+        "x": 32,
+        "y": 0,
+        "w": 26,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 0,
+        "y": 27,
+        "w": 26,
+        "h": 27
+       },
+       "armour": {
+        "x": 32,
+        "y": 27,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 0,
+        "y": 55,
+        "w": 26,
+        "h": 26
+       },
+       "armour": {
+        "x": 32,
+        "y": 55,
+        "w": 26,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Orc Thrower",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 3,
+     "av": 9,
+     "skills": [
+      "Pass",
+      "Sure Hands"
+     ],
+     "cost": 75000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 0,
+        "y": 319,
+        "w": 24,
+        "h": 26
+       },
+       "armour": {
+        "x": 32,
+        "y": 319,
+        "w": 23,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 0,
+        "y": 346,
+        "w": 24,
+        "h": 27
+       },
+       "armour": {
+        "x": 32,
+        "y": 346,
+        "w": 23,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Orc Blitzer",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 10,
+     "skills": [
+      "Block",
+      "Break Tackle"
+     ],
+     "cost": 85000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 0,
+        "y": 82,
+        "w": 27,
+        "h": 26
+       },
+       "armour": {
+        "x": 32,
+        "y": 82,
+        "w": 27,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 0,
+        "y": 109,
+        "w": 27,
+        "h": 27
+       },
+       "armour": {
+        "x": 32,
+        "y": 109,
+        "w": 27,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 0,
+        "y": 137,
+        "w": 26,
+        "h": 26
+       },
+       "armour": {
+        "x": 32,
+        "y": 137,
+        "w": 27,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 0,
+        "y": 164,
+        "w": 27,
+        "h": 26
+       },
+       "armour": {
+        "x": 32,
+        "y": 164,
+        "w": 27,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Big Un Blocker",
+     "ma": 5,
+     "st": 4,
+     "ag": 4,
+     "pa": 6,
+     "av": 10,
+     "skills": [
+      "Mighty Blow",
+      "Taunt",
+      "Thick Skull",
+      "Unsteady"
+     ],
+     "cost": 95000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 0,
+        "y": 374,
+        "w": 30,
+        "h": 31
+       },
+       "armour": {
+        "x": 32,
+        "y": 374,
+        "w": 31,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 0,
+        "y": 405,
+        "w": 31,
+        "h": 32
+       },
+       "armour": {
+        "x": 32,
+        "y": 405,
+        "w": 31,
+        "h": 32
+       }
+      },
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 0,
+        "y": 437,
+        "w": 31,
+        "h": 32
+       },
+       "armour": {
+        "x": 32,
+        "y": 437,
+        "w": 31,
+        "h": 32
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Troll",
+     "ma": 4,
+     "st": 5,
+     "ag": 5,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Always Hungry",
+      "Loner",
+      "Mighty Blow",
+      "Projectile Vomit",
+      "Really Stupid",
+      "Regeneration",
+      "Throw Team-Mate"
+     ],
+     "cost": 115000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 396,
+        "w": 40,
+        "h": 38
+       },
+       "armour": {
+        "x": 38,
+        "y": 396,
+        "w": 40,
+        "h": 38
+       },
+       "armourTrimLeft": 2
+      }
+     ]
+    }
+   ]
+  },
+  "skaven": {
+   "specialRules": [],
+   "colour": [
+    180,
+    140,
+    60
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Skaven Clanrat",
+     "ma": 7,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [],
+     "cost": 50000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 23,
+        "h": 25
+       },
+       "armour": {
+        "x": 34,
+        "y": 0,
+        "w": 24,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 26,
+        "w": 23,
+        "h": 23
+       },
+       "armour": {
+        "x": 34,
+        "y": 26,
+        "w": 22,
+        "h": 23
+       }
+      },
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 50,
+        "w": 23,
+        "h": 23
+       },
+       "armour": {
+        "x": 34,
+        "y": 50,
+        "w": 21,
+        "h": 23
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Skaven Thrower",
+     "ma": 7,
+     "st": 3,
+     "ag": 3,
+     "pa": 2,
+     "av": 8,
+     "skills": [
+      "Pass",
+      "Sure Hands"
+     ],
+     "cost": 80000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 224,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 34,
+        "y": 224,
+        "w": 23,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Gutter Runner",
+     "ma": 9,
+     "st": 2,
+     "ag": 2,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "Stab"
+     ],
+     "cost": 85000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 124,
+        "w": 25,
+        "h": 24
+       },
+       "armour": {
+        "x": 34,
+        "y": 124,
+        "w": 24,
+        "h": 24
+       }
+      },
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 149,
+        "w": 25,
+        "h": 24
+       },
+       "armour": {
+        "x": 34,
+        "y": 149,
+        "w": 24,
+        "h": 24
+       }
+      },
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 174,
+        "w": 25,
+        "h": 24
+       },
+       "armour": {
+        "x": 34,
+        "y": 174,
+        "w": 24,
+        "h": 24
+       }
+      },
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 199,
+        "w": 25,
+        "h": 24
+       },
+       "armour": {
+        "x": 34,
+        "y": 199,
+        "w": 24,
+        "h": 24
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Skaven Blitzer",
+     "ma": 8,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Block",
+      "Strip Ball"
+     ],
+     "cost": 90000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 74,
+        "w": 23,
+        "h": 23
+       },
+       "armour": {
+        "x": 34,
+        "y": 74,
+        "w": 23,
+        "h": 23
+       }
+      },
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 98,
+        "w": 23,
+        "h": 25
+       },
+       "armour": {
+        "x": 34,
+        "y": 98,
+        "w": 23,
+        "h": 25
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Rat Ogre",
+     "ma": 6,
+     "st": 5,
+     "ag": 4,
+     "pa": 6,
+     "av": 9,
+     "skills": [
+      "Animal Savagery",
+      "Frenzy",
+      "Loner",
+      "Mighty Blow",
+      "Prehensile Tail"
+     ],
+     "cost": 150000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 251,
+        "w": 38,
+        "h": 38
+       },
+       "armour": {
+        "x": 34,
+        "y": 251,
+        "w": 24,
+        "h": 38
+       },
+       "armourTrimLeft": 4
+      }
+     ]
+    }
+   ]
+  },
+  "dwarfs": {
+   "specialRules": [
+    "Brawlin' Brutes",
+    "Bribery and Corruption"
+   ],
+   "colour": [
+    60,
+    90,
+    140
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Dwarf Lineman",
+     "ma": 4,
+     "st": 3,
+     "ag": 4,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Block",
+      "Defensive",
+      "Thick Skull"
+     ],
+     "cost": 70000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/dwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 22,
+        "h": 25
+       },
+       "armour": {
+        "x": 24,
+        "y": 0,
+        "w": 21,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/dwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 26,
+        "w": 22,
+        "h": 25
+       },
+       "armour": {
+        "x": 24,
+        "y": 26,
+        "w": 21,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/dwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 52,
+        "w": 22,
+        "h": 25
+       },
+       "armour": {
+        "x": 24,
+        "y": 52,
+        "w": 21,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/dwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 78,
+        "w": 22,
+        "h": 25
+       },
+       "armour": {
+        "x": 24,
+        "y": 78,
+        "w": 21,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/dwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 105,
+        "w": 22,
+        "h": 25
+       },
+       "armour": {
+        "x": 24,
+        "y": 104,
+        "w": 21,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/dwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 131,
+        "w": 22,
+        "h": 26
+       },
+       "armour": {
+        "x": 24,
+        "y": 131,
+        "w": 21,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Dwarf Runner",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Sprint",
+      "Sure Hands",
+      "Thick Skull"
+     ],
+     "cost": 80000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/dwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 158,
+        "w": 22,
+        "h": 24
+       },
+       "armour": {
+        "x": 24,
+        "y": 158,
+        "w": 19,
+        "h": 24
+       }
+      },
+      {
+       "sheet": "/assets/sprites/dwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 183,
+        "w": 22,
+        "h": 25
+       },
+       "armour": {
+        "x": 24,
+        "y": 183,
+        "w": 19,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/dwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 208,
+        "w": 22,
+        "h": 24
+       },
+       "armour": {
+        "x": 24,
+        "y": 208,
+        "w": 19,
+        "h": 24
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Dwarf Blitzer",
+     "ma": 5,
+     "st": 3,
+     "ag": 4,
+     "pa": 4,
+     "av": 10,
+     "skills": [
+      "Block",
+      "Diving Tackle",
+      "Tackle",
+      "Thick Skull"
+     ],
+     "cost": 100000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/dwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 233,
+        "w": 22,
+        "h": 26
+       },
+       "armour": {
+        "x": 24,
+        "y": 233,
+        "w": 21,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/dwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 260,
+        "w": 22,
+        "h": 26
+       },
+       "armour": {
+        "x": 24,
+        "y": 260,
+        "w": 21,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Troll Slayer",
+     "ma": 5,
+     "st": 3,
+     "ag": 4,
+     "pa": 5,
+     "av": 9,
+     "skills": [
+      "Block",
+      "Dauntless",
+      "Frenzy",
+      "Hatred (Troll)",
+      "Thick Skull"
+     ],
+     "cost": 95000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/dwarf.gif",
+       "base": {
+        "x": 1,
+        "y": 287,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 25,
+        "y": 287,
+        "w": 18,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/dwarf.gif",
+       "base": {
+        "x": 1,
+        "y": 315,
+        "w": 21,
+        "h": 26
+       },
+       "armour": {
+        "x": 25,
+        "y": 315,
+        "w": 18,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Deathroller",
+     "ma": 5,
+     "st": 7,
+     "ag": 5,
+     "pa": "-",
+     "av": 11,
+     "skills": [
+      "Break Tackle",
+      "Dirty Player",
+      "Juggernaut",
+      "Loner",
+      "Mighty Blow",
+      "No Ball",
+      "Secret Weapon",
+      "Stand Firm"
+     ],
+     "cost": 170000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/dwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 342,
+        "w": 33,
+        "h": 38
+       },
+       "armour": {
+        "x": 24,
+        "y": 342,
+        "w": 23,
+        "h": 24
+       },
+       "armourTrimLeft": 4
+      }
+     ]
+    }
+   ]
+  },
+  "imperialnobility": {
+   "specialRules": [],
+   "colour": [
+    175,
+    35,
+    45
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Imperial Retainer",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Fend"
+     ],
+     "cost": 45000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/imperialnobility.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 21,
+        "h": 33
+       },
+       "armour": {
+        "x": 40,
+        "y": 0,
+        "w": 21,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/imperialnobility.gif",
+       "base": {
+        "x": 0,
+        "y": 34,
+        "w": 21,
+        "h": 32
+       },
+       "armour": {
+        "x": 40,
+        "y": 33,
+        "w": 21,
+        "h": 32
+       }
+      },
+      {
+       "sheet": "/assets/sprites/imperialnobility.gif",
+       "base": {
+        "x": 0,
+        "y": 67,
+        "w": 21,
+        "h": 32
+       },
+       "armour": {
+        "x": 40,
+        "y": 66,
+        "w": 21,
+        "h": 32
+       }
+      },
+      {
+       "sheet": "/assets/sprites/imperialnobility.gif",
+       "base": {
+        "x": 0,
+        "y": 99,
+        "w": 21,
+        "h": 33
+       },
+       "armour": {
+        "x": 40,
+        "y": 99,
+        "w": 21,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/imperialnobility.gif",
+       "base": {
+        "x": 0,
+        "y": 132,
+        "w": 21,
+        "h": 33
+       },
+       "armour": {
+        "x": 40,
+        "y": 132,
+        "w": 21,
+        "h": 33
+       }
+      },
+      {
+       "sheet": "/assets/sprites/imperialnobility.gif",
+       "base": {
+        "x": 0,
+        "y": 166,
+        "w": 21,
+        "h": 32
+       },
+       "armour": {
+        "x": 40,
+        "y": 165,
+        "w": 21,
+        "h": 31
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Imperial Thrower",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 2,
+     "av": 9,
+     "skills": [
+      "Give and Go",
+      "Pass",
+      "Pro"
+     ],
+     "cost": 75000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/imperialnobility.gif",
+       "base": {
+        "x": 0,
+        "y": 198,
+        "w": 23,
+        "h": 27
+       },
+       "armour": {
+        "x": 40,
+        "y": 198,
+        "w": 23,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/imperialnobility.gif",
+       "base": {
+        "x": 0,
+        "y": 224,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 40,
+        "y": 224,
+        "w": 23,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Noble Blitzer",
+     "ma": 7,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Block",
+      "Catch",
+      "Pro"
+     ],
+     "cost": 90000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/imperialnobility.gif",
+       "base": {
+        "x": 0,
+        "y": 250,
+        "w": 25,
+        "h": 29
+       },
+       "armour": {
+        "x": 40,
+        "y": 250,
+        "w": 23,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/imperialnobility.gif",
+       "base": {
+        "x": 0,
+        "y": 279,
+        "w": 25,
+        "h": 29
+       },
+       "armour": {
+        "x": 40,
+        "y": 279,
+        "w": 23,
+        "h": 29
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Bodyguard",
+     "ma": 5,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Stand Firm",
+      "Wrestle"
+     ],
+     "cost": 85000,
+     "limit": 4,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/imperialnobility.gif",
+       "base": {
+        "x": 0,
+        "y": 308,
+        "w": 30,
+        "h": 34
+       },
+       "armour": {
+        "x": 40,
+        "y": 308,
+        "w": 30,
+        "h": 34
+       }
+      },
+      {
+       "sheet": "/assets/sprites/imperialnobility.gif",
+       "base": {
+        "x": 0,
+        "y": 342,
+        "w": 30,
+        "h": 34
+       },
+       "armour": {
+        "x": 40,
+        "y": 342,
+        "w": 30,
+        "h": 33
+       }
+      },
+      {
+       "sheet": "/assets/sprites/imperialnobility.gif",
+       "base": {
+        "x": 0,
+        "y": 376,
+        "w": 30,
+        "h": 34
+       },
+       "armour": {
+        "x": 40,
+        "y": 376,
+        "w": 30,
+        "h": 34
+       }
+      },
+      {
+       "sheet": "/assets/sprites/imperialnobility.gif",
+       "base": {
+        "x": 0,
+        "y": 410,
+        "w": 30,
+        "h": 34
+       },
+       "armour": {
+        "x": 40,
+        "y": 410,
+        "w": 30,
+        "h": 34
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Ogre",
+     "ma": 5,
+     "st": 5,
+     "ag": 4,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Bone Head",
+      "Loner",
+      "Mighty Blow",
+      "Thick Skull",
+      "Throw Team-Mate"
+     ],
+     "cost": 140000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/imperialnobility.gif",
+       "base": {
+        "x": 0,
+        "y": 444,
+        "w": 37,
+        "h": 40
+       },
+       "armour": {
+        "x": 41,
+        "y": 444,
+        "w": 29,
+        "h": 40
+       },
+       "armourTrimLeft": 2
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "skills": [
+  "Block",
+  "Dodge",
+  "Sure Hands",
+  "Pass",
+  "Catch",
+  "Tackle",
+  "Strip Ball",
+  "Guard",
+  "Side Step",
+  "Leap",
+  "Frenzy",
+  "Mighty Blow",
+  "Piling On",
+  "Juggernaut",
+  "Accurate",
+  "Strong Arm",
+  "Nerves of Steel",
+  "Wrestle",
+  "Shadowing",
+  "Stab",
+  "Regeneration",
+  "Thick Skull",
+  "Stand Firm",
+  "Sprint",
+  "Sure Feet",
+  "Stunty",
+  "Two Heads",
+  "Extra Arms",
+  "Big Hand",
+  "Loner",
+  "Wild Animal",
+  "Bone Head",
+  "Really Stupid",
+  "Take Root",
+  "Right Stuff",
+  "Break Tackle",
+  "Taunt",
+  "Unsteady",
+  "Always Hungry",
+  "Projectile Vomit",
+  "Throw Team-Mate",
+  "Animal Savagery",
+  "Prehensile Tail",
+  "Dauntless",
+  "Dirty Player",
+  "No Ball",
+  "Secret Weapon",
+  "Fend",
+  "Give and Go",
+  "Pro",
+  "Defensive",
+  "Diving Tackle",
+  "Hatred (Troll)",
+  "Leader"
+ ],
+ "colours": [
+  {
+   "name": "Crimson",
+   "rgb": [
+    200,
+    20,
+    20
+   ]
+  },
+  {
+   "name": "Royal",
+   "rgb": [
+    20,
+    50,
+    180
+   ]
+  },
+  {
+   "name": "Forest",
+   "rgb": [
+    20,
+    110,
+    35
+   ]
+  },
+  {
+   "name": "Gold",
+   "rgb": [
+    200,
+    155,
+    10
+   ]
+  },
+  {
+   "name": "Purple",
+   "rgb": [
+    110,
+    15,
+    165
+   ]
+  },
+  {
+   "name": "Orange",
+   "rgb": [
+    210,
+    85,
+    10
+   ]
+  },
+  {
+   "name": "Teal",
+   "rgb": [
+    15,
+    135,
+    130
+   ]
+  },
+  {
+   "name": "Maroon",
+   "rgb": [
+    110,
+    15,
+    40
+   ]
+  },
+  {
+   "name": "Navy",
+   "rgb": [
+    15,
+    25,
+    100
+   ]
+  },
+  {
+   "name": "Tan",
+   "rgb": [
+    175,
+    140,
+    80
+   ]
+  },
+  {
+   "name": "Slate",
+   "rgb": [
+    60,
+    80,
+    110
+   ]
+  },
+  {
+   "name": "Rose",
+   "rgb": [
+    185,
+    55,
+    100
+   ]
+  }
+ ],
+ "names": {
+  "humans": [
+   "Aldric",
+   "Brennan",
+   "Cedric",
+   "Daran",
+   "Edmund",
+   "Farrell",
+   "Gareth",
+   "Hadwin",
+   "Ivar",
+   "Jareth",
+   "Kenrick",
+   "Leoric",
+   "Merton",
+   "Norbert",
+   "Oswin",
+   "Percival",
+   "Quinn",
+   "Roderick",
+   "Sigmar",
+   "Thorn",
+   "Ulric",
+   "Vance",
+   "Wulfric",
+   "Xander",
+   "Yorick",
+   "Zane",
+   "Aethelred",
+   "Bolverk",
+   "Conrad",
+   "Dagmar"
+  ],
+  "orcs": [
+   "Azog",
+   "Bolg",
+   "Crusha",
+   "Drukk",
+   "Elog",
+   "Fangrak",
+   "Gorgut",
+   "Harnak",
+   "Ironfist",
+   "Jagg",
+   "Krumpa",
+   "Lugrak",
+   "Morg",
+   "Nurgit",
+   "Orrak",
+   "Pugna",
+   "Ragnok",
+   "Skrag",
+   "Torgoch",
+   "Ugluk",
+   "Vorg",
+   "Waaghnak",
+   "Xurg",
+   "Yagrak",
+   "Zograt",
+   "Burrak",
+   "Dakkag",
+   "Gutrot",
+   "Hrakka",
+   "Kilgor"
+  ],
+  "goblins": [
+   "Snikt",
+   "Grix",
+   "Nubz",
+   "Zapp",
+   "Wik",
+   "Plugg",
+   "Skwee",
+   "Nark",
+   "Fizzle",
+   "Grimp",
+   "Snik",
+   "Twitchy",
+   "Wobble",
+   "Pox",
+   "Zeeble"
+  ],
+  "skaven": [
+   "Skritch",
+   "Queek",
+   "Snikch",
+   "Kratch",
+   "Feskit",
+   "Vrisk",
+   "Tretch",
+   "Rikkit",
+   "Gnawfang",
+   "Skitter",
+   "Scritclaw",
+   "Vrrsk",
+   "Grrit",
+   "Krichk",
+   "Flink",
+   "Rattachak",
+   "Skree",
+   "Chittr",
+   "Gnaw",
+   "Scratch",
+   "Skrolk",
+   "Nurglitch",
+   "Klawmunkast",
+   "Snarl",
+   "Squeak",
+   "Nibble",
+   "Reekit",
+   "Hackfang",
+   "Nikkitt",
+   "Scurry"
+  ],
+  "dwarfs": [
+   "Durgin",
+   "Thorek",
+   "Brok",
+   "Kazrik",
+   "Olfin",
+   "Dralnir",
+   "Grimnar",
+   "Borin",
+   "Hagar",
+   "Snorri",
+   "Bardin",
+   "Gotrek",
+   "Kragg",
+   "Bromm",
+   "Thrund",
+   "Garrek",
+   "Durik",
+   "Norgrim",
+   "Balin",
+   "Farin",
+   "Grundi",
+   "Hlin",
+   "Morgrim",
+   "Skarn",
+   "Thordin",
+   "Ulfar",
+   "Vagni",
+   "Wandri",
+   "Brunin",
+   "Dwalin"
+  ],
+  "imperialnobility": [
+   "Reinhardt",
+   "Wilhelm",
+   "Gustav",
+   "Heinrich",
+   "Friedrich",
+   "Konrad",
+   "Lothar",
+   "Albrecht",
+   "Maximilian",
+   "Otto",
+   "Sigismund",
+   "Theobald",
+   "Ludwig",
+   "Bernhard",
+   "Dietrich",
+   "Eberhard",
+   "Florian",
+   "Gunther",
+   "Hartmann",
+   "Karl",
+   "Leopold",
+   "Manfred",
+   "Norbert",
+   "Rupert",
+   "Stefan",
+   "Tobias",
+   "Ulrich",
+   "Volker",
+   "Werner",
+   "Adalbert"
+  ]
+ },
+ "budget": 600000,
+ "rerollCost": 100000,
+ "staffCosts": {
+  "cheerleader": 20000,
+  "assistantCoach": 20000,
+  "dedicatedFan": 20000,
+  "apothecary": 80000
+ },
+ "staffLimits": {
+  "rerolls": 6,
+  "cheerleaders": 3,
+  "assistantCoaches": 3,
+  "fanFactor": 5,
+  "fanFactorMin": 1,
+  "apothecary": 1
+ },
+ "specialRules": {
+  "Bribery and Corruption": "Once per game, when a team with this special rule rolls a 1 to Argue the Call, they may re-roll the D6. The team also has access to cheaper Bribes as an inducement (0-6 at 50,000 gp).",
+  "Team Captain": "One player is designated as Team Captain at roster creation, gaining the Pro skill for free without increasing their value.",
+  "Brawlin' Brutes": "League play only: the team earns more SPP for causing casualties and less for scoring touchdowns."
+ }
+}
