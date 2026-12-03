@@ -527,7 +527,9 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, canEnd, onQuit, who
             <div className="bug-info">
                 <span><b>{s.turn[s.active] ? `Turn ${s.turn[s.active]}` : 'Kick-off'}</b> · Half {s.half}</span>
                 <span className="pips">{pips.map((p, i) => <span key={i} className={`pip ${p}`} />)}</span>
-                <span className="to-play"><span className="dot-team" style={{ background: css(colours[who]) }} />{s.teams[who].name} to play</span>
+                {s.status === 'over'
+                    ? <span className="to-play">Full time</span>
+                    : <span className="to-play"><span className="dot-team" style={{ background: css(colours[who]) }} />{s.teams[who].name} to play</span>}
                 {s.weather && desktop && <span>{s.weather}</span>}
                 {!desktop && <span className="rr">RR {s.rerolls.home}·{s.rerolls.away}</span>}
                 {desktop && canEnd && <button className="btn sec small" onClick={onEndTurn}>End turn <kbd>E</kbd></button>}

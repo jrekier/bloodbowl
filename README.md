@@ -54,6 +54,11 @@ and gives you a link for your opponent and one for yourself). Online matches
 are stored in `packages/server/data/bloodbowl.db` as setup + action log and
 can be resumed from either link at any time, on any device.
 
+To watch two bot coaches play a whole lobby match against a running server
+(registering, building teams, challenging, every decision over the WebSocket):
+`cd packages/server && npx tsx scripts/bot-match.ts http://localhost:8787`.
+It uses the names Jorgen and Grim, so run it on a fresh database.
+
 For development: `npm run dev:server` and `npm run dev` (Vite on :5173 proxies
 `/api` and `/ws` to the server). For a friend outside your network, put the
 server behind any HTTPS host or tunnel; the app uses `wss://` automatically.
