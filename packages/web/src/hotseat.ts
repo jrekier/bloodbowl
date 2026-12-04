@@ -9,7 +9,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { viewFor, type Coach } from '@bb/rules';
 import { Bot } from '@bb/ai';
-import { ROSTERS, toTeamDef, type Roster } from './teams';
+import { ROSTERS, toTeamDef, type Roster } from './kits';
 import { addScars, type Scar } from './decor';
 import { describe, type LogLine } from './text';
 

@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from './api';
 import { go, link } from './nav';
 import { ago, Logo, Page, Sprite } from './Shell';
-import { css } from './teams';
+import { css } from './kits';
 
 export interface TeamView { team: Team; cost: number; tv: number; warnings: string[]; history?: TeamEntry[] }
 

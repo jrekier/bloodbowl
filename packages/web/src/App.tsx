@@ -9,7 +9,7 @@ import { go, link, usePath } from './nav';
 import { useOnline } from './online';
 import { Page, SignIn, TopBar } from './Shell';
 import { NewTeam, TeamPage, TeamsList, type TeamView } from './Teams';
-import { css, LOGOS, ROSTERS, toTeamDef } from './teams';
+import { css, LOGOS, ROSTERS, toTeamDef } from './kits';
 
 export function App() {
     const path = usePath();

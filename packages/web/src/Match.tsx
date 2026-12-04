@@ -12,7 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { LogLine as LL } from './text';
 import { Pitch, pitchSize, toPx, type Badge, type Overlay } from './Pitch';
 import { spriteUrl } from './sprites';
-import { css, kitColours, LOGOS, rosterPlayer, type Roster } from './teams';
+import { css, kitColours, LOGOS, rosterPlayer, type Roster } from './kits';
 import { faceLabel, neededLabel, pct, type LogLine } from './text';
 import { ICONS, Wheel, type WheelItem } from './Wheel';
 import { prelude } from './Prelude';

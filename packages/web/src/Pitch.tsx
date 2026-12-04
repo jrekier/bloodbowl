@@ -7,7 +7,7 @@ import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { LIFT, registerPitch, useDrag } from './drag';
 import { hash, type Scar } from './decor';
 import { spriteUrl, useSpritesReady } from './sprites';
-import { css, rosterPlayer, type RGB, type Roster } from './teams';
+import { css, rosterPlayer, type RGB, type Roster } from './kits';
 
 export type Orientation = 'v' | 'h';
 

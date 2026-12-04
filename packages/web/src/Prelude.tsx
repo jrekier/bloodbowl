@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 import type { Badge, Overlay } from './Pitch';
 import { startDrag, swallowClick, useDrag } from './drag';
 import { spriteUrl } from './sprites';
-import { css, rosterPlayer, type RGB, type Roster } from './teams';
+import { css, rosterPlayer, type RGB, type Roster } from './kits';
 import { pct } from './text';
 
 export interface PreludeArgs {

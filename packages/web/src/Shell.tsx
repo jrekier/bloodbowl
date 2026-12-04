@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { link } from './nav';
 import { spriteUrl, useSpritesReady } from './sprites';
-import { LOGOS } from './teams';
+import { LOGOS } from './kits';
 
 export function TopBar({ me, onSignOut, here }: { me: Me | null; onSignOut: () => void; here: 'lobby' | 'teams' | 'practice' }) {
     return (

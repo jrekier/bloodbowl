@@ -4,7 +4,7 @@
 import { gp, raceName, type Me, type MatchSummary } from '@bb/shared';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
-import { useLobby } from './lobby';
+import { useLobby } from './lobbyState';
 import { go, link } from './nav';
 import { ago, Logo, Page } from './Shell';
 import type { TeamView } from './Teams';

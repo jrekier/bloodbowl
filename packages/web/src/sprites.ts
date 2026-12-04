@@ -3,7 +3,7 @@
 // colour's hue and saturation. Results are cached as data URLs.
 
 import { useEffect, useState } from 'react';
-import type { RGB, SpriteRef } from './teams';
+import type { RGB, SpriteRef } from './kits';
 
 const sheets = new Map<string, Promise<HTMLImageElement>>();
 const cache = new Map<string, string>();
