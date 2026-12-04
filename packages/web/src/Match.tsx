@@ -192,6 +192,20 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         return { label: 'Foul', path: best.path, option: best, targetId, actions: [...best.path.map(to => ({ t: 'step', to }) as Action), { t: 'foul', target: targetId }] };
     }, [s, selP, acting, activation, options]);
 
+    // Hand-off to a team-mate who isn't adjacent yet: walk the carrier up to him, then hand the ball over.
+    const handoffPlan = useCallback((targetId: string): Plan | null => {
+        if (!selP || !acting || activation?.as !== 'handoff' || activation.handedOff || s.ball.carrier !== selP.id) return null;
+        const t = s.players[targetId];
+        if (!t?.at || t.team !== selP.team || t.id === selP.id || t.state !== 'standing') return null;
+        let best: MoveOption | null = null;
+        for (const o of Object.values(options)) {
+            if (!adjacent(o.to, t.at)) continue;
+            if (!best || o.p > best.p + 1e-9 || (Math.abs(o.p - best.p) < 1e-9 && o.path.length < best.path.length)) best = o;
+        }
+        if (!best) return null;
+        return { label: 'Hand-off', path: best.path, option: best, targetId, actions: [...best.path.map(to => ({ t: 'step', to }) as Action), { t: 'handoff', to: targetId }] };
+    }, [s, selP, acting, activation, options]);
+
     const previewKey = dest ?? (desktop ? hover : null);
     const hoverEnemy = useMemo(() => {
         if (!desktop || !hover || !selP) return null;
@@ -199,9 +213,16 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         const occ = playerAt(s, { x: x!, y: y! });
         return occ && occ.team !== selP.team ? occ.id : null;
     }, [desktop, hover, s, selP]);
+    const hoverMate = useMemo(() => {
+        if (!desktop || !hover || !selP || activation?.as !== 'handoff') return null;
+        const [x, y] = hover.split(',').map(Number);
+        const occ = playerAt(s, { x: x!, y: y! });
+        return occ && occ.team === selP.team && occ.id !== selP.id ? occ.id : null;
+    }, [desktop, hover, s, selP, activation]);
     const plan: Plan | null = useMemo(() => {
-        if (aiming) return null;
-        if (blitzTarget) return blitzPlan(blitzTarget) ?? foulPlan(blitzTarget);
+        if (aiming || wheelFor) return null;
+        if (blitzTarget) return blitzPlan(blitzTarget) ?? foulPlan(blitzTarget) ?? handoffPlan(blitzTarget);
+        if (hoverMate && !handoffTo.has(hoverMate)) { const hp = handoffPlan(hoverMate); if (hp) return hp; }
         if (hoverEnemy && !blockable[hoverEnemy] && !foulOn.has(hoverEnemy)) return blitzPlan(hoverEnemy) ?? foulPlan(hoverEnemy);
         if (!previewKey || !options[previewKey] || !selP) return null;
         const o = options[previewKey]!;
@@ -209,7 +230,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             label: 'Move', path: o.path, option: o,
             actions: [...(atTurn ? [{ t: 'activate', player: selP.id, as: 'move' } as Action] : []), ...o.path.map(to => ({ t: 'step', to }) as Action)],
         };
-    }, [aiming, blitzTarget, blitzPlan, foulPlan, foulOn, hoverEnemy, blockable, previewKey, options, selP, atTurn]);
+    }, [aiming, wheelFor, blitzTarget, blitzPlan, foulPlan, handoffPlan, handoffTo, hoverMate, foulOn, hoverEnemy, blockable, previewKey, options, selP, atTurn]);
 
     const aimKey = aiming ? (throwTo ?? (desktop ? hover : null)) : null;
     const aimAction = aimKey ? throwTargets.get(aimKey) : undefined;
@@ -235,6 +256,8 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         if (atTurn) {
             for (const a of legal) {
                 if (a.t !== 'activate' || a.player !== pid) continue;
+                // Stand a prone player up and stop there: a Move with no steps.
+                if (a.as === 'move' && s.players[pid]?.state === 'prone') items.push({ key: 'stand', label: 'Stand up', accent: '#CDB27C', icon: ICONS.stand, shortcut: desktop ? 'S' : undefined, onPick: () => { setWheelFor(null); clearPlan(); hs.run([a, { t: 'endActivation' }]); } });
                 if (a.as === 'block') items.push({ key: 'block', label: 'Block', accent: '#F06A4F', icon: ICONS.block, shortcut: desktop ? 'B' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
                 if (a.as === 'blitz') items.push({ key: 'blitz', label: 'Blitz', accent: '#F06A4F', icon: ICONS.blitz, shortcut: desktop ? 'Z' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
                 if (a.as === 'foul') items.push({ key: 'foul', label: 'Foul', accent: '#D2281E', fill: '#2E1512', icon: ICONS.foul, shortcut: desktop ? 'F' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
@@ -246,7 +269,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             items.push({ key: 'stop', label: 'End action', accent: '#CDB27C', icon: ICONS.stop, onPick: () => { setWheelFor(null); clearPlan(); hs.act({ t: 'endActivation' }); } });
         }
         return items;
-    }, [atTurn, atActivation, activation, legal, desktop, hs, clearPlan]);
+    }, [s, atTurn, atActivation, activation, legal, desktop, hs, clearPlan]);
 
     const openWheel = (pid: string) => { if (wheelItems(pid).length) { setSelId(pid); setWheelFor(pid); clearPlan(); } };
 
@@ -282,6 +305,8 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         const occ = playerAt(s, q);
         if (how !== 'tap') { if (occ && w && occ.team === w.coach) openWheel(occ.id); return; }
         if (occ && handoffTo.has(occ.id)) { hs.act(handoffTo.get(occ.id)!); clearPlan(); return; }
+        const hp = occ ? handoffPlan(occ.id) : null;
+        if (hp && occ) { if (desktop || blitzTarget === occ.id) go(hp); else { setBlitzTarget(occ.id); setDest(null); } return; }
         if (occ && missiles.includes(occ.id)) { setMissileId(occ.id); setAimMode(true); setThrowTo(null); return; }
         if (occ && foulOn.has(occ.id)) { hs.act(foulOn.get(occ.id)!); clearPlan(); return; }
         if (occ) {
@@ -328,6 +353,11 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             if (k === 'r' && legal.some(a => a.t === 'reroll' && a.use)) { hs.act({ t: 'reroll', use: true }); return; }
             if (k === 'a' && legal.some(a => a.t === 'reroll' && !a.use)) { hs.act({ t: 'reroll', use: false }); return; }
             const KEYS: Record<string, string> = { b: 'block', z: 'blitz', p: 'pass', h: 'handoff', f: 'foul', t: 'ttm' };
+            if (k === 's' && sel && atTurn && s.players[sel]?.state === 'prone') {
+                const a = activations.find(x => x.as === 'move');
+                if (a) { clearPlan(); hs.run([a, { t: 'endActivation' }]); }
+                return;
+            }
             if (KEYS[k] && sel && atTurn) {
                 const a = activations.find(x => x.as === KEYS[k]);
                 if (a) hs.act(a);
@@ -335,13 +365,13 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [plan, go, clearPlan, atTurn, atActivation, endTurn, top, legal, hs, sel, activations, aimAction, throwNow]);
+    }, [s, plan, go, clearPlan, atTurn, atActivation, endTurn, top, legal, hs, sel, activations, aimAction, throwNow]);
 
     // ── layers for the pitch ──────────────────────────────────────────────
     const overlays: Overlay[] = [];
     const badges: Badge[] = [];
     const dots: Sq[] = [];
-    if (!pushFrame) {
+    if (!pushFrame && !wheelFor) {          // the wheel is a choice of action: no squares or targets under it
         for (const o of Object.values(options)) overlays.push({ at: o.to, kind: o.marked ? 'marked' : o.rush ? 'rush' : 'reach' });
         for (const [id, b] of Object.entries(blockable)) {
             const at = s.players[id]!.at!;
@@ -358,7 +388,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             byKey.set(k, [...(byKey.get(k) ?? []), `${ROLL_NAME[r.test]} ${neededLabel(r.target, r.mod)}`]);
         }
         for (const [k, texts] of byKey) { const [x, y] = k.split(',').map(Number); badges.push({ at: { x: x!, y: y! }, text: texts.join(' · '), tone: 'gold' }); }
-        if (plan.targetId) { const t = s.players[plan.targetId]!.at!; overlays.push({ at: t, kind: 'target' }); badges.push({ at: t, text: 'Blitz', tone: 'red' }); }
+        if (plan.targetId) { const t = s.players[plan.targetId]!.at!; overlays.push({ at: t, kind: plan.label === 'Hand-off' ? 'push' : 'target' }); badges.push({ at: t, text: plan.label, tone: plan.label === 'Hand-off' ? 'gold' : 'red' }); }
     }
     if (aiming && selP?.at) {
         for (const [k, a] of throwTargets) {
@@ -446,7 +476,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                             </div>
                             <div className="btns plan"><button className="btn sec" onClick={() => setThrowTo(null)}>Clear{desktop && <kbd>Esc</kbd>}</button><button className="btn pri" onClick={throwNow}>Throw{desktop && <kbd>Enter</kbd>}</button></div>
                         </div>
-                    ) : aimMode && <div className="sub">Tap where to throw. Rings: quick · short · long · long bomb.</div>}
+                    ) : <div className="sub">{aimMode ? <>Tap where to throw. Rings: quick · short · long · long bomb.{selP.moveUsed < selP.ma + 2 && <> Want to reposition first? Switch to <b>Move first</b>.</>}</> : <>Tap a square to move him, then switch back to <b>Aim</b> to throw.</>}</div>}
                 </>
             );
         } else if (activation.as === 'ttm') {
@@ -464,7 +494,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                             </div>
                             <div className="btns plan"><button className="btn sec" onClick={() => setThrowTo(null)}>Clear</button><button className="btn pri" onClick={throwNow}>Throw{desktop && <kbd>Enter</kbd>}</button></div>
                         </div>
-                    ) : aimMode && <div className="sub">Tap where to throw {m.name} (up to 6 squares).</div>}
+                    ) : <div className="sub">{aimMode ? <>Tap where to throw {m.name} (up to 6 squares).{selP.moveUsed < selP.ma + 2 && <> Want to reposition first? Switch to <b>Move first</b>.</>}</> : <>Tap a square to move him, then switch back to <b>Aim</b> to throw.</>}</div>}
                 </>
             );
         } else if ((activation.as === 'block' || activation.as === 'blitz') && legal.some(a => a.t === 'stab' || a.t === 'vomit')) {
@@ -476,7 +506,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 </div>
             );
         } else if (activation.as === 'handoff') {
-            extra = <div className="sub">{s.ball.carrier === selP.id ? 'Hand-off: tap a team-mate next to him (gold).' : 'Hand-off: get the ball first.'}</div>;
+            extra = <div className="sub">{s.ball.carrier === selP.id ? 'Hand-off: tap any team-mate — if he isn\'t adjacent yet, you\'ll see the route first. Or tap a square to move him.' : 'Hand-off: go and pick the ball up first, then hand it off.'}</div>;
         } else if (activation.as === 'foul') {
             extra = <div className="sub">Foul: tap a player on the ground — if he isn't adjacent yet, you'll see the route first.</div>;
         }
@@ -723,7 +753,7 @@ function PanelContent(props: {
                 <div className="card">
                     <div className="row spread">
                         <div className="h">{plan.label} · {plan.path.length} {plan.path.length === 1 ? 'square' : 'squares'}</div>
-                        {plan.targetId && <div className="sub">then block {n(plan.targetId)}</div>}
+                        {plan.targetId && <div className="sub">{({ Blitz: 'then block', Foul: 'then foul', 'Hand-off': 'then hand off to' } as Record<string, string>)[plan.label] ?? 'then'} {n(plan.targetId)}</div>}
                     </div>
                     <div className="odds">
                         <div><b>{pct(o?.p ?? 1)}</b><small>{rolls.length ? 'no reroll' : 'no rolls'}</small></div>
@@ -754,7 +784,9 @@ function PanelContent(props: {
                     {!acting && yours && !selP.acted && <div className="hints">
                         <div><b>Tap a square</b> to plan a move.</div>
                         <div><b>Tap an opponent</b> next to him to block.</div>
-                        <div><b>{desktop ? 'Right-click' : 'Tap him again'}</b> for the wheel: Block, Blitz…</div>
+                        {selP.state === 'prone'
+                            ? <div><b>{desktop ? 'Right-click' : 'Tap him again'}</b> → <b>Stand up</b> to just get him on his feet{desktop ? ' (S)' : ''}.</div>
+                            : <div><b>{desktop ? 'Right-click' : 'Tap him again'}</b> for the wheel: Block, Blitz…</div>}
                     </div>}
                 </div>
                 {recent}
