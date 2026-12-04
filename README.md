@@ -66,12 +66,19 @@ server behind any HTTPS host or tunnel; the app uses `wss://` automatically.
 
 ## Deploy on Railway
 
-`railway.json` sets the build (`npm run build`), the start command (Node runs the
-server directly, so a redeploy stops it cleanly), the health check (`/api/health`)
-and restarts on a crash.
+One service, built and started from the root of the repo. Railway's monorepo import
+offers one service per package: keep `@bb/server`, delete the others. In its Settings:
 
-1. New Project → Deploy from GitHub repo → `jrekier/bloodbowl`.
-2. Add a volume to the service, mount path `/data`. Everything is stored there in one SQLite file (the server finds the volume through `RAILWAY_VOLUME_MOUNT_PATH`); without a volume, accounts, teams and matches are lost on every deploy.
+- Root Directory: empty
+- Build command: `npm run build`
+- Start command: `node --import tsx packages/server/src/main.ts` (Node runs the server directly, so a redeploy stops it cleanly)
+- Watch paths: none (every package goes into the one server)
+- Health check path: `/api/health`
+
+Then:
+
+1. New Project → Deploy from GitHub repo → `jrekier/bloodbowl`, then the settings above.
+2. Add a volume (⌘K or right-click the canvas → volume, connect it to the service) to the service, mount path `/data`. Everything is stored there in one SQLite file (the server finds the volume through `RAILWAY_VOLUME_MOUNT_PATH`); without a volume, accounts, teams and matches are lost on every deploy.
 3. Variables: set `INVITE_CODE` to a secret word, so only friends you give it to can join the league (leave it unset and anyone with the address can sign up). Railway sets `PORT` itself.
 4. Settings → Networking → Generate Domain.
 5. Keep it to one replica: live matches are held by the one server process.
