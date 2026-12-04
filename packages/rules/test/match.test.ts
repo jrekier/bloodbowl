@@ -212,3 +212,19 @@ describe('fuzz', () => {
         });
     }
 });
+
+describe('conceding', () => {
+    it('either coach may concede at any moment: the match ends and replays the same', () => {
+        const { state } = newMatch(setup(), HOME_FIRST, { quickStart: true });
+        expect(awaiting(state)?.coach).toBe('home');
+        const r = act(state, 'away', { t: 'concede' });          // not away's decision, still allowed
+        expect(r.state.status).toBe('over');
+        expect(r.state.conceded).toBe('away');
+        expect(kinds(r.events)).toEqual(['conceded', 'gameOver']);
+        expect(legalActions(r.state, 'home')).toEqual([]);
+        expect(legalActions(state, 'home').some(a => a.t === 'concede')).toBe(false);   // never offered as a move
+        expect(() => act(r.state, 'home', { t: 'concede' })).toThrow(IllegalAction);
+        const again = replay(setup(), [{ coach: 'away', action: { t: 'concede' } }], { quickStart: true });
+        expect(again.conceded).toBe('away');
+    });
+});

@@ -1,7 +1,7 @@
 // The frame around the non-match pages: the top bar, sign-in, and small shared bits.
 
 import type { Me, RGB, SpriteRef } from '@bb/shared';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { link } from './nav';
 import { spriteUrl, useSpritesReady } from './sprites';
@@ -47,11 +47,14 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
     const [password, setPassword] = useState('');
     const [err, setErr] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const [invite, setInvite] = useState('');
+    const [needInvite, setNeedInvite] = useState(false);
+    useEffect(() => { api<{ invite: boolean }>('GET', '/api/config').then(c => setNeedInvite(c.invite), () => {}); }, []);
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
         setBusy(true); setErr(null);
         try {
-            onSignedIn(await api<Me>('POST', mode === 'in' ? '/api/auth/login' : '/api/auth/register', { username: username.trim(), password }));
+            onSignedIn(await api<Me>('POST', mode === 'in' ? '/api/auth/login' : '/api/auth/register', { username: username.trim(), password, ...(mode === 'up' && needInvite ? { invite } : {}) }));
         } catch (x) {
             setErr(x instanceof ApiError ? x.message : 'Something went wrong.');
         } finally { setBusy(false); }
@@ -75,7 +78,13 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
                     <span>Password</span>
                     <input type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} value={password} onChange={e => setPassword(e.target.value)} minLength={mode === 'up' ? 8 : undefined} required />
                 </label>
-                {mode === 'up' && <div className="note">3 to 20 letters for the name, at least 8 characters for the password.</div>}
+                {mode === 'up' && needInvite && (
+                    <label className="field">
+                        <span>Secret word</span>
+                        <input value={invite} onChange={e => setInvite(e.target.value)} autoCapitalize="off" required />
+                    </label>
+                )}
+                {mode === 'up' && <div className="note">{needInvite ? 'The league is by invitation: ask the commissioner for the secret word. ' : ''}3 to 20 letters for the name, at least 8 characters for the password.</div>}
                 {err && <div className="warn">{err}</div>}
                 <button className="btn pri wide" disabled={busy}>{busy ? '…' : mode === 'in' ? 'Enter the stadium' : 'Join the league'}</button>
             </form>

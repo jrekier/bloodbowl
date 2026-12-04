@@ -29,7 +29,24 @@ export function useLobby() {
             };
         };
         connect();
-        return () => { stop = true; window.clearTimeout(timer); ws.current?.close(); };
+        // Phones freeze pages in the background and their sockets can die without a word.
+        // Coming back after a while, start afresh rather than trust the old socket.
+        let hiddenAt = 0;
+        const wake = () => {
+            if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+            const old = ws.current;
+            const dead = !old || old.readyState === WebSocket.CLOSED || old.readyState === WebSocket.CLOSING;
+            if (!dead && Date.now() - hiddenAt < 20_000) return;
+            if (old) { old.onclose = null; old.close(); }
+            window.clearTimeout(timer);
+            attempt = 0; connect();
+        };
+        document.addEventListener('visibilitychange', wake);
+        window.addEventListener('online', wake);
+        return () => {
+            stop = true; window.clearTimeout(timer); ws.current?.close();
+            document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', wake);
+        };
     }, []);
 
     const say = useCallback((text: string) => {

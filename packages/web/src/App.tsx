@@ -45,7 +45,7 @@ function OnlineMatch({ id, token }: { id: string; token: string | null }) {
         <>
             {r.status === 'offline' && <div className="conn-banner">The raven is lost. Sending another…</div>}
             {r.error && <div className="conn-banner err">{r.error}</div>}
-            <Match hs={{ ...r, quit: () => go('/') }} seat={r.seat === 'spectator' ? 'spectator' : r.seat} />
+            <Match hs={{ ...r, quit: () => go('/'), online: true, concede: r.seat === 'spectator' ? undefined : r.concede }} seat={r.seat === 'spectator' ? 'spectator' : r.seat} />
         </>
     );
 }

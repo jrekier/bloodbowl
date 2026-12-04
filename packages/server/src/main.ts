@@ -29,6 +29,9 @@ const WEB_DIST = resolve(process.env.WEB_DIST ?? join(here, '../../web/dist'));
 const DB = process.env.DB_PATH
     ?? (process.env.RAILWAY_VOLUME_MOUNT_PATH ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'bloodbowl.db') : join(here, '../data/bloodbowl.db'));
 const store = new Store(DB);
+// Optional: set INVITE_CODE and only those who know it can join the league.
+const INVITE = process.env.INVITE_CODE?.trim() || null;
+const MAX_TEAMS = 40;
 
 const token = (n = 18) => randomBytes(n).toString('base64url');
 
@@ -66,6 +69,7 @@ function summary(l: Live): MatchSummary {
         score: [s.score.home, s.score.away], half: s.half, turn: Math.max(s.turn.home, s.turn.away),
         awaiting: s.status === 'over' || !w ? null : u[w.coach],
         status: s.status === 'over' ? 'over' : 'live',
+        conceded: s.conceded ?? null,
         updated: Date.now(),
     };
 }
@@ -93,10 +97,44 @@ const teamView = (t: Team) => ({ team: t, cost: teamCost(t), tv: teamValue(t), w
 
 // ── HTTP helpers ────────────────────────────────────────────────────────
 
+/** At most `max` hits per key in any `windowMs`. In memory: one process, and a restart forgives. */
+function limiter(max: number, windowMs: number) {
+    const hits = new Map<string, number[]>();
+    return (key: string) => {
+        const now = Date.now();
+        const recent = (hits.get(key) ?? []).filter(t => now - t < windowMs);
+        if (hits.size > 10_000) hits.clear();
+        if (recent.length >= max) { hits.set(key, recent); return false; }
+        recent.push(now);
+        hits.set(key, recent);
+        return true;
+    };
+}
+const loginLimit = limiter(20, 10 * 60_000);
+const registerLimit = limiter(5, 60 * 60_000);
+const chatLimit = limiter(6, 10_000);
+
+/** Railway's proxy puts the caller first in x-forwarded-for. */
+const ipOf = (req: IncomingMessage) =>
+    String(req.headers['x-forwarded-for'] ?? '').split(',')[0]!.trim() || req.socket.remoteAddress || '?';
+
+/** A page on another site may open a socket to us, but it gets no account. */
+function sameOrigin(req: IncomingMessage) {
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    try { return new URL(origin).host === (req.headers['x-forwarded-host'] ?? req.headers.host); } catch { return false; }
+}
+
+const SECURITY_HEADERS = {
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'same-origin',         // match links carry a seat token: keep it off other sites
+};
+
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
 
 const json = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) =>
-    res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers }).end(JSON.stringify(body));
+    res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers }).end(JSON.stringify(body));
 
 function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
     return new Promise((ok, fail) => {
@@ -123,18 +161,25 @@ const route = (method: string, path: string, h: Handler) =>
 
 route('GET', '/api/health', (_q, res) => { res.writeHead(200).end('ok'); });
 
+route('GET', '/api/config', (_q, res) => { json(res, 200, { invite: !!INVITE }); });
+
 route('POST', '/api/auth/register', async (req, res) => {
-    const { username, password } = await readBody(req);
+    const { username, password, invite } = await readBody(req);
+    if (INVITE && (typeof invite !== 'string' || invite.trim().toLowerCase() !== INVITE.toLowerCase()))
+        throw new HttpError(403, 'That is not the secret word.');
+    if (!registerLimit(ipOf(req))) throw new HttpError(429, 'Too many new coaches from here. Try again in an hour.');
     if (!validUsername(username)) throw new HttpError(400, 'Pick a name of 3 to 20 letters, digits, spaces, - or _.');
     if (!validPassword(password)) throw new HttpError(400, 'The password needs at least 8 characters.');
     if (store.getUser(username)) throw new HttpError(409, 'That name is taken.');
     store.createUser(username, await hashPassword(password));
+    console.log(`new coach: ${username}`);
     const t = token(24);
     store.createSession(t, username);
     json(res, 200, { username }, { 'Set-Cookie': sessionCookie(req, t) });
 });
 
 route('POST', '/api/auth/login', async (req, res) => {
+    if (!loginLimit(ipOf(req))) throw new HttpError(429, 'Too many tries. Rest a while, then try again.');
     const { username, password } = await readBody(req);
     const u = typeof username === 'string' ? store.getUser(username.trim()) : null;
     if (!u || typeof password !== 'string' || !(await checkPassword(password, u.hash))) throw new HttpError(401, 'Wrong name or password.');
@@ -166,6 +211,7 @@ route('POST', '/api/teams', async (req, res) => {
     const body = { kind: 'create', race: b.race, name: typeof b.name === 'string' ? b.name.trim() : b.name, colour: b.colour, awayColour: b.awayColour } as EntryBody;
     const err = validEntry(body, null);
     if (err) throw new HttpError(400, err);
+    if (store.teamIds(u).length >= MAX_TEAMS) throw new HttpError(400, `${MAX_TEAMS} teams is the limit. Retired ones count too.`);
     const id = token(6);
     store.createTeam(id, u);
     store.appendEntry(id, body, u);
@@ -245,7 +291,7 @@ route('POST', '/api/challenges/:id/accept', async (req, res, [id]) => {
     json(res, 200, { matchId: m.id });
 });
 
-route('POST', '/api/matches', async (req, res) => { json(res, 200, createLinkMatch((await readBody(req)) as unknown as CreateMatchRequest)); });
+route('POST', '/api/matches', async (req, res) => { needUser(req); json(res, 200, createLinkMatch((await readBody(req)) as unknown as CreateMatchRequest)); });
 
 // ── static web app ──────────────────────────────────────────────────────
 
@@ -264,7 +310,7 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse) {
         const body = await readFile(file);
         // Built files carry a hash in their name and never change; the page itself must always be fresh.
         const cache = /[\\/]assets[\\/].+-[\w-]{8,}\.\w+$/.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache';
-        res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream', 'Cache-Control': cache }).end(body);
+        res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream', 'Cache-Control': cache, ...SECURITY_HEADERS }).end(body);
     } catch {
         res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Web app not built: run `npm run build` first.');
     }
@@ -290,7 +336,8 @@ const http = createServer(async (req, res) => {
 
 // ── WebSocket: matches and the lobby ────────────────────────────────────
 
-const wss = new WebSocketServer({ server: http, path: '/ws' });
+const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 64 * 1024 });
+wss.on('error', e => console.error('websocket server:', e));
 const send = (ws: WebSocket, m: ServerMsg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };
 
 interface Conn { user: string | null; match?: Live; seat?: Seat; lobby: boolean }
@@ -329,8 +376,9 @@ function lobbyChanged() {
 }
 
 wss.on('connection', (ws, req) => {
-    const conn: Conn = { user: userOf(req), lobby: false };
+    const conn: Conn = { user: sameOrigin(req) ? userOf(req) : null, lobby: false };
     conns.set(ws, conn);
+    ws.on('error', e => { console.warn('socket error:', (e as Error).message); ws.terminate(); });   // unhandled, it would bring the server down
     const alive = { ok: true };
     ws.on('pong', () => { alive.ok = true; });
     const ping = setInterval(() => { if (!alive.ok) ws.terminate(); alive.ok = false; ws.ping(); }, 30_000);
@@ -340,6 +388,15 @@ wss.on('connection', (ws, req) => {
     ws.on('message', raw => {
         let msg: ClientMsg;
         try { msg = JSON.parse(String(raw)); } catch { return; }
+        if (!msg || typeof msg !== 'object') return;
+        try { onMessage(ws, conn, msg); } catch (e) {
+            console.error(e);
+            send(ws, { t: 'error', message: 'Server error.' });
+        }
+    });
+});
+
+function onMessage(ws: WebSocket, conn: Conn, msg: ClientMsg) {
         if (msg.t === 'lobby') {
             conn.lobby = true;
             send(ws, { t: 'lobby', state: lobbyFor(conn.user) });
@@ -348,18 +405,21 @@ wss.on('connection', (ws, req) => {
         if (msg.t === 'chat') {
             const text = typeof msg.text === 'string' ? msg.text.trim().slice(0, 500) : '';
             if (!conn.user || !text) return;
+            if (!chatLimit(conn.user.toLowerCase())) { send(ws, { t: 'error', message: 'Slow down, herald.' }); return; }
             const line = store.addChat(conn.user, text);
             for (const [s, c] of conns) if (c.lobby) send(s, { t: 'chat', line });
             return;
         }
         if (msg.t === 'join') {
+            if (typeof msg.match !== 'string') return;
             const m = load(msg.match);
             if (!m) { send(ws, { t: 'error', message: 'No such match.' }); return; }
             conn.match?.sockets.delete(ws);
             conn.match = m;
             const u = m.stored.users, me = conn.user?.toLowerCase();
-            conn.seat = msg.token && msg.token === m.stored.tokens.home ? 'home'
-                : msg.token && msg.token === m.stored.tokens.away ? 'away'
+            const tok = typeof msg.token === 'string' ? msg.token : null;
+            conn.seat = tok && tok === m.stored.tokens.home ? 'home'
+                : tok && tok === m.stored.tokens.away ? 'away'
                 : me && u.home?.toLowerCase() === me ? 'home'
                 : me && u.away?.toLowerCase() === me ? 'away'
                 : 'spectator';
@@ -372,12 +432,24 @@ wss.on('connection', (ws, req) => {
         if (msg.t === 'act') {
             const m = conn.match;
             if (!m || conn.seat === undefined || conn.seat === 'spectator') { send(ws, { t: 'error', message: 'You are not playing in this match.' }); return; }
+            if (!msg.action || typeof msg.action !== 'object') return;
+            const conceding = msg.action.t === 'concede';
+            if (conceding) {
+                if (m.state.status === 'over') { send(ws, { t: 'error', message: 'The match is already over.' }); return; }
+                msg = { ...msg, action: { t: 'concede' }, seq: m.state.seq };   // whoever is to act, and whatever just happened
+                console.log(`match ${m.stored.id}: ${conn.seat} concedes`);
+            }
             if (msg.seq !== m.state.seq) { send(ws, { t: 'error', message: 'Out of date — refreshing.' }); send(ws, { t: 'update', view: viewFor(m.state, conn.seat), events: [], seq: m.state.seq }); return; }
             const w = awaiting(m.state);
-            if (!w || w.coach !== conn.seat) { send(ws, { t: 'error', message: 'Not your decision.' }); return; }
-            try {
+            if (!conceding && (!w || w.coach !== conn.seat)) { send(ws, { t: 'error', message: 'Not your decision.' }); return; }
+            {
                 const before = awaiting(m.state)?.coach;
-                const r = apply(m.state, conn.seat as Coach, msg.action);
+                let r: ReturnType<typeof apply>;
+                try { r = apply(m.state, conn.seat as Coach, msg.action); } catch (e) {
+                    send(ws, { t: 'error', message: e instanceof IllegalAction ? 'That move is not allowed.' : 'Server error.' });
+                    if (!(e instanceof IllegalAction)) console.error(e);
+                    return;
+                }
                 store.appendAction(m.stored.id, m.state.seq, conn.seat as Coach, msg.action);
                 m.state = r.state;
                 m.events.push(...r.events);
@@ -387,13 +459,20 @@ wss.on('connection', (ws, req) => {
                     // The lobby only cares when the ball changes hands or the score moves.
                     if (awaiting(m.state)?.coach !== before || r.events.some(e => e.e === 'touchdown' || e.e === 'gameOver')) lobbyChanged();
                 }
-            } catch (e) {
-                send(ws, { t: 'error', message: e instanceof IllegalAction ? 'That move is not allowed.' : 'Server error.' });
-                if (!(e instanceof IllegalAction)) console.error(e);
             }
         }
-    });
+}
+
+process.on('unhandledRejection', e => console.error('unhandled rejection:', e));
+// Railway stops the old process with SIGTERM on every deploy: finish quickly and cleanly.
+for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => {
+    console.log(`${sig}: closing`);
+    for (const ws of conns.keys()) ws.close(1012, 'Server restarting');
+    http.close();
+    store.close();
+    process.exit(0);
 });
 
+http.on('clientError', (_e, socket) => { if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n'); else socket.destroy(); });
 http.listen(PORT, () => console.log(`Blood Bowl server on http://localhost:${PORT} (web: ${WEB_DIST}, data: ${DB})`));
 

@@ -19,7 +19,8 @@
     "prestart": "npm run build",
     "start": "npm start -w @bb/server",
     "test": "npm test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "serve": "node --import tsx packages/server/src/main.ts"
   },
   "devDependencies": {
     "typescript": "^5.6.0",

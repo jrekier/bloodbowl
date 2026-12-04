@@ -63,6 +63,7 @@ export function describe(ev: GameEvent, s: MatchState): LogLine | null {
         case 'stab': return { text: `${n(ev.player)} stabs ${n(ev.target)}!` };
         case 'vomit': return { text: `${n(ev.player)} vomits ${ev.ok ? `on ${n(ev.target)}` : 'on himself'} (${ev.die}).` };
         case 'halfTime': return { text: 'Half time.', kind: 'turn' };
+        case 'conceded': return { text: `${team(ev.coach)} concede the match.`, kind: 'turn' };
         case 'gameOver': return { text: `Full time: ${ev.score.home}–${ev.score.away}.`, kind: 'turn' };
     }
 }

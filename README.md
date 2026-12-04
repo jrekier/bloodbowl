@@ -66,10 +66,22 @@ server behind any HTTPS host or tunnel; the app uses `wss://` automatically.
 
 ## Deploy on Railway
 
-1. New Project → Deploy from GitHub repo → `jrekier/bloodbowl`. Railway detects Node and uses `npm run build` / `npm start` as they are.
-2. Add a volume to the service, mount path `/data`. Matches are stored there (the server picks up `RAILWAY_VOLUME_MOUNT_PATH` on its own); without a volume they are lost on every deploy.
-3. Settings → Networking → Generate Domain. Optional: health check path `/api/health`.
-4. Keep it to one replica: live matches are held by the one server process.
+`railway.json` sets the build (`npm run build`), the start command (Node runs the
+server directly, so a redeploy stops it cleanly), the health check (`/api/health`)
+and restarts on a crash.
+
+1. New Project → Deploy from GitHub repo → `jrekier/bloodbowl`.
+2. Add a volume to the service, mount path `/data`. Everything is stored there in one SQLite file (the server finds the volume through `RAILWAY_VOLUME_MOUNT_PATH`); without a volume, accounts, teams and matches are lost on every deploy.
+3. Variables: set `INVITE_CODE` to a secret word, so only friends you give it to can join the league (leave it unset and anyone with the address can sign up). Railway sets `PORT` itself.
+4. Settings → Networking → Generate Domain.
+5. Keep it to one replica: live matches are held by the one server process.
+
+Every push to `main` redeploys. Matches in progress survive it: they are rebuilt from
+their stored moves, and players' browsers reconnect on their own.
+
+Built-in protection: sign-in and sign-up are rate-limited per address, chat is
+throttled, a team cap per coach, small WebSocket messages only, and a page on
+another site cannot use a coach's session.
 
 ## The computer coach
 

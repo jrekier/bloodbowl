@@ -116,6 +116,15 @@ export function legalActions(state: MatchState, coach: Coach): Action[] {
 
 export function apply(state: MatchState, coach: Coach, action: Action, forced: number[] = []):
     { state: MatchState; events: GameEvent[] } {
+    if (action.t === 'concede') {
+        // Not on any coach's list of moves: it is always open to both, whoever is to act.
+        if (state.status === 'over') throw new IllegalAction(`${coach} may not concede: the match is over`);
+        const next = structuredClone(state);
+        next.status = 'over';
+        next.conceded = coach;
+        next.seq += 1;
+        return { state: next, events: [{ e: 'conceded', coach }, { e: 'gameOver', score: { ...next.score } }] };
+    }
     const key = canon(action);
     if (!legalActions(state, coach).some(a => canon(a) === key))
         throw new IllegalAction(`${coach} may not ${key} now`);

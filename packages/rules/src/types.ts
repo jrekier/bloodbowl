@@ -175,6 +175,7 @@ export interface MatchState {
     /** Return register: a popped child frame leaves its result here for its parent. */
     ret: 'pass' | 'fail' | 'touchback' | null;
     status: 'play' | 'over';
+    conceded?: Coach | null;           // who gave up, if the match ended that way
     seq: number;                       // number of actions applied
     kicker: Coach | null;              // the current drive
     weather: Weather | null;
@@ -210,7 +211,9 @@ export type Action =
     | { t: 'lashOut'; target: string }
     | { t: 'apothecary'; use: boolean }
     | { t: 'stab'; target: string }
-    | { t: 'vomit'; target: string };
+    | { t: 'vomit'; target: string }
+    /** Either coach, at any moment before full time: the match ends and the other side wins. */
+    | { t: 'concede' };
 
 // ── Events (what happened) — drive the log, animations and match stats ──
 export type GameEvent =
@@ -259,6 +262,7 @@ export type GameEvent =
     | { e: 'vomit'; player: string; target: string; die: number; ok: boolean }
     | { e: 'driveStart'; kicker: Coach; half: number }
     | { e: 'halfTime' }
+    | { e: 'conceded'; coach: Coach }
     | { e: 'gameOver'; score: Record<Coach, number> };
 
 export interface Awaiting { coach: Coach; prompt: Frame['kind'] }

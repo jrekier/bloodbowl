@@ -29,6 +29,8 @@ type Row = Record<string, string | number | null>;
 export class Store {
     private db: DB;
 
+    close() { try { this.db.close(); } catch { /* already closed */ } }
+
     constructor(path: string) {
         if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
         this.db = new DatabaseSync(path);

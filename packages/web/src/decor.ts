@@ -45,6 +45,7 @@ const Q = {
     sentOff: ['The referee hath been insufficiently bribed.', 'Banished from the field, in disgrace!', 'The ref saw. Curse his eyes.'],
     eaten: ['Nom.', 'Well. He looked tasty.', 'Chew thoroughly, as Mother said.'],
     kickoff: ['Let the carnage commence!', 'May the gods have mercy. They shan\'t.'],
+    conceded: ['They have fled the field, tails betwixt their legs.', 'Cowardice! The crowd pelts them with turnips.', 'Run away! Run away!'],
     gameOver: ['The final horn soundeth!', 'And so ends another glorious bloodbath.'],
 };
 const pick = (list: string[], n: number) => list[Math.floor(hash(n) * list.length)]!;
@@ -52,6 +53,7 @@ const pick = (list: string[], n: number) => list[Math.floor(hash(n) * list.lengt
 /** The most remarkable thing in a batch of events, if anything deserves a herald. */
 export function proclaim(events: GameEvent[], salt: number): Proclamation | null {
     const has = (f: (e: GameEvent) => boolean) => events.some(f);
+    if (has(e => e.e === 'conceded')) return { title: 'Conceded!', quip: pick(Q.conceded, salt), tone: 'shame' };
     if (has(e => e.e === 'gameOver')) return { title: 'Full Time!', quip: pick(Q.gameOver, salt), tone: 'glory' };
     if (has(e => e.e === 'touchdown')) return { title: 'Touchdown!', quip: pick(Q.td, salt), tone: 'glory' };
     if (has(e => e.e === 'injury' && e.result === 'cas')) return { title: 'Casualty!', quip: pick(Q.cas, salt), tone: 'gore' };

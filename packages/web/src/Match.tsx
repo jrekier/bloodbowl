@@ -25,8 +25,21 @@ export interface Runner {
     run: (actions: Action[]) => void;
     clearQueue: () => void;
     quit: () => void;
+    /** Online: leaving only goes back to the lobby (the match waits); a seated coach may also concede. */
+    online?: boolean;
+    concede?: () => void;
 }
 type HS = Runner;
+
+function LeaveLinks({ hs, over, short }: { hs: Runner; over: boolean; short: boolean }) {
+    if (!hs.online) return <span className="leave"><button className="link" onClick={() => { if (over || confirm('Abandon this match?')) hs.quit(); }}>{over ? 'Leave' : short ? 'Abandon' : 'Quit'}</button></span>;
+    return (
+        <span className="leave">
+            <button className="link" onClick={hs.quit}>{short ? 'Lobby' : 'Back to lobby'}</button>
+            {hs.concede && !over && <button className="link" onClick={() => { if (confirm('Concede? The match ends now and thy opponent takes the win.')) hs.concede!(); }}>Concede</button>}
+        </span>
+    );
+}
 /** Which coach(es) this browser plays: 'both' for hot-seat. */
 export type Seat = Coach | 'both' | 'spectator';
 
@@ -469,20 +482,24 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         }
     }
 
+    // Always in the score bar: prompts take over the panel, and one must still be able to leave.
+    const leave = <LeaveLinks hs={hs} over={s.status === 'over'} short={!desktop} />;
     const panel = layer ? layer.panel : (w && !mineC(w.coach) && s.status !== 'over') ? (
-        <div className="card"><div className="h">{s.teams[w.coach].name}</div><div className="sub">{s.teams[w.coach].name} deliberate, scheme and possibly pray. Thou mayest wait.</div></div>
+        <>
+            <div className="card"><div className="h">{s.teams[w.coach].name}</div><div className="sub">{s.teams[w.coach].name} deliberate, scheme and possibly pray. {hs.online ? 'Thou mayest wait, or return to the lobby: the match will keep.' : 'Thou mayest wait.'}</div></div>
+        </>
     ) : (
         <PanelContent extra={extra}
             s={s} w={w} top={top} legal={legal} plan={plan} selP={selP} activation={activation}
             rosters={rosters} colours={colours} desktop={desktop}
             onAct={a => { hs.act(a); }} onGo={() => go(plan)} onClear={clearPlan} onEndTurn={endTurn}
-            onShowLog={() => setLogOpen(true)} lines={g.lines} onQuit={hs.quit}
+            onShowLog={() => setLogOpen(true)} lines={g.lines}
         />
     );
 
     return (
         <div className={`match ${desktop ? 'desktop' : 'phone'}`}>
-            <ScoreBug s={s} rosters={rosters} colours={colours} desktop={desktop} onEndTurn={endTurn} canEnd={(atTurn || atActivation) && !!w && mineC(w.coach)} onQuit={hs.quit} who={w?.coach ?? s.active} />
+            <ScoreBug s={s} rosters={rosters} colours={colours} desktop={desktop} onEndTurn={endTurn} canEnd={(atTurn || atActivation) && !!w && mineC(w.coach)} leave={leave} who={w?.coach ?? s.active} />
             <div className="match-body">
                 <main className="pitch-area" ref={areaRef}>
                     {area.w > 0 && (
@@ -498,16 +515,16 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             {desktop && <div className="keys"><span><kbd>Click</kbd> select / move</span><span><kbd>Right-click</kbd> wheel</span><span><kbd>B</kbd> block <kbd>Z</kbd> blitz</span><span><kbd>Enter</kbd> go</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span></div>}
             {logOpen && !desktop && <div className="log-sheet" onClick={() => setLogOpen(false)}><Log lines={g.lines} /></div>}
             <Herald events={g.lastEvents} salt={g.lines.length} />
-            {s.status === 'over' && <GameOver s={s} onNew={hs.quit} />}
+            {s.status === 'over' && <GameOver s={s} onNew={hs.quit} online={!!hs.online} />}
         </div>
     );
 }
 
 // ── pieces ───────────────────────────────────────────────────────────────
 
-function ScoreBug({ s, rosters, colours, desktop, onEndTurn, canEnd, onQuit, who }: {
+function ScoreBug({ s, rosters, colours, desktop, onEndTurn, canEnd, leave, who }: {
     s: MatchState; rosters: Record<Coach, Roster>; colours: Record<Coach, [number, number, number]>;
-    desktop: boolean; onEndTurn: () => void; canEnd: boolean; onQuit: () => void; who: Coach;
+    desktop: boolean; onEndTurn: () => void; canEnd: boolean; leave: ReactNode; who: Coach;
 }) {
     const side = (c: Coach) => (
         <div className={`bug-team ${c}`} style={{ background: css(colours[c]) }}>
@@ -533,7 +550,7 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, canEnd, onQuit, who
                 {s.weather && desktop && <span>{s.weather}</span>}
                 {!desktop && <span className="rr">RR {s.rerolls.home}·{s.rerolls.away}</span>}
                 {desktop && canEnd && <button className="btn sec small" onClick={onEndTurn}>End turn <kbd>E</kbd></button>}
-                {desktop && <button className="link" onClick={() => { if (confirm('Abandon this match?')) onQuit(); }}>Quit</button>}
+                {leave}
             </div>
         </header>
     );
@@ -566,7 +583,7 @@ function PanelContent(props: {
     s: MatchState; w: ReturnType<typeof awaiting>; top: MatchState['stack'][number] | undefined; legal: Action[];
     plan: Plan | null; selP?: Player; activation?: ActivationFrame;
     rosters: Record<Coach, Roster>; colours: Record<Coach, [number, number, number]>; desktop: boolean;
-    onAct: (a: Action) => void; onGo: () => void; onClear: () => void; onEndTurn: () => void; onShowLog: () => void; lines: LogLine[]; onQuit: () => void;
+    onAct: (a: Action) => void; onGo: () => void; onClear: () => void; onEndTurn: () => void; onShowLog: () => void; lines: LogLine[];
 }) {
     const { s, w, top, legal, plan, selP, activation, rosters, colours, desktop, onAct } = props;
     const teamName = (c: Coach) => s.teams[c].name;
@@ -758,7 +775,6 @@ function PanelContent(props: {
             </div>
             {recent}
             {!desktop && top?.kind === 'turn' && <button className="btn sec endturn" onClick={props.onEndTurn}>End turn</button>}
-            {!desktop && <button className="link quit" onClick={() => { if (confirm('Abandon this match?')) props.onQuit(); }}>Abandon match</button>}
         </>
     );
 }
@@ -774,15 +790,15 @@ function Log({ lines }: { lines: LogLine[] }) {
     );
 }
 
-function GameOver({ s, onNew }: { s: MatchState; onNew: () => void }) {
-    const winner = s.score.home === s.score.away ? null : s.score.home > s.score.away ? 'home' : 'away';
+function GameOver({ s, onNew, online }: { s: MatchState; onNew: () => void; online: boolean }) {
+    const winner = s.conceded ? (s.conceded === 'home' ? 'away' : 'home') : s.score.home === s.score.away ? null : s.score.home > s.score.away ? 'home' : 'away';
     return (
         <div className="gameover">
             <div className="card">
                 <div className="h big">The Final Horn!</div>
                 <div className="final">{s.teams.home.name} {s.score.home} – {s.score.away} {s.teams.away.name}</div>
-                <div className="sub">{winner ? `${s.teams[winner].name} are victorious! Mead for all, and the apothecary for the rest.` : 'A draw. Nobody is happy, least of all the crowd.'}</div>
-                <button className="btn pri" onClick={onNew}>Another bloodbath</button>
+                <div className="sub">{s.conceded ? `${s.teams[s.conceded].name} have conceded. ${s.teams[winner!].name} take the win, and the jeers are free.` : winner ? `${s.teams[winner].name} are victorious! Mead for all, and the apothecary for the rest.` : 'A draw. Nobody is happy, least of all the crowd.'}</div>
+                <button className="btn pri" onClick={onNew}>{online ? 'Back to the lobby' : 'Another bloodbath'}</button>
             </div>
         </div>
     );

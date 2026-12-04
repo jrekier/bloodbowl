@@ -25,7 +25,7 @@ async function http(cookie: string | null, method: string, path: string, body?: 
 }
 
 async function coach(name: string, race: string, teamName: string, positions: string[], colour: [number, number, number]) {
-    const { cookie } = await http(null, 'POST', '/api/auth/register', { username: name, password: 'hunter222' });
+    const { cookie } = await http(null, 'POST', '/api/auth/register', { username: name, password: 'hunter222', invite: process.env.INVITE_CODE });
     const t = await http(cookie, 'POST', '/api/teams', { race, name: teamName, colour, awayColour: [230, 230, 230] });
     const id = (t.j.team as { id: string }).id;
     for (const p of positions) await http(cookie, 'POST', `/api/teams/${id}/entries`, { body: { kind: 'hire', pid: '', position: p, name: `${p.split(' ').pop()} ${Math.floor(rnd() * 90 + 10)}`, sprite: 0 } });

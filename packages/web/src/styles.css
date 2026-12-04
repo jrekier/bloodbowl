@@ -448,3 +448,10 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .page .newmatch { width: 100%; max-width: 760px; align-self: center; }
 .newmatch .seg, .signin .seg { background: var(--parch) var(--noise); border-color: var(--ink3); }
 .fine a { color: var(--gold); }
+
+/* Leaving an online match: back to the lobby, or concede. */
+.leave { display: flex; gap: 18px; justify-content: center; align-self: center; }
+.bug-info .leave { margin-left: auto; }
+.bug-info .leave .link { margin-left: 0; color: var(--parch3); }
+.phone .bug-info .rr + .leave { margin-left: 18px; }
+.phone .bug-info .leave { gap: 14px; }

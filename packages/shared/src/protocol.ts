@@ -25,6 +25,7 @@ export interface MatchSummary {
     turn: number;
     awaiting: string | null;                 // username whose decision it is
     status: 'live' | 'over';
+    conceded?: 'home' | 'away' | null;      // the side that gave up, if it ended that way
     updated: number;
 }
 
