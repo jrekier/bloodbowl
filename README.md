@@ -78,7 +78,7 @@ offers one service per package: keep `@bb/server`, delete the others. In its Set
 Then:
 
 1. New Project → Deploy from GitHub repo → `jrekier/bloodbowl`, then the settings above.
-2. Add a volume (⌘K or right-click the canvas → volume, connect it to the service) to the service, mount path `/data`. Everything is stored there in one SQLite file (the server finds the volume through `RAILWAY_VOLUME_MOUNT_PATH`); without a volume, accounts, teams and matches are lost on every deploy.
+2. Add a volume (⌘K or right-click the canvas → volume, connect it to the service), mount path `/data`. Everything is stored there in one SQLite file (the server finds the volume through `RAILWAY_VOLUME_MOUNT_PATH`); without a volume, accounts, teams and matches are lost on every deploy.
 3. Variables: set `INVITE_CODE` to a secret word, so only friends you give it to can join the league (leave it unset and anyone with the address can sign up). Railway sets `PORT` itself.
 4. Settings → Networking → Generate Domain.
 5. Keep it to one replica: live matches are held by the one server process.
