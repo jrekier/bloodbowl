@@ -37,19 +37,45 @@ export function setupErrors(s: MatchState, team: Coach): string[] {
     return errors;
 }
 
-const FORMATION: Sq[] = [
-    { x: 3, y: 13 }, { x: 5, y: 13 }, { x: 7, y: 13 },     // the line
-    { x: 1, y: 15 }, { x: 9, y: 15 }, { x: 5, y: 15 }, { x: 5, y: 17 },
-];
-const mirror = (q: Sq): Sq => ({ x: q.x, y: BB7.rows - 1 - q.y });
+// Default formations, written for home (the line of scrimmage is row 13, `d` rows behind it).
+// Slots are filled in order, so a short-handed team keeps its line and the key roles.
+type Role = 'line' | 'handler' | 'runner' | 'safety' | 'wide' | 'mid';
+interface Slot { x: number; d: number; role: Role }
+const L = (x: number): Slot => ({ x, d: 0, role: 'line' });
+/** Receiving: a three-man line, the ball handler deep, two runners ready to go wide, one more to escort. */
+const RECEIVING: Slot[] = [L(4), L(5), L(6), { x: 5, d: 5, role: 'handler' }, { x: 2, d: 3, role: 'runner' }, { x: 8, d: 3, role: 'runner' }, { x: 5, d: 2, role: 'mid' }];
+/** Kicking: a spread line, a blitzer behind the middle, a safety deep, two quick men covering the wide zones. */
+const KICKING: Slot[] = [L(3), L(5), L(7), { x: 5, d: 2, role: 'mid' }, { x: 5, d: 4, role: 'safety' }, { x: 1, d: 2, role: 'wide' }, { x: 9, d: 2, role: 'wide' }];
 
-/** A legal default formation: strongest players on the line. */
+const SPECIALIST = ['Catch', 'Dodge', 'Sure Hands', 'Pass', 'Tackle', 'Strip Ball', 'Stab', 'Break Tackle', 'Sprint', 'No Ball'];
+/** How well a player suits a role. Ball handlers, runners and blitzers stay off the line; strength goes on it. */
+function roleScore(p: Player, role: Role): number {
+    const sk = (k: string) => (has(p, k) ? 1 : 0);
+    const ag = 7 - p.ag, pa = p.pa ? 7 - p.pa : 0, big = p.st >= 5 ? 1 : 0;
+    switch (role) {
+        case 'line': return p.st * 3 + sk('Block') * 1.5 + sk('Stand Firm') + sk('Thick Skull') * 0.5 + p.av * 0.3 - p.ma * 0.5
+            - SPECIALIST.reduce((n, k) => n + sk(k) * 2, 0);
+        case 'handler': return sk('Sure Hands') * 4 + sk('Pass') * 2 + ag * 1.5 + pa - big * 6 - sk('No Ball') * 20 - sk('Stunty') * 2;
+        case 'runner': return p.ma * 1.5 + sk('Catch') * 3 + sk('Dodge') + ag - big * 4 - sk('No Ball') * 20;
+        case 'wide': return p.ma * 1.5 + sk('Tackle') * 2 + sk('Block') + sk('Dodge') + sk('Diving Tackle') - big * 4;
+        case 'safety': return p.ma + ag + sk('Tackle') * 2 + sk('Block') + sk('Diving Tackle') - big * 4;
+        case 'mid': return p.st * 2 + p.ma * 0.5 + sk('Block') * 2 + sk('Tackle') + sk('Strip Ball') + sk('Stab');
+    }
+}
+
+/** A legal default formation: the receiving or kicking shape, each slot taken by whoever suits it best. */
 export function autoSetup(s: MatchState, team: Coach) {
     const avail = teamPlayers(s, team).filter(available);
     for (const p of avail) { p.at = null; p.state = 'reserve'; }
-    const order = [...avail].sort((a, b) => b.st - a.st || b.av - a.av);
-    const squares = team === 'home' ? FORMATION : FORMATION.map(mirror);
-    order.slice(0, BB7.onPitch).forEach((p, i) => { p.at = { ...squares[i]! }; p.state = 'standing'; });
+    const slots = (s.kicker === team ? KICKING : RECEIVING).slice(0, Math.min(avail.length, BB7.onPitch));
+    const row = (d: number) => (team === 'home' ? losRow(team) + d : losRow(team) - d);
+    const free = [...avail];
+    for (const slot of slots) {
+        let best = 0;
+        for (let i = 1; i < free.length; i++) if (roleScore(free[i]!, slot.role) > roleScore(free[best]!, slot.role)) best = i;
+        const p = free.splice(best, 1)[0]!;
+        p.at = { x: slot.x, y: row(slot.d) }; p.state = 'standing';
+    }
 }
 
 /** Start a drive: clear the pitch, KO recovery, Secret Weapons off, then set-ups and the kick. */

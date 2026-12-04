@@ -87,11 +87,14 @@ describe('toss, set-up, kick-off', () => {
         const s = toKick();
         let r = act(s, 'home', { t: 'kick', to: { x: 5, y: 4 } }, [2, 1, 3, 4, 5, 6]);   // 4+5 = Quick Snap; d3 from 6 → 3+1
         expect(awaiting(r.state)).toEqual({ coach: 'away', prompt: 'setup' });
-        expect(legalActions(r.state, 'away')).toContainEqual({ t: 'setupMove', player: 'a1', to: { x: 3, y: 7 } });
-        expect(legalActions(r.state, 'away')).not.toContainEqual({ t: 'setupMove', player: 'a1', to: { x: 3, y: 8 } });
-        r = act(r.state, 'away', { t: 'setupMove', player: 'a1', to: { x: 3, y: 7 } });
+        // a lineman of theirs on the line of scrimmage (row 6) may step one square forward, not two
+        const id = Object.values(r.state.players).find(p => p.team === 'away' && p.at?.y === 6)!.id;
+        const { x } = r.state.players[id]!.at!;
+        expect(legalActions(r.state, 'away')).toContainEqual({ t: 'setupMove', player: id, to: { x, y: 7 } });
+        expect(legalActions(r.state, 'away')).not.toContainEqual({ t: 'setupMove', player: id, to: { x, y: 8 } });
+        r = act(r.state, 'away', { t: 'setupMove', player: id, to: { x, y: 7 } });
         r = act(r.state, 'away', { t: 'setupDone' }, [7, 4]);
-        expect(r.state.players.a1!.at).toEqual({ x: 3, y: 7 });
+        expect(r.state.players[id]!.at).toEqual({ x, y: 7 });
     });
 
     it('after a touchdown the scorers kick and KO\'d players may come back', () => {

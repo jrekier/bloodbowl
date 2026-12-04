@@ -155,7 +155,7 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
                     {news}
                     <div className="card prompt">
                         <div className="row spread"><div className="h">{teamName(s, c)} · {title}</div>
-                            {f.mode === 'setup' && <button className="btn sec small" onClick={() => { a.act({ t: 'setupAuto' }); a.setSetupSel(null); }}>Default formation</button>}</div>
+                            {f.mode === 'setup' && <button className="btn sec small" onClick={() => { a.act({ t: 'setupAuto' }); a.setSetupSel(null); }}>{s.kicker === f.coach ? 'Kicking formation' : 'Receiving formation'}</button>}</div>
                         <div className="sub">{hint}</div>
                         {f.mode !== 'quickSnap' && (
                             <Bench empty={bench.length === 0}>{bench.map(p => (

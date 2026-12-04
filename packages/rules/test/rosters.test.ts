@@ -12,7 +12,21 @@ const def = (t: Raw): TeamDef => ({
     name: t.name, rerolls: t.rerolls, apothecary: !!t.apothecary,
     players: t.players.map(p => ({ name: p.name, position: p.pos, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa ?? null, av: p.av, skills: p.skills })),
 });
-const TEAMS = [humans, orcs, dwarfs, skaven, nobility] as unknown as Raw[];
+import races from '../../shared/src/races.json';
+
+/** Test only: the big guys and odd positions the Sevens practice teams leave out, so their traits still get played. */
+type RacePos = { pos: string; ma: number; st: number; ag: number; pa: number | null; av: number; skills: string[] };
+const pos = (race: string, name: string): RacePos =>
+    (races.races as unknown as Record<string, { positions: RacePos[] }>)[race]!.positions.find(p => p.pos === name)!;
+const MENAGERIE: Raw = {
+    name: 'Menagerie', rerolls: 2, apothecary: true,
+    players: ([
+        ['humans', 'Ogre'], ['orcs', 'Troll'], ['skaven', 'Rat Ogre'], ['dwarfs', 'Deathroller'], ['dwarfs', 'Troll Slayer'],
+        ['imperialnobility', 'Bodyguard'], ['imperialnobility', 'Imperial Thrower'], ['imperialnobility', 'Imperial Retainer'],
+        ['humans', 'Halfling Hopeful'], ['orcs', 'Goblin Lineman'], ['dwarfs', 'Dwarf Blitzer'],
+    ] as const).map(([r, n], i) => { const p = pos(r, n); return { name: `${n} ${i + 1}`, pos: p.pos, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: p.skills }; }),
+};
+const TEAMS = [humans, orcs, dwarfs, skaven, nobility, MENAGERIE] as unknown as Raw[];
 
 function play(seed: string, home: Raw, away: Raw) {
     const setup: MatchSetup = { seed, home: def(home), away: def(away) };
