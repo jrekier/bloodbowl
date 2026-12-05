@@ -3,7 +3,7 @@
 // Desktop: horizontal pitch + side panel + keyboard.
 
 import {
-    adjacent, awaiting, blockDice, interceptChance, legalActions, moveOptions, passDistance, passPreview, passRange,
+    adjacent, awaiting, bestApproach, blockDice, interceptChance, legalActions, moveOptions, passDistance, passPreview, passRange,
     onPitch, playerAt, rulesOf, sqEq, sqKey, ttmPreview,
     type Action, type ActivationFrame, type GameEvent, type BlockFrame, type Coach, type MatchState,
     type Casualty, type MoveOption, type PassFrame, type Player, type PushFrame, type RollFrame, type Sq,
@@ -49,6 +49,8 @@ interface Plan {
     option: MoveOption | null;
     actions: Action[];
     targetId?: string;
+    /** Blitz: the block dice from the square he ends on. */
+    dice?: { n: 1 | 2 | 3; chooser: Coach };
 }
 
 function useDesktop() {
@@ -163,14 +165,12 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         if (!t?.at || t.team === selP.team || t.state !== 'standing') return null;
         const used = declaring ? (selP.state === 'prone' ? 3 : 0) : selP.moveUsed;
         const opts = declaring ? moveOptions(s, selP.id) : options;
-        let best: MoveOption | null = null;
-        for (const o of Object.values(opts)) {
-            if (!adjacent(o.to, t.at) || used + o.path.length >= selP.ma + 2) continue;
-            if (!best || o.p > best.p + 1e-9 || (Math.abs(o.p - best.p) < 1e-9 && o.path.length < best.path.length)) best = o;
-        }
-        if (!best) return null;
+        // the best square to hit him from: odds of getting there × the block's odds from there, minus exposure
+        const app = bestApproach(s, selP.id, targetId, 'blitz', opts, used);
+        if (!app) return null;
+        const best = app.option;
         return {
-            label: 'Blitz', path: best.path, option: best, targetId,
+            label: 'Blitz', path: best.path, option: best, targetId, dice: app.dice,
             actions: [
                 ...(declaring ? [{ t: 'activate', player: selP.id, as: 'blitz' } as Action] : []),
                 ...best.path.map(to => ({ t: 'step', to }) as Action),
@@ -184,11 +184,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         if (!selP || !acting || activation?.as !== 'foul' || activation.done) return null;
         const t = s.players[targetId];
         if (!t?.at || t.team === selP.team || (t.state !== 'prone' && t.state !== 'stunned')) return null;
-        let best: MoveOption | null = null;
-        for (const o of Object.values(options)) {
-            if (!adjacent(o.to, t.at)) continue;
-            if (!best || o.p > best.p + 1e-9 || (Math.abs(o.p - best.p) < 1e-9 && o.path.length < best.path.length)) best = o;
-        }
+        const best = bestApproach(s, selP.id, targetId, 'foul', options)?.option;
         if (!best) return null;
         return { label: 'Foul', path: best.path, option: best, targetId, actions: [...best.path.map(to => ({ t: 'step', to }) as Action), { t: 'foul', target: targetId }] };
     }, [s, selP, acting, activation, options]);
@@ -198,11 +194,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         if (!selP || !acting || activation?.as !== 'handoff' || activation.handedOff || s.ball.carrier !== selP.id) return null;
         const t = s.players[targetId];
         if (!t?.at || t.team !== selP.team || t.id === selP.id || t.state !== 'standing') return null;
-        let best: MoveOption | null = null;
-        for (const o of Object.values(options)) {
-            if (!adjacent(o.to, t.at)) continue;
-            if (!best || o.p > best.p + 1e-9 || (Math.abs(o.p - best.p) < 1e-9 && o.path.length < best.path.length)) best = o;
-        }
+        const best = bestApproach(s, selP.id, targetId, 'handoff', options)?.option;
         if (!best) return null;
         return { label: 'Hand-off', path: best.path, option: best, targetId, actions: [...best.path.map(to => ({ t: 'step', to }) as Action), { t: 'handoff', to: targetId }] };
     }, [s, selP, acting, activation, options]);
@@ -828,7 +820,7 @@ function PanelContent(props: {
     if (plan && !desktop) {
         const o = plan.option;
         const rolls = o?.rolls ?? [];
-        const then = plan.targetId ? ` → ${({ Blitz: 'block', Foul: 'foul', 'Hand-off': 'hand off to' } as Record<string, string>)[plan.label] ?? ''} ${n(plan.targetId)}` : '';
+        const then = plan.targetId ? ` → ${({ Blitz: 'block', Foul: 'foul', 'Hand-off': 'hand off to' } as Record<string, string>)[plan.label] ?? ''} ${n(plan.targetId)}${plan.dice ? ` · ${plan.dice.n}D${plan.dice.chooser !== selP?.team ? ' them' : ''}` : ''}` : '';
         return (
             <div className="card plan-mini">
                 <div className="row spread">
@@ -853,7 +845,7 @@ function PanelContent(props: {
                 <div className="card">
                     <div className="row spread">
                         <div className="h">{plan.label} · {plan.path.length} {plan.path.length === 1 ? 'square' : 'squares'}</div>
-                        {plan.targetId && <div className="sub">{({ Blitz: 'then block', Foul: 'then foul', 'Hand-off': 'then hand off to' } as Record<string, string>)[plan.label] ?? 'then'} {n(plan.targetId)}</div>}
+                        {plan.targetId && <div className="sub">{({ Blitz: 'then block', Foul: 'then foul', 'Hand-off': 'then hand off to' } as Record<string, string>)[plan.label] ?? 'then'} {n(plan.targetId)}{plan.dice ? ` · ${plan.dice.n}D${plan.dice.chooser !== selP?.team ? ' them' : ''}` : ''}</div>}
                     </div>
                     <div className="odds">
                         <div><b>{pct(o?.p ?? 1)}</b><small>{rolls.length ? 'no reroll' : 'no rolls'}</small></div>

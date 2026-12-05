@@ -2,7 +2,8 @@
 // which rolls and what chance; how many block dice and who picks. Nothing here
 // rolls dice or changes state — the coach still sends one `step` at a time.
 
-import { assists, has, rulesOf, markers, maxRush, neighbours, playerAt, sqEq } from './board.js';
+import { adjacent, assists, has, rulesOf, markers, maxRush, neighbours, playerAt, sqEq } from './board.js';
+import { blockOdds } from './odds.js';
 import { other, type Coach, type MatchState, type Player, type Sq } from './types.js';
 
 export interface PlannedRoll {
@@ -143,6 +144,43 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
         };
     }
     return out;
+}
+
+/**
+ * The best square to come at a target from, for a blitz, a foul or a hand-off: among the squares next to him the
+ * player can reach this activation, the one that scores best on
+ *  - the chance of getting there (and, on a blitz, of the rush the block itself may need),
+ *  - on a blitz, the block's real odds from that square (defensive assists depend on where the blitzer stands),
+ *  - how exposed it leaves him: every other enemy marking that square,
+ * then the shorter route. `opts` defaults to moveOptions for the player; `used` is the movement already spent.
+ */
+export function bestApproach(state: MatchState, playerId: string, targetId: string, kind: 'blitz' | 'foul' | 'handoff',
+    opts: Record<string, MoveOption> = moveOptions(state, playerId), used?: number): { option: MoveOption; dice?: { n: 1 | 2 | 3; chooser: Coach }; score: number } | null {
+    const p = state.players[playerId], t = state.players[targetId];
+    if (!p?.at || !t?.at) return null;
+    const spent = used ?? (p.state === 'prone' ? Math.min(3, p.ma) : p.moveUsed);
+    const enemy = other(p.team);
+    let best: { option: MoveOption; dice?: { n: 1 | 2 | 3; chooser: Coach }; score: number } | null = null;
+    for (const o of Object.values(opts)) {
+        if (!adjacent(o.to, t.at)) continue;
+        const exposed = markers(state, o.to, enemy).filter(e => e.id !== targetId).length;
+        let score: number, dice: { n: 1 | 2 | 3; chooser: Coach } | undefined;
+        if (kind === 'blitz') {
+            const steps = spent + o.path.length;
+            if (steps >= p.ma + maxRush(p)) continue;                          // no movement left for the block
+            const pRush = steps + 1 > p.ma ? (has(p, 'Sure Feet') ? 35 / 36 : 5 / 6) : 1;
+            const moved: MatchState = { ...state, players: { ...state.players, [p.id]: { ...p, at: o.to } } };
+            dice = blockDice(moved, p.id, t.id);
+            const odds = blockOdds(moved.players[p.id]!, t, dice.n, dice.chooser, state.ball.carrier);
+            const pGet = o.p * pRush;
+            score = pGet * ((1 - odds.pAttDown) + odds.pDefDown) - (1 - pGet) * 0.5 - exposed * 0.06;
+        } else {
+            score = o.p - exposed * (kind === 'handoff' ? 0.12 : 0.08);
+        }
+        score -= o.path.length * 0.001;
+        if (!best || score > best.score + 1e-9) best = { option: o, dice, score };
+    }
+    return best;
 }
 
 /** Number of block dice and who chooses, with assists (and Cheering Fans), for att blocking def from where they stand. */
