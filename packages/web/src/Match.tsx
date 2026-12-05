@@ -316,8 +316,13 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             return;
         }
         const occ = playerAt(s, q);
-        // Right-click (desktop): let go — drop the planned route and, between actions, the selected player.
-        if (how === 'context') { setWheelFor(null); clearPlan(); setHover(null); if (atTurn) setSelId(null); return; }
+        // Right-click (desktop): on one of thy players who may act, his wheel; anywhere else, let go
+        // (drop the planned route and, between actions, the selected player).
+        if (how === 'context') {
+            const mayWheel = occ && w && occ.team === w.coach && (atTurn || (atActivation && activation?.playerId === occ.id));
+            if (mayWheel) { openWheel(occ.id); return; }
+            setWheelFor(null); clearPlan(); setHover(null); if (atTurn) setSelId(null); return;
+        }
         // Long-press (phone): the wheel.
         if (how === 'long') { if (occ && w && occ.team === w.coach) openWheel(occ.id); return; }
         if (occ && handoffTo.has(occ.id)) { hs.act(handoffTo.get(occ.id)!); clearPlan(); return; }
@@ -332,7 +337,8 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                     if (legal.some(a => a.t === 'endActivation')) { hs.act({ t: 'endActivation' }); setSelId(occ.id); setDest(null); setBlitzTarget(null); }
                     return;
                 }
-                if (sel === occ.id) openWheel(occ.id);
+                // Again on the selected player: phone, his wheel; desktop (right-click is the wheel), let him go.
+                if (sel === occ.id) { if (!desktop) openWheel(occ.id); else if (atTurn) { setSelId(null); clearPlan(); } }
                 else { setSelId(occ.id); setDest(null); setBlitzTarget(null); }
                 return;
             }
@@ -578,7 +584,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 </main>
                 <aside className="panel">{panel}{desktop && <Log lines={g.lines} />}</aside>
             </div>
-            {desktop && <div className="keys"><span><kbd>Click</kbd> select / move</span><span><kbd>Click</kbd> him again: wheel</span><span><kbd>Right-click</kbd> let go</span><span><kbd>B</kbd> block <kbd>Z</kbd> blitz</span><span><kbd>Enter</kbd> go</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span></div>}
+            {desktop && <div className="keys"><span><kbd>Click</kbd> select / move</span><span><kbd>Right-click</kbd> a player: wheel</span><span><kbd>Click</kbd> him again or <kbd>Right-click</kbd> elsewhere: let go</span><span><kbd>B</kbd> block <kbd>Z</kbd> blitz</span><span><kbd>Enter</kbd> go</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span></div>}
             {logOpen && !desktop && <div className="log-sheet" onClick={() => setLogOpen(false)}><Log lines={g.lines} /></div>}
             <Herald events={g.lastEvents} salt={g.lines.length} />
             {s.status === 'over' && <GameOver s={s} onNew={hs.quit} online={!!hs.online} />}
@@ -867,9 +873,9 @@ function PanelContent(props: {
                         <div><b>Tap a square</b> to plan a move.</div>
                         <div><b>Tap an opponent</b> next to him to block.</div>
                         {selP.state === 'prone'
-                            ? <div><b>{desktop ? 'Click him again' : 'Tap him again'}</b> → <b>Stand up</b> to just get him on his feet{desktop ? ' (S)' : ''}.</div>
-                            : <div><b>{desktop ? 'Click him again' : 'Tap him again'}</b> for the wheel: Block, Blitz…</div>}
-                        {desktop && <div><b>Right-click</b> to let him go.</div>}
+                            ? <div><b>{desktop ? 'Right-click him' : 'Tap him again'}</b> → <b>Stand up</b> to just get him on his feet{desktop ? ' (S)' : ''}.</div>
+                            : <div><b>{desktop ? 'Right-click him' : 'Tap him again'}</b> for the wheel: Block, Blitz…</div>}
+                        {desktop && <div><b>Click him again</b> to let him go.</div>}
                     </div>}
                 </div>
                 {recent}

@@ -197,7 +197,7 @@ export function Pitch(p: Props) {
                 return (
                     <div key={pl.id} className="token" style={{ left, top, width: cell, height: cell, opacity: dragOn?.id === pl.id ? 0.28 : p.dimmed.has(pl.id) ? 0.5 : 1 }}>
                         {url
-                            ? <img className="px" src={url} alt={pl.name} style={{ height: h, transform: down ? `rotate(${pl.state === 'stunned' ? -90 : 90}deg)` : undefined, filter: down ? 'saturate(.5) brightness(.85)' : undefined }} />
+                            ? <img className="px" src={url} alt={pl.name} style={{ height: h, transform: down ? `rotate(${pl.state === 'stunned' ? -90 : 90}deg)` : undefined, filter: pl.state === 'stunned' ? 'saturate(.5) brightness(.85)' : undefined }} />
                             : <span className="token-fallback" style={{ background: css(p.colours[pl.team]) }}>{pl.name[0]}</span>}
                         {pl.state === 'stunned' && <span className="token-tag">S</span>}
                         {pl.distracted && <span className="token-tag dz">zz</span>}
