@@ -2,7 +2,7 @@
 // Orientation 'v' (phone): home attacks up, row 0 at the top.
 // Orientation 'h' (desktop): the same pitch turned sideways, row 0 on the left.
 
-import { rulesOf, type Coach, type HasRules, type MatchState, type Sq } from '@bb/rules';
+import { onPitch, rulesOf, type Coach, type HasRules, type KickFrame, type MatchState, type Sq } from '@bb/rules';
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { LIFT, registerPitch, useDrag } from './drag';
 import { hash, type Scar } from './decor';
@@ -147,6 +147,8 @@ export function Pitch(p: Props) {
     const bg: React.CSSProperties = { width: size.w, height: size.h };
 
     const ball = state.ball;
+    const kick = state.stack.find(f => f.kind === 'kick') as KickFrame | undefined;
+    const airSpot = kick?.spot && onPitch(state, kick.spot) ? kick.spot : null;
     return (
         <div
             className="pitch"
@@ -231,6 +233,19 @@ export function Pitch(p: Props) {
                 const { left, top } = toPx(ball.at, o, cell);
                 const d = cell * 0.36;
                 return <span className="ball" style={{ left: left + (cell - d) / 2, top: top + (cell - d) / 2, width: d, height: d }} />;
+            })()}
+
+            {/* the kick-off in the air (High Kick, Charge!, Quick Snap…): a shadow where it will come down, the ball above it */}
+            {!ball.at && !ball.carrier && airSpot && (() => {
+                const { left, top } = toPx(airSpot, o, cell);
+                const d = cell * 0.36;
+                return (
+                    <span className="ball-air" title="The ball comes down here">
+                        <span className="ball-ring" style={{ left: left + 2, top: top + 2, width: cell - 4, height: cell - 4 }} />
+                        <span className="ball-shadow" style={{ left: left + cell * 0.22, top: top + cell * 0.6, width: cell * 0.56, height: cell * 0.22 }} />
+                        <span className="ball airborne" style={{ left: left + (cell - d) / 2, top: top + (cell - d) / 2 - cell * 0.12, width: d, height: d }} />
+                    </span>
+                );
             })()}
 
             {p.dots.map((q, i) => {
