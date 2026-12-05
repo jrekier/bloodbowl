@@ -710,7 +710,14 @@ function PanelContent(props: {
         const die = rf.rolls[rf.rolls.length - 1] ?? 0;
         const need = Math.min(6, Math.max(2, rf.target - rf.mod));
         const pReroll = (7 - need) / 6;
-        const failMeans = rf.trait ? `${n(rf.playerId)} does nothing this turn and loses his tackle zone`
+        // Animal Savagery with a Standing team-mate next to him: he lashes out instead of standing there.
+        const savage = rf.trait === 'Animal Savagery' ? (() => {
+            const me = s.players[rf.playerId]!;
+            return Object.values(s.players).filter(m => m.team === me.team && m.id !== me.id && m.state === 'standing' && m.at && me.at && adjacent(m.at, me.at));
+        })() : [];
+        const failMeans = savage.length
+            ? `${n(rf.playerId)} lashes out at ${savage.length === 1 ? n(savage[0]!.id) : 'a team-mate next to him (you pick who)'}: knocked down, a turnover only if he holds the ball. Then ${n(rf.playerId)} carries on with his action`
+            : rf.trait ? `${n(rf.playerId)} does nothing this turn and loses his tackle zone`
             : rf.test === 'pickup' ? 'the ball bounces and your turn ends'
             : rf.test === 'catch' ? 'the ball bounces'
             : rf.test === 'landing' ? `${n(rf.playerId)} crashes to the ground${s.ball.carrier === rf.playerId ? ', drops the ball and your turn ends' : ''}`
