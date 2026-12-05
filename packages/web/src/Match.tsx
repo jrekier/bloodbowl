@@ -303,7 +303,10 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             return;
         }
         const occ = playerAt(s, q);
-        if (how !== 'tap') { if (occ && w && occ.team === w.coach) openWheel(occ.id); return; }
+        // Right-click (desktop): let go — drop the planned route and, between actions, the selected player.
+        if (how === 'context') { setWheelFor(null); clearPlan(); setHover(null); if (atTurn) setSelId(null); return; }
+        // Long-press (phone): the wheel.
+        if (how === 'long') { if (occ && w && occ.team === w.coach) openWheel(occ.id); return; }
         if (occ && handoffTo.has(occ.id)) { hs.act(handoffTo.get(occ.id)!); clearPlan(); return; }
         const hp = occ ? handoffPlan(occ.id) : null;
         if (hp && occ) { if (desktop || blitzTarget === occ.id) go(hp); else { setBlitzTarget(occ.id); setDest(null); } return; }
@@ -562,7 +565,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 </main>
                 <aside className="panel">{panel}{desktop && <Log lines={g.lines} />}</aside>
             </div>
-            {desktop && <div className="keys"><span><kbd>Click</kbd> select / move</span><span><kbd>Right-click</kbd> wheel</span><span><kbd>B</kbd> block <kbd>Z</kbd> blitz</span><span><kbd>Enter</kbd> go</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span></div>}
+            {desktop && <div className="keys"><span><kbd>Click</kbd> select / move</span><span><kbd>Click</kbd> him again: wheel</span><span><kbd>Right-click</kbd> let go</span><span><kbd>B</kbd> block <kbd>Z</kbd> blitz</span><span><kbd>Enter</kbd> go</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span></div>}
             {logOpen && !desktop && <div className="log-sheet" onClick={() => setLogOpen(false)}><Log lines={g.lines} /></div>}
             <Herald events={g.lastEvents} salt={g.lines.length} />
             {s.status === 'over' && <GameOver s={s} onNew={hs.quit} online={!!hs.online} />}
@@ -806,7 +809,7 @@ function PanelContent(props: {
         const rolls = o?.rolls ?? [];
         return (
             <>
-                {desktop && playerCard}
+                {desktop && <div className="card">{playerCard}</div>}
                 <div className="card">
                     <div className="row spread">
                         <div className="h">{plan.label} · {plan.path.length} {plan.path.length === 1 ? 'square' : 'squares'}</div>
@@ -844,8 +847,9 @@ function PanelContent(props: {
                         <div><b>Tap a square</b> to plan a move.</div>
                         <div><b>Tap an opponent</b> next to him to block.</div>
                         {selP.state === 'prone'
-                            ? <div><b>{desktop ? 'Right-click' : 'Tap him again'}</b> → <b>Stand up</b> to just get him on his feet{desktop ? ' (S)' : ''}.</div>
-                            : <div><b>{desktop ? 'Right-click' : 'Tap him again'}</b> for the wheel: Block, Blitz…</div>}
+                            ? <div><b>{desktop ? 'Click him again' : 'Tap him again'}</b> → <b>Stand up</b> to just get him on his feet{desktop ? ' (S)' : ''}.</div>
+                            : <div><b>{desktop ? 'Click him again' : 'Tap him again'}</b> for the wheel: Block, Blitz…</div>}
+                        {desktop && <div><b>Right-click</b> to let him go.</div>}
                     </div>}
                 </div>
                 {recent}
