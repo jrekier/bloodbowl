@@ -137,3 +137,26 @@ describe('Classic set-up', () => {
         expect(rulesOf(s).cols * rulesOf(s).rows).toBe(15 * 26);
     });
 });
+
+describe('kicking formations', () => {
+    const all = [...TEAMS.map(t => ['bb7', t] as const), ...CLASSIC.map(t => ['bb11', t] as const)];
+    for (const [ruleset, t] of all) {
+        it(`${t.name} (${ruleset}): biggest man in the middle of the line, hitters behind it, no ball specialists on the wings`, () => {
+            let { state: s } = newMatch({ seed: 'kick', home: def(t), away: def(t), ruleset }, [1]);
+            s = apply(s, 'home', { t: 'tossChoice', kick: true }, [3, 4]).state;
+            s = apply(s, 'home', { t: 'setupAuto' }).state;
+            expect(setupErrors(s, 'home')).toEqual([]);
+            const R = rulesOf(s), mid = Math.floor(R.cols / 2);
+            const on = fielded(s, 'home');
+            const line = on.filter(p => p.at!.y === R.los.home);
+            const centre = line.find(p => p.at!.x === mid)!;
+            expect(centre.st).toBe(Math.max(...line.map(p => p.st)));
+            // the wings of the second row: never a thrower, catcher, runner or Stunty player
+            const wings = on.filter(p => p.at!.y === R.los.home + 2 && Math.abs(p.at!.x - mid) >= 3);
+            expect(wings).toHaveLength(2);
+            for (const w of wings) expect(!w.skills.includes('Block') && w.skills.some(k => ['Pass', 'Catch', 'Sure Hands', 'Stunty'].includes(k)), `${w.name} on a wing`).toBe(false);
+            // any Blitzer on the pitch stands in the row just behind the line or on its wings, not deep
+            for (const b of on.filter(p => /Blitzer/.test(p.position))) expect(b.at!.y - R.los.home, `${b.name} too deep`).toBeLessThanOrEqual(2);
+        });
+    }
+});

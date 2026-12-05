@@ -41,34 +41,55 @@ export function setupErrors(s: MatchState, team: Coach): string[] {
 
 // Default formations, written for home (`d` rows behind the line of scrimmage).
 // Slots are filled in order, so a short-handed team keeps its line and the key roles.
-type Role = 'line' | 'handler' | 'runner' | 'safety' | 'wide' | 'mid';
+type Role = 'line' | 'handler' | 'runner' | 'safety' | 'wide' | 'mid' | 'screen';
 interface Slot { x: number; d: number; role: Role }
 const L = (x: number): Slot => ({ x, d: 0, role: 'line' });
 /** Receiving: a three-man line, the ball handler deep, two runners ready to go wide, one more to escort. */
-const RECEIVING: Slot[] = [L(4), L(5), L(6), { x: 5, d: 5, role: 'handler' }, { x: 2, d: 3, role: 'runner' }, { x: 8, d: 3, role: 'runner' }, { x: 5, d: 2, role: 'mid' }];
-/** Kicking: a spread line, a blitzer behind the middle, a safety deep, two quick men covering the wide zones. */
-const KICKING: Slot[] = [L(3), L(5), L(7), { x: 5, d: 2, role: 'mid' }, { x: 5, d: 4, role: 'safety' }, { x: 1, d: 2, role: 'wide' }, { x: 9, d: 2, role: 'wide' }];
+const RECEIVING: Slot[] = [L(5), L(4), L(6), { x: 5, d: 5, role: 'handler' }, { x: 2, d: 3, role: 'runner' }, { x: 8, d: 3, role: 'runner' }, { x: 5, d: 2, role: 'mid' }];
+/**
+ * Kicking, a 3-3-1: a spread line; behind it a row of three (a blitzer in the middle, two linebackers at the edges of
+ * the centre field, all able to reach the receivers next turn); one safety deep.
+ *       L . L . L
+ *     W . . M . . W
+ *           S
+ */
+const KICKING: Slot[] = [L(5), L(3), L(7), { x: 5, d: 2, role: 'mid' }, { x: 2, d: 2, role: 'wide' }, { x: 8, d: 2, role: 'wide' }, { x: 5, d: 5, role: 'safety' }];
 // Classic (15 wide, wide zones x 0–3 and 11–14, centre x 7).
 /** Receiving: three on the line, a second wall behind it, runners in each wide zone, the ball handler deep. */
-const RECEIVING_11: Slot[] = [L(6), L(7), L(8), { x: 7, d: 7, role: 'handler' }, { x: 2, d: 4, role: 'runner' }, { x: 12, d: 4, role: 'runner' },
+const RECEIVING_11: Slot[] = [L(7), L(6), L(8), { x: 7, d: 7, role: 'handler' }, { x: 2, d: 4, role: 'runner' }, { x: 12, d: 4, role: 'runner' },
     { x: 7, d: 2, role: 'mid' }, { x: 5, d: 1, role: 'mid' }, { x: 9, d: 1, role: 'mid' }, { x: 4, d: 4, role: 'mid' }, { x: 10, d: 4, role: 'mid' }];
-/** Kicking: a spread line, blitzers behind it, one quick man in each wide zone, safeties deep. */
-const KICKING_11: Slot[] = [L(5), L(7), L(9), { x: 7, d: 2, role: 'mid' }, { x: 7, d: 8, role: 'safety' }, { x: 2, d: 2, role: 'wide' }, { x: 12, d: 2, role: 'wide' },
-    { x: 4, d: 1, role: 'mid' }, { x: 10, d: 1, role: 'mid' }, { x: 4, d: 5, role: 'safety' }, { x: 10, d: 5, role: 'safety' }];
+/**
+ * Kicking, a 3-4-2-2: a spread line; a row of four behind it (two blitzers in the middle, a flanker in each wide zone);
+ * a screen of two; two safeties deep.
+ *             L . L . L
+ *       W . . M . M . . W
+ *             C . . . C
+ *           S . . . . . S
+ */
+const KICKING_11: Slot[] = [L(7), L(5), L(9), { x: 6, d: 2, role: 'mid' }, { x: 8, d: 2, role: 'mid' },
+    { x: 3, d: 2, role: 'wide' }, { x: 11, d: 2, role: 'wide' }, { x: 5, d: 4, role: 'screen' }, { x: 9, d: 4, role: 'screen' },
+    { x: 4, d: 7, role: 'safety' }, { x: 10, d: 7, role: 'safety' }];
 
 const SPECIALIST = ['Catch', 'Dodge', 'Sure Hands', 'Pass', 'Tackle', 'Strip Ball', 'Stab', 'Break Tackle', 'Sprint', 'No Ball'];
 /** How well a player suits a role. Ball handlers, runners and blitzers stay off the line; strength goes on it. */
 function roleScore(p: Player, role: Role): number {
     const sk = (k: string) => (has(p, k) ? 1 : 0);
     const ag = 7 - p.ag, pa = p.pa ? 7 - p.pa : 0, big = p.st >= 5 ? 1 : 0;
+    // throwers, catchers, runners (a blitzer who happens to have Catch, like a Noble Blitzer, is still a hitter)
+    const ballMan = sk('Block') ? 0 : Math.min(1, sk('Pass') + sk('Catch') + sk('Sure Hands'));
     switch (role) {
         case 'line': return p.st * 3 + sk('Block') * 1.5 + sk('Stand Firm') + sk('Thick Skull') * 0.5 + p.av * 0.3 - p.ma * 0.5
             - SPECIALIST.reduce((n, k) => n + sk(k) * 2, 0);
         case 'handler': return sk('Sure Hands') * 4 + sk('Pass') * 2 + ag * 1.5 + pa - big * 6 - sk('No Ball') * 20 - sk('Stunty') * 2;
         case 'runner': return p.ma * 1.5 + sk('Catch') * 3 + sk('Dodge') + ag - big * 4 - sk('No Ball') * 20;
-        case 'wide': return p.ma * 1.5 + sk('Tackle') * 2 + sk('Block') + sk('Dodge') + sk('Diving Tackle') - big * 4;
-        case 'safety': return p.ma + ag + sk('Tackle') * 2 + sk('Block') + sk('Diving Tackle') - big * 4;
-        case 'mid': return p.st * 2 + p.ma * 0.5 + sk('Block') * 2 + sk('Tackle') + sk('Strip Ball') + sk('Stab');
+        // kicking: a flanker tackles whoever runs down his wing — no ball specialists or Stunty players out there
+        case 'wide': return p.ma * 1.5 + sk('Tackle') * 2 + sk('Block') + sk('Dodge') + sk('Diving Tackle') - big * 4 - ballMan * 6 - sk('Stunty') * 3;
+        // deep: quick, and good with a loose ball
+        case 'safety': return p.ma + ag + sk('Tackle') * 2 + sk('Block') + sk('Diving Tackle') + sk('Sure Hands') + sk('Catch') - big * 4 - sk('Stunty') * 2;
+        // just behind the line: the hitters who blitz next turn
+        case 'mid': return p.st * 2 + p.ma * 0.5 + sk('Block') * 2 + sk('Tackle') + sk('Strip Ball') + sk('Stab') + sk('Mighty Blow') + sk('Frenzy') - ballMan * 2 - sk('Stunty') * 3;
+        // kicking: the second wall, solid more than quick
+        case 'screen': return p.st * 2 + sk('Block') * 2 + sk('Tackle') + p.av * 0.3 - ballMan * 2 - sk('Stunty') * 3;
     }
 }
 
