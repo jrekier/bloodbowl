@@ -584,7 +584,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 </main>
                 <aside className="panel">{panel}{desktop && <Log lines={g.lines} />}</aside>
             </div>
-            {desktop && <div className="keys"><span><kbd>Click</kbd> select / move</span><span><kbd>Right-click</kbd> a player: wheel</span><span><kbd>Click</kbd> him again or <kbd>Right-click</kbd> elsewhere: let go</span><span><kbd>B</kbd> block <kbd>Z</kbd> blitz</span><span><kbd>Enter</kbd> go</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span></div>}
+            {desktop && <div className="keys"><span><kbd>Click</kbd> select / move</span><span><kbd>Right-click</kbd> wheel</span><span><kbd>B</kbd> block <kbd>Z</kbd> blitz</span><span><kbd>Enter</kbd> go</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span></div>}
             {logOpen && !desktop && <div className="log-sheet" onClick={() => setLogOpen(false)}><Log lines={g.lines} /></div>}
             <Herald events={g.lastEvents} salt={g.lines.length} />
             {s.status === 'over' && <GameOver s={s} onNew={hs.quit} online={!!hs.online} />}
@@ -875,7 +875,6 @@ function PanelContent(props: {
                         {selP.state === 'prone'
                             ? <div><b>{desktop ? 'Right-click him' : 'Tap him again'}</b> → <b>Stand up</b> to just get him on his feet{desktop ? ' (S)' : ''}.</div>
                             : <div><b>{desktop ? 'Right-click him' : 'Tap him again'}</b> for the wheel: Block, Blitz…</div>}
-                        {desktop && <div><b>Click him again</b> to let him go.</div>}
                     </div>}
                 </div>
                 {recent}
