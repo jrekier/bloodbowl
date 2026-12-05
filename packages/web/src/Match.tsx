@@ -368,6 +368,17 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             if (e.target instanceof HTMLInputElement) return;
             const k = e.key.toLowerCase();
             if (k === 'escape') { setWheelFor(null); setArmed(null); if (plan) clearPlan(); else if (atTurn) setSelId(null); return; }
+            // Space: "done with him". Mid-action it ends his action (a planned route is cleared first); otherwise it
+            // works like Esc. Never the turn, and nothing while a prompt waits. It never presses a focused button.
+            if (k === ' ') {
+                e.preventDefault();
+                if (!(atTurn || atActivation) || !w || !mineC(w.coach)) return;
+                if (wheelFor) { setWheelFor(null); return; }
+                if (plan || throwTo) { clearPlan(); setThrowTo(null); return; }
+                if (atActivation && legal.some(a => a.t === 'endActivation')) { hs.act({ t: 'endActivation' }); return; }
+                if (atTurn) setSelId(null);
+                return;
+            }
             if (k === 'enter' && aimAction) { throwNow(); return; }
             if (k === 'enter' && plan) { go(plan); return; }
             if (k === 'e' && (atTurn || atActivation)) { endTurn(); return; }
@@ -388,7 +399,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [s, plan, go, clearPlan, atTurn, atActivation, endTurn, top, legal, hs, sel, activations, aimAction, throwNow]);
+    }, [s, plan, go, clearPlan, atTurn, atActivation, endTurn, top, legal, hs, sel, activations, aimAction, throwNow, wheelFor, throwTo, w, mineC]);
 
     // ── layers for the pitch ──────────────────────────────────────────────
     const overlays: Overlay[] = [];
@@ -586,7 +597,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 </main>
                 <aside className="panel">{panel}{desktop && <Dugouts s={s} rosters={rosters} colours={colours} className="card" />}{desktop && <Log lines={g.lines} />}</aside>
             </div>
-            {desktop && <div className="keys"><span><kbd>Click</kbd> select / move</span><span><kbd>Right-click</kbd> wheel</span><span><kbd>B</kbd> block <kbd>Z</kbd> blitz</span><span><kbd>Enter</kbd> go</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span></div>}
+            {desktop && <div className="keys"><span><kbd>Click</kbd> select / move</span><span><kbd>Right-click</kbd> wheel</span><span><kbd>B</kbd> block <kbd>Z</kbd> blitz</span><span><kbd>Enter</kbd> go</span><span><kbd>Space</kbd> done</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span></div>}
             {logOpen && !desktop && <div className="log-sheet" onClick={() => setLogOpen(false)}><Log lines={g.lines} /></div>}
             {benchOpen && !desktop && <div className="log-sheet" onClick={() => setBenchOpen(false)}><Dugouts s={s} rosters={rosters} colours={colours} className="sheet" /></div>}
             <Herald events={g.lastEvents} salt={g.lines.length} />
