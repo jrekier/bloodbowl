@@ -49,7 +49,7 @@ export function Lobby({ me }: { me: Me }) {
                                     <Logo race={c.race} size={34} />
                                     <div className="grow">
                                         <div className="chal-team">{c.team}</div>
-                                        <div className="sub">{raceName(c.race)} · TV {gp(c.tv)} · {isMe(c.coach) ? 'thy challenge' : `coached by ${c.coach}`} · {ago(c.created)}</div>
+                                        <div className="sub">{c.ruleset === 'bb11' ? <b>Classic · </b> : null}{raceName(c.race)} · TV {gp(c.tv)} · {isMe(c.coach) ? 'thy challenge' : `coached by ${c.coach}`} · {ago(c.created)}</div>
                                     </div>
                                     {isMe(c.coach)
                                         ? <button className="btn sec small" onClick={() => api('DELETE', `/api/challenges/${c.id}`).catch(fail)}>Withdraw</button>
@@ -134,13 +134,18 @@ function TeamSelect({ teams, value, onChange, used }: { teams: TeamView[]; value
 function ThrowDown({ teams, used, onError }: { teams: TeamView[] | null; used: Set<string>; onError: (x: unknown) => void }) {
     const ready = (teams ?? []).filter(t => t.team.players.length > 0 && !used.has(t.team.id));
     const [pick, setPick] = useState('');
+    const [ruleset, setRuleset] = useState<'bb7' | 'bb11'>('bb7');
     const id = ready.some(t => t.team.id === pick) ? pick : ready[0]?.team.id ?? '';
     if (!teams) return null;
     if (teams.length === 0) return <div className="throwdown card parchment"><div className="sub grow">Thou hast no team yet.</div><a className="btn pri small" {...link('/teams/new')}>Raise a team</a></div>;
     return (
         <div className="throwdown card parchment">
             <TeamSelect teams={teams} value={id} onChange={setPick} used={used} />
-            <button className="btn pri small" disabled={!id} onClick={() => api('POST', '/api/challenges', { teamId: id }).catch(onError)}>Throw down a challenge</button>
+            <select className="select format" value={ruleset} onChange={e => setRuleset(e.target.value as 'bb7' | 'bb11')} aria-label="Format">
+                <option value="bb7">Sevens</option>
+                <option value="bb11">Classic (11)</option>
+            </select>
+            <button className="btn pri small" disabled={!id} onClick={() => api('POST', '/api/challenges', { teamId: id, ruleset }).catch(onError)}>Throw down a challenge</button>
         </div>
     );
 }

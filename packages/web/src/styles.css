@@ -144,6 +144,8 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .badge.gold { background: var(--gold); color: var(--ink); }
 .badge.white { background: var(--parch); color: var(--ink); }
 .badge.red { background: var(--rubric); color: #F6E7C1; }
+/* small squares (Classic on a phone): smaller tags so neighbours don't cover each other */
+.badge.tiny { font-size: 9px; line-height: 12px; padding: 0 3px; transform: translateX(-35%) rotate(-3deg); }
 
 /* ── wheel: an iron ring with gold trim ── */
 .wheel-layer { position: absolute; inset: 0; background: rgba(20,12,6,.45); z-index: 5; }
@@ -370,6 +372,7 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .chal-team { font-family: var(--display); font-size: 20px; }
 .throwdown { display: flex !important; flex-direction: row !important; gap: 10px; align-items: center; flex-wrap: wrap; }
 .throwdown .select { flex: 1; min-width: 200px; }
+.throwdown .select.format { flex: none; min-width: 0; }
 .accept { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex-basis: 100%; }
 .accept .select { flex: 1; min-width: 180px; height: 38px; }
 .tavern { display: flex; flex-wrap: wrap; gap: 6px 14px; }
@@ -481,3 +484,9 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .bug-info .leave .link { margin-left: 0; color: var(--parch3); }
 .phone .bug-info .rr + .leave { margin-left: 18px; }
 .phone .bug-info .leave { gap: 14px; }
+
+/* Classic on a phone: scroll both ways, pinch or +/− to zoom */
+.phone .match-body { position: relative; }
+.phone .pitch-area.zoomable { overflow: auto; touch-action: pan-x pan-y; }
+.zoom-btns { position: absolute; top: 8px; right: 12px; z-index: 6; display: flex; gap: 6px; }
+.zoom-btns .btn { width: 36px; padding: 0; font-size: 20px; opacity: .92; }

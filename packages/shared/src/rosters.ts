@@ -1,7 +1,12 @@
 // The demo rosters (v1 team files) and their conversion to the rules kernel's TeamDef.
 // Shared by the web client (sprites, colours) and the server (creating matches).
 
-import type { TeamDef } from '@bb/rules';
+import type { RulesetId, TeamDef } from '@bb/rules';
+import cDwarfs from './teams/classic/team-dwarfs.json' with { type: 'json' };
+import cHumans from './teams/classic/team-humans.json' with { type: 'json' };
+import cNobility from './teams/classic/team-imperialnobility.json' with { type: 'json' };
+import cOrcs from './teams/classic/team-orcs.json' with { type: 'json' };
+import cSkaven from './teams/classic/team-skaven.json' with { type: 'json' };
 import dwarfs from './teams/team-dwarfs.json' with { type: 'json' };
 import humans from './teams/team-humans.json' with { type: 'json' };
 import nobility from './teams/team-imperialnobility.json' with { type: 'json' };
@@ -16,7 +21,11 @@ export interface SpriteRef {
     armourTrimLeft?: number;
 }
 export interface RosterPlayer { name: string; pos: string; ma: number; st: number; ag: number; pa: number | null; av: number; skills: string[]; sprite: SpriteRef }
-export interface Roster { key: string; name: string; race: string; colour: RGB; awayColour: RGB; rerolls: number; apothecary?: boolean; players: RosterPlayer[] }
+export interface Roster {
+    key: string; name: string; race: string; colour: RGB; awayColour: RGB; rerolls: number; apothecary?: boolean; players: RosterPlayer[];
+    /** The format the team is drafted for: 'bb7' Sevens (default) or 'bb11' Classic. */
+    ruleset?: RulesetId;
+}
 
 const load = (key: string, j: unknown): Roster => {
     const t = j as Omit<Roster, 'key'> & { homeColour?: RGB };
@@ -28,7 +37,15 @@ export const ROSTERS: Roster[] = [
     load('skaven', skaven), load('imperialnobility', nobility),
 ];
 
-export const rosterByKey = (key: string) => ROSTERS.find(r => r.key === key);
+/** Classic (11-a-side) practice teams: the same franchises with full squads. Keys end in "-11". */
+export const CLASSIC_ROSTERS: Roster[] = [
+    load('humans-11', cHumans), load('orcs-11', cOrcs), load('dwarfs-11', cDwarfs),
+    load('skaven-11', cSkaven), load('imperialnobility-11', cNobility),
+];
+
+export const rosterByKey = (key: string) => ROSTERS.find(r => r.key === key) ?? CLASSIC_ROSTERS.find(r => r.key === key);
+/** The practice teams for a format. */
+export const rostersFor = (ruleset: RulesetId) => (ruleset === 'bb11' ? CLASSIC_ROSTERS : ROSTERS);
 
 export function toTeamDef(r: Roster): TeamDef {
     return {

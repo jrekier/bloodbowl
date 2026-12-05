@@ -1,5 +1,5 @@
-import type { TeamDef } from '@bb/rules';
-import { raceName, teamDef, teamRoster, type Me, type Roster } from '@bb/shared';
+import type { RulesetId, TeamDef } from '@bb/rules';
+import { raceName, rostersFor, teamDef, teamRoster, type Me, type Roster } from '@bb/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { api, useMe } from './api';
 import { useHotseat } from './hotseat';
@@ -9,7 +9,7 @@ import { go, link, usePath } from './nav';
 import { useOnline } from './online';
 import { Page, SignIn, TopBar } from './Shell';
 import { NewTeam, TeamPage, TeamsList, type TeamView } from './Teams';
-import { css, LOGOS, ROSTERS, toTeamDef } from './kits';
+import { css, LOGOS, toTeamDef } from './kits';
 
 export function App() {
     const path = usePath();
@@ -58,10 +58,11 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
     const hs = useHotseat();
     const [own, setOwn] = useState<TeamView[]>([]);
     useEffect(() => { if (me) api<{ teams: TeamView[] }>('GET', '/api/teams').then(r => setOwn(r.teams.filter(t => !t.team.retired && t.team.players.length > 0)), () => {}); }, [me]);
+    const [format, setFormat] = useState<RulesetId>('bb7');
     const options = useMemo<Option[]>(() => [
         ...own.map(v => ({ id: `t:${v.team.id}`, name: v.team.name, race: v.team.race, colour: v.team.colour, roster: teamRoster(v.team), def: teamDef(v.team), own: true })),
-        ...ROSTERS.map(r => ({ id: `d:${r.key}`, name: r.name, race: r.race, colour: r.colour, roster: r, own: false })),
-    ], [own]);
+        ...rostersFor(format).map(r => ({ id: `d:${r.key}`, name: r.name, race: r.race, colour: r.colour, roster: r, own: false })),
+    ], [own, format]);
     const [home, setHome] = useState<string | null>(null);
     const [away, setAway] = useState<string | null>(null);
     const h = options.find(o => o.id === home) ?? options[0]!;
@@ -80,7 +81,7 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
                             onClick={() => set(o.id)}>
                         <img src={LOGOS[o.race]} alt="" />
                         <span className="pick-name">{o.name}</span>
-                        <span className="pick-race">{raceName(o.race)}{o.own ? ' · thine' : ''}</span>
+                        <span className="pick-race">{raceName(o.race)}{o.own ? ' · thine' : ''}{format === 'bb11' ? ` · ${o.roster.players.length} players` : ''}</span>
                     </button>
                 ))}
             </div>
@@ -91,14 +92,19 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
             <TopBar me={me} onSignOut={onSignOut} here="practice" />
             <Page>
                 <div className="newmatch">
-                    <header><h1 className="page-h">Practice</h1><div className="sub">{vs === 'computer' ? 'Thee against the computer, on this device.' : 'Both teams on this device: pass it back and forth.'}</div></header>
+                    <header><h1 className="page-h">Practice</h1><div className="sub">{vs === 'computer' ? 'Thee against the computer, on this device.' : 'Both teams on this device: pass it back and forth.'}{format === 'bb11' ? ' Classic: 11 a side, 8 turns a half, on the full pitch.' : ''}</div></header>
+                    <div className="seg">
+                        <button className={format === 'bb7' ? 'on' : ''} onClick={() => setFormat('bb7')}>Sevens</button>
+                        <button className={format === 'bb11' ? 'on' : ''} onClick={() => setFormat('bb11')}>Classic · 11-a-side</button>
+                    </div>
                     <div className="seg">
                         <button className={vs === 'computer' ? 'on' : ''} onClick={() => setVs('computer')}>Against the computer</button>
                         <button className={vs === 'both' ? 'on' : ''} onClick={() => setVs('both')}>Pass the device</button>
                     </div>
                     {picker(vs === 'computer' ? 'Thy team' : 'Home', h, setHome, a)}
                     {picker(vs === 'computer' ? 'The computer coaches' : 'Away', a, setAway, h)}
-                    <button className="btn pri wide" onClick={() => hs.start(h.roster, a.roster, { home: h.def ?? toTeamDef(h.roster), away: a.def ?? toTeamDef(a.roster) }, vs === 'computer' ? 'away' : null)}>Kick off</button>
+                    <button className="btn pri wide" onClick={() => hs.start(h.roster, a.roster, { home: h.def ?? toTeamDef(h.roster), away: a.def ?? toTeamDef(a.roster) }, vs === 'computer' ? 'away' : null, format)}>Kick off</button>
+                    {format === 'bb11' && [h, a].some(o => o.roster.players.length < 11) && <p className="fine">A team with fewer than 11 players fields all it has.</p>}
                     {!me && <p className="fine">Sign in to play friends online, from the lobby. <a {...link('/')}>Sign in</a></p>}
                 </div>
             </Page>

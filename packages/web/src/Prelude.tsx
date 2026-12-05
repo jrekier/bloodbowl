@@ -4,7 +4,7 @@
 // frame, returns what to draw, what a tap means, and what the panel says.
 
 import {
-    BB7, inSetupZone, kickTargetOk, losRow, playerAt, setupErrors, sqEq, sqKey,
+    rulesOf, inSetupZone, kickTargetOk, losRow, playerAt, setupErrors, sqEq, sqKey,
     type Action, type ActivationFrame, type Coach, type KickFrame, type MatchState, type Player,
     type RollFrame, type SetupFrame, type Sq,
 } from '@bb/rules';
@@ -103,8 +103,8 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
         const moves = legal.filter((x): x is Extract<Action, { t: 'setupMove' }> => x.t === 'setupMove');
         const sel = a.setupSel ? s.players[a.setupSel] : undefined;
         if (f.mode !== 'quickSnap')
-            for (let x = 0; x < BB7.cols; x++) for (let y = 0; y < BB7.rows; y++)
-                if (inSetupZone(c, { x, y })) overlays.push({ at: { x, y }, kind: y === losRow(c) ? 'band1' : 'band3' });
+            for (let x = 0; x < rulesOf(s).cols; x++) for (let y = 0; y < rulesOf(s).rows; y++)
+                if (inSetupZone(s, c, { x, y })) overlays.push({ at: { x, y }, kind: y === losRow(s, c) ? 'band1' : 'band3' });
         if (sel?.at) overlays.push({ at: sel.at, kind: 'sel' });
         const targets = sel ? moves.filter(m => m.player === sel.id && m.to).map(m => m.to!) : [];
         for (const q of targets) overlays.push({ at: q, kind: f.mode === 'quickSnap' ? 'push' : 'reach' });
@@ -180,22 +180,22 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
         const f = top as KickFrame;
         if (f.phase === 'aim') {
             if (!a.mine(f.kicker)) return { overlays, badges, onTap: () => {}, panel: <Waiting s={s} coach={f.kicker} what="kick off" /> };
-            for (let x = 0; x < BB7.cols; x++) for (let y = 0; y < BB7.rows; y++) if (kickTargetOk(f.kicker, { x, y })) overlays.push({ at: { x, y }, kind: 'band3' });
+            for (let x = 0; x < rulesOf(s).cols; x++) for (let y = 0; y < rulesOf(s).rows; y++) if (kickTargetOk(s, f.kicker, { x, y })) overlays.push({ at: { x, y }, kind: 'band3' });
             const key = a.kickTo ?? (a.desktop ? a.hover : null);
             const aim = key ? key.split(',').map(Number) as [number, number] : null;
-            const ok = aim && kickTargetOk(f.kicker, { x: aim[0], y: aim[1] });
+            const ok = aim && kickTargetOk(s, f.kicker, { x: aim[0], y: aim[1] });
             if (ok && aim) {
                 overlays.push({ at: { x: aim[0], y: aim[1] }, kind: 'dest' });
                 for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) {
                     const q = { x: aim[0] + dx, y: aim[1] + dy };
-                    if ((dx || dy) && q.x >= 0 && q.x < BB7.cols && q.y >= 0 && q.y < BB7.rows) overlays.push({ at: q, kind: 'band2' });
+                    if ((dx || dy) && q.x >= 0 && q.x < rulesOf(s).cols && q.y >= 0 && q.y < rulesOf(s).rows) overlays.push({ at: q, kind: 'band2' });
                 }
             }
             const kick = () => { if (ok && aim) { a.act({ t: 'kick', to: { x: aim[0], y: aim[1] } }); a.setKickTo(null); } };
             return {
                 overlays, badges,
                 onTap: q => {
-                    if (!kickTargetOk(f.kicker, q)) return;
+                    if (!kickTargetOk(s, f.kicker, q)) return;
                     if (a.desktop || a.kickTo === sqKey(q)) { a.act({ t: 'kick', to: q }); a.setKickTo(null); } else a.setKickTo(sqKey(q));
                 },
                 panel: (

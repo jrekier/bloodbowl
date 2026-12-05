@@ -1,7 +1,7 @@
 # Blood Bowl v2
 
-Browser Blood Bowl for friends: BB7 first, BB2025 later; live or turn-by-turn
-over days; leagues. Design: [docs/design.md](docs/design.md).
+Browser Blood Bowl for friends: Sevens (BB7) and Classic 11-a-side (BB11);
+live or turn-by-turn over days; leagues. Design: [docs/design.md](docs/design.md).
 
 ## Layout
 
@@ -126,4 +126,26 @@ Feet, Sure Hands, Tackle, Thick Skull, Throw Team-Mate, Wrestle.
 Simplified for now: weather is shown but has no effect; the apothecary sends
 the player to the reserves; Bodyguard, Taunt, Unsteady and Defensive do
 nothing yet. Not yet: team special rules, arguing the call, bribes, inducements,
-Pro on block dice, leagues, accounts, push notifications, BB2025.
+Pro on block dice, leagues, push notifications.
+
+### Classic (11-a-side)
+
+Every match carries a ruleset (`state.ruleset`: `'bb7'` Sevens, `'bb11'`
+Classic; old matches are Sevens). The kernel reads the pitch from it
+(`rulesOf(state)` in `rules/src/board.ts`):
+
+| | Sevens | Classic |
+|---|---|---|
+| Pitch | 11 × 20 | 15 × 26 |
+| Turns a half | 6 | 8 |
+| Players on the pitch | 7 | 11 |
+| Wide zones | 2 columns, ≤ 2 players each | 4 columns, ≤ 2 players each |
+| Line of scrimmage | rows 13 / 6 (6 rows apart), any 3 | rows 13 / 12 (the halfway line), 3 between the wide zones |
+
+Practice offers Sevens or Classic with five 11-a-side practice teams
+(`shared/src/teams/classic/`, 11–12 players, about 1,000,000 gp; the re-roll
+prices there are the BB2020 ones, check them against the Third Season book).
+Challenges in the lobby name their format. The team builder is still Sevens
+only. Passing ranges, the kick-off table and every other rule are the same in
+both. Phones show the Classic pitch upright to the full width; pinch or +/−
+to zoom. The turf comes from `tools/textures/gen.py` (`turf-*-11.webp`).

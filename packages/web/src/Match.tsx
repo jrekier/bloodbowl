@@ -4,7 +4,7 @@
 
 import {
     adjacent, awaiting, blockDice, interceptChance, legalActions, moveOptions, passDistance, passPreview, passRange,
-    playerAt, sqEq, sqKey, ttmPreview,
+    onPitch, playerAt, rulesOf, sqEq, sqKey, ttmPreview,
     type Action, type ActivationFrame, type GameEvent, type BlockFrame, type Coach, type MatchState,
     type MoveOption, type PassFrame, type Player, type PushFrame, type RollFrame, type Sq,
 } from '@bb/rules';
@@ -422,7 +422,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             badges.push({ at, text: `Intercept ${pct(interceptChance(s, id, pf.result === 'accurate').p)}`, tone: 'gold' });
         }
     }
-    if (pushFrame) for (const o of pushFrame.options) if (o.x >= 0 && o.x < 11 && o.y >= 0 && o.y < 20) overlays.push({ at: o, kind: 'push' });
+    if (pushFrame) for (const o of pushFrame.options) if (onPitch(s, o)) overlays.push({ at: o, kind: 'push' });
     if (top?.kind === 'block') {
         const bf = top as BlockFrame;
         const d = s.players[bf.defId]?.at;
@@ -434,19 +434,35 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     // ── sizing ────────────────────────────────────────────────────────────
     const [areaRef, area] = useBox<HTMLDivElement>();
     const orientation = desktop ? 'h' : 'v';
-    // Desktop fits the whole pitch; phone fills the width and scrolls along the pitch.
-    const cell = Math.max(16, Math.floor(desktop ? Math.min(area.w / 20, area.h / 11) : Math.min((area.w - 16) / 11, 46)));
-    const size = pitchSize(orientation, cell);
+    // Desktop fits the whole pitch; phone fills the width and scrolls along the pitch (Classic: pinch or +/− to zoom).
+    const R = rulesOf(s);
+    const [zoom, setZoom] = useState(1);
+    const zoomable = !desktop && R.id === 'bb11';
+    const z = zoomable ? zoom : 1;
+    const cell = Math.max(16, Math.floor(desktop ? Math.min(area.w / R.rows, area.h / R.cols) : Math.min((area.w - 16) / R.cols, 46) * z));
+    const size = pitchSize(s, orientation, cell);
+    const pinch = useRef<{ d: number; z: number } | null>(null);
+    const touchDist = (e: React.TouchEvent) => Math.hypot(e.touches[0]!.clientX - e.touches[1]!.clientX, e.touches[0]!.clientY - e.touches[1]!.clientY);
+    const pinchHandlers = zoomable ? {
+        onTouchStart: (e: React.TouchEvent) => { if (e.touches.length === 2) pinch.current = { d: touchDist(e), z: zoom }; },
+        onTouchMove: (e: React.TouchEvent) => { if (e.touches.length === 2 && pinch.current) setZoom(Math.min(2.2, Math.max(1, pinch.current.z * touchDist(e) / pinch.current.d))); },
+        onTouchEnd: (e: React.TouchEvent) => { if (e.touches.length < 2) pinch.current = null; },
+    } : {};
 
     // Phone: keep the action in view — follow the ball at each new turn, the selected player otherwise.
-    const focus = top?.kind === 'setup' ? { x: 5, y: top.coach === 'home' ? 15 : 4 }
-        : top?.kind === 'kick' && top.phase === 'aim' ? { x: 5, y: top.kicker === 'home' ? 6 : 13 }
+    const mid = Math.floor(R.cols / 2);
+    const focus = top?.kind === 'setup' ? { x: mid, y: top.coach === 'home' ? R.los.home + 2 : R.los.away - 2 }
+        : top?.kind === 'kick' && top.phase === 'aim' ? { x: mid, y: top.kicker === 'home' ? Math.floor(R.los.away / 2) : Math.floor((R.los.home + R.rows) / 2) }
         : selP?.at ?? s.ball.at;
     useEffect(() => {
         const el = areaRef.current;
         if (desktop || !el || !focus) return;
-        el.scrollTo({ top: Math.max(0, (focus.y + 0.5) * cell - el.clientHeight / 2), behavior: 'smooth' });
-    }, [desktop, cell, s.active, s.half, focus?.y, top?.kind]);   // eslint-disable-line react-hooks/exhaustive-deps
+        el.scrollTo({
+            top: Math.max(0, (focus.y + 0.5) * cell - el.clientHeight / 2),
+            left: Math.max(0, (focus.x + 0.5) * cell - el.clientWidth / 2),
+            behavior: 'smooth',
+        });
+    }, [desktop, cell, s.active, s.half, focus?.y, focus?.x, top?.kind]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     const wheelPlayer = wheelFor ? s.players[wheelFor] : undefined;
     const wheel = wheelPlayer?.at ? (() => {
@@ -531,7 +547,11 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         <div className={`match ${desktop ? 'desktop' : 'phone'}`}>
             <ScoreBug s={s} rosters={rosters} colours={colours} desktop={desktop} onEndTurn={endTurn} canEnd={(atTurn || atActivation) && !!w && mineC(w.coach)} leave={leave} who={w?.coach ?? s.active} />
             <div className="match-body">
-                <main className="pitch-area" ref={areaRef}>
+                {zoomable && <div className="zoom-btns">
+                    <button className="btn sec small" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom(x => Math.max(1, +(x - 0.4).toFixed(2)))}>−</button>
+                    <button className="btn sec small" aria-label="Zoom in" disabled={zoom >= 2.2} onClick={() => setZoom(x => Math.min(2.2, +(x + 0.4).toFixed(2)))}>+</button>
+                </div>}
+                <main className={`pitch-area${zoomable ? ' zoomable' : ''}`} ref={areaRef} {...pinchHandlers}>
                     {area.w > 0 && (
                         <Pitch state={s} rosters={rosters} colours={colours} orientation={orientation} cell={cell}
                                overlays={overlays} badges={badges} dots={dots} dimmed={dimmed} scars={g.scars}
@@ -558,12 +578,12 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, canEnd, leave, who 
 }) {
     const side = (c: Coach) => (
         <div className={`bug-team ${c}`} style={{ background: css(colours[c]) }}>
-            <img src={LOGOS[rosters[c].key]} alt="" className="logo" />
+            <img src={LOGOS[rosters[c].race]} alt="" className="logo" />
             <span className="bug-name">{s.teams[c].name}</span>
             {desktop && <span className="bug-rr">RR {s.rerolls[c]}</span>}
         </div>
     );
-    const pips = Array.from({ length: 6 }, (_, i) => i < s.turn[s.active] - 1 ? 'done' : i === s.turn[s.active] - 1 ? 'now' : '');
+    const pips = Array.from({ length: rulesOf(s).turnsPerHalf }, (_, i) => i < s.turn[s.active] - 1 ? 'done' : i === s.turn[s.active] - 1 ? 'now' : '');
     return (
         <header className="scorebug">
             <div className="bug">

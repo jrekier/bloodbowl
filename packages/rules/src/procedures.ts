@@ -7,7 +7,7 @@
 // reference, so the whole stack serialises as JSON.
 
 import {
-    BB7, DIRS, adjacent, assists, dodgeMod, endZoneRow, has, isStanding, kickTargetOk, markers, maxRush,
+    rulesOf, DIRS, adjacent, assists, dodgeMod, endZoneRow, has, isStanding, kickTargetOk, markers, maxRush,
     neighbours, onPitch, playerAt, sqEq,
 } from './board.js';
 import { roll, type Ctx } from './rng.js';
@@ -93,13 +93,13 @@ export function resetDrive(s: MatchState, receiver: Coach) {
         p.state = p.slot ? 'standing' : 'reserve';
         p.acted = false; p.moveUsed = 0; p.stunnedThisTurn = false; p.usedThisTurn = [];
     }
-    s.ball = { at: receiver === 'home' ? { x: 5, y: 15 } : { x: 5, y: 4 }, carrier: null };
+    s.ball = { at: receiver === 'home' ? { x: 5, y: rulesOf(s).rows - 5 } : { x: 5, y: 4 }, carrier: null };
 }
 
 export function checkTouchdown(s: MatchState, ctx: Ctx): boolean {
     if (s.scoredBy) return true;
     const c = s.ball.carrier ? s.players[s.ball.carrier] : undefined;
-    if (!c || !isStanding(c) || c.at!.y !== endZoneRow(c.team)) return false;
+    if (!c || !isStanding(c) || c.at!.y !== endZoneRow(s, c.team)) return false;
     s.score[c.team] += 1;
     s.scoredBy = c.team;
     ctx.events.push({ e: 'touchdown', player: c.id, coach: c.team });
@@ -133,7 +133,7 @@ function endTurn(s: MatchState, ctx: Ctx, f: TurnFrame) {
 
     const scorer = s.scoredBy;
     s.scoredBy = null;
-    const halfOver = s.turn.home >= BB7.turnsPerHalf && s.turn.away >= BB7.turnsPerHalf;
+    const halfOver = s.turn.home >= rulesOf(s).turnsPerHalf && s.turn.away >= rulesOf(s).turnsPerHalf;
     if (halfOver) {
         if (s.half === 2) {
             s.status = 'over';
@@ -269,7 +269,7 @@ const Activation: Proc<ActivationFrame> = {
         const actions: Action[] = [];
         const canStillMove = p.moveUsed < p.ma + maxRush(p);
         if (f.as !== 'block' && canStillMove) {
-            for (const n of neighbours(p.at!)) if (!playerAt(s, n)) actions.push({ t: 'step', to: n });
+            for (const n of neighbours(s, p.at!)) if (!playerAt(s, n)) actions.push({ t: 'step', to: n });
         }
         if (!f.blockDone && (f.as === 'block' || (f.as === 'blitz' && canStillMove))) {
             for (const e of markers(s, p.at!, other(p.team), undefined, true)) {
@@ -280,7 +280,7 @@ const Activation: Proc<ActivationFrame> = {
         }
         const carrying = s.ball.carrier === p.id;
         if (f.as === 'pass' && carrying) {
-            for (let x = 0; x < BB7.cols; x++) for (let y = 0; y < BB7.rows; y++) {
+            for (let x = 0; x < rulesOf(s).cols; x++) for (let y = 0; y < rulesOf(s).rows; y++) {
                 const d = passDistance(p.at!, { x, y });
                 if (d >= 1 && d <= MAX_PASS && !(x === p.at!.x && y === p.at!.y)) actions.push({ t: 'throw', to: { x, y } });
             }
@@ -297,7 +297,7 @@ const Activation: Proc<ActivationFrame> = {
         if (f.as === 'ttm') {
             for (const m of Object.values(s.players)) {
                 if (m.team !== p.team || m.id === p.id || !isStanding(m) || !has(m, 'Right Stuff') || !adjacent(m.at!, p.at!)) continue;
-                for (let x = 0; x < BB7.cols; x++) for (let y = 0; y < BB7.rows; y++) {
+                for (let x = 0; x < rulesOf(s).cols; x++) for (let y = 0; y < rulesOf(s).rows; y++) {
                     const d = passDistance(p.at!, { x, y });
                     if (d >= 1 && d <= MAX_TTM) actions.push({ t: 'throwMate', missile: m.id, to: { x, y } });
                 }
@@ -655,7 +655,7 @@ function throwInLanding(s: MatchState, ctx: Ctx, exit: Sq): Sq {
     let from = exit;
     for (let guard = 0; guard < 20; guard++) {
         const inward: Sq =
-            from.x === 0 ? { x: 1, y: 0 } : from.x === BB7.cols - 1 ? { x: -1, y: 0 }
+            from.x === 0 ? { x: 1, y: 0 } : from.x === rulesOf(s).cols - 1 ? { x: -1, y: 0 }
             : from.y === 0 ? { x: 0, y: 1 } : { x: 0, y: -1 };
         const side = inward.x === 0 ? { x: 1, y: 0 } : { x: 0, y: 1 };
         const d = roll(s, ctx);
@@ -666,7 +666,7 @@ function throwInLanding(s: MatchState, ctx: Ctx, exit: Sq): Sq {
         let out = false;
         for (let i = 0; i < dist; i++) {
             const nx = { x: at.x + dir.x, y: at.y + dir.y };
-            if (!onPitch(nx)) { out = true; break; }
+            if (!onPitch(s, nx)) { out = true; break; }
             at = nx;
         }
         ctx.events.push({ e: 'throwIn', from, to: at });
@@ -722,13 +722,13 @@ const Bounce: Proc<BounceFrame> = {
         const dir = DIRS[d - 1]!;
         const to = { x: f.from.x + dir.x, y: f.from.y + dir.y };
         ctx.events.push({ e: 'ballBounce', from: f.from, to, die: d });
-        if (f.kickoff && (!onPitch(to) || !kickTargetOk(f.kickoff, to))) {     // a kicked ball leaving play: touchback
+        if (f.kickoff && (!onPitch(s, to) || !kickTargetOk(s, f.kickoff, to))) {     // a kicked ball leaving play: touchback
             popFrame(s, f);
             s.ball = { at: null, carrier: null };
             s.ret = 'touchback';
             return 'go';
         }
-        if (!onPitch(to)) return arrive(s, ctx, f, throwInLanding(s, ctx, f.from));
+        if (!onPitch(s, to)) return arrive(s, ctx, f, throwInLanding(s, ctx, f.from));
         return arrive(s, ctx, f, to);
     },
     legal: () => null,
@@ -926,7 +926,7 @@ function finishPush(s: MatchState, ctx: Ctx, f: PushFrame) {
     const from = { ...target.at! };
     const to = f.to!;
     popFrame(s, f);
-    if (!onPitch(to)) {
+    if (!onPitch(s, to)) {
         ctx.events.push({ e: 'push', player: target.id, from, to: null });
         const hadBall = s.ball.carrier === target.id;
         const i1 = roll(s, ctx), i2 = roll(s, ctx);
@@ -952,15 +952,15 @@ const Push: Proc<PushFrame> = {
         const target = P(s, f.targetId);
         if (f.phase === 'start') {
             const c = pushCandidates(f.pusherAt, target.at!);
-            const empty = c.filter(q => onPitch(q) && !playerAt(s, q));
-            const off = c.filter(q => !onPitch(q));
+            const empty = c.filter(q => onPitch(s, q) && !playerAt(s, q));
+            const off = c.filter(q => !onPitch(s, q));
             f.options = empty.length ? empty : off.length ? off : c;
             if (f.options.length === 1) { f.to = f.options[0]!; f.phase = 'move'; return 'go'; }
             f.phase = 'choose';
             return 'await';
         }
         if (f.phase === 'choose') return 'await';
-        if (f.phase === 'move' && onPitch(f.to!)) {
+        if (f.phase === 'move' && onPitch(s, f.to!)) {
             const occ = playerAt(s, f.to!);
             if (occ) {
                 f.phase = 'chained';
@@ -1011,7 +1011,7 @@ function scatterFrom(s: MatchState, ctx: Ctx, from: Sq, n: number): { at: Sq; ou
         const dir = DIRS[d - 1]!;
         const nx = { x: at.x + dir.x, y: at.y + dir.y };
         ctx.events.push({ e: 'scatter', from: at, to: nx, die: d });
-        if (!onPitch(nx)) return { at, out: true };
+        if (!onPitch(s, nx)) return { at, out: true };
         at = nx;
     }
     return { at, out: false };
@@ -1174,7 +1174,7 @@ const Ttm: Proc<TtmFrame> = {
                 const start = f.quality === 'fumble' ? { ...t.at! } : f.to;
                 m.at = null;                                 // in the air
                 let sc = scatterFrom(s, ctx, start, f.quality === 'fumble' ? 1 : 3);
-                if (!sc.out && f.quality !== 'fumble' && !onPitch(f.to)) sc = { at: sc.at, out: true };
+                if (!sc.out && f.quality !== 'fumble' && !onPitch(s, f.to)) sc = { at: sc.at, out: true };
                 // Landing on someone: they go down, and he keeps bouncing until he finds space.
                 const crashed: string[] = [];
                 for (let guard = 0; !sc.out && guard < 20; guard++) {

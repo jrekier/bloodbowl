@@ -2,7 +2,7 @@
 // Orientation 'v' (phone): home attacks up, row 0 at the top.
 // Orientation 'h' (desktop): the same pitch turned sideways, row 0 on the left.
 
-import { BB7, type Coach, type MatchState, type Sq } from '@bb/rules';
+import { rulesOf, type Coach, type HasRules, type MatchState, type Sq } from '@bb/rules';
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { LIFT, registerPitch, useDrag } from './drag';
 import { hash, type Scar } from './decor';
@@ -35,16 +35,20 @@ interface Props {
     children?: ReactNode;         // extra layers positioned in pitch pixels (the wheel)
 }
 
-export const pitchSize = (o: Orientation, cell: number) =>
-    o === 'v' ? { w: BB7.cols * cell, h: BB7.rows * cell } : { w: BB7.rows * cell, h: BB7.cols * cell };
+/** Pitch size in px for this match's ruleset (Sevens 11 × 20, Classic 15 × 26). */
+export const pitchSize = (s: HasRules, o: Orientation, cell: number) => {
+    const { cols, rows } = rulesOf(s);
+    return o === 'v' ? { w: cols * cell, h: rows * cell } : { w: rows * cell, h: cols * cell };
+};
 
 export const toPx = (q: Sq, o: Orientation, cell: number) =>
     o === 'v' ? { left: q.x * cell, top: q.y * cell } : { left: q.y * cell, top: q.x * cell };
 
-function fromPx(px: number, py: number, o: Orientation, cell: number): Sq | null {
+function fromPx(s: HasRules, px: number, py: number, o: Orientation, cell: number): Sq | null {
     const a = Math.floor(px / cell), b = Math.floor(py / cell);
     const q = o === 'v' ? { x: a, y: b } : { x: b, y: a };
-    return q.x >= 0 && q.x < BB7.cols && q.y >= 0 && q.y < BB7.rows ? q : null;
+    const { cols, rows } = rulesOf(s);
+    return q.x >= 0 && q.x < cols && q.y >= 0 && q.y < rows ? q : null;
 }
 
 const OVERLAY_STYLE: Record<Overlay['kind'], React.CSSProperties> = {
@@ -64,10 +68,9 @@ const OVERLAY_STYLE: Record<Overlay['kind'], React.CSSProperties> = {
 
 // ── the turf: a baked texture (tools/textures/gen.py) with the team colours painted on the end zones ──
 
-const W = BB7.cols, H = BB7.rows;
 const ASSET = '/assets/pitch/';
 
-const Turf = memo(function Turf({ cell, o, home, away }: { cell: number; o: Orientation; home: string; away: string }) {
+const Turf = memo(function Turf({ cell, o, home, away, W, H, classic }: { cell: number; o: Orientation; home: string; away: string; W: number; H: number; classic: boolean }) {
     const w = W * cell, h = H * cell;
     const vw = o === 'h' ? h : w, vh = o === 'h' ? w : h;
     const grid: string[] = [];
@@ -75,7 +78,7 @@ const Turf = memo(function Turf({ cell, o, home, away }: { cell: number; o: Orie
     for (let y = 1; y < H; y++) grid.push(`M0 ${y * cell}H${w}`);
     return (
         <>
-            <img className="turf" src={`${ASSET}turf-${o}.webp`} width={vw} height={vh} alt="" draggable={false} />
+            <img className="turf" src={`${ASSET}turf-${o}${classic ? '-11' : ''}.webp`} width={vw} height={vh} alt="" draggable={false} />
             <svg className="turf" width={vw} height={vh} viewBox={`0 0 ${vw} ${vh}`} aria-hidden="true">
                 <g transform={o === 'h' ? 'matrix(0 1 1 0 0 0)' : undefined}>
                     <rect y={0} width={w} height={cell} fill={away} style={{ mixBlendMode: 'color' }} opacity={0.6} />
@@ -122,7 +125,7 @@ function ScarLayer({ scars, cell, o }: { scars: Scar[]; cell: number; o: Orienta
 export function Pitch(p: Props) {
     useSpritesReady();
     const { state, orientation: o, cell } = p;
-    const size = pitchSize(o, cell);
+    const size = pitchSize(state, o, cell);
     const press = useRef<{ t: number; q: Sq; fired: boolean } | null>(null);
     const el = useRef<HTMLDivElement>(null);
     const dragging = useDrag();
@@ -131,14 +134,14 @@ export function Pitch(p: Props) {
         registerPitch((x, y) => {
             const r = el.current?.getBoundingClientRect();
             if (!r || x < r.left || x >= r.right || y < r.top || y >= r.bottom) return null;
-            return fromPx(x - r.left, y - r.top, o, cell);
+            return fromPx(state, x - r.left, y - r.top, o, cell);
         });
         return () => registerPitch(null);
-    }, [o, cell]);
+    }, [o, cell, state.ruleset]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     const sqAt = (e: React.PointerEvent | React.MouseEvent) => {
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        return fromPx(e.clientX - r.left, e.clientY - r.top, o, cell);
+        return fromPx(state, e.clientX - r.left, e.clientY - r.top, o, cell);
     };
 
     const bg: React.CSSProperties = { width: size.w, height: size.h };
@@ -171,7 +174,7 @@ export function Pitch(p: Props) {
             }}
             onContextMenu={e => { e.preventDefault(); const q = sqAt(e); if (q) p.onSquare(q, 'context'); }}
         >
-            <Turf cell={cell} o={o} home={css(p.colours.home)} away={css(p.colours.away)} />
+            <Turf cell={cell} o={o} home={css(p.colours.home)} away={css(p.colours.away)} W={rulesOf(state).cols} H={rulesOf(state).rows} classic={rulesOf(state).id === 'bb11'} />
             {p.scars && p.scars.length > 0 && <ScarLayer scars={p.scars} cell={cell} o={o} />}
 
             {p.overlays.map((ov, i) => {
@@ -238,7 +241,7 @@ export function Pitch(p: Props) {
 
             {p.badges.map((b, i) => {
                 const { left, top } = toPx(b.at, o, cell);
-                return <span key={i} className={`badge ${b.tone}`} style={{ left: left + cell * 0.5, top: top - 7 }}>{b.text}</span>;
+                return <span key={i} className={`badge ${b.tone}${cell < 32 ? ' tiny' : ''}`} style={{ left: left + cell * 0.5, top: top - (cell < 32 ? 5 : 7) }}>{b.text}</span>;
             })}
 
             {p.children}

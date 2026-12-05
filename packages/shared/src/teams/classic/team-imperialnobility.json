@@ -1,0 +1,26 @@
+{
+    "name": "Gilded Guard",
+    "race": "imperialnobility",
+    "ruleset": "bb11",
+    "colour": [175, 35, 45],
+    "awayColour": [40, 55, 140],
+    "rerolls": 2,
+    "rerollCost": 70000,
+    "apothecary": false,
+    "tv": 975000,
+    "specialRules": [],
+    "players": [
+        {"name": "Reinhardt", "pos": "Ogre", "ma": 5, "st": 5, "ag": 4, "pa": 5, "av": 10, "skills": ["Bone Head", "Loner", "Mighty Blow", "Thick Skull", "Throw Team-Mate"], "sprite": {"sheet": "assets/sprites/imperialnobility.gif", "base": {"x": 0, "y": 444, "w": 37, "h": 40}, "armour": {"x": 41, "y": 444, "w": 29, "h": 40}, "armourTrimLeft": 2}},
+        {"name": "Wilhelm", "pos": "Noble Blitzer", "ma": 7, "st": 3, "ag": 3, "pa": 4, "av": 9, "skills": ["Block", "Catch", "Pro"], "sprite": {"sheet": "assets/sprites/imperialnobility.gif", "base": {"x": 0, "y": 250, "w": 25, "h": 29}, "armour": {"x": 40, "y": 250, "w": 23, "h": 28}}},
+        {"name": "Gustav", "pos": "Noble Blitzer", "ma": 7, "st": 3, "ag": 3, "pa": 4, "av": 9, "skills": ["Block", "Catch", "Pro"], "sprite": {"sheet": "assets/sprites/imperialnobility.gif", "base": {"x": 0, "y": 279, "w": 25, "h": 29}, "armour": {"x": 40, "y": 279, "w": 23, "h": 29}}},
+        {"name": "Heinrich", "pos": "Imperial Thrower", "ma": 6, "st": 3, "ag": 3, "pa": 2, "av": 9, "skills": ["Give and Go", "Pass", "Pro"], "sprite": {"sheet": "assets/sprites/imperialnobility.gif", "base": {"x": 0, "y": 198, "w": 23, "h": 27}, "armour": {"x": 40, "y": 198, "w": 23, "h": 27}}},
+        {"name": "Friedrich", "pos": "Bodyguard", "ma": 5, "st": 3, "ag": 3, "pa": 4, "av": 9, "skills": ["Stand Firm", "Wrestle"], "sprite": {"sheet": "assets/sprites/imperialnobility.gif", "base": {"x": 0, "y": 308, "w": 30, "h": 34}, "armour": {"x": 40, "y": 308, "w": 30, "h": 34}}},
+        {"name": "Konrad", "pos": "Bodyguard", "ma": 5, "st": 3, "ag": 3, "pa": 4, "av": 9, "skills": ["Stand Firm", "Wrestle"], "sprite": {"sheet": "assets/sprites/imperialnobility.gif", "base": {"x": 0, "y": 342, "w": 30, "h": 34}, "armour": {"x": 40, "y": 342, "w": 30, "h": 33}}},
+        {"name": "Lothar", "pos": "Imperial Retainer", "ma": 6, "st": 3, "ag": 3, "pa": 4, "av": 8, "skills": ["Fend"], "sprite": {"sheet": "assets/sprites/imperialnobility.gif", "base": {"x": 0, "y": 0, "w": 21, "h": 33}, "armour": {"x": 40, "y": 0, "w": 21, "h": 31}}},
+        {"name": "Albrecht", "pos": "Imperial Retainer", "ma": 6, "st": 3, "ag": 3, "pa": 4, "av": 8, "skills": ["Fend"], "sprite": {"sheet": "assets/sprites/imperialnobility.gif", "base": {"x": 0, "y": 34, "w": 21, "h": 32}, "armour": {"x": 40, "y": 33, "w": 21, "h": 32}}},
+        {"name": "Maximilian", "pos": "Imperial Retainer", "ma": 6, "st": 3, "ag": 3, "pa": 4, "av": 8, "skills": ["Fend"], "sprite": {"sheet": "assets/sprites/imperialnobility.gif", "base": {"x": 0, "y": 67, "w": 21, "h": 32}, "armour": {"x": 40, "y": 66, "w": 21, "h": 32}}},
+        {"name": "Otto", "pos": "Imperial Retainer", "ma": 6, "st": 3, "ag": 3, "pa": 4, "av": 8, "skills": ["Fend"], "sprite": {"sheet": "assets/sprites/imperialnobility.gif", "base": {"x": 0, "y": 99, "w": 21, "h": 33}, "armour": {"x": 40, "y": 99, "w": 21, "h": 31}}},
+        {"name": "Sigismund", "pos": "Imperial Retainer", "ma": 6, "st": 3, "ag": 3, "pa": 4, "av": 8, "skills": ["Fend"], "sprite": {"sheet": "assets/sprites/imperialnobility.gif", "base": {"x": 0, "y": 132, "w": 21, "h": 33}, "armour": {"x": 40, "y": 132, "w": 21, "h": 33}}},
+        {"name": "Theobald", "pos": "Imperial Retainer", "ma": 6, "st": 3, "ag": 3, "pa": 4, "av": 8, "skills": ["Fend"], "sprite": {"sheet": "assets/sprites/imperialnobility.gif", "base": {"x": 0, "y": 166, "w": 21, "h": 32}, "armour": {"x": 40, "y": 165, "w": 21, "h": 31}}}
+    ]
+}

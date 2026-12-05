@@ -246,12 +246,13 @@ route('POST', '/api/teams/:id/entries', async (req, res, [id]) => {
 
 route('POST', '/api/challenges', async (req, res) => {
     const u = needUser(req);
-    const { teamId } = await readBody(req);
+    const { teamId, ruleset } = await readBody(req);
+    if (ruleset !== undefined && ruleset !== 'bb7' && ruleset !== 'bb11') throw new HttpError(400, 'Sevens or Classic?');
     const t = typeof teamId === 'string' ? team(teamId) : null;
     if (!t || t.owner.toLowerCase() !== u.toLowerCase() || t.retired) throw new HttpError(400, 'Pick one of your teams.');
     if (t.players.length === 0) throw new HttpError(400, 'That team has no players yet.');
     if (store.challenges().some(c => c.teamId === t.id)) throw new HttpError(409, 'That team has already thrown down a challenge.');
-    store.addChallenge(token(6), u, t.id);
+    store.addChallenge(token(6), u, t.id, ruleset ?? 'bb7');
     lobbyChanged();
     json(res, 200, { ok: true });
 });
@@ -282,7 +283,7 @@ route('POST', '/api/challenges/:id/accept', async (req, res, [id]) => {
         id: token(6), created: Date.now(), homeKey: home.race, awayKey: away.race,
         rosters: { home: teamRoster(home), away: teamRoster(away) },
         users: { home: home.owner, away: away.owner },
-        setup: { seed: token(12), home: teamDef(home), away: teamDef(away) },
+        setup: { seed: token(12), home: teamDef(home), away: teamDef(away), ruleset: c.ruleset },
         tokens: { home: token(), away: token() },
     };
     store.createMatch({ ...m, teams: { home: home.id, away: away.id } });
@@ -354,7 +355,7 @@ function lobbyFor(user: string | null): LobbyState {
     }
     const challenges: Challenge[] = store.challenges().flatMap(c => {
         const t = team(c.teamId);
-        return t && !t.retired ? [{ id: c.id, coach: c.username, teamId: t.id, team: t.name, race: t.race, tv: teamValue(t), created: c.created }] : [];
+        return t && !t.retired ? [{ id: c.id, coach: c.username, teamId: t.id, team: t.name, race: t.race, tv: teamValue(t), created: c.created, ruleset: c.ruleset }] : [];
     });
     return {
         online: [...seen.values()].sort((a, b) => a.username.localeCompare(b.username)),

@@ -1,6 +1,6 @@
 // Full games with the five demo rosters (every skill they carry), from the toss to full time.
 import { describe, expect, it } from 'vitest';
-import { apply, awaiting, legalActions, newMatch, playerAt, replay, type LoggedAction, type MatchSetup, type TeamDef } from '../src/index.js';
+import { apply, awaiting, endZoneRow, legalActions, newMatch, playerAt, replay, type LoggedAction, type MatchSetup, type RulesetId, type TeamDef } from '../src/index.js';
 import dwarfs from '../../shared/src/teams/team-dwarfs.json';
 import humans from '../../shared/src/teams/team-humans.json';
 import nobility from '../../shared/src/teams/team-imperialnobility.json';
@@ -28,8 +28,8 @@ const MENAGERIE: Raw = {
 };
 const TEAMS = [humans, orcs, dwarfs, skaven, nobility, MENAGERIE] as unknown as Raw[];
 
-function play(seed: string, home: Raw, away: Raw) {
-    const setup: MatchSetup = { seed, home: def(home), away: def(away) };
+function play(seed: string, home: Raw, away: Raw, ruleset: RulesetId = 'bb7') {
+    const setup: MatchSetup = { seed, home: def(home), away: def(away), ruleset };
     let { state } = newMatch(setup);
     const log: LoggedAction[] = [];
     let r = 0;
@@ -49,7 +49,7 @@ function play(seed: string, home: Raw, away: Raw) {
             a = (top.mode !== 'setup' || placed) && done && rnd() < 0.7 ? done : auto ?? done ?? a;
         } else if (top.kind === 'activation' && state.ball.carrier === top.playerId && rnd() < 0.8) {
             const c = state.players[top.playerId]!;
-            const goal = c.team === 'home' ? 0 : 19;
+            const goal = endZoneRow(state, c.team);
             const steps = acts.filter(x => x.t === 'step') as { t: 'step'; to: { x: number; y: number } }[];
             const best = steps.sort((p, q) => Math.abs(p.to.y - goal) - Math.abs(q.to.y - goal))[0];
             if (best && Math.abs(best.to.y - goal) < Math.abs(c.at!.y - goal)) a = best;
@@ -96,6 +96,28 @@ describe('full games with the demo rosters', () => {
     }));
     it('covered the match flow and the special rules', () => {
         for (const e of ['toss', 'kick', 'kickoffEvent', 'touchdown', 'halfTime', 'gameOver', 'catch', 'foul', 'skill', 'trait', 'blockDice', 'injury'])
+            expect(total[e] ?? 0, e).toBeGreaterThan(0);
+    });
+});
+
+import cDwarfs from '../../shared/src/teams/classic/team-dwarfs.json';
+import cHumans from '../../shared/src/teams/classic/team-humans.json';
+import cNobility from '../../shared/src/teams/classic/team-imperialnobility.json';
+import cOrcs from '../../shared/src/teams/classic/team-orcs.json';
+import cSkaven from '../../shared/src/teams/classic/team-skaven.json';
+
+describe('full Classic (11-a-side) games with the practice teams', () => {
+    const CLASSIC = [cHumans, cOrcs, cDwarfs, cSkaven, cNobility] as unknown as Raw[];
+    const total: Record<string, number> = {};
+    CLASSIC.forEach((h, i) => {
+        const a = CLASSIC[(i + 1) % CLASSIC.length]!;
+        it(`${h.name} v ${a.name}`, () => {
+            const seen = play(`classic-${i}`, h, a, 'bb11');
+            for (const [k, v] of Object.entries(seen)) total[k] = (total[k] ?? 0) + v;
+        });
+    });
+    it('played the match through: kick-offs, touchdowns, half time', () => {
+        for (const e of ['toss', 'kick', 'kickoffEvent', 'touchdown', 'halfTime', 'gameOver', 'blockDice'])
             expect(total[e] ?? 0, e).toBeGreaterThan(0);
     });
 });

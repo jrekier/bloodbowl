@@ -74,6 +74,8 @@ export class Store {
         this.addColumn('matches', 'summary', 'TEXT');
         this.addColumn('matches', 'status', "TEXT NOT NULL DEFAULT 'live'");
         this.addColumn('matches', 'updated', 'INTEGER NOT NULL DEFAULT 0');
+        // Challenges name their format: Sevens unless Classic was asked for.
+        this.addColumn('challenges', 'ruleset', "TEXT NOT NULL DEFAULT 'bb7'");
     }
 
     private addColumn(table: string, column: string, decl: string) {
@@ -169,12 +171,13 @@ export class Store {
 
     // ── challenges & chat ────────────────────────────────────────────────
 
-    addChallenge(id: string, username: string, teamId: string) {
-        this.db.prepare('INSERT INTO challenges (id, username, team_id, created) VALUES (?, ?, ?, ?)').run(id, username, teamId, Date.now());
+    addChallenge(id: string, username: string, teamId: string, ruleset: 'bb7' | 'bb11' = 'bb7') {
+        this.db.prepare('INSERT INTO challenges (id, username, team_id, created, ruleset) VALUES (?, ?, ?, ?, ?)').run(id, username, teamId, Date.now(), ruleset);
     }
-    challenges(): { id: string; username: string; teamId: string; created: number }[] {
+    challenges(): { id: string; username: string; teamId: string; created: number; ruleset: 'bb7' | 'bb11' }[] {
         return (this.db.prepare('SELECT * FROM challenges ORDER BY created').all() as Row[])
-            .map(r => ({ id: r.id as string, username: r.username as string, teamId: r.team_id as string, created: r.created as number }));
+            .map(r => ({ id: r.id as string, username: r.username as string, teamId: r.team_id as string, created: r.created as number,
+                ruleset: r.ruleset === 'bb11' ? 'bb11' as const : 'bb7' as const }));
     }
     removeChallenge(id: string) { this.db.prepare('DELETE FROM challenges WHERE id = ?').run(id); }
 

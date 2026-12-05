@@ -22,4 +22,17 @@ describe('store', () => {
         expect(r).toEqual(s);
         expect(s.half).toBeGreaterThanOrEqual(1);
     });
+
+    it('a Classic match keeps its ruleset through the store; challenges remember their format', () => {
+        const store = new Store(':memory:');
+        const setup = { seed: 'classic-store', home: toTeamDef(rosterByKey('humans-11')!), away: toTeamDef(rosterByKey('orcs-11')!), ruleset: 'bb11' as const };
+        store.createMatch({ id: 'm2', setup, homeKey: 'humans-11', awayKey: 'orcs-11', tokens: { home: 'h', away: 'a' }, created: 0, rosters: null, users: { home: null, away: null } });
+        const rebuilt = newMatch(store.getMatch('m2')!.setup).state;
+        expect(rebuilt.ruleset).toBe('bb11');
+        expect(Object.values(rebuilt.players).filter(p => p.team === 'home')).toHaveLength(12);
+        store.addChallenge('c1', 'ann', 't1');
+        store.addChallenge('c2', 'bob', 't2', 'bb11');
+        expect(store.challenges().map(c => c.ruleset)).toEqual(['bb7', 'bb11']);
+    });
 });
+

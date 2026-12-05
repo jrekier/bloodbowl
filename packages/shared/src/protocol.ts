@@ -37,6 +37,8 @@ export interface Challenge {
     race: string;
     tv: number;
     created: number;
+    /** 'bb7' Sevens or 'bb11' Classic (11-a-side). */
+    ruleset: 'bb7' | 'bb11';
 }
 
 export interface ChatLine { id: number; user: string; text: string; at: number }

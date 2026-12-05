@@ -1,5 +1,5 @@
 // Plays whole games for tests and measurements.
-import { apply, awaiting, legalActions, newMatch, other, viewFor, type Action, type Coach, type MatchSetup, type MatchState, type TeamDef } from '@bb/rules';
+import { apply, awaiting, legalActions, newMatch, other, viewFor, type Action, type Coach, type MatchSetup, type MatchState, type RulesetId, type TeamDef } from '@bb/rules';
 import dwarfs from '../../shared/src/teams/team-dwarfs.json';
 import humans from '../../shared/src/teams/team-humans.json';
 import nobility from '../../shared/src/teams/team-imperialnobility.json';
@@ -13,6 +13,13 @@ export const def = (t: Raw): TeamDef => ({
     players: t.players.map(p => ({ name: p.name, position: p.pos, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa ?? null, av: p.av, skills: p.skills })),
 });
 export const TEAMS = [humans, orcs, dwarfs, skaven, nobility] as unknown as Raw[];
+import cDwarfs from '../../shared/src/teams/classic/team-dwarfs.json';
+import cHumans from '../../shared/src/teams/classic/team-humans.json';
+import cNobility from '../../shared/src/teams/classic/team-imperialnobility.json';
+import cOrcs from '../../shared/src/teams/classic/team-orcs.json';
+import cSkaven from '../../shared/src/teams/classic/team-skaven.json';
+/** The Classic (11-a-side) practice teams. */
+export const CLASSIC_TEAMS = [cHumans, cOrcs, cDwarfs, cSkaven, cNobility] as unknown as Raw[];
 
 export type Brain = { decide(s: MatchState): Action };
 export const randomBrain = (me: Coach, seed: number): Brain => {
@@ -30,9 +37,9 @@ export interface Stats { passes: number; completions: number; handoffs: number; 
 const zero = (): Stats => ({ passes: 0, completions: 0, handoffs: 0, turnsWithBall: 0, escorted: 0, caged: 0, blocks: 0, cas: 0, fouls: 0, sentOff: 0 });
 export interface Result { score: Record<Coach, number>; actions: number; finished: boolean; ms: number; stats: Record<Coach, Stats> }
 
-export function playGame(seed: string, home: TeamDef, away: TeamDef, brains: Record<Coach, Brain>, cap = 30000): Result {
+export function playGame(seed: string, home: TeamDef, away: TeamDef, brains: Record<Coach, Brain>, cap = 30000, ruleset: RulesetId = 'bb7'): Result {
     const t0 = performance.now();
-    const setup: MatchSetup = { seed, home, away };
+    const setup: MatchSetup = { seed, home, away, ruleset };
     let { state } = newMatch(setup);
     let n = 0;
     const stats: Record<Coach, Stats> = { home: zero(), away: zero() };

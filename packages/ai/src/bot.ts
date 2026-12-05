@@ -9,7 +9,7 @@
 
 import {
     adjacent, awaiting, blockDice, endZoneRow, has, legalActions, markers, moveOptions, other, passPreview, playerAt,
-    rollChance, sqEq, sqKey,
+    onPitch, rollChance, rulesOf, sqEq, sqKey,
     type Action, type ActivationFrame, type BlockFrame, type Coach, type MatchState, type MoveOption, type Player, type PushFrame,
     type RollFrame, type Sq,
 } from '@bb/rules';
@@ -84,7 +84,8 @@ export class Bot {
         if (by('kick').length) {
             const ks = by('kick');
             // they set up at the end we attack, so their deep field is a couple of rows from our goal line
-            const want: Sq = { x: 5, y: endZoneRow(me) === 0 ? 2 : 17 };
+            const R = rulesOf(s);
+            const want: Sq = { x: Math.floor(R.cols / 2), y: endZoneRow(s, me) === 0 ? 2 : R.rows - 3 };
             return ks.reduce((b, a) => (dist(a.to, want) < dist(b.to, want) ? a : b));
         }
         if (by('touchback').length) return this.touchback(s, by('touchback'));
@@ -150,12 +151,12 @@ export class Bot {
         // pushing: into the crowd if we can, else toward the nearest sideline, else away from their end zone
         const target = s.players[f.targetId]!;
         const mine = target.team !== this.me;
-        const edge = (q: Sq) => Math.min(q.x, 10 - q.x);
-        const off = (q: Sq) => q.x < 0 || q.x > 10 || q.y < 0 || q.y > 19;
+        const edge = (q: Sq) => Math.min(q.x, rulesOf(s).cols - 1 - q.x);
+        const off = (q: Sq) => !onPitch(s, q);
         const score = (q: Sq) => {
             if (off(q)) return mine ? 100 : -100;
             let v = -edge(q) * 2;
-            if (mine) v += Math.abs(q.y - endZoneRow(target.team));          // shove them back toward their own goal… away from scoring
+            if (mine) v += Math.abs(q.y - endZoneRow(s, target.team));          // shove them back toward their own goal… away from scoring
             return mine ? v : -v;
         };
         return opts.reduce((b, a) => (score(a.to) > score(b.to) ? a : b));
@@ -183,7 +184,7 @@ export class Bot {
     }
 
     private nextActivation(s: MatchState, acts: Action[], by: <T extends Action['t']>(t: T) => Act<T>[]): Action {
-        const me = this.me, goalRow = endZoneRow(me);
+        const me = this.me, goalRow = endZoneRow(s, me);
         const lastTurn = s.turn[me] >= 6;
         const can = (id: string, as: Act<'activate'>['as']) => this.canActivate(acts, id, as);
         const go = (id: string, as: Act<'activate'>['as'], goal: Goal): Action => { this.plans.set(id, goal); return { t: 'activate', player: id, as }; };
@@ -293,6 +294,7 @@ export class Bot {
 
     /** Who stands where: the formation's slots filled greedily, the line first, by how well each player suits the role. */
     private formation(s: MatchState): Map<string, Sq> | null {
+        if (rulesOf(s).id !== 'bb7') return null;               // Classic: the kernel's role-aware default formation
         const receiving = s.kicker !== this.me;
         const slots = receiving ? this.pb!.attack : this.pb!.defence;
         const pool = Object.values(s.players).filter(p => p.team === this.me && p.state !== 'ko' && p.state !== 'cas' && p.state !== 'sentOff');
@@ -378,7 +380,7 @@ export class Bot {
     /** Chance that a teammate who hasn't acted can score after a hand-off, carrier moving next to him first. */
     private handoffToScore(s: MatchState, carrier: Player, opts: Record<string, MoveOption>, acts: Action[]) {
         if (s.used.handoff || !this.canActivate(acts, carrier.id, 'handoff')) return null;
-        const goalRow = endZoneRow(this.me);
+        const goalRow = endZoneRow(s, this.me);
         let best: { to: string; via: Sq; p: number } | null = null;
         for (const t of this.mine(s)) {
             if (t.id === carrier.id || t.state !== 'standing' || t.acted) continue;
@@ -400,7 +402,7 @@ export class Bot {
     /** A pass from where the carrier stands to a teammate who hasn't acted and can then run it in. */
     private passToScore(s: MatchState, carrier: Player, acts: Action[]) {
         if (s.used.pass || carrier.pa === null || !this.canActivate(acts, carrier.id, 'pass')) return null;
-        const goalRow = endZoneRow(this.me);
+        const goalRow = endZoneRow(s, this.me);
         let best: { to: Sq; p: number } | null = null;
         for (const t of this.mine(s)) {
             if (t.id === carrier.id || t.state !== 'standing' || t.acted || !t.at) continue;
@@ -418,7 +420,7 @@ export class Bot {
     /** When the carrier is boxed in: a pass of up to Short range to an unmarked team-mate at least 4 rows further on, if it's likely to be caught. */
     private passForward(s: MatchState, c: Player, acts: Action[]): Sq | null {
         if (s.used.pass || c.pa === null || !this.canActivate(acts, c.id, 'pass')) return null;
-        const goalRow = endZoneRow(this.me);
+        const goalRow = endZoneRow(s, this.me);
         const ahead = (q: Sq) => Math.abs(c.at!.y - goalRow) - Math.abs(q.y - goalRow);
         let best: { to: Sq; v: number } | null = null;
         for (const t of this.mine(s)) {
@@ -436,7 +438,7 @@ export class Bot {
 
     /** A safe square further up the pitch, better still next to teammates and away from tackle zones. */
     private carrierAdvance(s: MatchState, c: Player): Sq | null {
-        const goalRow = endZoneRow(this.me);
+        const goalRow = endZoneRow(s, this.me);
         const here = c.at!;
         const score = (q: Sq) => {
             const progress = Math.abs(here.y - goalRow) - Math.abs(q.y - goalRow);
@@ -464,7 +466,7 @@ export class Bot {
 
     /** Open space up the pitch, within a short pass of the carrier, away from their players. Safe routes only. */
     private receiverSquare(s: MatchState, p: Player, carrier: Player): Sq | null {
-        const me = this.me, goalRow = endZoneRow(me), c = carrier.at!;
+        const me = this.me, goalRow = endZoneRow(s, me), c = carrier.at!;
         const value = (q: Sq) => {
             const gained = Math.abs(c.y - goalRow) - Math.abs(q.y - goalRow);
             const open = this.theirs(s).filter(e => e.state === 'standing' && dist(e.at!, q) <= 2).length;
@@ -488,7 +490,7 @@ export class Bot {
 
     /** Where a free player is most useful: by our carrier, on theirs, or by a loose ball. Safe routes only. */
     private supportSquare(s: MatchState, p: Player, carrier: Player | null): Sq | null {
-        const me = this.me, goalRow = endZoneRow(me), ourRow = endZoneRow(other(me));
+        const me = this.me, goalRow = endZoneRow(s, me), ourRow = endZoneRow(s, other(me));
         const opts = Object.values(this.opts(s, p.id)).filter(o => o.p >= this.st.supportSafe && !playerAt(s, o.to));
         if (!opts.length) return null;
         let value: (q: Sq) => number;
@@ -536,7 +538,7 @@ export class Bot {
         };
         // picked up the ball on the way: now he's the carrier
         if (s.ball.carrier === p.id && goal?.kind === 'move' && goal.why === 'pickup') {
-            const tds = Object.values(this.opts(s, p.id)).filter(o => o.to.y === endZoneRow(this.me) && o.pReroll >= 0.7);
+            const tds = Object.values(this.opts(s, p.id)).filter(o => o.to.y === endZoneRow(s, this.me) && o.pReroll >= 0.7);
             const to = tds.sort((a, b) => b.pReroll - a.pReroll)[0]?.to ?? this.carrierAdvance(s, p);
             goal = to ? { kind: 'move', to, why: 'advance' } : undefined;
             if (goal) this.plans.set(p.id, goal); else this.plans.delete(p.id);

@@ -10,12 +10,12 @@
 // A match is fully described by its setup (teams + seed) and the ordered list
 // of { coach, action } it has received — that is what gets stored.
 
-import { BB7 } from './board.js';
+import { rulesOf } from './board.js';
 import { startToss } from './kickoff.js';
 import { resetDrive, startTurn } from './procedures.js';
 import { procFor, run } from './registry.js';
 import { roll, seedRng, type Ctx } from './rng.js';
-import type { Action, Awaiting, Coach, GameEvent, MatchState, Player, Sq } from './types.js';
+import type { Action, Awaiting, Coach, GameEvent, MatchState, Player, RulesetId, Sq } from './types.js';
 
 export interface PlayerDef {
     name: string; position: string;
@@ -23,7 +23,7 @@ export interface PlayerDef {
     skills?: string[];
 }
 export interface TeamDef { name: string; rerolls: number; apothecary?: boolean; players: PlayerDef[] }
-export interface MatchSetup { seed: string; home: TeamDef; away: TeamDef }
+export interface MatchSetup { seed: string; home: TeamDef; away: TeamDef; /** Default 'bb7' (Sevens). */ ruleset?: RulesetId }
 export interface LoggedAction { coach: Coach; action: Action }
 
 export class IllegalAction extends Error {}
@@ -33,10 +33,10 @@ const FORMATION_HOME: Sq[] = [
     { x: 3, y: 10 }, { x: 5, y: 10 }, { x: 7, y: 10 },
     { x: 1, y: 12 }, { x: 5, y: 12 }, { x: 9, y: 12 }, { x: 5, y: 14 },
 ];
-const mirror = (s: Sq): Sq => ({ x: s.x, y: BB7.rows - 1 - s.y });
+const mirror = (s: Sq, rows: number): Sq => ({ x: s.x, y: rows - 1 - s.y });
 
-function buildPlayers(team: Coach, def: TeamDef): Player[] {
-    const formation = team === 'home' ? FORMATION_HOME : FORMATION_HOME.map(mirror);
+function buildPlayers(team: Coach, def: TeamDef, rows: number): Player[] {
+    const formation = team === 'home' ? FORMATION_HOME : FORMATION_HOME.map(q => mirror(q, rows));
     return def.players.map((p, i) => {
         const slot = formation[i] ?? null;
         return {
@@ -60,9 +60,9 @@ export interface NewMatchOptions {
  */
 export function newMatch(setup: MatchSetup, forced: number[] = [], opts: NewMatchOptions = {}): { state: MatchState; events: GameEvent[] } {
     const players: Record<string, Player> = {};
-    for (const p of [...buildPlayers('home', setup.home), ...buildPlayers('away', setup.away)]) players[p.id] = p;
+    for (const p of [...buildPlayers('home', setup.home, rulesOf(setup).rows), ...buildPlayers('away', setup.away, rulesOf(setup).rows)]) players[p.id] = p;
     const state: MatchState = {
-        v: 1, ruleset: 'bb7', rng: seedRng(setup.seed),
+        v: 1, ruleset: setup.ruleset ?? 'bb7', rng: seedRng(setup.seed),
         half: 1, turn: { home: 0, away: 0 }, active: 'home', receivingFirst: 'home',
         score: { home: 0, away: 0 },
         teams: {
@@ -146,7 +146,7 @@ export function replay(setup: MatchSetup, log: LoggedAction[], opts: NewMatchOpt
 export type MatchView = Omit<MatchState, 'rng'>;
 
 export function viewFor(state: MatchState, _who: Coach | 'spectator'): MatchView {
-    // Nothing in BB7 is hidden from either coach except the dice to come.
+    // Nothing on the pitch is hidden from either coach except the dice to come.
     const { rng: _rng, ...view } = structuredClone(state);
     return view;
 }

@@ -1,16 +1,20 @@
-"""Bake the pitch textures: turf (portrait and landscape) and the mess sprites
-(blood, divots, vomit). Run: python3 tools/textures/gen.py
+"""Bake the pitch textures: turf (portrait and landscape, Sevens and Classic) and
+the mess sprites (blood, divots, vomit). Run: python3 tools/textures/gen.py
+(or `python3 tools/textures/gen.py classic` for the Classic turf alone).
 Writes into packages/web/public/assets/pitch/. Deterministic (fixed seeds)."""
 
 import os
+import sys
 import numpy as np
 from PIL import Image
 from scipy import ndimage
 
 OUT = os.path.join(os.path.dirname(__file__), '../../packages/web/public/assets/pitch')
 CELL = 80
-COLS, ROWS = 11, 20
-W, H = COLS * CELL, ROWS * CELL
+
+# Pitch shapes: size, painted lines (rows and wide-zone columns) and where the scrums wear the grass.
+SEVENS = dict(cols=11, rows=20, hlines=(1, 7, 10, 13, 19), vlines=(2, 9), scrums=((7, 1.0), (13, 1.0), (10, 0.55)), suffix='')
+CLASSIC = dict(cols=15, rows=26, hlines=(1, 13, 25), vlines=(4, 11), scrums=((13, 1.0), (12, 0.6), (14, 0.6)), suffix='-11')
 
 
 def fbm(shape, scale, octaves=4, seed=0, persistence=0.5):
@@ -53,7 +57,8 @@ def mix(a, b, t):
     return a * (1 - t) + b * t
 
 
-def turf():
+def turf(cols, rows, hlines, vlines, scrums, suffix):
+    W, H = cols * CELL, rows * CELL
     rng = np.random.default_rng(7)
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 
@@ -82,7 +87,8 @@ def turf():
     # ── wear: the scrums at both lines of scrimmage and midfield, worst in the middle ──
     def band(row, sx, sy):
         return np.exp(-((yy - row * CELL) ** 2) / (2 * (sy * CELL) ** 2)) * np.exp(-((xx - W / 2) ** 2) / (2 * (sx * CELL) ** 2))
-    g = band(7, 2.0, 0.7) + band(13, 2.0, 0.7) + 0.55 * band(10, 1.5, 0.9) + 0.3 * band(1.3, 1.4, 0.5) + 0.3 * band(18.7, 1.4, 0.5)
+    g = sum(k * band(r, 2.0 if k == 1.0 else 1.5, 0.7 if k == 1.0 else 0.9) for r, k in scrums) \
+        + 0.3 * band(1.3, 1.4, 0.5) + 0.3 * band(rows - 1.3, 1.4, 0.5)
     wear = g * 1.0 + 0.32 * fbm((H, W), 45, 4, seed=4) + 0.1 * fbm((H, W), 9, 2, seed=5)
     dry = smoothstep(wear, 0.25, 0.7)
     bare = smoothstep(wear, 0.72, 0.98)
@@ -112,10 +118,10 @@ def turf():
         d = np.abs(xx - x)
         return np.clip(lw / 2 - d + 0.5, 0, 1) * ((yy >= y0) & (yy <= y1))
     m = lw / 2 + 3
-    for r in (1, 7, 10, 13, 19):
+    for r in hlines:
         alpha = np.maximum(alpha, hline(r * CELL))
-    for c in (2, COLS - 2):
-        alpha = np.maximum(alpha, vline(c * CELL, CELL, (ROWS - 1) * CELL))
+    for c in vlines:
+        alpha = np.maximum(alpha, vline(c * CELL, CELL, (rows - 1) * CELL))
     alpha = np.maximum.reduce([alpha, hline(m), hline(H - m), vline(m), vline(W - m)])
     paint_wear = np.clip(0.95 + 0.35 * fbm((H, W), 12, 3, seed=10) - 0.25 * np.abs(fine) * 0.4 - bare * 0.75 - dry * 0.15, 0, 1)
     alpha *= paint_wear
@@ -127,8 +133,8 @@ def turf():
     img *= (1 - 0.13 * (vx ** 2 * 0.6 + vy ** 2 * 0.4))[..., None]
 
     img = np.clip(img, 0, 255).astype(np.uint8)
-    Image.fromarray(img).save(os.path.join(OUT, 'turf-v.webp'), quality=86, method=6)
-    Image.fromarray(np.ascontiguousarray(img.transpose(1, 0, 2))).save(os.path.join(OUT, 'turf-h.webp'), quality=86, method=6)
+    Image.fromarray(img).save(os.path.join(OUT, f'turf-v{suffix}.webp'), quality=86, method=6)
+    Image.fromarray(np.ascontiguousarray(img.transpose(1, 0, 2))).save(os.path.join(OUT, f'turf-h{suffix}.webp'), quality=86, method=6)
 
 
 # ── the mess ──────────────────────────────────────────────────────────────
@@ -240,7 +246,11 @@ def divot(seed):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    turf()
+    if sys.argv[1:] == ['classic']:
+        turf(**CLASSIC)
+        return
+    turf(**SEVENS)
+    turf(**CLASSIC)
     for i in range(6):
         splat(100 + i * 7, (52, 2, 4), (98, 8, 10), (110, 22, 16)).save(os.path.join(OUT, f'blood-{i}.webp'), quality=90, lossless=False)
     for i in range(3):

@@ -7,7 +7,7 @@ import {
     type Action, type GameEvent, type LoggedAction, type MatchSetup, type MatchState,
 } from '@bb/rules';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { viewFor, type Coach } from '@bb/rules';
+import { viewFor, type Coach, type RulesetId } from '@bb/rules';
 import { Bot } from '@bb/ai';
 import { ROSTERS, toTeamDef, type Roster } from './kits';
 import { addScars, type Scar } from './decor';
@@ -129,8 +129,8 @@ export function useHotseat() {
     }, []);
 
     /** Start a match on this device between two teams (demo rosters or the coach's own). */
-    const start = useCallback((home: Roster, away: Roster, defs?: { home: MatchSetup['home']; away: MatchSetup['away'] }, ai: Coach | null = null) => {
-        const setup: MatchSetup = { seed: randomSeed(), home: defs?.home ?? toTeamDef(home), away: defs?.away ?? toTeamDef(away) };
+    const start = useCallback((home: Roster, away: Roster, defs?: { home: MatchSetup['home']; away: MatchSetup['away'] }, ai: Coach | null = null, ruleset: RulesetId = 'bb7') => {
+        const setup: MatchSetup = { seed: randomSeed(), home: defs?.home ?? toTeamDef(home), away: defs?.away ?? toTeamDef(away), ruleset };
         const s = newMatch(setup);
         const g: Game = { setup, rosters: { home, away }, state: s.state, log: [], lines: lines(s.events, s.state), queue: [], lastEvents: s.events, news: null, scars: [], ai };
         save(g);

@@ -2,7 +2,7 @@
 // which rolls and what chance; how many block dice and who picks. Nothing here
 // rolls dice or changes state — the coach still sends one `step` at a time.
 
-import { assists, BB7, has, markers, maxRush, neighbours, playerAt, sqEq } from './board.js';
+import { assists, has, rulesOf, markers, maxRush, neighbours, playerAt, sqEq } from './board.js';
 import { other, type Coach, type MatchState, type Player, type Sq } from './types.js';
 
 export interface PlannedRoll {
@@ -59,13 +59,13 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
     const teamReroll = p.team === state.active && state.rerolls[p.team] > 0 && !state.rerollUsed[p.team];
     const loose = state.ball.carrier === null ? state.ball.at : null;
     // Who stands where, and who marks each square, worked out once (the planner visits every square many times).
-    const W = BB7.cols;
-    const occupant: (Player | undefined)[] = new Array(W * BB7.rows);
-    const marks: Player[][] = Array.from({ length: W * BB7.rows }, () => []);
+    const W = rulesOf(state).cols, H = rulesOf(state).rows;
+    const occupant: (Player | undefined)[] = new Array(W * H);
+    const marks: Player[][] = Array.from({ length: W * H }, () => []);
     for (const q of Object.values(state.players)) {
         if (!q.at) continue;
         occupant[q.at.y * W + q.at.x] = q;
-        if (q.team === enemy && q.state === 'standing' && !q.distracted) for (const n of neighbours(q.at)) marks[n.y * W + n.x]!.push(q);
+        if (q.team === enemy && q.state === 'standing' && !q.distracted) for (const n of neighbours(state, q.at)) marks[n.y * W + n.x]!.push(q);
     }
     const markersAt = (q: Sq) => marks[q.y * W + q.x]!;
 
@@ -79,7 +79,7 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
         for (const node of layer.values()) {
             const fromMarkers = markersAt(node.at);
             const tackled = fromMarkers.some(e => has(e, 'Tackle'));
-            for (const to of neighbours(node.at)) {
+            for (const to of neighbours(state, node.at)) {
                 const occ = occupant[to.y * W + to.x];
                 if (occ && occ.id !== p.id) continue;
                 const rolls: PlannedRoll[] = [];

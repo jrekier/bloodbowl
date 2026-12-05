@@ -1,19 +1,43 @@
-// Geometry and board queries for the BB7 pitch.
-// Coordinates: x = column 0..10, y = row 0..19.
-// Home attacks towards y = 0 (scores in row 0); away towards y = 19.
+// Geometry and board queries. The pitch comes from the match's ruleset:
+// Sevens (BB7) 11 × 20, Classic (BB11) 15 × 26.
+// Coordinates: x = column 0..cols-1, y = row 0..rows-1.
+// Home attacks towards y = 0 (scores in row 0); away towards y = rows-1.
 
-import type { Coach, MatchState, Player, Sq } from './types.js';
+import type { Coach, MatchState, Player, RulesetId, Sq } from './types.js';
 
-export const BB7 = {
-    cols: 11,
-    rows: 20,
-    turnsPerHalf: 6,
-    maxRush: 2,
-    onPitch: 7,
-} as const;
+export interface Ruleset {
+    id: RulesetId;
+    name: string;
+    cols: number;
+    rows: number;
+    turnsPerHalf: number;
+    maxRush: number;
+    /** Players on the pitch per drive. */
+    onPitch: number;
+    /** Columns in each wide zone, and how many players each may hold at set-up. */
+    wide: number;
+    wideMax: number;
+    /** Line of scrimmage row for each team; each sets up from it back to its end zone. */
+    los: Record<Coach, number>;
+    /** Only line-of-scrimmage players in the centre field (between the wide zones) count towards the three. */
+    losCentreOnly: boolean;
+}
+
+export const RULESETS: Record<RulesetId, Ruleset> = {
+    // v1 BB7: each team sets up in its own 7 rows, with a gap of 6 rows between the lines.
+    bb7: { id: 'bb7', name: 'Sevens', cols: 11, rows: 20, turnsPerHalf: 6, maxRush: 2, onPitch: 7, wide: 2, wideMax: 2, los: { home: 13, away: 6 }, losCentreOnly: false },
+    // BB2025: each half is 13 rows, the lines meet at the halfway line; wide zones 4 squares, at most 2 players each.
+    bb11: { id: 'bb11', name: 'Classic', cols: 15, rows: 26, turnsPerHalf: 8, maxRush: 2, onPitch: 11, wide: 4, wideMax: 2, los: { home: 13, away: 12 }, losCentreOnly: true },
+};
+/** The Sevens ruleset (kept for callers that only ever play Sevens). */
+export const BB7 = RULESETS.bb7;
+
+/** Anything that knows its ruleset: a match state, a view, a setup. Old matches carry 'bb7'. */
+export type HasRules = { ruleset?: RulesetId };
+export const rulesOf = (s: HasRules): Ruleset => RULESETS[s.ruleset ?? 'bb7'] ?? BB7;
 
 export const sqEq = (a: Sq | null, b: Sq | null) => !!a && !!b && a.x === b.x && a.y === b.y;
-export const onPitch = (s: Sq) => s.x >= 0 && s.x < BB7.cols && s.y >= 0 && s.y < BB7.rows;
+export const onPitch = (s: HasRules, q: Sq) => { const r = rulesOf(s); return q.x >= 0 && q.x < r.cols && q.y >= 0 && q.y < r.rows; };
 export const adjacent = (a: Sq, b: Sq) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) === 1;
 
 export const DIRS: Sq[] = [
@@ -22,7 +46,7 @@ export const DIRS: Sq[] = [
     { x: -1, y: 1 },  { x: 0, y: 1 },  { x: 1, y: 1 },
 ];
 
-export const neighbours = (s: Sq) => DIRS.map(d => ({ x: s.x + d.x, y: s.y + d.y })).filter(onPitch);
+export const neighbours = (s: HasRules, q: Sq) => DIRS.map(d => ({ x: q.x + d.x, y: q.y + d.y })).filter(n => onPitch(s, n));
 
 export const has = (p: Player, skill: string) => p.skills.includes(skill);
 
@@ -41,16 +65,18 @@ export function markers(state: MatchState, s: Sq, team: Coach, exceptId?: string
         p.team === team && p.id !== exceptId && isStanding(p) && (includeDistracted || !p.distracted) && adjacent(p.at!, s));
 }
 
-// ── Set-up geometry (v1 BB7): each team sets up in its own 7 rows; the line
-// of scrimmage is the row nearest the middle; wide zones are the two outer columns each side.
-export const setupRows = (team: Coach): [number, number] => (team === 'home' ? [13, 19] : [0, 6]);
-export const losRow = (team: Coach) => (team === 'home' ? 13 : 6);
-export const inSetupZone = (team: Coach, q: Sq) => onPitch(q) && q.y >= setupRows(team)[0] && q.y <= setupRows(team)[1];
-export const inWideZone = (q: Sq) => q.x <= 1 || q.x >= BB7.cols - 2;
+// ── Set-up geometry: each team sets up from its line of scrimmage back to its end zone;
+// wide zones are the outer `wide` columns each side.
+export const losRow = (s: HasRules, team: Coach) => rulesOf(s).los[team];
+export const setupRows = (s: HasRules, team: Coach): [number, number] =>
+    (team === 'home' ? [rulesOf(s).los.home, rulesOf(s).rows - 1] : [0, rulesOf(s).los.away]);
+export const inSetupZone = (s: HasRules, team: Coach, q: Sq) => onPitch(s, q) && q.y >= setupRows(s, team)[0] && q.y <= setupRows(s, team)[1];
+export const wideSide = (s: HasRules, q: Sq): 'left' | 'right' | null => { const r = rulesOf(s); return q.x < r.wide ? 'left' : q.x >= r.cols - r.wide ? 'right' : null; };
+export const inWideZone = (s: HasRules, q: Sq) => wideSide(s, q) !== null;
 /** A kick must land outside the kicking team's set-up zone. */
-export const kickTargetOk = (kicker: Coach, q: Sq) => onPitch(q) && !inSetupZone(kicker, q);
+export const kickTargetOk = (s: HasRules, kicker: Coach, q: Sq) => onPitch(s, q) && !inSetupZone(s, kicker, q);
 
-export const endZoneRow = (team: Coach) => (team === 'home' ? 0 : BB7.rows - 1);
+export const endZoneRow = (s: HasRules, team: Coach) => (team === 'home' ? 0 : rulesOf(s).rows - 1);
 
 /** Assists for `forTeam` on a block against `target` (excluding the two blockers). */
 export function assists(state: MatchState, forTeam: Coach, target: Player, att: Player, def: Player): number {
@@ -64,7 +90,7 @@ export function assists(state: MatchState, forTeam: Coach, target: Player, att: 
     }).length;
 }
 
-export const maxRush = (p: Player) => BB7.maxRush + (has(p, 'Sprint') ? 1 : 0);
+export const maxRush = (p: Player) => 2 + (has(p, 'Sprint') ? 1 : 0);
 
 /** Dodge modifier into `to` from `from`: −1 per marker at `to` (Stunty ignores these), −1 per Prehensile Tail marking `from`. */
 export function dodgeMod(s: MatchState, p: Player, from: Sq, to: Sq): number {

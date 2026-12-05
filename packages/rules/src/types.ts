@@ -153,9 +153,12 @@ export type Frame =
 
 export interface TeamInfo { name: string; rerolls: number; apothecary: boolean }
 
+export type RulesetId = 'bb7' | 'bb11';
+
 export interface MatchState {
     v: 1;
-    ruleset: 'bb7';
+    /** 'bb7' Sevens, 'bb11' Classic (11-a-side). */
+    ruleset: RulesetId;
     /** PRNG state. Server-only: stripped from every view sent to a client. */
     rng: [number, number, number, number];
     half: 1 | 2;

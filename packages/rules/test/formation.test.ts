@@ -1,6 +1,6 @@
 // The default formations: legal for every practice team, and each player where his role belongs.
 import { describe, expect, it } from 'vitest';
-import { apply, newMatch, setupErrors, type Coach, type MatchSetup, type MatchState, type Player, type TeamDef } from '../src/index.js';
+import { apply, legalActions, newMatch, rulesOf, setupErrors, type Coach, type MatchSetup, type MatchState, type Player, type TeamDef } from '../src/index.js';
 import dwarfs from '../../shared/src/teams/team-dwarfs.json';
 import humans from '../../shared/src/teams/team-humans.json';
 import nobility from '../../shared/src/teams/team-imperialnobility.json';
@@ -68,5 +68,72 @@ describe('default formations', () => {
         s = apply(s, 'home', { t: 'setupAuto' }).state;
         expect(fielded(s, 'home')).toHaveLength(4);
         expect(line(s, 'home')).toHaveLength(3);
+    });
+});
+
+// ── Classic (11-a-side) ────────────────────────────────────────────────
+import cDwarfs from '../../shared/src/teams/classic/team-dwarfs.json';
+import cHumans from '../../shared/src/teams/classic/team-humans.json';
+import cNobility from '../../shared/src/teams/classic/team-imperialnobility.json';
+import cOrcs from '../../shared/src/teams/classic/team-orcs.json';
+import cSkaven from '../../shared/src/teams/classic/team-skaven.json';
+
+const CLASSIC = [cHumans, cOrcs, cDwarfs, cSkaven, cNobility] as unknown as Raw[];
+/** Home wins the toss (coin 1) and kicks; perfect weather (3+4). Classic pitch: lines on rows 13 (home) and 12 (away). */
+function classicAt(home: Raw, away: Raw, homeKicks = true): MatchState {
+    const setup: MatchSetup = { seed: 'classic', home: def(home), away: def(away), ruleset: 'bb11' };
+    let { state } = newMatch(setup, [1]);
+    return apply(state, 'home', { t: 'tossChoice', kick: homeKicks }, [3, 4]).state;
+}
+const cDepth = (p: Player) => (p.team === 'home' ? p.at!.y - 13 : 12 - p.at!.y);
+
+describe('Classic set-up', () => {
+    for (const t of CLASSIC) for (const kicks of [true, false]) {
+        it(`${t.name} ${kicks ? 'kicking' : 'receiving'}: eleven on, three on the line between the wide zones, ≤2 per wide zone`, () => {
+            let s = classicAt(t, CLASSIC.find(x => x !== t)!, kicks);
+            const order: Coach[] = kicks ? ['home', 'away'] : ['away', 'home'];
+            for (const c of order) {
+                s = apply(s, c, { t: 'setupAuto' }).state;
+                expect(setupErrors(s, c)).toEqual([]);
+                const on = fielded(s, c);
+                expect(on).toHaveLength(11);
+                expect(on.filter(p => cDepth(p) === 0 && p.at!.x >= 4 && p.at!.x <= 10).length).toBeGreaterThanOrEqual(3);
+                expect(on.filter(p => p.at!.x <= 3).length).toBeLessThanOrEqual(2);
+                expect(on.filter(p => p.at!.x >= 11).length).toBeLessThanOrEqual(2);
+                expect(on.every(p => cDepth(p) >= 0 && cDepth(p) <= 12)).toBe(true);
+                s = apply(s, c, { t: 'setupDone' }).state;
+            }
+        });
+    }
+
+    it('players on the line in a wide zone do not count towards the three', () => {
+        let s = classicAt(cHumans as unknown as Raw, cOrcs as unknown as Raw);
+        s = apply(s, 'home', { t: 'setupAuto' }).state;
+        // move the line's middle man out to the wide zone, still on row 13
+        const mid = fielded(s, 'home').find(p => p.at!.y === 13 && p.at!.x === 7)!;
+        s = apply(s, 'home', { t: 'setupMove', player: mid.id, to: { x: 1, y: 13 } }).state;
+        expect(setupErrors(s, 'home')).toContain('At least 3 on the line of scrimmage, between the wide zones.');
+    });
+
+    it('three in one wide zone is too many; the kick must land in the other half', () => {
+        let s = classicAt(cSkaven as unknown as Raw, cHumans as unknown as Raw);
+        s = apply(s, 'home', { t: 'setupAuto' }).state;
+        const back = fielded(s, 'home').filter(p => p.at!.x >= 4 && p.at!.x <= 10 && p.at!.y > 13).slice(0, 2);
+        s = apply(s, 'home', { t: 'setupMove', player: back[0]!.id, to: { x: 0, y: 20 } }).state;
+        s = apply(s, 'home', { t: 'setupMove', player: back[1]!.id, to: { x: 1, y: 20 } }).state;
+        expect(setupErrors(s, 'home')).toContain('No more than 2 in the left wide zone.');
+        s = apply(s, 'home', { t: 'setupAuto' }).state;
+        s = apply(s, 'home', { t: 'setupDone' }).state;
+        s = apply(s, 'away', { t: 'setupAuto' }).state;
+        s = apply(s, 'away', { t: 'setupDone' }).state;
+        const kicks = legalActions(s, 'home').filter(a => a.t === 'kick') as { t: 'kick'; to: { x: number; y: number } }[];
+        expect(kicks.length).toBe(15 * 13);                       // the receiving half: rows 0–12
+        expect(kicks.every(k => k.to.y <= 12)).toBe(true);
+    });
+
+    it('eight turns a half', () => {
+        const s = classicAt(cHumans as unknown as Raw, cOrcs as unknown as Raw);
+        expect(rulesOf(s).turnsPerHalf).toBe(8);
+        expect(rulesOf(s).cols * rulesOf(s).rows).toBe(15 * 26);
     });
 });

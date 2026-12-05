@@ -3,7 +3,7 @@
 // Secret Weapons sent off). Behaviour follows the v1 engine.
 
 import {
-    BB7, DIRS, adjacent, has, inSetupZone, inWideZone, isStanding, kickTargetOk, losRow, onPitch, playerAt, sqEq,
+    rulesOf, wideSide, DIRS, adjacent, has, inSetupZone, inWideZone, isStanding, kickTargetOk, losRow, onPitch, playerAt, sqEq,
 } from './board.js';
 import { roll, type Ctx } from './rng.js';
 import { popFrame, pushFrame, startTurn, takeRet, type Legal, type Proc } from './procedures.js';
@@ -26,18 +26,20 @@ export function rollWeather(s: MatchState, ctx: Ctx): Weather {
 export function setupErrors(s: MatchState, team: Coach): string[] {
     const avail = teamPlayers(s, team).filter(available);
     const on = avail.filter(p => p.at);
-    const must = Math.min(avail.length, BB7.onPitch);
+    const must = Math.min(avail.length, rulesOf(s).onPitch);
     const errors: string[] = [];
     if (on.length < must) errors.push(`Field ${must} players (${on.length} so far).`);
-    if (on.length > BB7.onPitch) errors.push(`No more than ${BB7.onPitch} players on the pitch.`);
+    if (on.length > rulesOf(s).onPitch) errors.push(`No more than ${rulesOf(s).onPitch} players on the pitch.`);
+    const r = rulesOf(s);
     const los = Math.min(3, must);
-    if (on.filter(p => p.at!.y === losRow(team)).length < los) errors.push(`At least ${los} on the line of scrimmage.`);
-    if (on.filter(p => p.at!.x <= 1).length > 2) errors.push('No more than 2 in the left wide zone.');
-    if (on.filter(p => p.at!.x >= BB7.cols - 2).length > 2) errors.push('No more than 2 in the right wide zone.');
+    const onLos = on.filter(p => p.at!.y === losRow(s, team) && !(r.losCentreOnly && inWideZone(s, p.at!)));
+    if (onLos.length < los) errors.push(`At least ${los} on the line of scrimmage${r.losCentreOnly ? ', between the wide zones' : ''}.`);
+    for (const side of ['left', 'right'] as const)
+        if (on.filter(p => wideSide(s, p.at!) === side).length > r.wideMax) errors.push(`No more than ${r.wideMax} in the ${side} wide zone.`);
     return errors;
 }
 
-// Default formations, written for home (the line of scrimmage is row 13, `d` rows behind it).
+// Default formations, written for home (`d` rows behind the line of scrimmage).
 // Slots are filled in order, so a short-handed team keeps its line and the key roles.
 type Role = 'line' | 'handler' | 'runner' | 'safety' | 'wide' | 'mid';
 interface Slot { x: number; d: number; role: Role }
@@ -46,6 +48,13 @@ const L = (x: number): Slot => ({ x, d: 0, role: 'line' });
 const RECEIVING: Slot[] = [L(4), L(5), L(6), { x: 5, d: 5, role: 'handler' }, { x: 2, d: 3, role: 'runner' }, { x: 8, d: 3, role: 'runner' }, { x: 5, d: 2, role: 'mid' }];
 /** Kicking: a spread line, a blitzer behind the middle, a safety deep, two quick men covering the wide zones. */
 const KICKING: Slot[] = [L(3), L(5), L(7), { x: 5, d: 2, role: 'mid' }, { x: 5, d: 4, role: 'safety' }, { x: 1, d: 2, role: 'wide' }, { x: 9, d: 2, role: 'wide' }];
+// Classic (15 wide, wide zones x 0–3 and 11–14, centre x 7).
+/** Receiving: three on the line, a second wall behind it, runners in each wide zone, the ball handler deep. */
+const RECEIVING_11: Slot[] = [L(6), L(7), L(8), { x: 7, d: 7, role: 'handler' }, { x: 2, d: 4, role: 'runner' }, { x: 12, d: 4, role: 'runner' },
+    { x: 7, d: 2, role: 'mid' }, { x: 5, d: 1, role: 'mid' }, { x: 9, d: 1, role: 'mid' }, { x: 4, d: 4, role: 'mid' }, { x: 10, d: 4, role: 'mid' }];
+/** Kicking: a spread line, blitzers behind it, one quick man in each wide zone, safeties deep. */
+const KICKING_11: Slot[] = [L(5), L(7), L(9), { x: 7, d: 2, role: 'mid' }, { x: 7, d: 8, role: 'safety' }, { x: 2, d: 2, role: 'wide' }, { x: 12, d: 2, role: 'wide' },
+    { x: 4, d: 1, role: 'mid' }, { x: 10, d: 1, role: 'mid' }, { x: 4, d: 5, role: 'safety' }, { x: 10, d: 5, role: 'safety' }];
 
 const SPECIALIST = ['Catch', 'Dodge', 'Sure Hands', 'Pass', 'Tackle', 'Strip Ball', 'Stab', 'Break Tackle', 'Sprint', 'No Ball'];
 /** How well a player suits a role. Ball handlers, runners and blitzers stay off the line; strength goes on it. */
@@ -67,8 +76,10 @@ function roleScore(p: Player, role: Role): number {
 export function autoSetup(s: MatchState, team: Coach) {
     const avail = teamPlayers(s, team).filter(available);
     for (const p of avail) { p.at = null; p.state = 'reserve'; }
-    const slots = (s.kicker === team ? KICKING : RECEIVING).slice(0, Math.min(avail.length, BB7.onPitch));
-    const row = (d: number) => (team === 'home' ? losRow(team) + d : losRow(team) - d);
+    const kicking = s.kicker === team, classic = rulesOf(s).id === 'bb11';
+    const shape = classic ? (kicking ? KICKING_11 : RECEIVING_11) : (kicking ? KICKING : RECEIVING);
+    const slots = shape.slice(0, Math.min(avail.length, rulesOf(s).onPitch));
+    const row = (d: number) => (team === 'home' ? losRow(s, team) + d : losRow(s, team) - d);
     const free = [...avail];
     for (const slot of slots) {
         let best = 0;
@@ -133,14 +144,14 @@ function setupTargets(s: MatchState, f: SetupFrame, p: Player): (Sq | null)[] {
         if (!o) return out;
         for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
             const q = { x: o.x + dx, y: o.y + dy };
-            if (!onPitch(q) || sqEq(q, p.at)) continue;
+            if (!onPitch(s, q) || sqEq(q, p.at)) continue;
             if (!playerAt(s, q)) out.push(q);
         }
         return out;
     }
-    for (let x = 0; x < BB7.cols; x++) for (let y = 0; y < BB7.rows; y++) {
+    for (let x = 0; x < rulesOf(s).cols; x++) for (let y = 0; y < rulesOf(s).rows; y++) {
         const q = { x, y };
-        if (!inSetupZone(f.coach, q) || sqEq(q, p.at)) continue;
+        if (!inSetupZone(s, f.coach, q) || sqEq(q, p.at)) continue;
         const occ = playerAt(s, q);
         if (!occ || (occ.team === f.coach && occ.id !== p.id && f.mode === 'setup')) out.push(q);
     }
@@ -311,7 +322,7 @@ export const Kick: Proc<KickFrame> = {
             case 'event': f.phase = 'land'; return 'go';
             case 'land': {
                 const spot = f.spot!;
-                if (!onPitch(spot) || !kickTargetOk(f.kicker, spot)) {
+                if (!onPitch(s, spot) || !kickTargetOk(s, f.kicker, spot)) {
                     ctx.events.push({ e: 'touchback' });
                     f.phase = 'touchback';
                     if (!teamPlayers(s, receiver).some(p => p.at && p.state === 'standing')) { finishKick(s, ctx, f); return 'go'; }
@@ -340,7 +351,7 @@ export const Kick: Proc<KickFrame> = {
         const receiver = other(f.kicker);
         if (f.phase === 'aim') {
             const actions: Action[] = [];
-            for (let x = 0; x < BB7.cols; x++) for (let y = 0; y < BB7.rows; y++) if (kickTargetOk(f.kicker, { x, y })) actions.push({ t: 'kick', to: { x, y } });
+            for (let x = 0; x < rulesOf(s).cols; x++) for (let y = 0; y < rulesOf(s).rows; y++) if (kickTargetOk(s, f.kicker, { x, y })) actions.push({ t: 'kick', to: { x, y } });
             return { coach: f.kicker, actions };
         }
         if (f.phase === 'touchback')
