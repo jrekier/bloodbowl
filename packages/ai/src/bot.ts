@@ -447,7 +447,7 @@ export class Bot {
             const progress = Math.abs(here.y - goalRow) - Math.abs(q.y - goalRow);
             const friends = this.mine(s).filter(p => p.id !== c.id && p.state === 'standing' && adjacent(p.at!, q)).length;
             const foes = this.theirs(s).filter(p => p.state === 'standing' && dist(p.at!, q) <= 2).length;
-            return progress + friends * 0.4 - foes * 0.6 - markers(s, q, other(this.me), c.id).length * 2;
+            return progress + friends * 0.4 - foes * 0.6 - markers(s, q, other(this.me), c.id).length * 2 - this.crowdRisk(s, q) * 2;
         };
         const now = score(here);
         let best: { to: Sq; v: number } | null = null;
@@ -457,6 +457,20 @@ export class Bot {
             if (!best || v > best.v) best = { to: o.to, v };
         }
         return best && best.v > now + 0.3 ? best.to : null;
+    }
+
+    /**
+     * How dangerous a square is for being pushed into the crowd: on the sideline (or one in from it) with
+     * opponents who could get at him next turn. 0 well inside the pitch or when nobody can reach him.
+     */
+    private crowdRisk(s: MatchState, q: Sq): number {
+        const R = rulesOf(s);
+        const edge = Math.min(q.x, R.cols - 1 - q.x);              // the sidelines (the end zones are where we want to be)
+        if (edge >= 2) return 0;
+        const threats = this.theirs(s).filter(e => e.state === 'standing' && e.at && dist(e.at, q) <= e.ma + 2).length;
+        if (!threats) return 0;
+        const near = this.theirs(s).some(e => e.state === 'standing' && e.at && dist(e.at, q) <= 2);
+        return (edge === 0 ? 2.5 : 0.8) * (near ? 1.5 : 1) * Math.min(threats, 3) / 2;
     }
 
     /** Up to two players who go long when we have the ball: catchers first, then the quickest. */
@@ -473,7 +487,7 @@ export class Bot {
         const value = (q: Sq) => {
             const gained = Math.abs(c.y - goalRow) - Math.abs(q.y - goalRow);
             const open = this.theirs(s).filter(e => e.state === 'standing' && dist(e.at!, q) <= 2).length;
-            return Math.min(gained, 6) - open * 1.5 - markers(s, q, other(me)).length * 4 - (dist(q, c) > 6 ? 5 : 0);
+            return Math.min(gained, 6) - open * 1.5 - markers(s, q, other(me)).length * 4 - (dist(q, c) > 6 ? 5 : 0) - this.crowdRisk(s, q);
         };
         const now = value(p.at!);
         let best: { to: Sq; v: number } | null = null;
@@ -498,26 +512,29 @@ export class Bot {
         if (!opts.length) return null;
         let value: (q: Sq) => number;
         if (carrier && carrier.team === me && carrier.at) {
-            // cage: the corners round the carrier first, then a screen ahead of him
+            // cage: the four corners round the carrier, then a screen ahead of him. The squares straight beside him add
+            // nothing a corner doesn't, and once six are round him (corners + screen) the rest stop crowding in.
             const c = carrier.at;
+            const round = this.mine(s).filter(m => m.id !== p.id && m.id !== carrier.id && m.state === 'standing' && m.at && dist(m.at, c) <= 2).length;
+            const want = round >= 6 ? 0.25 : 1;
             value = q => {
                 const d = dist(q, c);
                 const corner = d === 1 && q.x !== c.x && q.y !== c.y;
                 const ahead = Math.abs(q.y - goalRow) < Math.abs(c.y - goalRow);
-                const cage = (d === 1 ? 3 : 0) + (corner ? 1.5 : 0);
-                return cage * this.st.cageWeight + (d === 2 && ahead ? 2 : d === 1 ? 0 : -d)
-                    - markers(s, q, other(me)).length * (0.8 + this.st.contactAvoid);
+                const cage = corner ? 4.5 : d === 1 ? 0.5 : 0;
+                return want * (cage * this.st.cageWeight + (d === 2 && ahead ? 2 : 0)) - (d >= 2 ? d - (d === 2 && ahead ? 2 : 0) : 0)
+                    - markers(s, q, other(me)).length * (0.8 + this.st.contactAvoid) - this.crowdRisk(s, q);
             };
         } else if (carrier && carrier.at) {
             // their carrier: get next to him, or between him and our end zone
             const c = carrier.at;
             value = q => {
                 const between = Math.abs(q.y - ourRow) < Math.abs(c.y - ourRow);
-                return -dist(q, c) * 1.5 + (dist(q, c) === 1 ? 3 : 0) + (between ? 1 : 0);
+                return -dist(q, c) * 1.5 + (dist(q, c) === 1 ? 3 : 0) + (between ? 1 : 0) - this.crowdRisk(s, q) * 0.5;
             };
         } else if (s.ball.at) {
             const b = s.ball.at;
-            value = q => -dist(q, b) * 1.2 - markers(s, q, other(me)).length * (0.5 + this.st.contactAvoid * 0.5);
+            value = q => -dist(q, b) * 1.2 - markers(s, q, other(me)).length * (0.5 + this.st.contactAvoid * 0.5) - this.crowdRisk(s, q) * 0.5;
         } else return null;
         const now = value(p.at!);
         let best: { to: Sq; v: number } | null = null;
