@@ -244,11 +244,24 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         setDest(null); setBlitzTarget(null); setHover(null);
     }, [hs]);
 
+    // Ending the turn while players can still act takes two clicks (or E twice): the first arms the
+    // button for a few seconds, the second ends the turn. A double-click doesn't count as both.
+    const canStillAct = (atTurn || atActivation) && w
+        ? Object.values(s.players).filter(p => p.team === w.coach && p.at && !p.acted && (p.state === 'standing' || p.state === 'prone')).length : 0;
+    const [armed, setArmed] = useState<number | null>(null);          // when the End turn button was armed
+    useEffect(() => {
+        if (armed === null) return;
+        const t = window.setTimeout(() => setArmed(null), 3500);
+        return () => window.clearTimeout(t);
+    }, [armed]);
+    useEffect(() => { setArmed(null); }, [s.active, s.half, s.turn.home, s.turn.away]);
     const endTurn = useCallback(() => {
-        setWheelFor(null); clearPlan();
+        if (canStillAct > 0 && (armed === null || Date.now() - armed < 350)) { if (armed === null) setArmed(Date.now()); return; }
+        setArmed(null); setWheelFor(null); clearPlan();
         if (atTurn) hs.act({ t: 'endTurn' });
         else if (atActivation) hs.run([{ t: 'endActivation' }, { t: 'endTurn' }]);
-    }, [atTurn, atActivation, hs, clearPlan]);
+    }, [atTurn, atActivation, hs, clearPlan, canStillAct, armed]);
+    const endLabel = armed !== null ? `Really end? ${canStillAct} still to act` : 'End turn';
 
     // ── wheel ────────────────────────────────────────────────────────────
     const wheelItems = useCallback((pid: string): WheelItem[] => {
@@ -347,7 +360,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         const onKey = (e: KeyboardEvent) => {
             if (e.target instanceof HTMLInputElement) return;
             const k = e.key.toLowerCase();
-            if (k === 'escape') { setWheelFor(null); if (plan) clearPlan(); else if (atTurn) setSelId(null); return; }
+            if (k === 'escape') { setWheelFor(null); setArmed(null); if (plan) clearPlan(); else if (atTurn) setSelId(null); return; }
             if (k === 'enter' && aimAction) { throwNow(); return; }
             if (k === 'enter' && plan) { go(plan); return; }
             if (k === 'e' && (atTurn || atActivation)) { endTurn(); return; }
@@ -541,14 +554,14 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         <PanelContent extra={extra}
             s={s} w={w} top={top} legal={legal} plan={plan} selP={selP} activation={activation}
             rosters={rosters} colours={colours} desktop={desktop}
-            onAct={a => { hs.act(a); }} onGo={() => go(plan)} onClear={clearPlan} onEndTurn={endTurn}
+            onAct={a => { hs.act(a); }} onGo={() => go(plan)} onClear={clearPlan} onEndTurn={endTurn} endLabel={endLabel} armed={armed !== null}
             onShowLog={() => setLogOpen(true)} lines={g.lines}
         />
     );
 
     return (
         <div className={`match ${desktop ? 'desktop' : 'phone'}`}>
-            <ScoreBug s={s} rosters={rosters} colours={colours} desktop={desktop} onEndTurn={endTurn} canEnd={(atTurn || atActivation) && !!w && mineC(w.coach)} leave={leave} who={w?.coach ?? s.active} />
+            <ScoreBug s={s} rosters={rosters} colours={colours} desktop={desktop} onEndTurn={endTurn} endLabel={endLabel} armed={armed !== null} canEnd={(atTurn || atActivation) && !!w && mineC(w.coach)} leave={leave} who={w?.coach ?? s.active} />
             <div className="match-body">
                 {zoomable && <div className="zoom-btns">
                     <button className="btn sec small" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom(x => Math.max(1, +(x - 0.4).toFixed(2)))}>−</button>
@@ -575,9 +588,9 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
 
 // ── pieces ───────────────────────────────────────────────────────────────
 
-function ScoreBug({ s, rosters, colours, desktop, onEndTurn, canEnd, leave, who }: {
+function ScoreBug({ s, rosters, colours, desktop, onEndTurn, endLabel, armed, canEnd, leave, who }: {
     s: MatchState; rosters: Record<Coach, Roster>; colours: Record<Coach, [number, number, number]>;
-    desktop: boolean; onEndTurn: () => void; canEnd: boolean; leave: ReactNode; who: Coach;
+    desktop: boolean; onEndTurn: () => void; endLabel: string; armed: boolean; canEnd: boolean; leave: ReactNode; who: Coach;
 }) {
     const side = (c: Coach) => (
         <div className={`bug-team ${c}`} style={{ background: css(colours[c]) }}>
@@ -602,7 +615,7 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, canEnd, leave, who 
                     : <span className="to-play"><span className="dot-team" style={{ background: css(colours[who]) }} />{s.teams[who].name}{desktop ? ' to play' : ''}</span>}
                 {s.weather && desktop && <span>{s.weather}</span>}
                 {!desktop && <span className="rr">RR {s.rerolls.home}·{s.rerolls.away}</span>}
-                {desktop && canEnd && <button className="btn sec small" onClick={onEndTurn}>End turn <kbd>E</kbd></button>}
+                {desktop && canEnd && <button className={`btn small ${armed ? 'pri armed' : 'sec'}`} onClick={onEndTurn}>{endLabel} <kbd>E</kbd></button>}
                 {leave}
             </div>
         </header>
@@ -651,7 +664,7 @@ function PanelContent(props: {
     s: MatchState; w: ReturnType<typeof awaiting>; top: MatchState['stack'][number] | undefined; legal: Action[];
     plan: Plan | null; selP?: Player; activation?: ActivationFrame;
     rosters: Record<Coach, Roster>; colours: Record<Coach, [number, number, number]>; desktop: boolean;
-    onAct: (a: Action) => void; onGo: () => void; onClear: () => void; onEndTurn: () => void; onShowLog: () => void; lines: LogLine[];
+    onAct: (a: Action) => void; onGo: () => void; onClear: () => void; onEndTurn: () => void; endLabel: string; armed: boolean; onShowLog: () => void; lines: LogLine[];
 }) {
     const { s, w, top, legal, plan, selP, activation, rosters, colours, desktop, onAct } = props;
     const teamName = (c: Coach) => s.teams[c].name;
@@ -662,7 +675,7 @@ function PanelContent(props: {
     const recent = !desktop && (
         <div className="foot">
             <button className="recent" onClick={props.onShowLog} aria-label="Open the match log">{last && <span className={last.kind ?? ''}>{last.text}</span>}</button>
-            {canEnd && <button className="btn sec small endturn" onClick={props.onEndTurn}>End turn</button>}
+            {canEnd && <button className={`btn small endturn ${props.armed ? 'pri armed' : 'sec'}`} onClick={props.onEndTurn}>{props.endLabel}</button>}
         </div>
     );
 
