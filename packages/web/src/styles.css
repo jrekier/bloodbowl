@@ -29,7 +29,7 @@ kbd { display: inline-flex; min-width: 20px; height: 20px; padding: 0 5px; margi
 kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 
 /* parchment: anything you read sits on a scrap of it */
-.parchment, .phone .panel, .desktop .panel .card, .log, .invite, .gameover .card, .pick-team, .proclamation {
+.parchment, .phone .panel, .desktop .panel .card, .log, .dugouts.sheet, .invite, .gameover .card, .pick-team, .proclamation {
   background-color: var(--parch); background-image: var(--parchment); color: var(--ink);
 }
 
@@ -495,3 +495,24 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .btn.armed { animation: armed-pulse 0.9s ease-in-out infinite alternate; }
 @keyframes armed-pulse { from { filter: brightness(1); } to { filter: brightness(1.25); } }
 @media (prefers-reduced-motion: reduce) { .btn.armed { animation: none; } }
+
+/* the dugouts: reserves, KO'd, casualties, sent off */
+.dugouts { display: flex; flex-direction: column; gap: 10px; flex: none; }
+.dugouts .log-h { margin-bottom: 0; }
+.dugout { display: flex; flex-direction: column; gap: 5px; }
+.dg-team { display: flex; align-items: center; gap: 7px; font-size: 15px; color: var(--ink); }
+.dg-team .sub { margin-left: auto; font-size: 12px; }
+.dg-empty { font-size: 13px; }
+.dg-row { display: flex; gap: 8px; align-items: baseline; }
+.dg-label { flex: none; width: 82px; font: 400 12px var(--sc); color: var(--ink3); }
+.dg-label i { font-style: normal; color: var(--ink2); }
+.dg-row.ko .dg-label, .dg-row.cas .dg-label, .dg-row.off .dg-label { color: var(--rubric); }
+.dg-players { display: flex; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+.dg-p { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; color: var(--ink2); white-space: nowrap; }
+.dg-p img { height: 20px; }
+.dg-row.ko .dg-p img, .dg-row.cas .dg-p img, .dg-row.off .dg-p img { filter: saturate(.4) brightness(.85); }
+.dg-cas { font-size: 10px; font-weight: 700; padding: 0 3px; border-radius: 2px; background: rgba(163,32,26,.14); color: var(--rubric); }
+.dg-cas.dead { background: var(--rubric); color: #F6E7C1; }
+.dugouts.sheet { width: 100%; max-height: 70dvh; overflow: auto; padding: 16px 18px calc(16px + env(safe-area-inset-bottom)); border-radius: 4px 4px 0 0;
+                 box-shadow: inset 0 0 30px rgba(110,65,20,.35); }
+.bench-fab { position: absolute; top: 8px; left: 12px; z-index: 6; opacity: .92; padding: 0 10px; }

@@ -6,7 +6,7 @@ import {
     adjacent, awaiting, blockDice, interceptChance, legalActions, moveOptions, passDistance, passPreview, passRange,
     onPitch, playerAt, rulesOf, sqEq, sqKey, ttmPreview,
     type Action, type ActivationFrame, type GameEvent, type BlockFrame, type Coach, type MatchState,
-    type MoveOption, type PassFrame, type Player, type PushFrame, type RollFrame, type Sq,
+    type Casualty, type MoveOption, type PassFrame, type Player, type PushFrame, type RollFrame, type Sq,
 } from '@bb/rules';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LogLine as LL } from './text';
@@ -94,6 +94,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const [blitzTarget, setBlitzTarget] = useState<string | null>(null);
     const [wheelFor, setWheelFor] = useState<string | null>(null);
     const [logOpen, setLogOpen] = useState(false);
+    const [benchOpen, setBenchOpen] = useState(false);
     const [aimMode, setAimMode] = useState(true);          // pass / TTM: aiming (true) or moving first (false)
     const [throwTo, setThrowTo] = useState<string | null>(null);
     const [missileId, setMissileId] = useState<string | null>(null);
@@ -569,6 +570,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         <div className={`match ${desktop ? 'desktop' : 'phone'}`}>
             <ScoreBug s={s} rosters={rosters} colours={colours} desktop={desktop} onEndTurn={endTurn} endLabel={endLabel} armed={armed !== null} canEnd={(atTurn || atActivation) && !!w && mineC(w.coach)} leave={leave} who={w?.coach ?? s.active} />
             <div className="match-body">
+                {!desktop && <button className="btn sec small bench-fab" onClick={() => setBenchOpen(true)} aria-label="The dugouts">Bench</button>}
                 {zoomable && <div className="zoom-btns">
                     <button className="btn sec small" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom(x => Math.max(1, +(x - 0.4).toFixed(2)))}>−</button>
                     <button className="btn sec small" aria-label="Zoom in" disabled={zoom >= 2.2} onClick={() => setZoom(x => Math.min(2.2, +(x + 0.4).toFixed(2)))}>+</button>
@@ -582,10 +584,11 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                         </Pitch>
                     )}
                 </main>
-                <aside className="panel">{panel}{desktop && <Log lines={g.lines} />}</aside>
+                <aside className="panel">{panel}{desktop && <Dugouts s={s} rosters={rosters} colours={colours} className="card" />}{desktop && <Log lines={g.lines} />}</aside>
             </div>
             {desktop && <div className="keys"><span><kbd>Click</kbd> select / move</span><span><kbd>Right-click</kbd> wheel</span><span><kbd>B</kbd> block <kbd>Z</kbd> blitz</span><span><kbd>Enter</kbd> go</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span></div>}
             {logOpen && !desktop && <div className="log-sheet" onClick={() => setLogOpen(false)}><Log lines={g.lines} /></div>}
+            {benchOpen && !desktop && <div className="log-sheet" onClick={() => setBenchOpen(false)}><Dugouts s={s} rosters={rosters} colours={colours} className="sheet" /></div>}
             <Herald events={g.lastEvents} salt={g.lines.length} />
             {s.status === 'over' && <GameOver s={s} onNew={hs.quit} online={!!hs.online} />}
         </div>
@@ -894,6 +897,56 @@ function PanelContent(props: {
             </div>
             {recent}
         </>
+    );
+}
+
+// ── the dugouts: who is off the pitch, and why ─────────────────────────────
+
+const CAS_SHORT: Record<Casualty, [string, string]> = {
+    bh: ['BH', 'Badly Hurt'], sh: ['SH', 'Seriously Hurt'], si: ['SI', 'Serious Injury'], li: ['LI', 'Lasting Injury'], dead: ['Dead', 'Dead'],
+};
+const BOXES: { key: string; label: string; has: (p: Player) => boolean }[] = [
+    { key: 'res', label: 'Reserves', has: p => p.state === 'reserve' && !p.at },
+    { key: 'ko', label: "KO'd", has: p => p.state === 'ko' },
+    { key: 'cas', label: 'Casualties', has: p => p.state === 'cas' },
+    { key: 'off', label: 'Sent off', has: p => p.state === 'sentOff' },
+];
+
+function Dugouts({ s, rosters, colours, className }: { s: MatchState; rosters: Record<Coach, Roster>; colours: Record<Coach, [number, number, number]>; className: string }) {
+    return (
+        <div className={`dugouts ${className}`} onClick={e => e.stopPropagation()}>
+            <div className="log-h">The Dugouts</div>
+            {(['home', 'away'] as Coach[]).map(c => {
+                const team = Object.values(s.players).filter(p => p.team === c);
+                const onPitch = team.filter(p => p.at).length;
+                const boxes = BOXES.map(b => ({ ...b, ps: team.filter(b.has) })).filter(b => b.ps.length);
+                return (
+                    <div className="dugout" key={c}>
+                        <div className="dg-team"><span className="dot-team" style={{ background: css(colours[c]) }} /><b>{s.teams[c].name}</b><span className="sub">{onPitch} on the pitch</span></div>
+                        {boxes.length === 0 && <div className="sub dg-empty">Nobody in the dugout.</div>}
+                        {boxes.map(b => (
+                            <div className={`dg-row ${b.key}`} key={b.key}>
+                                <span className="dg-label">{b.label} <i>{b.ps.length}</i></span>
+                                <div className="dg-players">
+                                    {b.ps.map(p => {
+                                        const r = rosterPlayer(rosters[c], p);
+                                        const url = r ? spriteUrl(r.sprite, colours[c]) : undefined;
+                                        const cas = p.casualty ? CAS_SHORT[p.casualty] : null;
+                                        return (
+                                            <span className="dg-p" key={p.id} title={`${p.name} · ${p.position}${cas ? ` · ${cas[1]}` : ''}`}>
+                                                {url && <img className="px" src={url} alt="" />}
+                                                <span className="dg-name">{p.name}</span>
+                                                {cas && <span className={`dg-cas ${p.casualty}`}>{cas[0]}</span>}
+                                            </span>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                );
+            })}
+        </div>
     );
 }
 
