@@ -319,7 +319,7 @@ function Staff({ t, mine, busy, add }: { t: Team; mine: boolean; busy: boolean; 
             {row('Assistant coaches', `${gp(STAFF_COSTS.assistantCoach)} each`, t.assistantCoaches, STAFF_LIMITS.assistantCoaches, n => ({ kind: 'staff', assistantCoaches: n }))}
             {row('Cheerleaders', `${gp(STAFF_COSTS.cheerleader)} each`, t.cheerleaders, STAFF_LIMITS.cheerleaders, n => ({ kind: 'staff', cheerleaders: n }))}
             {row('Dedicated fans', `first free, then ${gp(STAFF_COSTS.dedicatedFan)} each`, t.fans, STAFF_LIMITS.fanFactor, n => ({ kind: 'staff', fans: n }), STAFF_LIMITS.fanFactorMin)}
-            <div className="note left">Assistant coaches, cheerleaders and fans count for the budget but don't change the kick-off table yet.</div>
+            <div className="note left">Cheerleaders, assistant coaches and fans add to the kick-off rolls (Cheering Fans, Brilliant Coaching, Pitch Invasion).</div>
             <div className="treasury">
                 <div className="grow"><b>Treasury</b><div className="sub">Kept in step with thy league by hand: every change is noted in the history.</div></div>
                 <b className="staff-n">{gp(t.treasury)}</b>

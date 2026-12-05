@@ -93,6 +93,9 @@ export class Bot {
         if (by('intercept').length) return by('intercept').find(a => a.player !== null) ?? by('intercept')[0]!;
         if (by('divingTackle').length) return by('divingTackle').find(a => a.player !== null) ?? by('divingTackle')[0]!;
         if (by('apothecary').length) return { t: 'apothecary', use: true };
+        // the referee: always argue, then bribe if we can
+        if (by('argue').length) return { t: 'argue', use: true };
+        if (by('bribe').length) return { t: 'bribe', use: true };
         if (by('lashOut').length) {
             const carrier = s.ball.carrier;
             return by('lashOut').find(a => a.target !== carrier) ?? by('lashOut')[0]!;
@@ -294,7 +297,7 @@ export class Bot {
 
     /** Who stands where: the formation's slots filled greedily, the line first, by how well each player suits the role. */
     private formation(s: MatchState): Map<string, Sq> | null {
-        if (rulesOf(s).id !== 'bb7') return null;               // Classic: the kernel's role-aware default formation
+        if (rulesOf(s).id === 'bb11') return null;              // Classic: the kernel's role-aware default formation
         const receiving = s.kicker !== this.me;
         const slots = receiving ? this.pb!.attack : this.pb!.defence;
         const pool = Object.values(s.players).filter(p => p.team === this.me && p.state !== 'ko' && p.state !== 'cas' && p.state !== 'sentOff');

@@ -21,20 +21,70 @@ export interface Ruleset {
     los: Record<Coach, number>;
     /** Only line-of-scrimmage players in the centre field (between the wide zones) count towards the three. */
     losCentreOnly: boolean;
+    /** Kick-off deviation distance: Sevens rolls 2D6 and keeps the lower, Classic a D6. */
+    kickDistance: 'low2d6' | 'd6';
+    /** Throw-in distance: Sevens D6+2, Classic 2D6. */
+    throwIn: 'd6+2' | '2d6';
+    /** Kick-off table differences. */
+    kickoff: {
+        /** 4: Alert Defence (kicking players step one square, Sevens) or Solid Defence (set up again, Classic). */
+        four: 'Alert Defence' | 'Solid Defence';
+        /** How many players: D3 + this, for result 4, Quick Snap and Charge!. */
+        fourPlus: number; snapPlus: number; chargePlus: number;
+        /** Time-out: clocks go back if the kicking team's turn marker (or, v1, either team's) is on this turn or later. */
+        timeOutFrom: number; timeOutBy: 'kicker' | 'either';
+        /** Pitch Invasion: one random player (Sevens) or D3 (Classic). */
+        invasion: 'one' | 'd3';
+        /** High Kick only if the ball comes down in the receiving team's set-up area (Sevens: not in No Man's Land). */
+        highKickInZone: boolean;
+        /** Get the Ref: a Bribe each (current rules) or a re-roll each (v1). */
+        getTheRef: 'bribe' | 'reroll';
+        /** Cheerleaders, assistant coaches and Fan Factor added to the kick-off rolls; Brilliant Coaching re-roll lost at the end of the drive. */
+        staff: boolean;
+    };
+    /** Injury table: Sevens names the casualty from the injury roll; Classic makes a D16 Casualty Roll. */
+    injury: 'sevens' | 'standard';
+    /** Apothecary: Classic patches a KO up Stunned in place and re-rolls a casualty; Sevens sends the player to the reserves. */
+    apothecary: 'standard' | 'reserves';
+    /** Argue the Call: the lowest D6 that overturns a send-off; whether a 1 stops a team arguing again. null: no arguing (v1). */
+    argue: { from: number; banOnOne: boolean } | null;
 }
 
+const SEVENS_PITCH = { cols: 11, rows: 20, turnsPerHalf: 6, maxRush: 2, onPitch: 7, wide: 2, los: { home: 13, away: 6 } } as const;
+
 export const RULESETS: Record<RulesetId, Ruleset> = {
-    // v1 BB7: each team sets up in its own 7 rows, with a gap of 6 rows between the lines.
-    bb7: { id: 'bb7', name: 'Sevens', cols: 11, rows: 20, turnsPerHalf: 6, maxRush: 2, onPitch: 7, wide: 2, wideMax: 2, los: { home: 13, away: 6 }, losCentreOnly: false },
-    // BB2025: each half is 13 rows, the lines meet at the halfway line; wide zones 4 squares, at most 2 players each.
-    bb11: { id: 'bb11', name: 'Classic', cols: 15, rows: 26, turnsPerHalf: 8, maxRush: 2, onPitch: 11, wide: 4, wideMax: 2, los: { home: 13, away: 12 }, losCentreOnly: true },
+    // Sevens (Spike! Journal 22). Each team sets up in its own 7 rows, No Man's Land (6 rows) between the lines;
+    // at most 1 per wide zone, 3 in the centre field on the line.
+    bb7: {
+        id: 'bb7', name: 'Sevens', ...SEVENS_PITCH, wideMax: 1, losCentreOnly: true,
+        kickDistance: 'low2d6', throwIn: 'd6+2',
+        kickoff: { four: 'Alert Defence', fourPlus: 1, snapPlus: 1, chargePlus: 1, timeOutFrom: 5, timeOutBy: 'kicker', invasion: 'one', highKickInZone: true, getTheRef: 'bribe', staff: true },
+        injury: 'sevens', apothecary: 'reserves', argue: { from: 5, banOnOne: false },
+    },
+    // Classic (BB2025): each half is 13 rows, the lines meet at the halfway line; wide zones 4 squares, at most 2 players each.
+    bb11: {
+        id: 'bb11', name: 'Classic', cols: 15, rows: 26, turnsPerHalf: 8, maxRush: 2, onPitch: 11, wide: 4, wideMax: 2, los: { home: 13, away: 12 }, losCentreOnly: true,
+        kickDistance: 'd6', throwIn: '2d6',
+        kickoff: { four: 'Solid Defence', fourPlus: 3, snapPlus: 3, chargePlus: 3, timeOutFrom: 6, timeOutBy: 'kicker', invasion: 'd3', highKickInZone: false, getTheRef: 'bribe', staff: true },
+        injury: 'standard', apothecary: 'standard', argue: { from: 6, banOnOne: true },
+    },
+    // Sevens as the v1 app played it. Matches created before rulesets existed replay under it, so their stored
+    // action logs stay valid; new matches name 'bb7' or 'bb11'.
+    'bb7-v1': {
+        id: 'bb7-v1', name: 'Sevens', ...SEVENS_PITCH, wideMax: 2, losCentreOnly: false,
+        kickDistance: 'low2d6', throwIn: '2d6',
+        kickoff: { four: 'Solid Defence', fourPlus: 3, snapPlus: 1, chargePlus: 1, timeOutFrom: 4, timeOutBy: 'either', invasion: 'one', highKickInZone: false, getTheRef: 'reroll', staff: false },
+        injury: 'sevens', apothecary: 'reserves', argue: null,
+    },
 };
 /** The Sevens ruleset (kept for callers that only ever play Sevens). */
 export const BB7 = RULESETS.bb7;
+/** Classic (11-a-side) is the only ruleset on the big pitch. */
+export const isClassic = (s: HasRules) => rulesOf(s).id === 'bb11';
 
-/** Anything that knows its ruleset: a match state, a view, a setup. Old matches carry 'bb7'. */
+/** Anything that knows its ruleset: a match state, a view, a setup. A setup without one is a v1 Sevens match. */
 export type HasRules = { ruleset?: RulesetId };
-export const rulesOf = (s: HasRules): Ruleset => RULESETS[s.ruleset ?? 'bb7'] ?? BB7;
+export const rulesOf = (s: HasRules): Ruleset => RULESETS[s.ruleset ?? 'bb7-v1'] ?? RULESETS['bb7-v1'];
 
 export const sqEq = (a: Sq | null, b: Sq | null) => !!a && !!b && a.x === b.x && a.y === b.y;
 export const onPitch = (s: HasRules, q: Sq) => { const r = rulesOf(s); return q.x >= 0 && q.x < r.cols && q.y >= 0 && q.y < r.rows; };

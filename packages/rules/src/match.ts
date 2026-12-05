@@ -15,18 +15,29 @@ import { startToss } from './kickoff.js';
 import { resetDrive, startTurn } from './procedures.js';
 import { procFor, run } from './registry.js';
 import { roll, seedRng, type Ctx } from './rng.js';
-import type { Action, Awaiting, Coach, GameEvent, MatchState, Player, RulesetId, Sq } from './types.js';
+import type { Action, Awaiting, Coach, GameEvent, MatchState, Player, RulesetId, Sq, TeamInfo } from './types.js';
 
 export interface PlayerDef {
     name: string; position: string;
     ma: number; st: number; ag: number; pa: number | null; av: number;
     skills?: string[];
 }
-export interface TeamDef { name: string; rerolls: number; apothecary?: boolean; players: PlayerDef[] }
-export interface MatchSetup { seed: string; home: TeamDef; away: TeamDef; /** Default 'bb7' (Sevens). */ ruleset?: RulesetId }
+export interface TeamDef {
+    name: string; rerolls: number; apothecary?: boolean; players: PlayerDef[];
+    /** Staff for the kick-off table (Cheering Fans, Brilliant Coaching, Pitch Invasion). Default 0, 0, 1. */
+    cheerleaders?: number; assistantCoaches?: number; fanFactor?: number;
+}
+export interface MatchSetup { seed: string; home: TeamDef; away: TeamDef; /** 'bb7' Sevens, 'bb11' Classic; none = a v1 Sevens match ('bb7-v1'). */ ruleset?: RulesetId }
 export interface LoggedAction { coach: Coach; action: Action }
 
 export class IllegalAction extends Error {}
+
+const teamInfo = (d: TeamDef): TeamInfo => ({
+    name: d.name, rerolls: d.rerolls, apothecary: !!d.apothecary,
+    ...(d.cheerleaders ? { cheerleaders: d.cheerleaders } : {}),
+    ...(d.assistantCoaches ? { assistantCoaches: d.assistantCoaches } : {}),
+    ...(d.fanFactor !== undefined ? { fanFactor: d.fanFactor } : {}),
+});
 
 /** Test shortcut formation (`quickStart`): not a legal BB7 set-up — lines touch at the middle. */
 const FORMATION_HOME: Sq[] = [
@@ -62,12 +73,12 @@ export function newMatch(setup: MatchSetup, forced: number[] = [], opts: NewMatc
     const players: Record<string, Player> = {};
     for (const p of [...buildPlayers('home', setup.home, rulesOf(setup).rows), ...buildPlayers('away', setup.away, rulesOf(setup).rows)]) players[p.id] = p;
     const state: MatchState = {
-        v: 1, ruleset: setup.ruleset ?? 'bb7', rng: seedRng(setup.seed),
+        v: 1, ruleset: setup.ruleset ?? 'bb7-v1', rng: seedRng(setup.seed),
         half: 1, turn: { home: 0, away: 0 }, active: 'home', receivingFirst: 'home',
         score: { home: 0, away: 0 },
         teams: {
-            home: { name: setup.home.name, rerolls: setup.home.rerolls, apothecary: !!setup.home.apothecary },
-            away: { name: setup.away.name, rerolls: setup.away.rerolls, apothecary: !!setup.away.apothecary },
+            home: teamInfo(setup.home),
+            away: teamInfo(setup.away),
         },
         rerolls: { home: setup.home.rerolls, away: setup.away.rerolls },
         rerollUsed: { home: false, away: false },

@@ -2,7 +2,7 @@
 
 import { Kick, Setup, Toss } from './kickoff.js';
 import {
-    Activation, Apothecary, Block, Bounce, FollowUp, KnockDown, Pass, Possession, Push, Roll, Step, Ttm, Turn,
+    Activation, Apothecary, SentOff, Block, Bounce, FollowUp, KnockDown, Pass, Possession, Push, Roll, Step, Ttm, Turn,
     type Proc,
 } from './procedures.js';
 import type { Ctx } from './rng.js';
@@ -12,7 +12,7 @@ export const PROCS: { [K in Frame['kind']]: Proc<Extract<Frame, { kind: K }>> } 
     turn: Turn, activation: Activation, step: Step, roll: Roll, block: Block,
     push: Push, followUp: FollowUp, knockDown: KnockDown, bounce: Bounce,
     pass: Pass, possession: Possession, ttm: Ttm,
-    toss: Toss, setup: Setup, kick: Kick, apothecary: Apothecary,
+    toss: Toss, setup: Setup, kick: Kick, apothecary: Apothecary, sentOff: SentOff,
 };
 
 export function procFor(f: Frame): Proc<Frame> {

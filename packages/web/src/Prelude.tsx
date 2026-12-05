@@ -6,7 +6,7 @@
 import {
     rulesOf, inSetupZone, kickTargetOk, losRow, playerAt, setupErrors, sqEq, sqKey,
     type Action, type ActivationFrame, type Coach, type KickFrame, type MatchState, type Player,
-    type RollFrame, type SetupFrame, type Sq,
+    type Casualty, type RollFrame, type SetupFrame, type Sq,
 } from '@bb/rules';
 import type { ReactNode } from 'react';
 import type { Badge, Overlay } from './Pitch';
@@ -69,6 +69,8 @@ function Chip({ p, roster, colour, on, onClick, onDragStart }: { p: Player; rost
     );
 }
 
+const CAS: Record<Casualty, string> = { bh: 'Badly Hurt', sh: 'Seriously Hurt', si: 'Serious Injury', li: 'Lasting Injury', dead: 'Dead' };
+
 export function prelude(a: PreludeArgs): PreludeLayer | null {
     const { s, legal } = a;
     const top = s.stack[s.stack.length - 1];
@@ -102,14 +104,15 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
         if (!a.mine(c)) return { overlays, badges, onTap: () => {}, panel: <>{news}<Waiting s={s} coach={c} what="set up" /></> };
         const moves = legal.filter((x): x is Extract<Action, { t: 'setupMove' }> => x.t === 'setupMove');
         const sel = a.setupSel ? s.players[a.setupSel] : undefined;
-        if (f.mode !== 'quickSnap')
+        const oneStep = f.mode === 'quickSnap' || f.mode === 'alertDefence';
+        if (!oneStep)
             for (let x = 0; x < rulesOf(s).cols; x++) for (let y = 0; y < rulesOf(s).rows; y++)
                 if (inSetupZone(s, c, { x, y })) overlays.push({ at: { x, y }, kind: y === losRow(s, c) ? 'band1' : 'band3' });
         if (sel?.at) overlays.push({ at: sel.at, kind: 'sel' });
         const targets = sel ? moves.filter(m => m.player === sel.id && m.to).map(m => m.to!) : [];
-        for (const q of targets) overlays.push({ at: q, kind: f.mode === 'quickSnap' ? 'push' : 'reach' });
-        if (f.mode === 'quickSnap')
-            for (const id of new Set(moves.map(m => m.player))) { const p = s.players[id]!; if (p.at) badges.push({ at: p.at, text: f.moved.includes(id) ? 'Moved' : 'Snap', tone: 'gold' }); }
+        for (const q of targets) overlays.push({ at: q, kind: oneStep ? 'push' : 'reach' });
+        if (oneStep)
+            for (const id of new Set(moves.map(m => m.player))) { const p = s.players[id]!; if (p.at) badges.push({ at: p.at, text: f.moved.includes(id) ? 'Moved' : f.mode === 'alertDefence' ? 'Alert' : 'Snap', tone: 'gold' }); }
 
         const bench = Object.values(s.players).filter(p => p.team === c && !p.at && (p.state === 'reserve'));
         const errors = setupErrors(s, c);
@@ -142,12 +145,12 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
                 startDrag(e, id, { onDrop: dropTo, onActive: () => a.setSetupSel(id), onTap: at ? () => onTap(at) : undefined });
             },
         };
-        const title = f.mode === 'setup' ? 'Set up' : f.mode === 'solidDefence' ? 'Solid Defence' : 'Quick Snap!';
-        const hint = f.mode === 'quickSnap'
+        const title = f.mode === 'setup' ? 'Set up' : f.mode === 'solidDefence' ? 'Solid Defence' : f.mode === 'alertDefence' ? 'Alert Defence' : 'Quick Snap!';
+        const hint = oneStep
             ? `Move up to ${left} more player${left === 1 ? '' : 's'} one square each: drag a player, or tap him then a gold square.`
             : f.mode === 'solidDefence'
                 ? `Set up to ${left} more player${left === 1 ? '' : 's'} again — same rules as set-up.`
-                : 'Drag players from the bench onto your half (or tap one, then a square). Drop one on a team-mate to swap them. Three must stand on the line (brighter row).';
+                : `Drag players from the bench onto your half (or tap one, then a square). Drop one on a team-mate to swap them. Three must stand on the line (brighter row), between the wide zones; at most ${rulesOf(s).wideMax} in each wide zone.`;
         return {
             overlays, badges, onTap, drag,
             panel: (
@@ -157,17 +160,17 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
                         <div className="row spread"><div className="h">{teamName(s, c)} · {title}</div>
                             {f.mode === 'setup' && <button className="btn sec small" onClick={() => { a.act({ t: 'setupAuto' }); a.setSetupSel(null); }}>{s.kicker === f.coach ? 'Kicking formation' : 'Receiving formation'}</button>}</div>
                         <div className="sub">{hint}</div>
-                        {f.mode !== 'quickSnap' && (
+                        {!oneStep && (
                             <Bench empty={bench.length === 0}>{bench.map(p => (
                                 <Chip key={p.id} p={p} roster={a.rosters[c]} colour={a.colours[c]} on={a.setupSel === p.id}
                                       onClick={() => a.setSetupSel(a.setupSel === p.id ? null : p.id)}
                                       onDragStart={drag.can(p.id) ? e => drag.start(e, p.id) : undefined} />
                             ))}</Bench>
                         )}
-                        {sel?.at && f.mode !== 'quickSnap' && has(legal, { t: 'setupMove', player: sel.id, to: null }) && (
+                        {sel?.at && !oneStep && has(legal, { t: 'setupMove', player: sel.id, to: null }) && (
                             <button className="btn sec small" onClick={() => { a.act({ t: 'setupMove', player: sel.id, to: null }); a.setSetupSel(null); }}>Back to the bench: {sel.name}</button>
                         )}
-                        {f.mode !== 'quickSnap' && errors.length > 0 && <div className="warn">{errors.join(' ')}</div>}
+                        {!oneStep && errors.length > 0 && <div className="warn">{errors.join(' ')}</div>}
                         <button className="btn pri" disabled={!has(legal, { t: 'setupDone' })} onClick={() => { a.act({ t: 'setupDone' }); a.setSetupSel(null); }}>Done</button>
                     </div>
                 </>
@@ -243,10 +246,41 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
             panel: (
                 <div className="card prompt">
                     <div className="h">Summon the apothecary?</div>
-                    <div className="sub">{p.name} is {top.result === 'ko' ? "knocked out" : 'a casualty'}. The apothecary can patch him up once per game: he goes to the reserves instead.</div>
+                    <div className="sub">{p.name} is {top.result === 'ko' ? "knocked out" : `a casualty${p.casualty ? ` (${CAS[p.casualty]})` : ''}`}. The apothecary can patch him up once per game: {rulesOf(s).apothecary === 'reserves' ? 'he goes to the reserves instead.' : top.result === 'ko' ? 'he stays on the pitch, stunned.' : 'a second casualty roll, the better one kept; if only Badly Hurt, back to the reserves.'}</div>
                     <div className="btns two">
                         <button className="btn sec" onClick={() => a.act({ t: 'apothecary', use: false })}>Save it</button>
                         <button className="btn pri" onClick={() => a.act({ t: 'apothecary', use: true })}>Use apothecary</button>
+                    </div>
+                </div>
+            ),
+        };
+    }
+
+    // ── the referee: Argue the Call, then a Bribe ─────────────────────────
+    if (top.kind === 'sentOff') {
+        const p = s.players[top.playerId]!;
+        if (p.at) { overlays.push({ at: p.at, kind: 'target' }); badges.push({ at: p.at, text: 'Ref!', tone: 'red' }); }
+        if (!a.mine(p.team)) return { overlays, badges, onTap: () => {}, panel: <Waiting s={s} coach={p.team} what="deal with the referee" /> };
+        const A = rulesOf(s).argue;
+        const bribes = s.bribes?.[p.team] ?? 0;
+        return {
+            overlays, badges, onTap: () => {},
+            panel: top.phase === 'argue' ? (
+                <div className="card prompt">
+                    <div className="h">The referee saw the foul</div>
+                    <div className="sub">{p.name} is being sent off. Argue the call? On a {A && A.from === 6 ? '6' : `${A?.from ?? 5}+`} he stays (the turn still ends){A?.banOnOne ? '; on a 1 thy team may not argue again this game' : ''}.{bribes ? ` Thou hast ${bribes} bribe${bribes === 1 ? '' : 's'} to try after.` : ''}</div>
+                    <div className="btns two">
+                        <button className="btn sec" onClick={() => a.act({ t: 'argue', use: false })}>Accept it</button>
+                        <button className="btn pri" onClick={() => a.act({ t: 'argue', use: true })}>Argue the call</button>
+                    </div>
+                </div>
+            ) : (
+                <div className="card prompt">
+                    <div className="h">Bribe the referee?</div>
+                    <div className="sub">{p.name} is still off. A bribe works on a 2+: he stays and the turn goes on. On a 1 the ref keeps it. Thou hast {bribes}.</div>
+                    <div className="btns two">
+                        <button className="btn sec" onClick={() => a.act({ t: 'bribe', use: false })}>Keep the gold</button>
+                        <button className="btn pri" onClick={() => a.act({ t: 'bribe', use: true })}>Bribe him</button>
                     </div>
                 </div>
             ),

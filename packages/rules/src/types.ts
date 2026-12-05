@@ -35,7 +35,11 @@ export interface Player {
     /** Kick-off "Dodgy Snack": stats to restore when the drive ends. */
     restore?: { ma: number; av: number };
     playedThisDrive: boolean; // for Secret Weapon
+    /** How bad a casualty is: Badly Hurt, Seriously Hurt, Serious Injury, Lasting Injury, Dead. */
+    casualty?: Casualty;
 }
+
+export type Casualty = 'bh' | 'sh' | 'si' | 'li' | 'dead';
 
 export interface Ball { at: Sq | null; carrier: string | null }
 
@@ -129,7 +133,8 @@ export interface TtmFrame {
 }
 
 export interface TossFrame { kind: 'toss'; winner: Coach }
-export type SetupMode = 'setup' | 'solidDefence' | 'quickSnap';
+/** 'quickSnap' and 'alertDefence' move chosen players one square each; 'solidDefence' sets some up again. */
+export type SetupMode = 'setup' | 'solidDefence' | 'quickSnap' | 'alertDefence';
 export interface SetupFrame {
     kind: 'setup'; coach: Coach; mode: SetupMode;
     limit?: number;                      // solid defence / quick snap: how many players may move
@@ -137,23 +142,30 @@ export interface SetupFrame {
     origins?: Record<string, Sq | null>; // where each player started (quick snap: one square from here)
 }
 export type KickoffEvent =
-    | 'Get the Ref' | 'Time-Out' | 'Solid Defence' | 'High Kick' | 'Cheering Fans' | 'Brilliant Coaching'
+    | 'Get the Ref' | 'Time-Out' | 'Solid Defence' | 'Alert Defence' | 'High Kick' | 'Cheering Fans' | 'Brilliant Coaching'
     | 'Changing Weather' | 'Quick Snap' | 'Charge!' | 'Dodgy Snack' | 'Pitch Invasion';
 export interface KickFrame {
     kind: 'kick'; kicker: Coach;
     phase: 'aim' | 'event' | 'land' | 'highKick' | 'caught' | 'touchback';
     aim: Sq | null; spot: Sq | null; event: KickoffEvent | null; highKick: boolean;
 }
-export interface ApothecaryFrame { kind: 'apothecary'; playerId: string; result: 'ko' | 'cas' }
+export interface ApothecaryFrame {
+    kind: 'apothecary'; playerId: string; result: 'ko' | 'cas';
+    /** Where he went down (Classic: a patched-up KO is Stunned there), and whether the crowd did it. */
+    at?: Sq | null; crowd?: boolean;
+}
+/** A fouler the referee caught: Argue the Call, then perhaps a Bribe. He stays in his square until it is settled. */
+export interface SentOffFrame { kind: 'sentOff'; playerId: string; phase: 'argue' | 'bribe' }
 export type Frame =
     | TurnFrame | ActivationFrame | StepFrame | RollFrame | BlockFrame
     | PushFrame | FollowUpFrame | KnockDownFrame | BounceFrame
     | PassFrame | PossessionFrame | TtmFrame
-    | TossFrame | SetupFrame | KickFrame | ApothecaryFrame;
+    | TossFrame | SetupFrame | KickFrame | ApothecaryFrame | SentOffFrame;
 
-export interface TeamInfo { name: string; rerolls: number; apothecary: boolean }
+export interface TeamInfo { name: string; rerolls: number; apothecary: boolean; cheerleaders?: number; assistantCoaches?: number; fanFactor?: number }
 
-export type RulesetId = 'bb7' | 'bb11';
+/** 'bb7' Sevens, 'bb11' Classic, 'bb7-v1' Sevens as the v1 app played it (matches created before rulesets). */
+export type RulesetId = 'bb7' | 'bb11' | 'bb7-v1';
 
 export interface MatchState {
     v: 1;
@@ -184,6 +196,12 @@ export interface MatchState {
     weather: Weather | null;
     fansBonus: Coach | 'both' | null;  // Cheering Fans: +1 assist on that team's next block
     apothecaryUsed: Record<Coach, boolean>;
+    /** Brilliant Coaching re-rolls: lost at the end of the drive if unused (spent before the team's own). */
+    driveRerolls?: Record<Coach, number>;
+    /** Bribes in hand (Get the Ref). */
+    bribes?: Record<Coach, number>;
+    /** Classic: a team that rolled a 1 when arguing the call may not argue again this game. */
+    noArguing?: Record<Coach, boolean>;
     diver: string | null;              // Diving Tackle: lands in the vacated square once the dodger moves
 }
 
@@ -213,6 +231,8 @@ export type Action =
     | { t: 'divingTackle'; player: string | null }
     | { t: 'lashOut'; target: string }
     | { t: 'apothecary'; use: boolean }
+    | { t: 'argue'; use: boolean }
+    | { t: 'bribe'; use: boolean }
     | { t: 'stab'; target: string }
     | { t: 'vomit'; target: string }
     /** Either coach, at any moment before full time: the match ends and the other side wins. */
@@ -247,6 +267,9 @@ export type GameEvent =
     | { e: 'handoff'; player: string; to: string }
     | { e: 'foul'; player: string; target: string }
     | { e: 'sentOff'; player: string }
+    | { e: 'argue'; player: string; die: number; ok: boolean; banned: boolean }
+    | { e: 'bribe'; player: string; die: number; ok: boolean }
+    | { e: 'casualty'; player: string; result: Casualty; die?: number }
     | { e: 'alwaysHungry'; player: string; die: number; eatDie?: number; eaten?: boolean; missile: string }
     | { e: 'throwMate'; player: string; missile: string; to: Sq; die: number; target: number; result: 'superb' | 'subpar' | 'fumble' }
     | { e: 'crashLanding'; missile: string; onto: string }
@@ -259,7 +282,7 @@ export type GameEvent =
     | { e: 'trait'; player: string; trait: string; die: number; target: number; ok: boolean }
     | { e: 'lashOut'; player: string; target: string }
     | { e: 'skill'; player: string; skill: string; detail?: string }
-    | { e: 'apothecary'; player: string; result: 'ko' | 'cas' }
+    | { e: 'apothecary'; player: string; result: 'ko' | 'cas'; die?: number; now?: Casualty | 'stunned' | 'reserve' }
     | { e: 'regeneration'; player: string; die: number; ok: boolean }
     | { e: 'stab'; player: string; target: string }
     | { e: 'vomit'; player: string; target: string; die: number; ok: boolean }

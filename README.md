@@ -125,13 +125,17 @@ Feet, Sure Hands, Tackle, Thick Skull, Throw Team-Mate, Wrestle.
 
 Simplified for now: weather is shown but has no effect; the apothecary sends
 the player to the reserves; Bodyguard, Taunt, Unsteady and Defensive do
-nothing yet. Not yet: team special rules, arguing the call, bribes, inducements,
-Pro on block dice, leagues, push notifications.
+nothing yet. Not yet: team special rules, inducements (other than the Bribes
+from Get the Ref), Prayers to Nuffle, Pro on block dice, leagues, push notifications.
 
 ### Classic (11-a-side)
 
 Every match carries a ruleset (`state.ruleset`: `'bb7'` Sevens, `'bb11'`
-Classic; old matches are Sevens). The kernel reads the pitch from it
+Classic). Sevens follows Spike! Journal 22 and Classic the BB2025 rulebook
+(reference: bloodbowlbase.ru). A setup that names no ruleset is a match from
+before rulesets and replays as `'bb7-v1'`, the Sevens the v1 app played (two
+per wide zone, Solid Defence, a re-roll for Get the Ref, 2D6 throw-ins, no
+arguing), so stored action logs stay valid. The kernel reads the pitch from it
 (`rulesOf(state)` in `rules/src/board.ts`):
 
 | | Sevens | Classic |
@@ -140,12 +144,20 @@ Classic; old matches are Sevens). The kernel reads the pitch from it
 | Turns a half | 6 | 8 |
 | Players on the pitch | 7 | 11 |
 | Wide zones | 2 columns, ≤ 2 players each | 4 columns, ≤ 2 players each |
-| Line of scrimmage | rows 13 / 6 (6 rows apart), any 3 | rows 13 / 12 (the halfway line), 3 between the wide zones |
+| Line of scrimmage | rows 13 / 6 (No Man's Land between), 3 in the centre field | rows 13 / 12 (the halfway line), 3 in the centre field |
+| Wide zones | at most 1 player each | at most 2 players each |
+| Kick-off scatter | 2D6, keep the lower | D6 |
+| Kick-off table | 4 Alert Defence (D3+1 step one square); Quick Snap, Charge! D3+1; Time-out from turn 5; Pitch Invasion 1 player; High Kick not in No Man's Land | 4 Solid Defence (D3+3 set up again); Quick Snap, Charge! D3+3; Time-out from turn 6; Pitch Invasion D3 players |
+| Both tables | Get the Ref: a Bribe each; Cheering Fans + cheerleaders; Brilliant Coaching + assistant coaches, the re-roll lasts the drive; Pitch Invasion + Fan Factor | (same) |
+| Throw-in | D6+2 squares | 2D6 squares |
+| Injury | 2–7 stunned, 8–9 KO, 10 Badly Hurt, 11 Seriously Hurt, 12 Dead (Stunty: 2–6, 7–8, 9–10 BH, 11 SH, 12 Dead) | 2–7, 8–9, 10+ casualty → D16 Casualty Roll (Stunty 9 = Badly Hurt) |
+| Apothecary | the player goes to the reserves | KO: Stunned where he fell; casualty: a second roll, the better kept, Badly Hurt to the reserves |
+| Argue the Call | 5+ he stays (turnover anyway) | 6 he stays; a 1 bans arguing for the game |
+| Bribe (after arguing) | 2+: he stays, no turnover; a 1 loses it | (same) |
 
 Practice offers Sevens or Classic with five 11-a-side practice teams
 (`shared/src/teams/classic/`, 11–12 players, about 1,000,000 gp; the re-roll
 prices there are the BB2020 ones, check them against the Third Season book).
 Challenges in the lobby name their format. The team builder is still Sevens
-only. Passing ranges, the kick-off table and every other rule are the same in
-both. Phones show the Classic pitch upright to the full width; pinch or +/−
+only. Passing ranges and everything not in the table are the same in both. Phones show the Classic pitch upright to the full width; pinch or +/−
 to zoom. The turf comes from `tools/textures/gen.py` (`turf-*-11.webp`).

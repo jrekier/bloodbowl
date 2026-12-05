@@ -25,6 +25,7 @@ export interface Roster {
     key: string; name: string; race: string; colour: RGB; awayColour: RGB; rerolls: number; apothecary?: boolean; players: RosterPlayer[];
     /** The format the team is drafted for: 'bb7' Sevens (default) or 'bb11' Classic. */
     ruleset?: RulesetId;
+    cheerleaders?: number; assistantCoaches?: number; fanFactor?: number;
 }
 
 const load = (key: string, j: unknown): Roster => {
@@ -50,6 +51,7 @@ export const rostersFor = (ruleset: RulesetId) => (ruleset === 'bb11' ? CLASSIC_
 export function toTeamDef(r: Roster): TeamDef {
     return {
         name: r.name, rerolls: r.rerolls, apothecary: !!r.apothecary,
+        cheerleaders: r.cheerleaders ?? 0, assistantCoaches: r.assistantCoaches ?? 0, fanFactor: r.fanFactor ?? 1,
         players: r.players.map(p => ({
             name: p.name, position: p.pos, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa ?? null, av: p.av, skills: p.skills,
         })),

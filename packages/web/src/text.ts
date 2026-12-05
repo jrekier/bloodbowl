@@ -1,6 +1,6 @@
 // Turns kernel events into play-by-play lines.
 
-import type { BlockFace, GameEvent, MatchState, Sq } from '@bb/rules';
+import type { BlockFace, Casualty, GameEvent, MatchState, Sq } from '@bb/rules';
 
 export interface LogLine { text: string; kind?: 'turn' | 'bad' | 'good' | 'td' }
 
@@ -10,6 +10,8 @@ const FACE: Record<BlockFace, string> = {
 export const faceLabel = (f: BlockFace) => FACE[f];
 const needed = (target: number, mod: number) => `${Math.min(6, Math.max(2, target - mod))}+`;
 const TEST: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing', trait: 'Trait', pro: 'Pro' };
+
+const CAS: Record<Casualty, string> = { bh: 'Badly Hurt', sh: 'Seriously Hurt', si: 'Serious Injury', li: 'Lasting Injury', dead: 'Dead' };
 
 export function describe(ev: GameEvent, s: MatchState): LogLine | null {
     const n = (id: string) => s.players[id]?.name ?? id;
@@ -45,6 +47,13 @@ export function describe(ev: GameEvent, s: MatchState): LogLine | null {
         case 'handoff': return { text: `${n(ev.player)} hands off to ${n(ev.to)}.` };
         case 'foul': return { text: `${n(ev.player)} puts the boot into ${n(ev.target)}!` };
         case 'sentOff': return { text: `The referee saw that — ${n(ev.player)} is sent off!`, kind: 'bad' };
+        case 'argue': return ev.ok
+            ? { text: `${n(ev.player)} argues the call (${ev.die}) — the ref relents, he stays. The turn still ends.`, kind: 'good' }
+            : { text: `${n(ev.player)} argues the call (${ev.die}) — the ref won't hear it.${ev.banned ? ' No more arguing this game.' : ''}`, kind: 'bad' };
+        case 'bribe': return ev.ok
+            ? { text: `A purse changes hands (${ev.die}): the ref saw nothing. ${n(ev.player)} stays, no turnover.`, kind: 'good' }
+            : { text: `The ref pockets the bribe (${ev.die}) and sends ${n(ev.player)} off anyway.`, kind: 'bad' };
+        case 'casualty': return { text: `${n(ev.player)}: ${CAS[ev.result]}${ev.die ? ` (casualty roll ${ev.die})` : ''}.`, kind: 'bad' };
         case 'alwaysHungry': return { text: ev.eaten ? `${n(ev.player)} gets hungry… and EATS ${n(ev.missile)}!` : ev.eatDie ? `${n(ev.player)} gets hungry; ${n(ev.missile)} squirms free (fumble).` : `${n(ev.player)} resists a snack (${ev.die}).`, kind: ev.eaten || ev.eatDie ? 'bad' : undefined };
         case 'throwMate': return { text: `${n(ev.player)} throws ${n(ev.missile)} (${ev.target}+): rolled ${ev.die} — ${ev.result}.`, kind: ev.result === 'fumble' ? 'bad' : ev.result === 'superb' ? 'good' : undefined };
         case 'crashLanding': return { text: `${n(ev.missile)} crash-lands on ${n(ev.onto)}!`, kind: 'bad' };
@@ -58,7 +67,12 @@ export function describe(ev: GameEvent, s: MatchState): LogLine | null {
         case 'trait': return { text: `${n(ev.player)}: ${ev.trait} ${ev.target}+ — rolled ${ev.die}${ev.ok ? '' : ', reroll wasted'}.`, kind: ev.ok ? undefined : 'bad' };
         case 'lashOut': return { text: `${n(ev.player)} lashes out at ${n(ev.target)}!`, kind: 'bad' };
         case 'skill': return { text: `${n(ev.player)}: ${ev.skill}${ev.detail ? ` — ${ev.detail}` : ''}.` };
-        case 'apothecary': return { text: `The apothecary patches up ${n(ev.player)}.`, kind: 'good' };
+        case 'apothecary': return {
+            text: ev.now === 'stunned' ? `The apothecary patches up ${n(ev.player)}: stunned, but still on the pitch.`
+                : ev.now && ev.now !== 'reserve' ? `The apothecary does what he can${ev.die ? ` (${ev.die})` : ''}: ${n(ev.player)} is still ${CAS[ev.now].toLowerCase()}.`
+                : `The apothecary patches up ${n(ev.player)}${ev.die ? ` (${ev.die})` : ''}: back to the reserves.`,
+            kind: 'good',
+        };
         case 'regeneration': return { text: `${n(ev.player)} regenerates? ${ev.die} — ${ev.ok ? 'yes, back to the reserves' : 'no'}.`, kind: ev.ok ? 'good' : undefined };
         case 'stab': return { text: `${n(ev.player)} stabs ${n(ev.target)}!` };
         case 'vomit': return { text: `${n(ev.player)} vomits ${ev.ok ? `on ${n(ev.target)}` : 'on himself'} (${ev.die}).` };

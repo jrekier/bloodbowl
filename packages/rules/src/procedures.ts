@@ -17,7 +17,7 @@ import {
     other, type Action, type ActivationFrame, type ApothecaryFrame, type BlockFace, type BlockFrame, type BounceFrame,
     type Coach, type FollowUpFrame, type Frame, type KnockDownFrame, type MatchState, type OncePerTurn,
     type PassFrame, type Player, type PossessionFrame, type PushFrame, type RollFrame, type RollTest,
-    type Sq, type StepFrame, type TtmFrame, type TurnFrame,
+    type Sq, type StepFrame, type TtmFrame, type TurnFrame, type Casualty, type SentOffFrame,
 } from './types.js';
 
 export type StepResult = 'await' | 'go';
@@ -68,6 +68,7 @@ const teamRerollAvailable = (s: MatchState, team: Coach) =>
 /** Spend a team reroll for this player. Loner (4+) may waste it: returns whether the reroll happens. */
 function spendTeamReroll(s: MatchState, ctx: Ctx, p: Player): boolean {
     s.rerolls[p.team] -= 1;
+    if (s.driveRerolls?.[p.team]) s.driveRerolls[p.team] -= 1;     // the drive's Brilliant Coaching re-roll goes first
     s.rerollUsed[p.team] = true;
     ctx.events.push({ e: 'teamReroll', coach: p.team });
     if (!has(p, 'Loner')) return true;
@@ -143,6 +144,7 @@ function endTurn(s: MatchState, ctx: Ctx, f: TurnFrame) {
         s.half = 2;
         s.turn = { home: 0, away: 0 };
         s.rerolls = { home: s.teams.home.rerolls, away: s.teams.away.rerolls };
+        delete s.driveRerolls;
         ctx.events.push({ e: 'halfTime' });
         startDrive(s, ctx, s.receivingFirst);   // whoever received first kicks the second half
         return;
@@ -562,24 +564,47 @@ export function injuryResult(p: Player, total: number): 'stunned' | 'ko' | 'cas'
 }
 
 /**
- * Apply an injury result. Callers must already have popped their own frame:
- * this may push an apothecary prompt for the player's coach.
+ * How bad a casualty is. Sevens reads it off the injury roll (no Casualty Roll); Classic rolls a D16
+ * (a Stunty player's 9 is Badly Hurt without a roll).
  */
-function applyInjury(s: MatchState, ctx: Ctx, p: Player, r: 'stunned' | 'ko' | 'cas', crowd: boolean) {
+function casualtyFor(s: MatchState, ctx: Ctx, p: Player, total: number): { result: Casualty; die?: number } {
+    const stunty = has(p, 'Stunty');
+    if (rulesOf(s).injury === 'sevens') {
+        const base = stunty ? 9 : 10;
+        return { result: total <= base + (stunty ? 1 : 0) ? 'bh' : total === base + (stunty ? 2 : 1) ? 'sh' : 'dead' };
+    }
+    if (stunty && total === 9) return { result: 'bh' };
+    const die = roll(s, ctx, 16);
+    return { result: casualtyD16(die), die };
+}
+export const casualtyD16 = (d: number): Casualty => (d <= 8 ? 'bh' : d <= 10 ? 'sh' : d <= 12 ? 'si' : d <= 14 ? 'li' : 'dead');
+const CAS_ORDER: Casualty[] = ['bh', 'sh', 'si', 'li', 'dead'];
+
+/**
+ * Apply an injury result. Callers must already have popped their own frame:
+ * this may push an apothecary prompt for the player's coach. `total` is the injury roll (with modifiers).
+ */
+function applyInjury(s: MatchState, ctx: Ctx, p: Player, r: 'stunned' | 'ko' | 'cas', crowd: boolean, total = 10) {
     if (s.ball.carrier === p.id && r !== 'stunned') s.ball.carrier = null;
     if (r === 'stunned') {
         if (crowd) { p.at = null; p.state = 'reserve'; }
         else { p.state = 'stunned'; p.stunnedThisTurn = true; }
         return;
     }
+    const at = p.at ? { ...p.at } : null;
     p.at = null; p.state = r;
     if (r === 'cas' && has(p, 'Regeneration')) {
         const d = roll(s, ctx);
         ctx.events.push({ e: 'regeneration', player: p.id, die: d, ok: d >= 4 });
         if (d >= 4) { p.state = 'reserve'; return; }
     }
+    if (r === 'cas') {
+        const c = casualtyFor(s, ctx, p, total);
+        p.casualty = c.result;
+        ctx.events.push({ e: 'casualty', player: p.id, result: c.result, ...(c.die ? { die: c.die } : {}) });
+    }
     if (s.teams[p.team].apothecary && !s.apothecaryUsed[p.team])
-        pushFrame(s, { kind: 'apothecary', playerId: p.id, result: r });
+        pushFrame(s, { kind: 'apothecary', playerId: p.id, result: r, ...(rulesOf(s).apothecary === 'standard' ? { at, crowd } : {}) });
 }
 
 const Apothecary: Proc<ApothecaryFrame> = {
@@ -591,13 +616,35 @@ const Apothecary: Proc<ApothecaryFrame> = {
         popFrame(s, f);
         if (!a.use) return;
         s.apothecaryUsed[p.team] = true;
-        p.state = 'reserve';
-        ctx.events.push({ e: 'apothecary', player: p.id, result: f.result });
+        if (rulesOf(s).apothecary === 'reserves') {
+            // Sevens: patched up, back to the reserves.
+            p.state = 'reserve'; delete p.casualty;
+            ctx.events.push({ e: 'apothecary', player: p.id, result: f.result });
+            return;
+        }
+        if (f.result === 'ko') {
+            // Classic: a KO'd player is Stunned where he fell (the crowd's victims go to the reserves).
+            if (f.at && !f.crowd && !playerAt(s, f.at)) { p.at = { ...f.at }; p.state = 'stunned'; p.stunnedThisTurn = true; }
+            else p.state = 'reserve';
+            ctx.events.push({ e: 'apothecary', player: p.id, result: 'ko', now: p.state === 'stunned' ? 'stunned' : 'reserve' });
+            return;
+        }
+        // Classic casualty: a second Casualty Roll, the better of the two kept; Badly Hurt goes to the reserves.
+        let best = p.casualty ?? 'bh', die: number | undefined;
+        if (best !== 'bh') {
+            die = roll(s, ctx, 16);
+            const second = casualtyD16(die);
+            if (CAS_ORDER.indexOf(second) < CAS_ORDER.indexOf(best)) best = second;
+        }
+        p.casualty = best;
+        if (best === 'bh') { p.state = 'reserve'; delete p.casualty; }
+        ctx.events.push({ e: 'apothecary', player: p.id, result: 'cas', ...(die ? { die } : {}), now: best === 'bh' ? 'reserve' : best });
     },
 };
 
 /** Armour roll and, if broken, injury roll. Returns whether either pair was doubles (fouls). */
-function armourAndInjury(s: MatchState, ctx: Ctx, p: Player, opts: { bonus?: number; base?: number; crowd?: boolean } = {}): { doubles: boolean; result: 'stunned' | 'ko' | 'cas' | null } {
+type Hurt = { doubles: boolean; result: 'stunned' | 'ko' | 'cas' | null; total: number };
+function armourAndInjury(s: MatchState, ctx: Ctx, p: Player, opts: { bonus?: number; base?: number; crowd?: boolean } = {}): Hurt {
     let bonus = opts.bonus ?? 0;
     const base = opts.base ?? 0;
     const a1 = roll(s, ctx), a2 = roll(s, ctx);
@@ -606,12 +653,13 @@ function armourAndInjury(s: MatchState, ctx: Ctx, p: Player, opts: { bonus?: num
     const broken = a1 + a2 + base + armourBonus >= p.av;
     ctx.events.push({ e: 'armour', player: p.id, dice: [a1, a2], mod: base + armourBonus, broken });
     let doubles = a1 === a2;
-    if (!broken) return { doubles, result: null };
+    if (!broken) return { doubles, result: null, total: 0 };
     const i1 = roll(s, ctx), i2 = roll(s, ctx);
     doubles ||= i1 === i2;
-    const result = injuryResult(p, i1 + i2 + bonus);
+    const total = i1 + i2 + bonus;
+    const result = injuryResult(p, total);
     ctx.events.push({ e: 'injury', player: p.id, dice: [i1, i2], mod: bonus, result, ...(p.at ? { at: { ...p.at } } : {}) });
-    return { doubles, result };
+    return { doubles, result, total };
 }
 
 const KnockDown: Proc<KnockDownFrame> = {
@@ -627,31 +675,81 @@ const KnockDown: Proc<KnockDownFrame> = {
         if (hadBall) { s.ball.carrier = null; s.ball.at = square; }
         // +1 that may go on armour or injury: Mighty Blow on a block, Dirty Player on a foul.
         const bonus = by && has(by, f.foul ? 'Dirty Player' : 'Mighty Blow') ? 1 : 0;
-        const { doubles, result } = armourAndInjury(s, ctx, p, { bonus, base: f.armourMod ?? 0 });
+        const { doubles, result, total } = armourAndInjury(s, ctx, p, { bonus, base: f.armourMod ?? 0 });
         popFrame(s, f);
         if (p.team === s.active && !f.quiet && !f.foul) turnover(s, ctx, 'player knocked down');
         if (hadBall) pushFrame(s, { kind: 'bounce', from: square, phase: 'start', catcherId: null, throwIn: false });
         if (f.foul && doubles && by && by.at) {
-            // The referee spots it: the fouler is sent off and the turn ends.
-            const at = { ...by.at };
-            const carried = s.ball.carrier === by.id;
-            by.at = null; by.state = 'sentOff';
-            ctx.events.push({ e: 'sentOff', player: by.id });
-            turnover(s, ctx, 'the referee spotted the foul');
-            if (carried) { s.ball = { at, carrier: null }; pushFrame(s, { kind: 'bounce', from: at, phase: 'start', catcherId: null, throwIn: false }); }
+            // The referee spots it. v1: off he goes. Current rules: he may Argue the Call, then try a Bribe.
+            if (rulesOf(s).argue) pushFrame(s, { kind: 'sentOff', playerId: by.id, phase: 'argue' });
+            else sendOff(s, ctx, by);
         }
-        if (result) applyInjury(s, ctx, p, result, false);
+        if (result) applyInjury(s, ctx, p, result, false, total);
         return 'go';
     },
     legal: () => null,
     handle: () => {},
 };
 
+/** The fouler leaves the pitch and the turn ends (a ball he carried bounces from his square). */
+function sendOff(s: MatchState, ctx: Ctx, by: Player) {
+    const at = { ...by.at! };
+    const carried = s.ball.carrier === by.id;
+    by.at = null; by.state = 'sentOff';
+    ctx.events.push({ e: 'sentOff', player: by.id });
+    turnover(s, ctx, 'the referee spotted the foul');
+    if (carried) { s.ball = { at, carrier: null }; pushFrame(s, { kind: 'bounce', from: at, phase: 'start', catcherId: null, throwIn: false }); }
+}
+
+/**
+ * Argue the Call (D6: Sevens 5+, Classic 6, and in Classic a 1 stops the team arguing for the rest of the game):
+ * success keeps him on the pitch but the turn still ends. Then, if still sent off, a Bribe (D6 2+): he stays and
+ * there is no turnover; on a 1 the referee keeps the Bribe.
+ */
+const SentOff: Proc<SentOffFrame> = {
+    step(s, f, ctx) {
+        const p = P(s, f.playerId);
+        if (f.phase === 'argue' && s.noArguing?.[p.team]) f.phase = 'bribe';
+        if (f.phase === 'bribe' && !(s.bribes?.[p.team] ?? 0)) { popFrame(s, f); sendOff(s, ctx, p); return 'go'; }
+        return 'await';
+    },
+    legal(s, f) {
+        const p = P(s, f.playerId);
+        if (f.phase === 'argue') return { coach: p.team, actions: [{ t: 'argue', use: true }, { t: 'argue', use: false }] };
+        return { coach: p.team, actions: [{ t: 'bribe', use: true }, { t: 'bribe', use: false }] };
+    },
+    handle(s, f, a, ctx) {
+        const p = P(s, f.playerId);
+        const A = rulesOf(s).argue!;
+        if (a.t === 'argue') {
+            if (a.use) {
+                const d = roll(s, ctx);
+                const ok = d >= A.from, banned = A.banOnOne && d === 1;
+                if (banned) s.noArguing = { home: s.noArguing?.home ?? false, away: s.noArguing?.away ?? false, [p.team]: true };
+                ctx.events.push({ e: 'argue', player: p.id, die: d, ok, banned });
+                if (ok) { popFrame(s, f); turnover(s, ctx, 'the referee spotted the foul'); return; }
+            }
+            f.phase = 'bribe';
+            return;
+        }
+        if (a.t !== 'bribe') return;
+        popFrame(s, f);
+        if (a.use && (s.bribes?.[p.team] ?? 0) > 0) {
+            const d = roll(s, ctx);
+            const ok = d >= 2;
+            s.bribes![p.team] -= 1;                                    // spent either way (on a 1 the referee keeps it)
+            ctx.events.push({ e: 'bribe', player: p.id, die: d, ok });
+            if (ok) return;
+        }
+        sendOff(s, ctx, p);
+    },
+};
+
 // ── Ball: bounce, throw-in, catch ───────────────────────────────────────
 
 function throwInLanding(s: MatchState, ctx: Ctx, exit: Sq): Sq {
     // `exit` is the last on-pitch square. Throw towards the pitch: d6 picks
-    // one of three directions, 2d6 the distance; repeat if it leaves again.
+    // one of three directions, 2D6 the distance (Sevens D6+2); repeat if it leaves again.
     let from = exit;
     for (let guard = 0; guard < 20; guard++) {
         const inward: Sq =
@@ -661,7 +759,7 @@ function throwInLanding(s: MatchState, ctx: Ctx, exit: Sq): Sq {
         const d = roll(s, ctx);
         const dir = d <= 2 ? { x: inward.x - side.x, y: inward.y - side.y }
                   : d <= 4 ? inward : { x: inward.x + side.x, y: inward.y + side.y };
-        const dist = roll(s, ctx) + roll(s, ctx);
+        const dist = rulesOf(s).throwIn === 'd6+2' ? roll(s, ctx) + 2 : roll(s, ctx) + roll(s, ctx);
         let at = from;
         let out = false;
         for (let i = 0; i < dist; i++) {
@@ -746,14 +844,14 @@ const Bounce: Proc<BounceFrame> = {
 const FACES: BlockFace[] = ['ATT_DOWN', 'BOTH_DOWN', 'PUSH', 'PUSH', 'STUMBLE', 'POW'];
 
 /** Someone goes down where he stands without being knocked over (Stab, Vomit): drop the ball, maybe a turnover. */
-function hurtInPlace(s: MatchState, ctx: Ctx, p: Player, result: 'stunned' | 'ko' | 'cas' | null) {
+function hurtInPlace(s: MatchState, ctx: Ctx, p: Player, { result, total }: Hurt) {
     if (!result) return;
     const at = { ...p.at! };
     const hadBall = s.ball.carrier === p.id;
     if (hadBall) s.ball = { at, carrier: null };
     if (p.team === s.active) turnover(s, ctx, `${p.name} went down`);
     if (hadBall) pushFrame(s, { kind: 'bounce', from: at, phase: 'start', catcherId: null, throwIn: false });
-    applyInjury(s, ctx, p, result, false);
+    applyInjury(s, ctx, p, result, false, total);
 }
 
 const Block: Proc<BlockFrame> = {
@@ -777,7 +875,7 @@ const Block: Proc<BlockFrame> = {
                 if (f.stab) {
                     popFrame(s, f);
                     ctx.events.push({ e: 'stab', player: att.id, target: def.id });
-                    hurtInPlace(s, ctx, def, armourAndInjury(s, ctx, def).result);
+                    hurtInPlace(s, ctx, def, armourAndInjury(s, ctx, def));
                     return 'go';
                 }
                 if (f.vomit) {
@@ -785,7 +883,7 @@ const Block: Proc<BlockFrame> = {
                     const d = roll(s, ctx);
                     ctx.events.push({ e: 'vomit', player: att.id, target: def.id, die: d, ok: d >= 2 });
                     const victim = d >= 2 ? def : att;
-                    hurtInPlace(s, ctx, victim, armourAndInjury(s, ctx, victim).result);
+                    hurtInPlace(s, ctx, victim, armourAndInjury(s, ctx, victim));
                     return 'go';
                 }
                 let attSt: number | undefined;
@@ -937,7 +1035,7 @@ function finishPush(s: MatchState, ctx: Ctx, f: PushFrame) {
             s.ball.carrier = null; s.ball.at = from;
             pushFrame(s, { kind: 'bounce', from, phase: 'start', catcherId: null, throwIn: true });
         }
-        applyInjury(s, ctx, target, result, true);
+        applyInjury(s, ctx, target, result, true, i1 + i2);
         target.at = null;
         return;
     }
@@ -1191,7 +1289,7 @@ const Ttm: Proc<TtmFrame> = {
                     ctx.events.push({ e: 'injury', player: m.id, dice: [i1, i2], mod: 0, result, crowd: true });
                     if (f.hadBall) { s.ball = { at: sc.at, carrier: null }; pushFrame(s, { kind: 'bounce', from: sc.at, phase: 'start', catcherId: null, throwIn: true }); }
                     turnover(s, ctx, 'thrown into the crowd');
-                    applyInjury(s, ctx, m, result, true);
+                    applyInjury(s, ctx, m, result, true, i1 + i2);
                     m.at = null;
                     for (const id of crashed) pushFrame(s, { kind: 'knockDown', playerId: id, byId: null, phase: 'start', quiet: true });
                     return 'go';
@@ -1219,4 +1317,4 @@ const Ttm: Proc<TtmFrame> = {
     handle: () => {},
 };
 
-export { Turn, Activation, Step, Roll, Block, Push, FollowUp, KnockDown, Bounce, Pass, Possession, Ttm, Apothecary };
+export { Turn, Activation, Step, Roll, Block, Push, FollowUp, KnockDown, Bounce, Pass, Possession, Ttm, Apothecary, SentOff };

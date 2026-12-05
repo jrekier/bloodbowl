@@ -80,7 +80,7 @@ function createLinkMatch(req: CreateMatchRequest) {
     if (!home || !away) throw new Error('unknown team');
     const m: StoredMatch = {
         id: token(6), created: Date.now(), homeKey: home.key, awayKey: away.key, rosters: null, users: { home: null, away: null },
-        setup: { seed: token(12), home: toTeamDef(home), away: toTeamDef(away) },
+        setup: { seed: token(12), home: toTeamDef(home), away: toTeamDef(away), ruleset: home.ruleset ?? 'bb7' },
         tokens: { home: token(), away: token() },
     };
     store.createMatch(m);

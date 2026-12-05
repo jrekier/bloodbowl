@@ -94,6 +94,11 @@ export function startDrive(s: MatchState, ctx: Ctx, kicker: Coach) {
     s.kicker = kicker;
     s.ball = { at: null, carrier: null };
     s.fansBonus = null;
+    // Brilliant Coaching re-rolls last one drive (they are spent before the team's own).
+    if (s.driveRerolls) {
+        for (const c of ['home', 'away'] as Coach[]) s.rerolls[c] -= Math.min(s.driveRerolls[c], s.rerolls[c]);
+        delete s.driveRerolls;
+    }
     s.turnover = false;
     s.scoredBy = null;
     for (const p of Object.values(s.players)) {
@@ -139,7 +144,7 @@ export const Toss: Proc<TossFrame> = {
 
 function setupTargets(s: MatchState, f: SetupFrame, p: Player): (Sq | null)[] {
     const out: (Sq | null)[] = [];
-    if (f.mode === 'quickSnap') {
+    if (f.mode === 'quickSnap' || f.mode === 'alertDefence') {
         const o = f.origins?.[p.id];
         if (!o) return out;
         for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
@@ -164,7 +169,7 @@ function movable(s: MatchState, f: SetupFrame, p: Player): boolean {
     if (f.mode === 'setup') return p.state === 'reserve' || p.state === 'standing';
     const fresh = !f.moved.includes(p.id);
     if (fresh && f.moved.length >= (f.limit ?? 0)) return false;
-    if (f.mode === 'quickSnap') return !!p.at && p.state === 'standing';
+    if (f.mode === 'quickSnap' || f.mode === 'alertDefence') return !!p.at && p.state === 'standing';
     return p.state === 'reserve' || p.state === 'standing';
 }
 
@@ -177,7 +182,7 @@ export const Setup: Proc<SetupFrame> = {
             for (const to of setupTargets(s, f, p)) actions.push({ t: 'setupMove', player: p.id, to });
         }
         if (f.mode === 'setup') actions.push({ t: 'setupAuto' });
-        if (f.mode === 'quickSnap' || setupErrors(s, f.coach).length === 0) actions.push({ t: 'setupDone' });
+        if (f.mode === 'quickSnap' || f.mode === 'alertDefence' || setupErrors(s, f.coach).length === 0) actions.push({ t: 'setupDone' });
         return { coach: f.coach, actions };
     },
     handle(s, f, a, ctx) {
@@ -213,24 +218,48 @@ function randomOnPitch(s: MatchState, ctx: Ctx, c: Coach): Player | undefined {
 
 function applyEvent(s: MatchState, ctx: Ctx, f: KickFrame, ev: KickoffEvent, dice: [number, number]) {
     const kicker = f.kicker, receiver = other(kicker);
+    const K = rulesOf(s).kickoff;
+    const staff = (c: Coach, k: 'cheerleaders' | 'assistantCoaches' | 'fanFactor') => (K.staff ? s.teams[c][k] ?? (k === 'fanFactor' ? 1 : 0) : 0);
     let detail = '';
-    const contest = () => { const h = roll(s, ctx), a = roll(s, ctx); return { h, a, low: h === a ? (['home', 'away'] as Coach[]) : [h < a ? 'home' : 'away'] as Coach[], high: h === a ? (['home', 'away'] as Coach[]) : [h > a ? 'home' : 'away'] as Coach[] }; };
+    // Both coaches roll a D6 (plus staff, current rules): high and low sides, both on a tie.
+    const contest = (k?: 'cheerleaders' | 'assistantCoaches' | 'fanFactor') => {
+        const h = roll(s, ctx) + (k ? staff('home', k) : 0), a = roll(s, ctx) + (k ? staff('away', k) : 0);
+        return { h, a, low: h === a ? (['home', 'away'] as Coach[]) : [h < a ? 'home' : 'away'] as Coach[], high: h === a ? (['home', 'away'] as Coach[]) : [h > a ? 'home' : 'away'] as Coach[] };
+    };
+    const both = (cs: Coach[]) => (cs.length === 2 ? 'both teams' : s.teams[cs[0]!].name);
+    const oneStep = (coach: Coach, n: number, mode: 'quickSnap' | 'alertDefence') => {
+        const origins: Record<string, Sq | null> = {};
+        for (const p of teamPlayers(s, coach)) origins[p.id] = p.at ? { ...p.at } : null;
+        pushFrame(s, { kind: 'setup', coach, mode, limit: n, moved: [], origins });
+    };
     switch (ev) {
         case 'Get the Ref':
-            s.rerolls.home += 1; s.rerolls.away += 1;
-            detail = 'Each team gains a reroll.';
+            if (K.getTheRef === 'bribe') {
+                s.bribes = { home: (s.bribes?.home ?? 0) + 1, away: (s.bribes?.away ?? 0) + 1 };
+                detail = 'Each team gets a free Bribe for the rest of the game.';
+            } else {
+                s.rerolls.home += 1; s.rerolls.away += 1;
+                detail = 'Each team gains a reroll.';
+            }
             break;
         case 'Time-Out': {
-            const late = Math.max(s.turn.home, s.turn.away) >= 4;
+            const marker = K.timeOutBy === 'kicker' ? s.turn[kicker] : Math.max(s.turn.home, s.turn.away);
+            const late = marker >= K.timeOutFrom;
             const d = late ? -1 : 1;
             s.turn.home = Math.max(0, s.turn.home + d); s.turn.away = Math.max(0, s.turn.away + d);
             detail = late ? 'Late in the half: both teams gain a turn.' : 'Early squabble: both teams lose a turn.';
             break;
         }
         case 'Solid Defence': {
-            const n = d3(s, ctx) + 3;
+            const n = d3(s, ctx) + K.fourPlus;
             pushFrame(s, { kind: 'setup', coach: kicker, mode: 'solidDefence', limit: n, moved: [] });
             detail = `${s.teams[kicker].name} may set up ${n} players again.`;
+            break;
+        }
+        case 'Alert Defence': {
+            const n = d3(s, ctx) + K.fourPlus;
+            oneStep(kicker, n, 'alertDefence');
+            detail = `${s.teams[kicker].name} may move ${n} players one square.`;
             break;
         }
         case 'High Kick':
@@ -238,15 +267,18 @@ function applyEvent(s: MatchState, ctx: Ctx, f: KickFrame, ev: KickoffEvent, dic
             detail = `${s.teams[receiver].name} may move a player under the ball.`;
             break;
         case 'Cheering Fans': {
-            const c = contest();
+            const c = contest('cheerleaders');
             s.fansBonus = c.high.length === 2 ? 'both' : c.high[0]!;
-            detail = `Home ${c.h}, away ${c.a}: +1 assist on the next block for ${c.high.length === 2 ? 'both teams' : s.teams[c.high[0]!].name}.`;
+            detail = `Home ${c.h}, away ${c.a}: +1 assist on the next block for ${both(c.high)}.`;
             break;
         }
         case 'Brilliant Coaching': {
-            const c = contest();
-            for (const t of c.high) s.rerolls[t] += 1;
-            detail = `Home ${c.h}, away ${c.a}: an extra reroll for ${c.high.length === 2 ? 'both teams' : s.teams[c.high[0]!].name}.`;
+            const c = contest('assistantCoaches');
+            for (const t of c.high) {
+                s.rerolls[t] += 1;
+                if (K.staff) s.driveRerolls = { home: s.driveRerolls?.home ?? 0, away: s.driveRerolls?.away ?? 0, [t]: (s.driveRerolls?.[t] ?? 0) + 1 };
+            }
+            detail = `Home ${c.h}, away ${c.a}: an extra reroll ${K.staff ? 'for this drive ' : ''}for ${both(c.high)}.`;
             break;
         }
         case 'Changing Weather': {
@@ -261,15 +293,13 @@ function applyEvent(s: MatchState, ctx: Ctx, f: KickFrame, ev: KickoffEvent, dic
             break;
         }
         case 'Quick Snap': {
-            const n = d3(s, ctx) + 1;
-            const origins: Record<string, Sq | null> = {};
-            for (const p of teamPlayers(s, receiver)) origins[p.id] = p.at ? { ...p.at } : null;
-            pushFrame(s, { kind: 'setup', coach: receiver, mode: 'quickSnap', limit: n, moved: [], origins });
+            const n = d3(s, ctx) + K.snapPlus;
+            oneStep(receiver, n, 'quickSnap');
             detail = `${s.teams[receiver].name} may move ${n} players one square.`;
             break;
         }
         case 'Charge!': {
-            const n = d3(s, ctx) + 1;
+            const n = d3(s, ctx) + K.chargePlus;
             s.active = kicker;
             pushFrame(s, { kind: 'turn', coach: kicker, ended: false, charge: n });
             detail = `${s.teams[kicker].name} get a free Move or Blitz with ${n} players.`;
@@ -289,13 +319,17 @@ function applyEvent(s: MatchState, ctx: Ctx, f: KickFrame, ev: KickoffEvent, dic
             break;
         }
         case 'Pitch Invasion': {
-            const c = contest();
+            const c = contest('fanFactor');
             const parts: string[] = [];
             for (const t of c.low) {
-                const p = randomOnPitch(s, ctx, t);
-                if (!p) continue;
-                p.state = 'stunned'; p.stunnedThisTurn = true;
-                parts.push(`${p.name} is trampled by fans — stunned.`);
+                const n = K.invasion === 'd3' ? d3(s, ctx) : 1;
+                for (let i = 0; i < n; i++) {
+                    const p = randomOnPitch(s, ctx, t);
+                    if (!p) break;
+                    p.state = 'stunned'; p.stunnedThisTurn = true;
+                    if (s.ball.carrier === p.id) s.ball.carrier = null;
+                    parts.push(`${p.name} is trampled by fans — stunned.`);
+                }
             }
             detail = `Home ${c.h}, away ${c.a}. ${parts.join(' ')}`;
             break;
@@ -329,7 +363,8 @@ export const Kick: Proc<KickFrame> = {
                     return 'await';
                 }
                 s.ball = { at: { ...spot }, carrier: null };
-                if (f.highKick && !playerAt(s, spot) && teamPlayers(s, receiver).some(p => p.at && p.state === 'standing')) {
+                const highKickHere = !rulesOf(s).kickoff.highKickInZone || inSetupZone(s, receiver, spot);
+                if (f.highKick && highKickHere && !playerAt(s, spot) && teamPlayers(s, receiver).some(p => p.at && p.state === 'standing')) {
                     f.phase = 'highKick';
                     return 'await';
                 }
@@ -363,12 +398,13 @@ export const Kick: Proc<KickFrame> = {
     handle(s, f, a, ctx) {
         if (a.t === 'kick') {
             f.aim = a.to;
-            const dir = roll(s, ctx, 8), dist = Math.min(roll(s, ctx), roll(s, ctx));
+            const dir = roll(s, ctx, 8), dist = rulesOf(s).kickDistance === 'd6' ? roll(s, ctx) : Math.min(roll(s, ctx), roll(s, ctx));
             const v = DIRS[dir - 1]!;
             f.spot = { x: a.to.x + v.x * dist, y: a.to.y + v.y * dist };
             ctx.events.push({ e: 'kick', kicker: f.kicker, aim: a.to, spot: { ...f.spot }, dir, dist });
             const d1 = roll(s, ctx), d2 = roll(s, ctx);
             f.event = EVENTS[d1 + d2]!;
+            if (f.event === 'Solid Defence') f.event = rulesOf(s).kickoff.four;
             f.phase = 'event';
             applyEvent(s, ctx, f, f.event, [d1, d2]);
             return;

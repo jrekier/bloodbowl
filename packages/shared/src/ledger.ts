@@ -156,6 +156,7 @@ export function teamRoster(t: Team): Roster {
 export function teamDef(t: Team): TeamDef {
     return {
         name: t.name, rerolls: t.rerolls, apothecary: t.apothecary,
+        cheerleaders: t.cheerleaders, assistantCoaches: t.assistantCoaches, fanFactor: t.fans,
         players: t.players.map(p => ({ name: p.name, position: p.position, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...p.skills] })),
     };
 }

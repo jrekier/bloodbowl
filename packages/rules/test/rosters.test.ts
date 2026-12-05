@@ -121,3 +121,18 @@ describe('full Classic (11-a-side) games with the practice teams', () => {
             expect(total[e] ?? 0, e).toBeGreaterThan(0);
     });
 });
+
+describe('full Sevens games under the current rules (Spike! Journal 22)', () => {
+    const total: Record<string, number> = {};
+    TEAMS.forEach((h, i) => {
+        const a = TEAMS[(i + 2) % TEAMS.length]!;
+        it(`${h.name} v ${a.name}`, () => {
+            const seen = play(`sevens-${i}`, h, a, 'bb7');
+            for (const [k, v] of Object.entries(seen)) total[k] = (total[k] ?? 0) + v;
+        });
+    });
+    it('played through, with casualties named off the Sevens injury table', () => {
+        for (const e of ['toss', 'kick', 'kickoffEvent', 'touchdown', 'halfTime', 'gameOver', 'casualty'])
+            expect(total[e] ?? 0, e).toBeGreaterThan(0);
+    });
+});
