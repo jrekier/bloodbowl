@@ -9,7 +9,7 @@ import { go, link, usePath } from './nav';
 import { useOnline } from './online';
 import { Page, SignIn, TopBar } from './Shell';
 import { NewTeam, TeamPage, TeamsList, type TeamView } from './Teams';
-import { css, LOGOS, toTeamDef } from './kits';
+import { css, kitColours, LOGOS, toTeamDef } from './kits';
 
 export function App() {
     const path = usePath();
@@ -66,18 +66,21 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
     const [home, setHome] = useState<string | null>(null);
     const [away, setAway] = useState<string | null>(null);
     const h = options.find(o => o.id === home) ?? options[0]!;
-    const a = options.find(o => o.id === away && o.id !== h.id) ?? options.find(o => o.id !== h.id)!;
+    // the same team may play itself: the away side wears its away kit (kitColours) and is called "(away)"
+    const a = options.find(o => o.id === away) ?? options.find(o => o.id !== h.id) ?? h;
+    const mirror = a.id === h.id;
+    const awayName = mirror ? `${a.name} (away)` : a.name;
 
     const [vs, setVs] = useState<'both' | 'computer'>('computer');
     if (hs.game) return <Match hs={{ ...hs, quit: () => { hs.quit(); } }} seat={hs.game.ai ? (hs.game.ai === 'home' ? 'away' : 'home') : 'both'} />;
 
-    const picker = (label: string, value: Option, set: (k: string) => void, other: Option) => (
+    const picker = (label: string, value: Option, set: (k: string) => void, kit: (o: Option) => [number, number, number]) => (
         <section className="pick">
             <div className="pick-h">{label}</div>
             <div className="pick-grid">
                 {options.map(o => (
-                    <button key={o.id} className={`pick-team ${value.id === o.id ? 'on' : ''}`} disabled={o.id === other.id}
-                            style={value.id === o.id ? { borderColor: css(o.colour), boxShadow: `inset 0 3px 0 ${css(o.colour)}` } : undefined}
+                    <button key={o.id} className={`pick-team ${value.id === o.id ? 'on' : ''}`}
+                            style={value.id === o.id ? { borderColor: css(kit(o)), boxShadow: `inset 0 3px 0 ${css(kit(o))}` } : undefined}
                             onClick={() => set(o.id)}>
                         <img src={LOGOS[o.race]} alt="" />
                         <span className="pick-name">{o.name}</span>
@@ -101,9 +104,11 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
                         <button className={vs === 'computer' ? 'on' : ''} onClick={() => setVs('computer')}>Against the computer</button>
                         <button className={vs === 'both' ? 'on' : ''} onClick={() => setVs('both')}>Pass the device</button>
                     </div>
-                    {picker(vs === 'computer' ? 'Thy team' : 'Home', h, setHome, a)}
-                    {picker(vs === 'computer' ? 'The computer coaches' : 'Away', a, setAway, h)}
-                    <button className="btn pri wide" onClick={() => hs.start(h.roster, a.roster, { home: h.def ?? toTeamDef(h.roster), away: a.def ?? toTeamDef(a.roster) }, vs === 'computer' ? 'away' : null, format)}>Kick off</button>
+                    {picker(vs === 'computer' ? 'Thy team' : 'Home', h, setHome, o => o.colour)}
+                    {picker(vs === 'computer' ? 'The computer coaches' : 'Away', a, setAway, o => kitColours(h.roster, o.roster).away)}
+                    {mirror && <p className="fine">A mirror match: the away side wears its away kit.</p>}
+                    <button className="btn pri wide" onClick={() => hs.start(h.roster, { ...a.roster, name: awayName },
+                        { home: h.def ?? toTeamDef(h.roster), away: { ...(a.def ?? toTeamDef(a.roster)), name: awayName } }, vs === 'computer' ? 'away' : null, format)}>Kick off</button>
                     {format === 'bb11' && [h, a].some(o => o.roster.players.length < 11) && <p className="fine">A team with fewer than 11 players fields all it has.</p>}
                     {!me && <p className="fine">Sign in to play friends online, from the lobby. <a {...link('/')}>Sign in</a></p>}
                 </div>
