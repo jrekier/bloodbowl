@@ -14,7 +14,7 @@ import {
     type RollFrame, type Sq,
 } from '@bb/rules';
 import { blockOdds, faceValue } from './odds.js';
-import { playbookFor, roleScore, type Playbook, type Style } from './playbook.js';
+import { playbookFor, type Playbook, type Style } from './playbook.js';
 
 type Goal =
     | { kind: 'move'; to: Sq; why: string }
@@ -43,7 +43,7 @@ export class Bot {
     private r: number;
 
     private pb: Playbook | null = null;
-    private setupMoves = 0;
+    private formed = false;
 
     constructor(readonly me: Coach, seed = 1, private overrides: Parameters<typeof playbookFor>[2] = {}) { this.r = (seed >>> 0) || 1; }
 
@@ -274,45 +274,13 @@ export class Bot {
         return by('endTurn')[0] ?? this.fallback(acts, by);
     }
 
-    /** Place the team in the playbook's formation (attack when receiving, defence when kicking), then done. */
+    /** Set up in the kernel's default formation (the same Kicking / Receiving formation a coach gets from the button), then done. */
     private setup(s: MatchState, f: Extract<MatchState['stack'][number], { kind: 'setup' }>, acts: Action[], by: <T extends Action['t']>(t: T) => Act<T>[]): Action {
         const done = by('setupDone')[0];
-        if (f.mode !== 'setup') return done ?? acts[0]!;            // Solid Defence / Quick Snap: stand pat
-        const want = this.formation(s);
-        if (!want || this.setupMoves > 40) { this.setupMoves = 0; return done ?? by('setupAuto')[0] ?? acts[0]!; }
-        // bench whoever isn't in the plan, then put each planned player on his square
-        for (const p of Object.values(s.players)) {
-            if (p.team !== this.me || !p.at || want.has(p.id)) continue;
-            const a = acts.find(x => x.t === 'setupMove' && x.player === p.id && x.to === null);
-            if (a) { this.setupMoves++; return a; }
-        }
-        for (const [id, to] of want) {
-            if (sqEq(s.players[id]!.at, to)) continue;
-            const a = acts.find(x => x.t === 'setupMove' && x.player === id && x.to && sqEq(x.to, to));
-            if (a) { this.setupMoves++; return a; }
-        }
-        this.setupMoves = 0;
+        if (f.mode !== 'setup') return done ?? acts[0]!;            // Solid / Alert Defence, Quick Snap: stand pat
+        if (!this.formed) { this.formed = true; return by('setupAuto')[0] ?? done ?? acts[0]!; }
+        this.formed = false;
         return done ?? by('setupAuto')[0] ?? acts[0]!;
-    }
-
-    /** Who stands where: the formation's slots filled greedily, the line first, by how well each player suits the role. */
-    private formation(s: MatchState): Map<string, Sq> | null {
-        if (rulesOf(s).id === 'bb11') return null;              // Classic: the kernel's role-aware default formation
-        const receiving = s.kicker !== this.me;
-        const slots = receiving ? this.pb!.attack : this.pb!.defence;
-        const pool = Object.values(s.players).filter(p => p.team === this.me && p.state !== 'ko' && p.state !== 'cas' && p.state !== 'sentOff');
-        if (pool.length < 3) return null;
-        const los = this.me === 'home' ? 13 : 6, back = this.me === 'home' ? 1 : -1;
-        const order = [...slots].sort((a, b) => (a.role === 'line' ? 0 : a.role === 'handler' ? 1 : 2) - (b.role === 'line' ? 0 : b.role === 'handler' ? 1 : 2));
-        const used = new Set<string>();
-        const out = new Map<string, Sq>();
-        for (const slot of order.slice(0, Math.min(7, pool.length))) {
-            const cand = pool.filter(p => !used.has(p.id)).sort((a, b) => roleScore(b, slot.role) - roleScore(a, slot.role))[0];
-            if (!cand) break;
-            used.add(cand.id);
-            out.set(cand.id, { x: slot.x, y: los + back * slot.d });
-        }
-        return out;
     }
 
     /** A foul on a man on the ground, if the odds of hurting him beat the odds of being sent off. */

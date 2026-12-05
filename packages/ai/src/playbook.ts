@@ -1,6 +1,6 @@
 // Playbooks: how a team likes to play. A playbook is a handful of numbers (how
 // much risk to take, how keen to blitz, cage or spread, how many receivers, how
-// dirty) plus formations for attack and defence. The bot reads a team's make-up
+// dirty). Formations come from the rules kernel's defaults. The bot reads a team's make-up
 // (strength, speed, Block, Dodge, big guys) to pick one, then adjusts it for the
 // opponent. The numbers are meant to be tuned by self-play (test/tune.ts).
 
@@ -35,10 +35,7 @@ export interface Style {
     foulAppetite: number;
 }
 
-export type Role = 'line' | 'wide' | 'mid' | 'handler' | 'safety' | 'receiver';
-/** x across the pitch, d rows back from our line of scrimmage (0 = on the line). */
-export interface Slot { x: number; d: number; role: Role }
-export interface Playbook { name: 'Bash' | 'Agile' | 'Balanced'; style: Style; attack: Slot[]; defence: Slot[] }
+export interface Playbook { name: 'Bash' | 'Agile' | 'Balanced'; style: Style }
 
 const BALANCED: Style = {
     scoreMin: 0.7, handoffMin: 0.5, passScoreMin: 0.45, passForwardMin: 0.55, safeAttDown: 0.06, safeDefDown: 0.3,
@@ -46,29 +43,19 @@ const BALANCED: Style = {
     receivers: 2, cageWeight: 1, foulAppetite: 0.2,
 };
 
-const L = (x: number): Slot => ({ x, d: 0, role: 'line' });
-
 export const PLAYBOOKS: Record<Playbook['name'], Playbook> = {
     Bash: {
         name: 'Bash',
         style: { ...BALANCED, blitzMin: 1.1, riskyMargin: 0, safeAttDown: 0.08, receivers: 1, cageWeight: 1.5, foulAppetite: 0.3, passForwardMin: 0.7 },
-        // a wall in the middle, a tight pocket behind it
-        attack: [L(4), L(5), L(6), { x: 3, d: 1, role: 'mid' }, { x: 7, d: 1, role: 'mid' }, { x: 5, d: 2, role: 'mid' }, { x: 5, d: 5, role: 'handler' }],
-        defence: [L(4), L(5), L(6), { x: 2, d: 1, role: 'mid' }, { x: 8, d: 1, role: 'mid' }, { x: 5, d: 2, role: 'mid' }, { x: 5, d: 5, role: 'safety' }],
     },
     Agile: {
         name: 'Agile',
         style: { ...BALANCED, blitzMin: 1.4, riskyMargin: 0.15, safeAttDown: 0.04, contactAvoid: 1, receivers: 2, cageWeight: 0.6, foulAppetite: 0.1, passForwardMin: 0.5, handoffMin: 0.45 },
-        // spread wide, receivers in the wide zones, the ball handler deep
-        attack: [L(4), L(5), L(6), { x: 1, d: 3, role: 'receiver' }, { x: 9, d: 3, role: 'receiver' }, { x: 5, d: 2, role: 'mid' }, { x: 5, d: 5, role: 'handler' }],
-        defence: [L(3), L(5), L(7), { x: 1, d: 2, role: 'wide' }, { x: 9, d: 2, role: 'wide' }, { x: 5, d: 2, role: 'mid' }, { x: 5, d: 5, role: 'safety' }],
     },
     Balanced: {
         name: 'Balanced',
         // self-play tuned (test/tune.ts, confirmed on fresh seeds): support players take no risky routes, go for the line only on 80%+, no fouls
         style: { ...BALANCED, supportSafe: 1, scoreMin: 0.8, foulAppetite: 0 },
-        attack: [L(3), L(5), L(7), { x: 2, d: 2, role: 'wide' }, { x: 8, d: 2, role: 'wide' }, { x: 5, d: 2, role: 'mid' }, { x: 5, d: 5, role: 'handler' }],
-        defence: [L(3), L(5), L(7), { x: 1, d: 2, role: 'wide' }, { x: 9, d: 2, role: 'wide' }, { x: 5, d: 2, role: 'mid' }, { x: 5, d: 4, role: 'safety' }],
     },
 };
 
@@ -105,17 +92,4 @@ export function playbookFor(s: MatchState, me: Coach, overrides: Partial<Record<
         style.receivers = Math.max(1, style.receivers - 1);
     }
     return { ...base, style };
-}
-
-/** How well a player suits a role in a formation. */
-export function roleScore(p: Player, role: Role): number {
-    const sk = (k: string) => (has(p, k) ? 1 : 0);
-    const ag = 7 - p.ag, pa = p.pa ? 7 - p.pa : 0;
-    switch (role) {
-        case 'line': return p.st * 3 + sk('Block') * 2 + sk('Stand Firm') + sk('Guard') + (12 - p.av) * -0.3 - sk('Catch') * 3 - p.ma * 0.2 - sk('Sure Hands') * 2;
-        case 'wide': case 'receiver': return p.ma * 1.5 + sk('Catch') * 3 + sk('Dodge') + ag - p.st * 0.3;
-        case 'handler': return sk('Sure Hands') * 3 + ag * 1.5 + pa + sk('Pass') * 2 - (p.st >= 5 ? 5 : 0) - sk('No Ball') * 20;
-        case 'safety': return p.ma + ag + sk('Tackle') + sk('Block') - (p.st >= 5 ? 3 : 0);
-        case 'mid': return p.st + p.ma * 0.5 + sk('Block') + sk('Tackle') * 0.5;
-    }
 }
