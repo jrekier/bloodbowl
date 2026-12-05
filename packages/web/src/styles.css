@@ -81,8 +81,8 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .pitch-area { flex: 1; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 6px 8px; }
 .phone .pitch-area { display: block; overflow-y: auto; padding: 4px 8px 10px; }
 .phone .pitch { margin: 0 auto; }
-.phone .panel { flex: none; max-height: 46dvh; overflow: auto; border-radius: 4px 4px 0 0; padding: 16px 16px calc(14px + env(safe-area-inset-bottom));
-                display: flex; flex-direction: column; gap: 10px; box-shadow: 0 -6px 18px rgba(0,0,0,.55), inset 0 0 30px rgba(110,65,20,.35);
+.phone .panel { flex: none; max-height: 36dvh; overflow: auto; border-radius: 4px 4px 0 0; padding: 10px 12px calc(8px + env(safe-area-inset-bottom));
+                display: flex; flex-direction: column; gap: 8px; box-shadow: 0 -6px 18px rgba(0,0,0,.55), inset 0 0 30px rgba(110,65,20,.35);
                 border-top: 3px double var(--ink3); }
 .desktop { padding: 16px 24px 12px; gap: 14px; }
 .desktop .match-body { gap: 22px; }
@@ -192,8 +192,34 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--ink2); }
 .sw { display: inline-block; width: 13px; height: 13px; border-radius: 2px; vertical-align: -2px; margin-right: 6px; background: #456F2C; }
 .sw.reach { box-shadow: inset 0 0 0 20px rgba(255,244,214,.3); } .sw.marked { box-shadow: inset 0 0 0 2px #D2281E; } .sw.rush { outline: 1.5px dashed rgba(255,244,214,.8); outline-offset: -3px; }
-.endturn { width: 100%; }
-.recent { text-align: left; border: 0; background: rgba(90,60,30,.10); border-radius: 4px; padding: 8px 10px; font-size: 13px; line-height: 1.45; color: var(--ink2); }
+.foot { display: flex; gap: 8px; align-items: stretch; }
+.foot .endturn { flex: none; }
+.recent { flex: 1; min-width: 0; text-align: left; border: 0; background: rgba(90,60,30,.10); border-radius: 4px; padding: 6px 10px; font-size: 13px; line-height: 1.4; color: var(--ink2);
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hint1 { font-size: 13px; line-height: 1.35; color: var(--ink2); }
+.hint1 b { color: var(--ink); }
+/* phone: the player in one line; tap for the full card */
+.pcard.mini { flex-direction: row; align-items: center; gap: 10px; width: 100%; padding: 0; border: 0; background: none; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.pcard.mini .pcard-sprite { width: 32px; height: 36px; }
+.pcard.mini .pcard-sprite img { height: 26px; }
+.pcard.mini .pcard-name { flex: 1; min-width: 0; }
+.pcard.mini .title { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard.mini .title .sub { font-family: var(--ui); font-size: 13px; font-style: italic; }
+.pcard.mini .line { font-size: 13px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard.mini .more { color: var(--ink3); font-size: 14px; }
+.phone .card { gap: 8px; }
+.phone .panel .h { font-size: 20px; }
+.phone .odds { padding: 6px 10px; gap: 10px; }
+.phone .odds b { font-size: 22px; }
+.phone .panel .btns .btn:not(.small) { height: 40px; }
+.phone .bug-info { flex-wrap: nowrap; gap: 8px; white-space: nowrap; }
+.phone .bug-info .to-play { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.plan-mini { gap: 6px !important; }
+.plan-mini .h .sub { font-family: var(--ui); font-size: 14px; font-style: italic; }
+.plan-mini .pm-odds b { font-family: var(--display); font-weight: 400; font-size: 22px; color: var(--ink); }
+.plan-mini .pm-odds .gold { color: var(--rubric); font-size: 14px; font-weight: 700; }
+.plan-mini .pm-rolls { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plan-mini .btns .btn { height: 38px; }
 
 .pcard { display: flex; flex-direction: column; gap: 10px; }
 .pcard-head { display: flex; align-items: center; gap: 12px; }

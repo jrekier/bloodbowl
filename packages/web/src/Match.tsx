@@ -572,11 +572,11 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, canEnd, leave, who 
                 {side('away')}
             </div>
             <div className="bug-info">
-                <span><b>{s.turn[s.active] ? `Turn ${s.turn[s.active]}` : 'Kick-off'}</b> · Half {s.half}</span>
-                <span className="pips">{pips.map((p, i) => <span key={i} className={`pip ${p}`} />)}</span>
+                <span><b>{s.turn[s.active] ? `Turn ${s.turn[s.active]}` : 'Kick-off'}</b> · {desktop ? `Half ${s.half}` : `H${s.half}`}</span>
+                {desktop && <span className="pips">{pips.map((p, i) => <span key={i} className={`pip ${p}`} />)}</span>}
                 {s.status === 'over'
                     ? <span className="to-play">Full time</span>
-                    : <span className="to-play"><span className="dot-team" style={{ background: css(colours[who]) }} />{s.teams[who].name} to play</span>}
+                    : <span className="to-play"><span className="dot-team" style={{ background: css(colours[who]) }} />{s.teams[who].name}{desktop ? ' to play' : ''}</span>}
                 {s.weather && desktop && <span>{s.weather}</span>}
                 {!desktop && <span className="rr">RR {s.rerolls.home}·{s.rerolls.away}</span>}
                 {desktop && canEnd && <button className="btn sec small" onClick={onEndTurn}>End turn <kbd>E</kbd></button>}
@@ -586,12 +586,27 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, canEnd, leave, who 
     );
 }
 
-function PlayerCard({ p, roster, colour, compact, acting }: { p: Player; roster: Roster; colour: [number, number, number]; compact?: boolean; acting?: boolean }) {
+function PlayerCard({ p, roster, colour, compact, acting, phone }: { p: Player; roster: Roster; colour: [number, number, number]; compact?: boolean; acting?: boolean; phone?: boolean }) {
+    const [open, setOpen] = useState(false);
     const r = rosterPlayer(roster, p);
     const url = r ? spriteUrl(r.sprite, colour) : undefined;
     const st = p.state === 'standing' ? null : p.state === 'prone' ? 'Prone' : p.state === 'stunned' ? 'Stunned' : p.state.toUpperCase();
+    if (phone && !open) {
+        // One line: who he is, his numbers, his skills (cut short). Tap for the full card.
+        const ma = acting ? `MA ${Math.max(0, p.ma - p.moveUsed)}/${p.ma}` : `MA ${p.ma}`;
+        return (
+            <button className="pcard mini" onClick={() => setOpen(true)} aria-label={`${p.name}: show stats and skills`}>
+                <div className="pcard-sprite" style={{ background: css(colour) }}>{url && <img className="px" src={url} alt="" />}</div>
+                <div className="pcard-name">
+                    <div className="title">{p.name}<span className="sub"> · {p.position}{st ? ` · ${st}` : ''}{p.acted && !acting ? ' · acted' : ''}</span></div>
+                    <div className="line">{ma} · ST {p.st} · AG {p.ag}+ · PA {p.pa ? `${p.pa}+` : '–'} · AV {p.av}+{p.skills.length ? <i> · {p.skills.join(', ')}</i> : null}</div>
+                </div>
+                <span className="more">▾</span>
+            </button>
+        );
+    }
     return (
-        <div className="pcard">
+        <div className="pcard" onClick={phone ? () => setOpen(false) : undefined}>
             <div className="pcard-head">
                 <div className="pcard-sprite" style={{ background: css(colour) }}>{url && <img className="px" src={url} alt="" />}</div>
                 <div className="pcard-name">
@@ -619,10 +634,13 @@ function PanelContent(props: {
     const teamName = (c: Coach) => s.teams[c].name;
     const n = (id: string) => s.players[id]?.name ?? id;
     const has = (pred: (a: Action) => boolean) => legal.some(pred);
+    const canEnd = top?.kind === 'turn' || top?.kind === 'activation';
+    const last = props.lines[props.lines.length - 1];
     const recent = !desktop && (
-        <button className="recent" onClick={props.onShowLog}>
-            {props.lines.slice(-2).map((l, i) => <div key={i} className={l.kind ?? ''}>{l.text}</div>)}
-        </button>
+        <div className="foot">
+            <button className="recent" onClick={props.onShowLog} aria-label="Open the match log">{last && <span className={last.kind ?? ''}>{last.text}</span>}</button>
+            {canEnd && <button className="btn sec small endturn" onClick={props.onEndTurn}>End turn</button>}
+        </div>
     );
 
     if (s.status === 'over') return <div className="card"><div className="h">Full time!</div></div>;
@@ -742,7 +760,26 @@ function PanelContent(props: {
     }
 
     const actingNow = !!selP && activation?.playerId === selP.id;
-    const playerCard = selP && <PlayerCard p={selP} roster={rosters[selP.team]} colour={colours[selP.team]} compact={!desktop && actingNow} acting={actingNow} />;
+    const playerCard = selP && <PlayerCard key={selP.id} p={selP} roster={rosters[selP.team]} colour={colours[selP.team]} acting={actingNow} phone={!desktop} />;
+
+    if (plan && !desktop) {
+        const o = plan.option;
+        const rolls = o?.rolls ?? [];
+        const then = plan.targetId ? ` → ${({ Blitz: 'block', Foul: 'foul', 'Hand-off': 'hand off to' } as Record<string, string>)[plan.label] ?? ''} ${n(plan.targetId)}` : '';
+        return (
+            <div className="card plan-mini">
+                <div className="row spread">
+                    <div className="h">{plan.label} · {plan.path.length} sq<span className="sub">{then}</span></div>
+                    <div className="pm-odds"><b>{pct(o?.p ?? 1)}</b>{o && o.pReroll > o.p + 1e-9 && <span className="gold"> / {pct(o.pReroll)} RR</span>}</div>
+                </div>
+                <div className="sub pm-rolls">{rolls.length ? `${rolls.map(r => `${ROLL_NAME[r.test]} ${neededLabel(r.target, r.mod)}`).join(', ')} · a fail ends your turn` : 'Safe: nothing to roll.'}</div>
+                <div className="btns plan">
+                    <button className="btn sec small" onClick={props.onClear}>Clear</button>
+                    <button className="btn pri small" onClick={props.onGo}>Go</button>
+                </div>
+            </div>
+        );
+    }
 
     if (plan) {
         const o = plan.option;
@@ -764,7 +801,6 @@ function PanelContent(props: {
                         <button className="btn sec" onClick={props.onClear}>Clear{desktop && <kbd>Esc</kbd>}</button>
                         <button className="btn pri" onClick={props.onGo}>Go{desktop && <kbd>Enter</kbd>}</button>
                     </div>
-                    {!desktop && <div className="note">Tap the gold square again to go</div>}
                 </div>
                 {recent}
             </>
@@ -781,7 +817,10 @@ function PanelContent(props: {
                     {acting && <div className="row spread"><span className="sub">{({ blitz: activation!.blockDone ? 'Blitzing — block done, keep moving' : 'Blitzing — tap any opponent to run in and block', block: 'Blocking — tap an adjacent opponent', move: 'Moving', pass: 'Passing', handoff: 'Handing off', foul: 'Fouling', ttm: 'Throwing a team-mate' } as Record<string, string>)[activation!.as]}</span>
                         <button className="btn sec small" onClick={() => onAct({ t: 'endActivation' })}>End action</button></div>}
                     {acting && props.extra}
-                    {!acting && yours && !selP.acted && <div className="hints">
+                    {!acting && yours && !selP.acted && !desktop && <div className="hint1">{selP.state === 'prone'
+                        ? <><b>Tap a square</b> to move, or <b>tap him again</b> → Stand up.</>
+                        : <><b>Tap a square</b> to move · <b>tap him again</b> for Block, Blitz…</>}</div>}
+                    {!acting && yours && !selP.acted && desktop && <div className="hints">
                         <div><b>Tap a square</b> to plan a move.</div>
                         <div><b>Tap an opponent</b> next to him to block.</div>
                         {selP.state === 'prone'
@@ -790,7 +829,6 @@ function PanelContent(props: {
                     </div>}
                 </div>
                 {recent}
-                {!desktop && (top?.kind === 'turn' || top?.kind === 'activation') && <button className="btn sec endturn" onClick={props.onEndTurn}>End turn</button>}
             </>
         );
     }
@@ -806,7 +844,6 @@ function PanelContent(props: {
                 </div>
             </div>
             {recent}
-            {!desktop && top?.kind === 'turn' && <button className="btn sec endturn" onClick={props.onEndTurn}>End turn</button>}
         </>
     );
 }
