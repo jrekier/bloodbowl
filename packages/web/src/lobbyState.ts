@@ -25,15 +25,26 @@ export function useLobby() {
             sock.onclose = () => {
                 if (stop) return;
                 setOffline(true);
+                if (document.visibilityState === 'hidden') return;   // retry when the page comes back, not in someone's pocket
                 timer = window.setTimeout(connect, Math.min(8000, 400 * 2 ** attempt++));
             };
         };
         connect();
         // Phones freeze pages in the background and their sockets can die without a word.
         // Coming back after a while, start afresh rather than trust the old socket.
+        // A tab left open in the background would otherwise keep the phone's radio awake
+        // (server pings, lobby pushes, retries): hang up after a short while and rejoin on return.
         let hiddenAt = 0;
+        let sleepTimer: number | undefined;
+        const sleep = () => {
+            const old = ws.current;
+            if (old) { old.onclose = null; old.close(); }
+            ws.current = null;
+            window.clearTimeout(timer);
+        };
         const wake = () => {
-            if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+            window.clearTimeout(sleepTimer);
+            if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); sleepTimer = window.setTimeout(sleep, 30_000); return; }
             const old = ws.current;
             const dead = !old || old.readyState === WebSocket.CLOSED || old.readyState === WebSocket.CLOSING;
             if (!dead && Date.now() - hiddenAt < 20_000) return;
@@ -44,7 +55,7 @@ export function useLobby() {
         document.addEventListener('visibilitychange', wake);
         window.addEventListener('online', wake);
         return () => {
-            stop = true; window.clearTimeout(timer); ws.current?.close();
+            stop = true; window.clearTimeout(timer); window.clearTimeout(sleepTimer); ws.current?.close();
             document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', wake);
         };
     }, []);
