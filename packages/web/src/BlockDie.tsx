@@ -1,6 +1,6 @@
 // Block dice faces, drawn for this app in the woodcut style of the rest of it (64 × 64, inked in currentColor
 // on the die's parchment): a cracked skull (attacker down), two skulls knocking heads (both down), a pointing hand
-// (push), and a burst with the word in it — "Stumble" (down, unless he has Dodge) and "POW" (down).
+// (push), the hand pointing into a burst (stumble: down, unless he has Dodge), and a burst with "POW" (down).
 
 import type { BlockFace } from '@bb/rules';
 
@@ -35,6 +35,18 @@ function Burst({ word, size }: { word: string; size: number }) {
     );
 }
 
+function Hand() {
+    return (
+        <>
+            <path d="M4 21h12v22H4Z" fill={PAPER} strokeWidth={3.4} {...INK} />
+            <path d="M7.8 23.5v17M12 23.5v17" strokeWidth={1.6} {...INK} />
+            <path d="M16 24c5-2 10-3 15-2h22c4 0 4.6 5.4 0 5.6L36 28c3 1.4 2.6 5-1 5.6 3 1.2 2.6 4.8-1.2 5.2 2.6 1.4 1.4 4.6-2 4.6H20c-2.4 0-4-1.4-4-3.4Z" fill={PAPER} strokeWidth={3.4} {...INK} />
+            <path d="M23 28.5c4-.4 7 .4 9 2.2M33 33.6h-8M32.6 38.8h-8" fill="none" strokeWidth={2} {...INK} />
+            <path d="M39 24.2h11" strokeWidth={1.6} {...INK} />
+        </>
+    );
+}
+
 const ICONS: Record<BlockFace, JSX.Element> = {
     ATT_DOWN: <Skull />,
     BOTH_DOWN: (
@@ -46,14 +58,18 @@ const ICONS: Record<BlockFace, JSX.Element> = {
     ),
     PUSH: (
         <>
-            <path d="M4 21h12v22H4Z" fill={PAPER} strokeWidth={3.4} {...INK} />
-            <path d="M7.8 23.5v17M12 23.5v17" strokeWidth={1.6} {...INK} />
-            <path d="M16 24c5-2 10-3 15-2h22c4 0 4.6 5.4 0 5.6L36 28c3 1.4 2.6 5-1 5.6 3 1.2 2.6 4.8-1.2 5.2 2.6 1.4 1.4 4.6-2 4.6H20c-2.4 0-4-1.4-4-3.4Z" fill={PAPER} strokeWidth={3.4} {...INK} />
-            <path d="M23 28.5c4-.4 7 .4 9 2.2M33 33.6h-8M32.6 38.8h-8" fill="none" strokeWidth={2} {...INK} />
-            <path d="M39 24.2h11M56 14l4-3M57 50l4 3" strokeWidth={1.6} {...INK} />
+            <Hand />
+            <path d="M56 14l4-3M57 50l4 3" strokeWidth={1.6} {...INK} />
         </>
     ),
-    STUMBLE: <Burst word="Stumble" size={10.5} />,
+    // the hand pointing him into a burst: pushed, and down unless he has Dodge
+    STUMBLE: (
+        <>
+            <path transform="translate(28 6.5) scale(.6)" d={BURST} fill={PAPER} strokeWidth={4.6} {...INK} />
+            <path d="M31 5l2.4 2.4M63 5l-2.4 2.4M31 45l2.4-2.4M63 45l-2.4-2.4" strokeWidth={1.6} {...INK} />
+            <g transform="translate(-4 7) scale(.84)"><Hand /></g>
+        </>
+    ),
     POW: <Burst word="POW" size={16} />,
 };
 
