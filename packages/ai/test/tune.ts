@@ -36,6 +36,8 @@ const KNOBS: Knob[] = [
     { key: 'receivers', lo: 0, hi: 3, step: 1, int: true },
     { key: 'cageWeight', lo: 0.3, hi: 2.5, step: 0.4 },
     { key: 'foulAppetite', lo: 0, hi: 1, step: 0.25 },
+    { key: 'stallTurns', lo: 0, hi: 4, step: 1, int: true },
+    { key: 'runMin', lo: 0.35, hi: 0.95, step: 0.1 },
 ];
 
 let r = 12345;

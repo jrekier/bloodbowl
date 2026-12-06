@@ -33,6 +33,13 @@ export interface Style {
     cageWeight: number;
     /** 0 = never foul, 1 = eager. */
     foulAppetite: number;
+    /** With a safe score on, hold the ball (caged) for up to this many turns and score on the half's last turn, so they get no time to answer. 0 = score at once. */
+    stallTurns: number;
+    /**
+     * Break away instead of caging: the carrier runs clear (one team-mate as cover if that helps) to score next turn,
+     * when the run, getting through their one blitz, getting out of any marks and walking in all come off this often.
+     */
+    runMin: number;
 }
 
 export interface Playbook { name: 'Bash' | 'Agile' | 'Balanced'; style: Style }
@@ -40,17 +47,17 @@ export interface Playbook { name: 'Bash' | 'Agile' | 'Balanced'; style: Style }
 const BALANCED: Style = {
     scoreMin: 0.7, handoffMin: 0.5, passScoreMin: 0.45, passForwardMin: 0.55, safeAttDown: 0.06, safeDefDown: 0.3,
     pickupMin: 0.33, blitzMin: 1.25, riskyMargin: 0.05, carrierSafe: 0.92, supportSafe: 0.97, contactAvoid: 0,
-    receivers: 2, cageWeight: 1, foulAppetite: 0.2,
+    receivers: 2, cageWeight: 1, foulAppetite: 0.2, stallTurns: 2, runMin: 0.7,
 };
 
 export const PLAYBOOKS: Record<Playbook['name'], Playbook> = {
     Bash: {
         name: 'Bash',
-        style: { ...BALANCED, blitzMin: 1.1, riskyMargin: 0, safeAttDown: 0.08, receivers: 1, cageWeight: 1.5, foulAppetite: 0.3, passForwardMin: 0.7 },
+        style: { ...BALANCED, blitzMin: 1.1, riskyMargin: 0, safeAttDown: 0.08, receivers: 1, cageWeight: 1.5, foulAppetite: 0.3, passForwardMin: 0.7, stallTurns: 3, runMin: 0.85 },
     },
     Agile: {
         name: 'Agile',
-        style: { ...BALANCED, blitzMin: 1.4, riskyMargin: 0.15, safeAttDown: 0.04, contactAvoid: 1, receivers: 2, cageWeight: 0.6, foulAppetite: 0.1, passForwardMin: 0.5, handoffMin: 0.45 },
+        style: { ...BALANCED, blitzMin: 1.4, riskyMargin: 0.15, safeAttDown: 0.04, contactAvoid: 1, receivers: 2, cageWeight: 0.6, foulAppetite: 0.1, passForwardMin: 0.5, handoffMin: 0.45, stallTurns: 1, runMin: 0.55 },
     },
     Balanced: {
         name: 'Balanced',

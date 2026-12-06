@@ -39,8 +39,14 @@ export interface Stats {
     crowdSurfed: number; onSideline: number; turns: number;
     /** Round our carrier at the end of our turns: team-mates on his corners, and straight beside him. */
     corners: number; sides: number;
+    /** Open corners round our carrier at the end of our turns that one of theirs could reach and blitz from. */
+    openThreat: number;
+    /** Turns the most threatened corner was left open while a safer one was filled (the cage faced the wrong way). */
+    badCorner: number;
+    /** Turns we ended holding the ball and no longer had it when our next turn came (same half). */
+    lostBall: number;
 }
-const zero = (): Stats => ({ passes: 0, completions: 0, handoffs: 0, turnsWithBall: 0, escorted: 0, caged: 0, blocks: 0, cas: 0, fouls: 0, sentOff: 0, crowdSurfed: 0, onSideline: 0, turns: 0, corners: 0, sides: 0 });
+const zero = (): Stats => ({ passes: 0, completions: 0, handoffs: 0, turnsWithBall: 0, escorted: 0, caged: 0, blocks: 0, cas: 0, fouls: 0, sentOff: 0, crowdSurfed: 0, onSideline: 0, turns: 0, corners: 0, sides: 0, openThreat: 0, badCorner: 0, lostBall: 0 });
 export interface Result { score: Record<Coach, number>; actions: number; finished: boolean; ms: number; stats: Record<Coach, Stats> }
 
 export function playGame(seed: string, home: TeamDef, away: TeamDef, brains: Record<Coach, Brain>, cap = 30000, ruleset: RulesetId = 'bb7'): Result {
@@ -49,6 +55,7 @@ export function playGame(seed: string, home: TeamDef, away: TeamDef, brains: Rec
     let { state } = newMatch(setup);
     let n = 0;
     const stats: Record<Coach, Stats> = { home: zero(), away: zero() };
+    const held: Record<Coach, number> = { home: 0, away: 0 };          // the half in which we ended a turn holding the ball, 0 = not
     for (; n < cap && state.status === 'play'; n++) {
         const w = awaiting(state);
         if (!w) throw new Error('stuck: nobody to act');
@@ -65,6 +72,11 @@ export function playGame(seed: string, home: TeamDef, away: TeamDef, brains: Rec
             if (e.e === 'sentOff') stats[team(e.player)].sentOff++;
             if (e.e === 'injury' && e.result === 'cas') stats[other(team(e.player))].cas++;
             if (e.e === 'injury' && e.crowd) stats[team(e.player)].crowdSurfed++;
+            if (e.e === 'turnStart') {
+                const c = r.state.ball.carrier ? r.state.players[r.state.ball.carrier] : null;
+                if (held[e.coach] === e.half && c?.team !== e.coach) stats[e.coach].lostBall++;
+                held[e.coach] = 0;
+            }
             if (e.e === 'turnEnd') {
                 const cols = rulesOf(state).cols;
                 stats[e.coach].turns++;
@@ -75,6 +87,20 @@ export function playGame(seed: string, home: TeamDef, away: TeamDef, brains: Rec
                     const friends = Object.values(state.players).filter(q => q.team === c.team && q.id !== c.id && q.at && q.state === 'standing'
                         && Math.max(Math.abs(q.at.x - c.at!.x), Math.abs(q.at.y - c.at!.y)) === 1).length;
                     stats[e.coach].turnsWithBall++;
+                    held[e.coach] = state.half;
+                    const ring: { threat: number; mine: boolean; open: boolean }[] = [];
+                    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+                        const q = { x: c.at.x + dx, y: c.at.y + dy };
+                        if (q.x < 0 || q.y < 0 || q.x >= cols || q.y >= rulesOf(state).rows) continue;
+                        const there = Object.values(state.players).find(o => o.at && o.at.x === q.x && o.at.y === q.y);
+                        // closeness of their standing players: the nearer and the more of them, the more dangerous
+                        const threat = Object.values(state.players).filter(o => o.team !== c.team && o.at && o.state === 'standing')
+                            .reduce((a, o) => a + Math.max(0, o.ma + 2 - Math.max(Math.abs(o.at!.x - q.x), Math.abs(o.at!.y - q.y))), 0);
+                        ring.push({ threat, mine: !!there && there.team === c.team && there.state === 'standing', open: !there });
+                        if (!there && threat > 0) stats[e.coach].openThreat++;
+                    }
+                    const worst = ring.reduce<typeof ring[number] | null>((b, r) => (!b || r.threat > b.threat ? r : b), null);
+                    if (worst?.open && ring.some(r => r.mine && r.threat < worst.threat)) stats[e.coach].badCorner++;
                     for (const q of Object.values(state.players)) {
                         if (q.team !== c.team || q.id === c.id || !q.at || q.state !== 'standing') continue;
                         const dx = Math.abs(q.at.x - c.at!.x), dy = Math.abs(q.at.y - c.at!.y);
