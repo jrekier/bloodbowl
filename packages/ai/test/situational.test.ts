@@ -57,6 +57,7 @@ describe('the clock and the score', () => {
         expect(touchdown).toBe(false);
         expect(s.ball.carrier).toBe('h5');
         expect(s.players.h5!.at!.y).toBeGreaterThan(0);
+        expect(s.players.h5!.at!.y).toBeLessThan(3);                       // creeping up to the line, not sitting still
     });
 
     it('scores on the last turn of the half', () => {

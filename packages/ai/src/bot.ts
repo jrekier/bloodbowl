@@ -305,6 +305,11 @@ export class Bot {
             if (lastTurn && bestTd) return go(carrier.id, 'move', { kind: 'move', to: bestTd.to, why: 'hail mary' });
         }
 
+        // holding the ball for the last turn: the cage stays, everyone else has nothing better to do than hit people
+        if (stalling) {
+            this.cur = { ...this.cur, blitzMin: this.cur.blitzMin - 0.3, riskyMargin: this.cur.riskyMargin - 0.05, foulAppetite: Math.min(1, this.cur.foulAppetite + 0.3) };
+        }
+
         // the players the cage needs (round where the carrier will end up) are kept back from blocks and blitzes
         const plan = myBall && carrier?.at && !stalling && ready.includes(carrier) ? this.ballPlan(s, carrier, standing.filter(p => can(p.id, 'move')), can) : null;
         const keep = plan ? new Set(plan.kind === 'run' ? (plan.escort ? [plan.escort.id] : []) : [plan.to])
@@ -314,6 +319,13 @@ export class Bot {
         const blocks = this.blockOptions(s, standing.filter(p => p.id !== carrier?.id && !keep.has(p.id) && can(p.id, 'block')));
         const safe = blocks.filter(b => b.odds.pAttDown <= this.st.safeAttDown && b.odds.pDefDown > this.st.safeDefDown).sort((a, b) => b.score - a.score)[0];
         if (safe) return go(safe.att, 'block', { kind: 'block', target: safe.def });
+
+        // 2b. our carrier is marked and hasn't moved: block his markers off him when the dice favour us, so he can go on
+        if (myBall && carrier && ready.includes(carrier) && !stalling && !lastTurn) {
+            // a turnover here strands him uncaged, so only blocks we're unlikely to fall on
+            const free = blocks.filter(b => b.freesCarrier && b.odds.pAttDown <= Math.max(0.12, this.st.safeAttDown) && b.odds.pDefDown > 0.25).sort((a, b) => b.score - a.score)[0];
+            if (free) return go(free.att, 'block', { kind: 'block', target: free.def });
+        }
 
         // 3. a loose ball: the surest pair of hands goes for it
         if (!carrier && s.ball.at) {
@@ -438,13 +450,16 @@ export class Bot {
     }
 
     private blockOptions(s: MatchState, attackers: Player[]) {
-        const out: { att: string; def: string; odds: ReturnType<typeof blockOdds>; score: number }[] = [];
+        const out: { att: string; def: string; odds: ReturnType<typeof blockOdds>; score: number; freesCarrier: boolean }[] = [];
         for (const a of attackers) {
             for (const d of this.theirs(s)) {
                 if (d.state !== 'standing' || !adjacent(a.at!, d.at!)) continue;
                 const { n, chooser } = blockDice(s, a.id, d.id);
                 const odds = blockOdds(a, d, n, chooser, s.ball.carrier);
-                out.push({ att: a.id, def: d.id, odds, score: odds.ev + (s.ball.carrier === d.id ? 1 : 0) });
+                // one of theirs marking our carrier: knock him down or push him off and the carrier can move on
+                const c = s.ball.carrier ? s.players[s.ball.carrier] : null;
+                const freesCarrier = !!c?.at && c.team === this.me && !c.acted && adjacent(c.at, d.at!);
+                out.push({ att: a.id, def: d.id, odds, score: odds.ev + (s.ball.carrier === d.id ? 1 : 0) + (freesCarrier ? 0.8 : 0), freesCarrier });
             }
         }
         return out;
@@ -468,7 +483,9 @@ export class Bot {
                     const odds = blockOdds(a, d, n, chooser, s.ball.carrier);
                     const pGet = o.pReroll * pRush;
                     const isCarrier = carrier?.id === d.id;
-                    const score = pGet * ((1 - odds.pAttDown) + odds.pDefDown + (isCarrier ? odds.pDefDown * 1.5 : 0)) - (1 - pGet) * 0.5;
+                    const ours = s.ball.carrier ? s.players[s.ball.carrier] : null;
+                    const freesCarrier = !!ours?.at && ours.team === this.me && !ours.acted && adjacent(ours.at, d.at!);
+                    const score = pGet * ((1 - odds.pAttDown) + odds.pDefDown + (isCarrier ? odds.pDefDown * 1.5 : 0) + (freesCarrier ? odds.pDefDown * 0.6 : 0)) - (1 - pGet) * 0.5;
                     if (!best || score > best.score) best = { att: a.id, def: d.id, via: o.to, score };
                 }
             }
@@ -1022,15 +1039,20 @@ export class Bot {
         return close === 0 || (close <= 1 && guards >= 2) || (close <= 2 && guards >= 3);
     }
 
-    /** Where to hold the ball: within a walk of the line (not on it), out of reach, by team-mates, off the sideline. */
+    /**
+     * Where to hold the ball: within a walk of the line (not on it), out of reach, by team-mates, off the sideline —
+     * and creeping up to the line while it's safe, so the cage keeps coming on rather than sitting still.
+     */
     private stallSquare(s: MatchState, c: Player): Sq | null {
         const goalRow = endZoneRow(s, this.me);
         const score = (q: Sq) => {
             const rows = Math.abs(q.y - goalRow);
             if (rows === 0 || rows > c.ma - 1) return -Infinity;
-            const friends = this.mine(s).filter(p => p.id !== c.id && p.state === 'standing' && p.at && dist(p.at, q) <= 2).length;
+            // team-mates who are by him or can still get there this turn (the cage follows him)
+            const friends = Math.min(4, this.mine(s).filter(p => p.id !== c.id && p.state === 'standing' && p.at
+                && dist(p.at, q) <= (p.acted || markers(s, p.at, other(this.me)).length ? 1 : Math.min(p.ma, 4))).length);
             const foes = this.theirs(s).filter(p => p.state === 'standing' && p.at && dist(p.at, q) <= 3).length;
-            return friends * 0.5 - foes * 0.8 - markers(s, q, other(this.me), c.id).length * 3 - this.crowdRisk(s, q) * 2;
+            return friends * 0.5 - foes * 0.8 - markers(s, q, other(this.me), c.id).length * 3 - this.crowdRisk(s, q) * 2 - (rows - 1) * 0.4;
         };
         const now = score(c.at!);
         let best: { to: Sq; v: number } | null = null;
