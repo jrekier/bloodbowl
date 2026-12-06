@@ -16,6 +16,7 @@ import { css, kitColours, LOGOS, rosterPlayer, type Roster } from './kits';
 import { faceLabel, neededLabel, pct, type LogLine } from './text';
 import { ICONS, Wheel, type WheelItem } from './Wheel';
 import { prelude } from './Prelude';
+import { DieFace, FACE_FLAVOUR } from './BlockDie';
 import { proclaim, type Proclamation, type Scar } from './decor';
 
 /** What the match screen needs from a runner: hot-seat (local) or online (server). */
@@ -775,8 +776,8 @@ function PanelContent(props: {
                 <div className="sub">{n(bf.attId)} vs {n(bf.defId)} — {offer ? `${teamName(s.players[bf.attId]!.team)} may reroll first` : `${teamName(chooserTeam)} choose${chooserTeam === s.players[bf.attId]!.team ? '' : ' (defender)'}`}</div>
                 <div className={`dice n${bf.dice.length}`}>
                     {bf.dice.map((f, i) => (
-                        <button key={i} className={`bdie ${f}`} disabled={offer || !has(a => a.t === 'chooseDie' && a.i === i)} onClick={() => onAct({ t: 'chooseDie', i })}>
-                            <span>{faceLabel(f)}</span>{desktop && !offer && <kbd>{i + 1}</kbd>}
+                        <button key={i} className={`bdie ${f}`} aria-label={faceLabel(f)} title={`${faceLabel(f)} — ${FACE_FLAVOUR[f]}`} disabled={offer || !has(a => a.t === 'chooseDie' && a.i === i)} onClick={() => onAct({ t: 'chooseDie', i })}>
+                            <DieFace face={f} /><span className="bdie-cap">{faceLabel(f)}</span>{desktop && !offer && <kbd>{i + 1}</kbd>}
                         </button>
                     ))}
                 </div>

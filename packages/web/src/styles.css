@@ -175,11 +175,16 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .die.bad { color: var(--rubric); }
 .dice { display: grid; gap: 12px; }
 .dice.n1 { grid-template-columns: 1fr; } .dice.n2 { grid-template-columns: 1fr 1fr; } .dice.n3 { grid-template-columns: 1fr 1fr 1fr; }
-.bdie { height: 92px; border-radius: 12px; font-family: var(--display); font-size: 21px; letter-spacing: .01em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.bdie { height: 108px; border-radius: 12px; font-family: var(--display); font-size: 21px; letter-spacing: .01em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
 .bdie:nth-child(1) { transform: rotate(-2deg); } .bdie:nth-child(2) { transform: rotate(1.5deg); } .bdie:nth-child(3) { transform: rotate(-1deg); }
 .bdie kbd { margin: 0; }
-.bdie.POW span, .bdie.STUMBLE span { color: var(--green); }
-.bdie.ATT_DOWN span { color: var(--rubric); }
+.bdie { color: var(--ink); }
+.bdie.POW, .bdie.STUMBLE { color: var(--green); }
+.bdie.ATT_DOWN { color: var(--rubric); }
+.bdie .die-face { flex: none; }
+.bdie-cap { font: 400 12px var(--sc); color: var(--ink2); white-space: nowrap; }
+.phone .bdie { height: 96px; }
+.phone .bdie .die-face { width: 44px; height: 44px; }
 .bdie:disabled { opacity: .85; cursor: default; }
 .bdie:not(:disabled):hover { outline: 3px solid var(--gold); outline-offset: 2px; }
 
