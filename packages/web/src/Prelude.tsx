@@ -265,7 +265,16 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
         const bribes = s.bribes?.[p.team] ?? 0;
         return {
             overlays, badges, onTap: () => {},
-            panel: top.phase === 'argue' ? (
+            panel: top.secretWeapon ? (
+                <div className="card prompt">
+                    <div className="h">The drive is over: the referee wants {p.name} off</div>
+                    <div className="sub">A Secret Weapon is sent off at the end of every drive he plays. A bribe works on a 2+: he stays for the next drive. On a 1 the ref keeps it. Thou hast {bribes}.</div>
+                    <div className="btns two">
+                        <button className="btn sec" onClick={() => a.act({ t: 'bribe', use: false })}>Let him go</button>
+                        <button className="btn pri" onClick={() => a.act({ t: 'bribe', use: true })}>Bribe him</button>
+                    </div>
+                </div>
+            ) : top.phase === 'argue' ? (
                 <div className="card prompt">
                     <div className="h">The referee saw the foul</div>
                     <div className="sub">{p.name} is being sent off. Argue the call? On a {A && A.from === 6 ? '6' : `${A?.from ?? 5}+`} he stays (the turn still ends){A?.banOnOne ? '; on a 1 thy team may not argue again this game' : ''}.{bribes ? ` Thou hast ${bribes} bribe${bribes === 1 ? '' : 's'} to try after.` : ''}</div>

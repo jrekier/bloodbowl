@@ -108,6 +108,8 @@ export interface KnockDownFrame {
     quiet?: boolean;                     // never a turnover (e.g. a thrown team-mate without the ball)
     armourMod?: number;                  // fouls: assists and Dirty Player
     foul?: boolean;
+    /** Lone Fouler: a foul with no assists on either side may re-roll a failed armour roll. */
+    loneFouler?: boolean;
 }
 export interface BounceFrame {
     kind: 'bounce'; from: Sq; phase: 'start' | 'catch' | 'land'; catcherId: string | null;
@@ -154,15 +156,24 @@ export interface ApothecaryFrame {
     /** Where he went down (Classic: a patched-up KO is Stunned there), and whether the crowd did it. */
     at?: Sq | null; crowd?: boolean;
 }
-/** A fouler the referee caught: Argue the Call, then perhaps a Bribe. He stays in his square until it is settled. */
-export interface SentOffFrame { kind: 'sentOff'; playerId: string; phase: 'argue' | 'bribe' }
+/**
+ * A fouler the referee caught: Argue the Call, then perhaps a Bribe. He stays in his square until it is settled.
+ * `secretWeapon`: the end of a drive he played in — only a Bribe can keep him (no turnover either way).
+ */
+export interface SentOffFrame { kind: 'sentOff'; playerId: string; phase: 'argue' | 'bribe'; secretWeapon?: boolean }
+/** The rest of a drive's start (KO recovery, set-ups, the kick), waiting under Secret Weapon bribe decisions. */
+export interface DriveFrame { kind: 'drive'; kicker: Coach }
 export type Frame =
     | TurnFrame | ActivationFrame | StepFrame | RollFrame | BlockFrame
     | PushFrame | FollowUpFrame | KnockDownFrame | BounceFrame
     | PassFrame | PossessionFrame | TtmFrame
-    | TossFrame | SetupFrame | KickFrame | ApothecaryFrame | SentOffFrame;
+    | TossFrame | SetupFrame | KickFrame | ApothecaryFrame | SentOffFrame | DriveFrame;
 
-export interface TeamInfo { name: string; rerolls: number; apothecary: boolean; cheerleaders?: number; assistantCoaches?: number; fanFactor?: number }
+export interface TeamInfo {
+    name: string; rerolls: number; apothecary: boolean; cheerleaders?: number; assistantCoaches?: number; fanFactor?: number;
+    /** Team special rules that act in play, e.g. 'Bribery and Corruption'. */
+    specialRules?: string[];
+}
 
 /** 'bb7' Sevens, 'bb11' Classic, 'bb7-v1' Sevens as the v1 app played it (matches created before rulesets). */
 export type RulesetId = 'bb7' | 'bb11' | 'bb7-v1';
@@ -198,8 +209,10 @@ export interface MatchState {
     apothecaryUsed: Record<Coach, boolean>;
     /** Brilliant Coaching re-rolls: lost at the end of the drive if unused (spent before the team's own). */
     driveRerolls?: Record<Coach, number>;
-    /** Bribes in hand (Get the Ref). */
+    /** Bribes in hand: bought as inducements, or from Get the Ref. */
     bribes?: Record<Coach, number>;
+    /** Bribery and Corruption: the once-per-game re-roll of a 1 when arguing the call has been used. */
+    corruptionUsed?: Record<Coach, boolean>;
     /** Classic: a team that rolled a 1 when arguing the call may not argue again this game. */
     noArguing?: Record<Coach, boolean>;
     diver: string | null;              // Diving Tackle: lands in the vacated square once the dodger moves
@@ -266,9 +279,9 @@ export type GameEvent =
     | { e: 'intercept'; player: string; die: number; target: number; ok: boolean }
     | { e: 'handoff'; player: string; to: string }
     | { e: 'foul'; player: string; target: string }
-    | { e: 'sentOff'; player: string }
+    | { e: 'sentOff'; player: string; secretWeapon?: boolean }
     | { e: 'argue'; player: string; die: number; ok: boolean; banned: boolean }
-    | { e: 'bribe'; player: string; die: number; ok: boolean }
+    | { e: 'bribe'; player: string; die: number; ok: boolean; secretWeapon?: boolean }
     | { e: 'casualty'; player: string; result: Casualty; die?: number }
     | { e: 'alwaysHungry'; player: string; die: number; eatDie?: number; eaten?: boolean; missile: string }
     | { e: 'throwMate'; player: string; missile: string; to: Sq; die: number; target: number; result: 'superb' | 'subpar' | 'fumble' }

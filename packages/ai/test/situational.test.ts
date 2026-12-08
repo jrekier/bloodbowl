@@ -183,3 +183,32 @@ describe('stopping their breakaways', () => {
         expect(threat(s)).toBeLessThan(0.7);
     });
 });
+
+describe('fouling', () => {
+    // our Dirty Player (h1) beside their Ugroth (a2, AV 10) lying down, nobody else near; our carrier done, far back
+    const foulScene = (patch?: (s: MatchState) => void) => scene({ h1: { x: 5, y: 10 }, a2: { x: 5, y: 9 }, h5: { x: 5, y: 14 } }, 'h5', st => {
+        st.players.h1!.skills = ['Dirty Player'];
+        st.players.a2!.state = 'prone';
+        st.players.h5!.acted = true;
+        patch?.(st);
+    });
+    const option = (s: MatchState) => {
+        const bot = new Bot('home', 1);
+        bot.decide(s);                                   // reads the situation and the playbook
+        return (bot as unknown as { foulOption(s: MatchState, f: unknown[]): { ev: number } | null }).foulOption(s, [s.players.h1]);
+    };
+
+    it('a Bribe in hand makes a foul worth the referee', () => {
+        expect(option(foulScene())).toBeNull();
+        expect(option(foulScene(s => { s.bribes = { home: 1, away: 0 }; }))).not.toBeNull();
+    });
+
+    it('Sneaky Git and Lone Fouler make the same foul better value', () => {
+        const ev = (skills: string[]) => {
+            const s = foulScene(st => { st.players.h1!.skills = skills; st.bribes = { home: 1, away: 0 }; });
+            return option(s)?.ev ?? -1;
+        };
+        expect(ev(['Dirty Player', 'Sneaky Git'])).toBeGreaterThan(ev(['Dirty Player']));
+        expect(ev(['Dirty Player', 'Lone Fouler'])).toBeGreaterThan(ev(['Dirty Player']));
+    });
+});

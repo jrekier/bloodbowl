@@ -13,7 +13,7 @@
 // foul on the last turn of a half, when a turnover costs nothing.
 
 import {
-    adjacent, awaiting, blockDice, endZoneRow, has, legalActions, markers, moveOptions, other, passPreview, playerAt,
+    adjacent, awaiting, blockDice, endZoneRow, has, hasRule, legalActions, markers, moveOptions, other, passPreview, playerAt,
     onPitch, rollChance, rulesOf, sqEq, sqKey,
     type Action, type ActivationFrame, type BlockFrame, type Coach, type MatchState, type MoveOption, type Player, type PushFrame,
     type RollFrame, type Sq,
@@ -390,6 +390,13 @@ export class Bot {
             const sf = this.screenMove(s, carrier, supporters) ?? this.safetyMove(s, carrier, supporters);
             if (sf) return go(sf.player, 'move', { kind: 'move', to: sf.to, why: 'safety' });
         }
+        // 6b. a dirty team, or one with a Bribe in hand, puts the boot in before the rest of the support moves
+        //     (otherwise everybody has moved by step 8): never with a player the cage needs
+        if (!s.used.foul && (this.st.foulAppetite >= 0.35 || (s.bribes?.[me] ?? 0) > 0)) {
+            const f = this.foulOption(s, ready.filter(p => p.id !== carrier?.id && p.state === 'standing' && can(p.id, 'foul') && !keep.has(p.id)
+                && !(myBall && this.inCage(p, carrier))));
+            if (f) return go(f.att, 'foul', { kind: 'foul', target: f.def, via: f.via });
+        }
         for (const p of supporters) {
             const to = this.supportSquare(s, p, carrier);
             if (to) return go(p.id, 'move', { kind: 'move', to, why: 'support' });
@@ -422,11 +429,21 @@ export class Bot {
         return done ?? by('setupAuto')[0] ?? acts[0]!;
     }
 
-    /** A foul on a man on the ground, if the odds of hurting him beat the odds of being sent off. */
+    /**
+     * A foul on a man on the ground, if the odds of hurting him beat the odds of being sent off. The referee costs less
+     * with a Bribe in hand (it keeps the fouler and the turn on a 2+), with Sneaky Git (armour doubles that don't break
+     * are ignored) and when arguing the call can work; Lone Fouler re-rolls a failed armour roll on an unassisted foul.
+     */
     private foulOption(s: MatchState, foulers: Player[]) {
         if (this.st.foulAppetite <= 0) return null;
         let best: { att: string; def: string; via: Sq; ev: number } | null = null;
         const ko = 15 / 36;                                          // broken armour takes him off (KO or worse) about 42% of the time
+        const A = rulesOf(s).argue;
+        const corrupt = hasRule(s, this.me, 'Bribery and Corruption') && !s.corruptionUsed?.[this.me];
+        const pArgue = A ? ((7 - A.from) / 6) * (corrupt ? 7 / 6 : 1) : 0;
+        const pBribe = (s.bribes?.[this.me] ?? 0) > 0 ? 5 / 6 : 0;
+        // caught: a won argument keeps him but ends the turn; else a Bribe saves both; else he and the turn are gone
+        const caughtCost = pArgue * 0.3 + (1 - pArgue) * (1 - pBribe) * 0.9;
         for (const a of foulers) {
             const key = a.st >= 5 || has(a, 'Catch') || has(a, 'Sure Hands') || a.ma >= 8;
             const free = this.sit.lastTurn && this.sit.half === 2;      // a sending-off on the game's last turn costs nothing
@@ -439,8 +456,12 @@ export class Bot {
                     const helpers = this.mine(s).filter(m => m.id !== a.id && m.state === 'standing' && adjacent(m.at!, d.at!) && markers(s, m.at!, other(this.me)).length === 0).length;
                     const foes = this.theirs(s).filter(e => e.id !== d.id && e.state === 'standing' && adjacent(e.at!, o.to)).length;
                     const mod = helpers - foes + (has(a, 'Dirty Player') ? 1 : 0);
-                    const pBreak = twoD6AtLeast(d.av - mod);
-                    const ev = pBreak * ko * 1.5 - (1 / 6) * 0.9;
+                    const p1 = twoD6AtLeast(d.av - mod);
+                    const pBreak = has(a, 'Lone Fouler') && helpers === 0 && foes === 0 ? 1 - (1 - p1) ** 2 : p1;
+                    // doubles that count: on armour (Sneaky Git: only those that break it), or on injury
+                    const armourDoubles = has(a, 'Sneaky Git') ? [1, 2, 3, 4, 5, 6].filter(k => 2 * k >= d.av - mod).length / 36 : 1 / 6;
+                    const pCaught = armourDoubles + pBreak / 6;
+                    const ev = pBreak * ko * 1.5 - pCaught * caughtCost;
                     if (!best || ev > best.ev) best = { att: a.id, def: d.id, via: o.to, ev };
                 }
             }

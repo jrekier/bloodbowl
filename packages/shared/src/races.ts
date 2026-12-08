@@ -34,6 +34,16 @@ export const SKILLS_IN_PLAY = new Set([
     'Stab', 'Regeneration', 'Thick Skull', 'Stand Firm', 'Sprint', 'Sure Feet', 'Stunty', 'Loner', 'Bone Head', 'Really Stupid',
     'Right Stuff', 'Break Tackle', 'Always Hungry', 'Projectile Vomit', 'Throw Team-Mate', 'Animal Savagery', 'Prehensile Tail',
     'Dauntless', 'Dirty Player', 'No Ball', 'Secret Weapon', 'Fend', 'Give and Go', 'Pro', 'Diving Tackle',
+    'Sneaky Git', 'Lone Fouler',
 ]);
+
+/** Team special rules the rules engine acts on. */
+export const SPECIAL_RULES_IN_PLAY = new Set(['Bribery and Corruption']);
+
+/** Bribes as an inducement: 100k each, up to 3; Bribery and Corruption teams pay 50k and may take up to 6. */
+export function bribeTerms(race: string): { cost: number; max: number; corrupt: boolean } {
+    const corrupt = !!RACES[race]?.specialRules.includes('Bribery and Corruption');
+    return corrupt ? { cost: 50_000, max: 6, corrupt } : { cost: 100_000, max: 3, corrupt };
+}
 
 export const position = (race: string, pos: string) => RACES[race]?.positions.find(p => p.pos === pos);

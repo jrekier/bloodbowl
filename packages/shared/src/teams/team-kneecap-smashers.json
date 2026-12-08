@@ -1,0 +1,208 @@
+{
+    "name": "Kneecap Smashers",
+    "race": "dwarfs",
+    "colour": [
+        60,
+        90,
+        140
+    ],
+    "awayColour": [
+        170,
+        80,
+        25
+    ],
+    "rerolls": 0,
+    "apothecary": false,
+    "cheerleaders": 0,
+    "assistantCoaches": 0,
+    "fanFactor": 3,
+    "tv": 620000,
+    "treasury": 25000,
+    "source": "Tourplay roster (Worlds Edge Superleague), coach Rokune, 8 Dec 2026",
+    "players": [
+        {
+            "name": "Tarik",
+            "pos": "Deathroller",
+            "ma": 5,
+            "st": 7,
+            "ag": 5,
+            "pa": null,
+            "av": 11,
+            "skills": [
+                "Break Tackle",
+                "Dirty Player",
+                "Juggernaut",
+                "Loner",
+                "Mighty Blow",
+                "No Ball",
+                "Secret Weapon",
+                "Stand Firm"
+            ],
+            "sprite": {
+                "sheet": "/assets/sprites/dwarf.gif",
+                "base": {
+                    "x": 0,
+                    "y": 342,
+                    "w": 33,
+                    "h": 38
+                },
+                "armour": {
+                    "x": 24,
+                    "y": 342,
+                    "w": 23,
+                    "h": 24
+                },
+                "armourTrimLeft": 4
+            }
+        },
+        {
+            "name": "Grimnir",
+            "pos": "Dwarf Lineman",
+            "ma": 3,
+            "st": 3,
+            "ag": 4,
+            "pa": 5,
+            "av": 10,
+            "skills": [
+                "Block",
+                "Defensive",
+                "Thick Skull"
+            ],
+            "sprite": {
+                "sheet": "/assets/sprites/dwarf.gif",
+                "base": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 22,
+                    "h": 25
+                },
+                "armour": {
+                    "x": 24,
+                    "y": 0,
+                    "w": 21,
+                    "h": 25
+                }
+            }
+        },
+        {
+            "name": "Bardak",
+            "pos": "Dwarf Lineman",
+            "ma": 4,
+            "st": 3,
+            "ag": 4,
+            "pa": 5,
+            "av": 10,
+            "skills": [
+                "Block",
+                "Defensive",
+                "Thick Skull",
+                "Lone Fouler"
+            ],
+            "sprite": {
+                "sheet": "/assets/sprites/dwarf.gif",
+                "base": {
+                    "x": 0,
+                    "y": 26,
+                    "w": 22,
+                    "h": 25
+                },
+                "armour": {
+                    "x": 24,
+                    "y": 26,
+                    "w": 21,
+                    "h": 25
+                }
+            }
+        },
+        {
+            "name": "Vorak",
+            "pos": "Dwarf Lineman",
+            "ma": 4,
+            "st": 3,
+            "ag": 4,
+            "pa": 5,
+            "av": 10,
+            "skills": [
+                "Block",
+                "Defensive",
+                "Thick Skull",
+                "Sneaky Git"
+            ],
+            "sprite": {
+                "sheet": "/assets/sprites/dwarf.gif",
+                "base": {
+                    "x": 0,
+                    "y": 52,
+                    "w": 22,
+                    "h": 25
+                },
+                "armour": {
+                    "x": 24,
+                    "y": 52,
+                    "w": 21,
+                    "h": 25
+                }
+            }
+        },
+        {
+            "name": "Steve",
+            "pos": "Dwarf Runner",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 9,
+            "skills": [
+                "Sprint",
+                "Sure Hands",
+                "Thick Skull",
+                "Tackle"
+            ],
+            "sprite": {
+                "sheet": "/assets/sprites/dwarf.gif",
+                "base": {
+                    "x": 0,
+                    "y": 158,
+                    "w": 22,
+                    "h": 24
+                },
+                "armour": {
+                    "x": 24,
+                    "y": 158,
+                    "w": 19,
+                    "h": 24
+                }
+            }
+        },
+        {
+            "name": "Pascal",
+            "pos": "Dwarf Blitzer",
+            "ma": 5,
+            "st": 3,
+            "ag": 4,
+            "pa": 4,
+            "av": 10,
+            "skills": [
+                "Block",
+                "Diving Tackle",
+                "Tackle",
+                "Thick Skull"
+            ],
+            "sprite": {
+                "sheet": "/assets/sprites/dwarf.gif",
+                "base": {
+                    "x": 0,
+                    "y": 233,
+                    "w": 22,
+                    "h": 26
+                },
+                "armour": {
+                    "x": 24,
+                    "y": 233,
+                    "w": 21,
+                    "h": 26
+                }
+            }
+        }
+    ]
+}

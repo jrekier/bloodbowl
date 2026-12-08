@@ -149,3 +149,6 @@ export function dodgeMod(s: MatchState, p: Player, from: Sq, to: Sq): number {
     const tails = markers(s, from, enemy).filter(e => has(e, 'Prehensile Tail')).length;
     return 0 - tz - tails;
 }
+
+/** Does this team play under a special rule (e.g. 'Bribery and Corruption')? */
+export const hasRule = (s: MatchState, c: Coach, rule: string) => !!s.teams[c].specialRules?.includes(rule);

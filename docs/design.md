@@ -107,7 +107,9 @@ v1 keeps running until v2 reaches parity for BB7.
 ## Rules to double-check against the rulebook
 - Passing follows v1: range by whole-square straight-line distance (≤3 Quick, ≤6 Short, ≤9 Long, beyond Long Bomb); v2 caps the Long Bomb at 13 squares (v1 had no cap). Outcomes: natural 1 fumble, 6 or ≥ target accurate, else inaccurate — no "wildly inaccurate" result.
 - Interception: AG + 3 (accurate) / + 2 (inaccurate) + markers + 1 for Stunty, corridor two squares wide (v1 geometry). No reroll.
-- Foul: doubles on armour or injury → sent off and turnover. Arguing the call and bribes are not in yet.
+- Foul: doubles on armour or injury → the referee: Argue the Call (Sevens 5+, Classic 6, a 1 bans arguing in Classic), then a Bribe (2+: he stays, no turnover). **Bribery and Corruption** re-rolls a 1 when arguing, once a game. **Sneaky Git**: armour doubles that don't break armour are ignored. **Lone Fouler**: no assists either side → re-roll a failed armour roll; re-rolled doubles don't count (FAQ May 2026). Both are applied automatically.
+- Secret Weapon: at the end of each drive he played in, a team with a Bribe is asked (`sentOff` frame, `secretWeapon: true`) before KO recovery; a `drive` frame holds the rest of the drive's start until it's settled. No turnover either way.
+- Inducements: `TeamDef.bribes` (bought) and `TeamDef.specialRules` (from the race). Practice has a Bribes picker (100k, up to 3; Bribery and Corruption 50k, up to 6) and shows the petty cash (difference in team value + the underdog's treasury) as a note, never enforced. Online challenges don't offer inducements yet.
 - Throw Team-Mate follows v1 (quick ≤3 / short ≤6, modified ≤1 fumbles, landing −1 unless superb, crowd always a turnover). v2 change: after a crash landing the thrown player keeps bouncing until he finds an empty square, then is placed prone (v1 could leave two players on one square).
 - Thick Skull: v1 turns injury 8 **and 9** into Stunned; v2 turns only 8 into Stunned (9 stays KO). Confirm which matches BB2020/2025.
 - Placeholder scoring/turn accounting after a touchdown and at half time.

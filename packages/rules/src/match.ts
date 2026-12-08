@@ -26,6 +26,10 @@ export interface TeamDef {
     name: string; rerolls: number; apothecary?: boolean; players: PlayerDef[];
     /** Staff for the kick-off table (Cheering Fans, Brilliant Coaching, Pitch Invasion). Default 0, 0, 1. */
     cheerleaders?: number; assistantCoaches?: number; fanFactor?: number;
+    /** Inducements: Bribes bought before the match. */
+    bribes?: number;
+    /** Team special rules, e.g. 'Bribery and Corruption' (the ones the engine knows act; the rest are ignored). */
+    specialRules?: string[];
 }
 export interface MatchSetup { seed: string; home: TeamDef; away: TeamDef; /** 'bb7' Sevens, 'bb11' Classic; none = a v1 Sevens match ('bb7-v1'). */ ruleset?: RulesetId }
 export interface LoggedAction { coach: Coach; action: Action }
@@ -37,6 +41,7 @@ const teamInfo = (d: TeamDef): TeamInfo => ({
     ...(d.cheerleaders ? { cheerleaders: d.cheerleaders } : {}),
     ...(d.assistantCoaches ? { assistantCoaches: d.assistantCoaches } : {}),
     ...(d.fanFactor !== undefined ? { fanFactor: d.fanFactor } : {}),
+    ...(d.specialRules?.length ? { specialRules: [...d.specialRules] } : {}),
 });
 
 /** Test shortcut formation (`quickStart`): not a legal BB7 set-up — lines touch at the middle. */
@@ -86,6 +91,7 @@ export function newMatch(setup: MatchSetup, forced: number[] = [], opts: NewMatc
         players, ball: { at: null, carrier: null },
         stack: [], ret: null, status: 'play', seq: 0,
         kicker: null, weather: null, fansBonus: null, apothecaryUsed: { home: false, away: false }, diver: null,
+        ...(setup.home.bribes || setup.away.bribes ? { bribes: { home: setup.home.bribes ?? 0, away: setup.away.bribes ?? 0 } } : {}),
     };
     const ctx: Ctx = { events: [], forced: [...forced] };
     if (opts.quickStart) {

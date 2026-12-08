@@ -1,5 +1,5 @@
 import type { RulesetId, TeamDef } from '@bb/rules';
-import { raceName, rostersFor, teamDef, teamRoster, type Me, type Roster } from '@bb/shared';
+import { bribeTerms, gp, raceName, rostersFor, teamDef, teamRoster, type Me, type Roster } from '@bb/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { api, useMe } from './api';
 import { useHotseat } from './hotseat';
@@ -52,7 +52,11 @@ function OnlineMatch({ id, token }: { id: string; token: string | null }) {
 
 // ── practice: both teams on one device ──────────────────────────────────
 
-interface Option { id: string; name: string; race: string; colour: [number, number, number]; roster: Roster; def?: TeamDef; own: boolean }
+interface Option {
+    id: string; name: string; race: string; colour: [number, number, number]; roster: Roster; def?: TeamDef; own: boolean;
+    /** Own teams: team value and treasury, for the inducement budget. */
+    tv?: number; treasury?: number;
+}
 
 function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
     const hs = useHotseat();
@@ -60,8 +64,8 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
     useEffect(() => { if (me) api<{ teams: TeamView[] }>('GET', '/api/teams').then(r => setOwn(r.teams.filter(t => !t.team.retired && t.team.players.length > 0)), () => {}); }, [me]);
     const [format, setFormat] = useState<RulesetId>('bb7');
     const options = useMemo<Option[]>(() => [
-        ...own.map(v => ({ id: `t:${v.team.id}`, name: v.team.name, race: v.team.race, colour: v.team.colour, roster: teamRoster(v.team), def: teamDef(v.team), own: true })),
-        ...rostersFor(format).map(r => ({ id: `d:${r.key}`, name: r.name, race: r.race, colour: r.colour, roster: r, own: false })),
+        ...own.map(v => ({ id: `t:${v.team.id}`, name: v.team.name, race: v.team.race, colour: v.team.colour, roster: teamRoster(v.team), def: teamDef(v.team), own: true, tv: v.tv, treasury: v.team.treasury })),
+        ...rostersFor(format).map(r => ({ id: `d:${r.key}`, name: r.name, race: r.race, colour: r.colour, roster: r, own: false, tv: r.tv, treasury: r.treasury })),
     ], [own, format]);
     const [home, setHome] = useState<string | null>(null);
     const [away, setAway] = useState<string | null>(null);
@@ -72,6 +76,10 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
     const awayName = mirror ? `${a.name} (away)` : a.name;
 
     const [vs, setVs] = useState<'both' | 'computer'>('computer');
+    // Inducements: only Bribes for now. The budget is shown, never enforced (the coaches' business).
+    const [bribes, setBribes] = useState({ home: 0, away: 0 });
+    const terms = { home: bribeTerms(h.race), away: bribeTerms(a.race) };
+    const nBribes = { home: Math.min(bribes.home, terms.home.max), away: Math.min(bribes.away, terms.away.max) };
     if (hs.game) return <Match hs={{ ...hs, quit: () => { hs.quit(); } }} seat={hs.game.ai ? (hs.game.ai === 'home' ? 'away' : 'home') : 'both'} />;
 
     const picker = (label: string, value: Option, set: (k: string) => void, kit: (o: Option) => [number, number, number]) => (
@@ -90,6 +98,28 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
             </div>
         </section>
     );
+    const bribeRow = (side: 'home' | 'away', o: Option, name: string) => {
+        const t = terms[side], n = nBribes[side];
+        const set = (k: number) => setBribes(b => ({ ...b, [side]: k }));
+        return (
+            <div className="staff-row">
+                <div className="grow"><b>Bribes · {name}</b>
+                    <div className="sub">{gp(t.cost)} each{t.corrupt ? ' (Bribery and Corruption)' : ''} · up to {t.max}{n ? ` · ${gp(n * t.cost)} in all` : ''}{o.treasury !== undefined ? ` · treasury ${gp(o.treasury)}` : ''}</div>
+                </div>
+                <button className="btn sec small step" disabled={n <= 0} onClick={() => set(n - 1)}>−</button>
+                <b className="staff-n">{n}</b>
+                <button className="btn sec small step" disabled={n >= t.max} onClick={() => set(n + 1)}>+</button>
+            </div>
+        );
+    };
+    // Petty cash: the team with the lower value may spend the difference (plus its treasury) on inducements.
+    const petty = h.tv !== undefined && a.tv !== undefined && h.tv !== a.tv && !mirror ? (() => {
+        const [lo, hi, side] = h.tv! < a.tv! ? [h, a, 'home' as const] : [a, h, 'away' as const];
+        const budget = hi.tv! - lo.tv! + (lo.treasury ?? 0);
+        const spent = nBribes[side] * terms[side].cost;
+        const name = side === 'away' ? awayName : lo.name;
+        return `${name} (${gp(lo.tv!)}) against ${hi.name} (${gp(hi.tv!)}): ${gp(hi.tv! - lo.tv!)} petty cash${lo.treasury ? ` + ${gp(lo.treasury)} treasury` : ''} = ${gp(budget)} to spend.${spent > budget ? ` The bribes cost ${gp(spent)}: over budget.` : ''}`;
+    })() : null;
     return (
         <>
             <TopBar me={me} onSignOut={onSignOut} here="practice" />
@@ -107,8 +137,19 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
                     {picker(vs === 'computer' ? 'Thy team' : 'Home', h, setHome, o => o.colour)}
                     {picker(vs === 'computer' ? 'The computer coaches' : 'Away', a, setAway, o => kitColours(h.roster, o.roster).away)}
                     {mirror && <p className="fine">A mirror match: the away side wears its away kit.</p>}
+                    <section className="pick">
+                        <div className="pick-h">Inducements</div>
+                        <div className="card parchment form-card">
+                            {bribeRow('home', h, h.name)}
+                            {bribeRow('away', a, awayName)}
+                            <div className="sub">A Bribe keeps a fouler or a Secret Weapon on the pitch on a 2+.{petty ? ` ${petty}` : ''}</div>
+                        </div>
+                    </section>
                     <button className="btn pri wide" onClick={() => hs.start(h.roster, { ...a.roster, name: awayName },
-                        { home: h.def ?? toTeamDef(h.roster), away: { ...(a.def ?? toTeamDef(a.roster)), name: awayName } }, vs === 'computer' ? 'away' : null, format)}>Kick off</button>
+                        {
+                            home: { ...(h.def ?? toTeamDef(h.roster)), bribes: nBribes.home },
+                            away: { ...(a.def ?? toTeamDef(a.roster)), name: awayName, bribes: nBribes.away },
+                        }, vs === 'computer' ? 'away' : null, format)}>Kick off</button>
                     {format === 'bb11' && [h, a].some(o => o.roster.players.length < 11) && <p className="fine">A team with fewer than 11 players fields all it has.</p>}
                     {!me && <p className="fine">Sign in to play friends online, from the lobby. <a {...link('/')}>Sign in</a></p>}
                 </div>

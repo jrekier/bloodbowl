@@ -1,6 +1,6 @@
 // Frame kind → procedure, and the loop that advances the stack until a coach is needed.
 
-import { Kick, Setup, Toss } from './kickoff.js';
+import { Drive, Kick, Setup, Toss } from './kickoff.js';
 import {
     Activation, Apothecary, SentOff, Block, Bounce, FollowUp, KnockDown, Pass, Possession, Push, Roll, Step, Ttm, Turn,
     type Proc,
@@ -12,7 +12,7 @@ export const PROCS: { [K in Frame['kind']]: Proc<Extract<Frame, { kind: K }>> } 
     turn: Turn, activation: Activation, step: Step, roll: Roll, block: Block,
     push: Push, followUp: FollowUp, knockDown: KnockDown, bounce: Bounce,
     pass: Pass, possession: Possession, ttm: Ttm,
-    toss: Toss, setup: Setup, kick: Kick, apothecary: Apothecary, sentOff: SentOff,
+    toss: Toss, setup: Setup, kick: Kick, apothecary: Apothecary, sentOff: SentOff, drive: Drive,
 };
 
 export function procFor(f: Frame): Proc<Frame> {

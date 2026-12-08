@@ -46,11 +46,15 @@ export function describe(ev: GameEvent, s: MatchState): LogLine | null {
         case 'intercept': return { text: `${n(ev.player)} tries to intercept (${ev.target}+): rolled ${ev.die} — ${ev.ok ? 'INTERCEPTED!' : 'misses.'}`, kind: ev.ok ? 'bad' : undefined };
         case 'handoff': return { text: `${n(ev.player)} hands off to ${n(ev.to)}.` };
         case 'foul': return { text: `${n(ev.player)} puts the boot into ${n(ev.target)}!` };
-        case 'sentOff': return { text: `The referee saw that — ${n(ev.player)} is sent off!`, kind: 'bad' };
+        case 'sentOff': return ev.secretWeapon
+            ? { text: `The referee has had enough of ${n(ev.player)}'s secret weapon — sent off!`, kind: 'bad' }
+            : { text: `The referee saw that — ${n(ev.player)} is sent off!`, kind: 'bad' };
         case 'argue': return ev.ok
             ? { text: `${n(ev.player)} argues the call (${ev.die}) — the ref relents, he stays. The turn still ends.`, kind: 'good' }
             : { text: `${n(ev.player)} argues the call (${ev.die}) — the ref won't hear it.${ev.banned ? ' No more arguing this game.' : ''}`, kind: 'bad' };
-        case 'bribe': return ev.ok
+        case 'bribe': return ev.ok && ev.secretWeapon
+            ? { text: `A purse changes hands (${ev.die}): the ref saw nothing. ${n(ev.player)} will be back next drive.`, kind: 'good' }
+            : ev.ok
             ? { text: `A purse changes hands (${ev.die}): the ref saw nothing. ${n(ev.player)} stays, no turnover.`, kind: 'good' }
             : { text: `The ref pockets the bribe (${ev.die}) and sends ${n(ev.player)} off anyway.`, kind: 'bad' };
         case 'casualty': return { text: `${n(ev.player)}: ${CAS[ev.result]}${ev.die ? ` (casualty roll ${ev.die})` : ''}.`, kind: 'bad' };

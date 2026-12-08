@@ -7,7 +7,7 @@
 // reference, so the whole stack serialises as JSON.
 
 import {
-    rulesOf, DIRS, adjacent, assists, dodgeMod, endZoneRow, has, isStanding, kickTargetOk, markers, maxRush,
+    rulesOf, DIRS, adjacent, assists, dodgeMod, endZoneRow, has, hasRule, isStanding, kickTargetOk, markers, maxRush,
     neighbours, onPitch, playerAt, sqEq,
 } from './board.js';
 import { roll, type Ctx } from './rng.js';
@@ -346,9 +346,12 @@ const Activation: Proc<ActivationFrame> = {
         if (a.t === 'foul') {
             f.done = true;
             const t = P(s, a.target);
-            const mod = assists(s, p.team, t, p, t) - assists(s, t.team, p, p, t);
+            const off = assists(s, p.team, t, p, t), def = assists(s, t.team, p, p, t);
             ctx.events.push({ e: 'foul', player: p.id, target: t.id });
-            pushFrame(s, { kind: 'knockDown', playerId: t.id, byId: p.id, phase: 'start', foul: true, armourMod: mod });
+            pushFrame(s, {
+                kind: 'knockDown', playerId: t.id, byId: p.id, phase: 'start', foul: true, armourMod: off - def,
+                ...(has(p, 'Lone Fouler') && off === 0 && def === 0 ? { loneFouler: true } : {}),
+            });
             return;
         }
         if (a.t === 'throwMate') {
@@ -642,24 +645,38 @@ const Apothecary: Proc<ApothecaryFrame> = {
     },
 };
 
-/** Armour roll and, if broken, injury roll. Returns whether either pair was doubles (fouls). */
-type Hurt = { doubles: boolean; result: 'stunned' | 'ko' | 'cas' | null; total: number };
-function armourAndInjury(s: MatchState, ctx: Ctx, p: Player, opts: { bonus?: number; base?: number; crowd?: boolean } = {}): Hurt {
+/**
+ * Armour roll and, if broken, injury roll. Reports doubles on each pair (fouls: the referee).
+ * `reroll`: a skill that may re-roll a failed armour roll (Lone Fouler); only the dice that stand count for doubles.
+ */
+type Hurt = { doubles: boolean; armourDoubles: boolean; broken: boolean; result: 'stunned' | 'ko' | 'cas' | null; total: number };
+function armourAndInjury(
+    s: MatchState, ctx: Ctx, p: Player,
+    opts: { bonus?: number; base?: number; crowd?: boolean; reroll?: { player: string; skill: string } } = {},
+): Hurt {
     let bonus = opts.bonus ?? 0;
     const base = opts.base ?? 0;
-    const a1 = roll(s, ctx), a2 = roll(s, ctx);
-    let armourBonus = 0;
-    if (bonus && a1 + a2 + base < p.av && a1 + a2 + base + bonus >= p.av) { armourBonus = bonus; bonus = 0; }
-    const broken = a1 + a2 + base + armourBonus >= p.av;
+    // a +1 that can go either way goes on armour only when it makes the difference
+    const onArmour = (t: number) => (bonus && t + base < p.av && t + base + bonus >= p.av ? bonus : 0);
+    let a1 = roll(s, ctx), a2 = roll(s, ctx);
+    let armourBonus = onArmour(a1 + a2);
+    let broken = a1 + a2 + base + armourBonus >= p.av;
+    if (!broken && opts.reroll) {
+        ctx.events.push({ e: 'armour', player: p.id, dice: [a1, a2], mod: base, broken });
+        ctx.events.push({ e: 'skill', player: opts.reroll.player, skill: opts.reroll.skill, detail: 're-rolls the armour roll' });
+        a1 = roll(s, ctx); a2 = roll(s, ctx);
+        armourBonus = onArmour(a1 + a2);
+        broken = a1 + a2 + base + armourBonus >= p.av;
+    }
+    if (armourBonus) bonus = 0;
     ctx.events.push({ e: 'armour', player: p.id, dice: [a1, a2], mod: base + armourBonus, broken });
-    let doubles = a1 === a2;
-    if (!broken) return { doubles, result: null, total: 0 };
+    const armourDoubles = a1 === a2;
+    if (!broken) return { doubles: armourDoubles, armourDoubles, broken, result: null, total: 0 };
     const i1 = roll(s, ctx), i2 = roll(s, ctx);
-    doubles ||= i1 === i2;
     const total = i1 + i2 + bonus;
     const result = injuryResult(p, total);
     ctx.events.push({ e: 'injury', player: p.id, dice: [i1, i2], mod: bonus, result, ...(p.at ? { at: { ...p.at } } : {}) });
-    return { doubles, result, total };
+    return { doubles: armourDoubles || i1 === i2, armourDoubles, broken, result, total };
 }
 
 const KnockDown: Proc<KnockDownFrame> = {
@@ -675,11 +692,15 @@ const KnockDown: Proc<KnockDownFrame> = {
         if (hadBall) { s.ball.carrier = null; s.ball.at = square; }
         // +1 that may go on armour or injury: Mighty Blow on a block, Dirty Player on a foul.
         const bonus = by && has(by, f.foul ? 'Dirty Player' : 'Mighty Blow') ? 1 : 0;
-        const { doubles, result, total } = armourAndInjury(s, ctx, p, { bonus, base: f.armourMod ?? 0 });
+        const reroll = f.loneFouler && by ? { player: by.id, skill: 'Lone Fouler' } : undefined;
+        const { doubles, armourDoubles, broken, result, total } = armourAndInjury(s, ctx, p, { bonus, base: f.armourMod ?? 0, reroll });
         popFrame(s, f);
         if (p.team === s.active && !f.quiet && !f.foul) turnover(s, ctx, 'player knocked down');
         if (hadBall) pushFrame(s, { kind: 'bounce', from: square, phase: 'start', catcherId: null, throwIn: false });
-        if (f.foul && doubles && by && by.at) {
+        // Sneaky Git: doubles on an armour roll that doesn't break armour don't catch the referee's eye.
+        const sneaky = !!by && f.foul && doubles && armourDoubles && !broken && has(by, 'Sneaky Git');
+        if (sneaky) ctx.events.push({ e: 'skill', player: by!.id, skill: 'Sneaky Git', detail: 'the referee looks the other way' });
+        if (f.foul && doubles && !sneaky && by && by.at) {
             // The referee spots it. v1: off he goes. Current rules: he may Argue the Call, then try a Bribe.
             if (rulesOf(s).argue) pushFrame(s, { kind: 'sentOff', playerId: by.id, phase: 'argue' });
             else sendOff(s, ctx, by);
@@ -701,6 +722,12 @@ function sendOff(s: MatchState, ctx: Ctx, by: Player) {
     if (carried) { s.ball = { at, carrier: null }; pushFrame(s, { kind: 'bounce', from: at, phase: 'start', catcherId: null, throwIn: false }); }
 }
 
+/** End of a drive: the Secret Weapon is sent off (no turnover — the drive is over). */
+export function secretWeaponOff(ctx: Ctx, p: Player) {
+    p.at = null; p.state = 'sentOff';
+    ctx.events.push({ e: 'sentOff', player: p.id, secretWeapon: true });
+}
+
 /**
  * Argue the Call (D6: Sevens 5+, Classic 6, and in Classic a 1 stops the team arguing for the rest of the game):
  * success keeps him on the pitch but the turn still ends. Then, if still sent off, a Bribe (D6 2+): he stays and
@@ -709,6 +736,10 @@ function sendOff(s: MatchState, ctx: Ctx, by: Player) {
 const SentOff: Proc<SentOffFrame> = {
     step(s, f, ctx) {
         const p = P(s, f.playerId);
+        if (f.secretWeapon) {
+            if (s.bribes?.[p.team]) return 'await';
+            popFrame(s, f); secretWeaponOff(ctx, p); return 'go';
+        }
         if (f.phase === 'argue' && s.noArguing?.[p.team]) f.phase = 'bribe';
         if (f.phase === 'bribe' && !(s.bribes?.[p.team] ?? 0)) { popFrame(s, f); sendOff(s, ctx, p); return 'go'; }
         return 'await';
@@ -723,7 +754,14 @@ const SentOff: Proc<SentOffFrame> = {
         const A = rulesOf(s).argue!;
         if (a.t === 'argue') {
             if (a.use) {
-                const d = roll(s, ctx);
+                let d = roll(s, ctx);
+                if (d === 1 && hasRule(s, p.team, 'Bribery and Corruption') && !s.corruptionUsed?.[p.team]) {
+                    // once a game, a team with friends in high places gets to argue that 1 again
+                    s.corruptionUsed = { home: s.corruptionUsed?.home ?? false, away: s.corruptionUsed?.away ?? false, [p.team]: true };
+                    ctx.events.push({ e: 'argue', player: p.id, die: d, ok: false, banned: false });
+                    ctx.events.push({ e: 'skill', player: p.id, skill: 'Bribery and Corruption', detail: 're-rolls the 1' });
+                    d = roll(s, ctx);
+                }
                 const ok = d >= A.from, banned = A.banOnOne && d === 1;
                 if (banned) s.noArguing = { home: s.noArguing?.home ?? false, away: s.noArguing?.away ?? false, [p.team]: true };
                 ctx.events.push({ e: 'argue', player: p.id, die: d, ok, banned });
@@ -738,10 +776,11 @@ const SentOff: Proc<SentOffFrame> = {
             const d = roll(s, ctx);
             const ok = d >= 2;
             s.bribes![p.team] -= 1;                                    // spent either way (on a 1 the referee keeps it)
-            ctx.events.push({ e: 'bribe', player: p.id, die: d, ok });
-            if (ok) return;
+            ctx.events.push({ e: 'bribe', player: p.id, die: d, ok, ...(f.secretWeapon ? { secretWeapon: true } : {}) });
+            if (ok) return;                                            // a Secret Weapon stays in the reserves for the next drive
         }
-        sendOff(s, ctx, p);
+        if (f.secretWeapon) secretWeaponOff(ctx, p);
+        else sendOff(s, ctx, p);
     },
 };
 

@@ -6,9 +6,9 @@ import {
     rulesOf, wideSide, DIRS, adjacent, has, inSetupZone, inWideZone, isStanding, kickTargetOk, losRow, onPitch, playerAt, sqEq,
 } from './board.js';
 import { roll, type Ctx } from './rng.js';
-import { popFrame, pushFrame, startTurn, takeRet, type Legal, type Proc } from './procedures.js';
+import { popFrame, pushFrame, secretWeaponOff, startTurn, takeRet, type Legal, type Proc } from './procedures.js';
 import {
-    other, type Action, type Coach, type KickFrame, type KickoffEvent, type MatchState, type Player,
+    other, type Action, type Coach, type DriveFrame, type KickFrame, type KickoffEvent, type MatchState, type Player,
     type SetupFrame, type Sq, type TossFrame, type Weather,
 } from './types.js';
 
@@ -110,7 +110,10 @@ export function autoSetup(s: MatchState, team: Coach) {
     }
 }
 
-/** Start a drive: clear the pitch, KO recovery, Secret Weapons off, then set-ups and the kick. */
+/**
+ * Start a drive: clear the pitch, Secret Weapons off (a team with a Bribe may try to keep each one), KO recovery,
+ * then set-ups and the kick. The Bribes come before KO recovery: they belong to the drive that just ended.
+ */
 export function startDrive(s: MatchState, ctx: Ctx, kicker: Coach) {
     s.kicker = kicker;
     s.ball = { at: null, carrier: null };
@@ -122,16 +125,27 @@ export function startDrive(s: MatchState, ctx: Ctx, kicker: Coach) {
     }
     s.turnover = false;
     s.scoredBy = null;
+    const bribeFor: string[] = [];
     for (const p of Object.values(s.players)) {
         if (p.restore) { p.ma = p.restore.ma; p.av = p.restore.av; delete p.restore; }
         if (p.playedThisDrive && has(p, 'Secret Weapon') && p.state !== 'cas' && p.state !== 'ko' && p.state !== 'sentOff') {
-            p.at = null; p.state = 'sentOff';
-            ctx.events.push({ e: 'sentOff', player: p.id });
+            if (s.bribes?.[p.team]) bribeFor.push(p.id);      // to the reserves while his coach decides
+            else secretWeaponOff(ctx, p);
         }
         p.playedThisDrive = false;
         p.acted = false; p.moveUsed = 0; p.usedThisTurn = []; p.distracted = false; p.stunnedThisTurn = false; p.usedPro = false;
         if (available(p)) { p.at = null; p.state = 'reserve'; }
     }
+    if (bribeFor.length) {
+        pushFrame(s, { kind: 'drive', kicker });
+        for (const id of bribeFor.reverse()) pushFrame(s, { kind: 'sentOff', playerId: id, phase: 'bribe', secretWeapon: true });
+        return;
+    }
+    beginDrive(s, ctx, kicker);
+}
+
+/** KO recovery, then set-ups and the kick. */
+function beginDrive(s: MatchState, ctx: Ctx, kicker: Coach) {
     for (const p of Object.values(s.players)) {
         if (p.state !== 'ko') continue;
         const d = roll(s, ctx);
@@ -144,6 +158,13 @@ export function startDrive(s: MatchState, ctx: Ctx, kicker: Coach) {
     pushFrame(s, { kind: 'setup', coach: other(kicker), mode: 'setup', moved: [] });
     pushFrame(s, { kind: 'setup', coach: kicker, mode: 'setup', moved: [] });
 }
+
+/** Waits under the Secret Weapon Bribe decisions, then starts the drive proper. */
+export const Drive: Proc<DriveFrame> = {
+    step(s, f, ctx) { popFrame(s, f); beginDrive(s, ctx, f.kicker); return 'go'; },
+    legal: () => null,
+    handle: () => {},
+};
 
 // ── Toss ─────────────────────────────────────────────────────────────────
 

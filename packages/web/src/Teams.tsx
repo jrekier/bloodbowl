@@ -4,7 +4,7 @@
 
 import {
     BUDGET, COLOURS, describeEntry, foldTeam, gp, PLAYER_NAMES, RACE_KEYS, RACES, raceName, REROLL_COST,
-    SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, STAFF_COSTS, STAFF_LIMITS, teamRoster,
+    SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, STAFF_COSTS, STAFF_LIMITS, teamRoster,
     type EntryBody, type Me, type RGB, type Team, type TeamEntry,
 } from '@bb/shared';
 import { useEffect, useMemo, useState } from 'react';
@@ -226,7 +226,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                         {roster.players.slice(0, 4).map((p, i) => <Sprite key={i} sprite={p.sprite} colour={t.colour} height={44} />)}
                         {roster.players.slice(0, 4).map((p, i) => <Sprite key={`a${i}`} sprite={p.sprite} colour={t.awayColour} height={44} />)}
                     </div>
-                    {SPECIAL_RULES && RACES[t.race]!.specialRules.map(r => <div key={r} className="note left"><b>{r}.</b> {SPECIAL_RULES[r]} <i>(not in play yet)</i></div>)}
+                    {SPECIAL_RULES && RACES[t.race]!.specialRules.map(r => <div key={r} className="note left"><b>{r}.</b> {SPECIAL_RULES[r]}{!SPECIAL_RULES_IN_PLAY.has(r) && <i> (not in play yet)</i>}</div>)}
                 </div>
             )}
 
