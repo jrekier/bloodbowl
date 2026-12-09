@@ -3,8 +3,8 @@
 // through the referee prompts and the Secret Weapon's end-of-drive Bribes.
 import { describe, expect, it } from 'vitest';
 import { apply, awaiting, newMatch, type GameEvent, type MatchState } from '@bb/rules';
-import kneecap from '../../shared/src/teams/team-kneecap-smashers.json';
-import pandas from '../../shared/src/teams/team-trash-pandas.json';
+import kneecap from '../../shared/src/teams/league/kneecap-smashers.json';
+import pandas from '../../shared/src/teams/league/trash-pandas.json';
 import { Bot } from '../src/index.js';
 import { def } from './harness.js';
 

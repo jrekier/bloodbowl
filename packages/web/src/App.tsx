@@ -1,5 +1,5 @@
 import type { RulesetId, TeamDef } from '@bb/rules';
-import { bribeTerms, gp, raceName, rostersFor, teamDef, teamRoster, type Me, type Roster } from '@bb/shared';
+import { bribeTerms, gp, leagueRostersFor, raceName, rostersFor, teamDef, teamRoster, type Me, type Roster } from '@bb/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { api, useMe } from './api';
 import { useHotseat } from './hotseat';
@@ -52,8 +52,11 @@ function OnlineMatch({ id, token }: { id: string; token: string | null }) {
 
 // ── practice: both teams on one device ──────────────────────────────────
 
+/** Where a team comes from: the coach's own, the stock practice teams, or the league's experienced teams. */
+type Group = 'own' | 'practice' | 'league';
+const GROUP_LABEL: Record<Group, string> = { own: 'Thine', practice: 'Practice teams', league: 'League teams' };
 interface Option {
-    id: string; name: string; race: string; colour: [number, number, number]; roster: Roster; def?: TeamDef; own: boolean;
+    id: string; name: string; race: string; colour: [number, number, number]; roster: Roster; def?: TeamDef; own: boolean; group: Group;
     /** Own teams: team value and treasury, for the inducement budget. */
     tv?: number; treasury?: number;
 }
@@ -64,9 +67,13 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
     useEffect(() => { if (me) api<{ teams: TeamView[] }>('GET', '/api/teams').then(r => setOwn(r.teams.filter(t => !t.team.retired && t.team.players.length > 0)), () => {}); }, [me]);
     const [format, setFormat] = useState<RulesetId>('bb7');
     const options = useMemo<Option[]>(() => [
-        ...own.map(v => ({ id: `t:${v.team.id}`, name: v.team.name, race: v.team.race, colour: v.team.colour, roster: teamRoster(v.team), def: teamDef(v.team), own: true, tv: v.tv, treasury: v.team.treasury })),
-        ...rostersFor(format).map(r => ({ id: `d:${r.key}`, name: r.name, race: r.race, colour: r.colour, roster: r, own: false, tv: r.tv, treasury: r.treasury })),
+        ...own.map((v): Option => ({ id: `t:${v.team.id}`, name: v.team.name, race: v.team.race, colour: v.team.colour, roster: teamRoster(v.team), def: teamDef(v.team), own: true, group: 'own', tv: v.tv, treasury: v.team.treasury })),
+        ...rostersFor(format).map((r): Option => ({ id: `d:${r.key}`, name: r.name, race: r.race, colour: r.colour, roster: r, own: false, group: 'practice', tv: r.tv, treasury: r.treasury })),
+        ...leagueRostersFor(format).map((r): Option => ({ id: `l:${r.key}`, name: r.name, race: r.race, colour: r.colour, roster: r, own: false, group: 'league', tv: r.tv, treasury: r.treasury })),
     ], [own, format]);
+    const groups = (['own', 'practice', 'league'] as Group[]).filter(g => options.some(o => o.group === g));
+    // each side's tab: the one picked, or the one its team is in
+    const [tab, setTab] = useState<{ home: Group | null; away: Group | null }>({ home: null, away: null });
     const [home, setHome] = useState<string | null>(null);
     const [away, setAway] = useState<string | null>(null);
     const h = options.find(o => o.id === home) ?? options[0]!;
@@ -94,20 +101,33 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
     useEffect(() => { setBribes({ home: null, away: null }); }, [h.id, a.id, vs]);
     if (hs.game) return <Match hs={{ ...hs, quit: () => { hs.quit(); } }} seat={hs.game.ai ? (hs.game.ai === 'home' ? 'away' : 'home') : 'both'} />;
 
-    const picker = (label: string, value: Option, set: (k: string) => void, kit: (o: Option) => [number, number, number]) => (
+    const picker = (label: string, side: 'home' | 'away', value: Option, set: (k: string) => void, kit: (o: Option) => [number, number, number]) => (
         <section className="pick">
             <div className="pick-h">{label}</div>
+            {groups.length > 1 && (() => {
+                const shown = tab[side] && groups.includes(tab[side]!) ? tab[side]! : value.group;
+                return (
+                    <div className="seg pick-tabs" style={{ gridTemplateColumns: `repeat(${groups.length}, 1fr)`, marginBottom: 12 }} role="tablist">
+                        {groups.map(g => (
+                            <button key={g} role="tab" aria-selected={shown === g} className={shown === g ? 'on' : ''} onClick={() => setTab(t => ({ ...t, [side]: g }))}>
+                                {GROUP_LABEL[g]}{value.group === g && shown !== g ? ' •' : ''}
+                            </button>
+                        ))}
+                    </div>
+                );
+            })()}
             <div className="pick-grid">
-                {options.map(o => (
+                {options.filter(o => o.group === (tab[side] && groups.includes(tab[side]!) ? tab[side] : value.group)).map(o => (
                     <button key={o.id} className={`pick-team ${value.id === o.id ? 'on' : ''}`}
                             style={value.id === o.id ? { borderColor: css(kit(o)), boxShadow: `inset 0 3px 0 ${css(kit(o))}` } : undefined}
                             onClick={() => set(o.id)}>
                         <img src={LOGOS[o.race]} alt="" />
                         <span className="pick-name">{o.name}</span>
-                        <span className="pick-race">{raceName(o.race)}{o.own ? ' · thine' : ''}{format === 'bb11' ? ` · ${o.roster.players.length} players` : ''}</span>
+                        <span className="pick-race">{raceName(o.race)}{o.own ? ' · thine' : ''}{o.group === 'league' && o.tv ? ` · ${gp(o.tv)}` : ''}{format === 'bb11' ? ` · ${o.roster.players.length} players` : ''}</span>
                     </button>
                 ))}
             </div>
+            {tab[side] && groups.includes(tab[side]!) && tab[side] !== value.group && <p className="fine">Picked: {value.name} ({GROUP_LABEL[value.group]}).</p>}
         </section>
     );
     const bribeRow = (side: 'home' | 'away', o: Option, name: string) => {
@@ -145,8 +165,8 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
                         <button className={vs === 'computer' ? 'on' : ''} onClick={() => setVs('computer')}>Against the computer</button>
                         <button className={vs === 'both' ? 'on' : ''} onClick={() => setVs('both')}>Pass the device</button>
                     </div>
-                    {picker(vs === 'computer' ? 'Thy team' : 'Home', h, setHome, o => o.colour)}
-                    {picker(vs === 'computer' ? 'The computer coaches' : 'Away', a, setAway, o => kitColours(h.roster, o.roster).away)}
+                    {picker(vs === 'computer' ? 'Thy team' : 'Home', 'home', h, setHome, o => o.colour)}
+                    {picker(vs === 'computer' ? 'The computer coaches' : 'Away', 'away', a, setAway, o => kitColours(h.roster, o.roster).away)}
                     {mirror && <p className="fine">A mirror match: the away side wears its away kit.</p>}
                     <section className="pick">
                         <div className="pick-h">Inducements</div>

@@ -2,7 +2,7 @@
 // Shared by the web client (sprites, colours) and the server (creating matches).
 
 import type { RulesetId, TeamDef } from '@bb/rules';
-import { RACES } from './races.js';
+import { position, RACES } from './races.js';
 import cDwarfs from './teams/classic/team-dwarfs.json' with { type: 'json' };
 import cHumans from './teams/classic/team-humans.json' with { type: 'json' };
 import cNobility from './teams/classic/team-imperialnobility.json' with { type: 'json' };
@@ -13,8 +13,7 @@ import humans from './teams/team-humans.json' with { type: 'json' };
 import nobility from './teams/team-imperialnobility.json' with { type: 'json' };
 import orcs from './teams/team-orcs.json' with { type: 'json' };
 import skaven from './teams/team-skaven.json' with { type: 'json' };
-import kneecap from './teams/team-kneecap-smashers.json' with { type: 'json' };
-import trashPandas from './teams/team-trash-pandas.json' with { type: 'json' };
+import { LEAGUE_TEAMS } from './teams/league/index.js';
 
 export type RGB = [number, number, number];
 export interface SpriteRef {
@@ -34,16 +33,25 @@ export interface Roster {
 }
 
 const load = (key: string, j: unknown): Roster => {
-    const t = j as Omit<Roster, 'key'> & { homeColour?: RGB };
-    return { ...t, key, colour: t.homeColour ?? t.colour };
+    const t = j as Omit<Roster, 'key' | 'players'> & { homeColour?: RGB; players: (Omit<RosterPlayer, 'sprite'> & { sprite?: SpriteRef })[] };
+    // a player without a sprite gets his position's look (team-mates of the same position take turns)
+    const seen: Record<string, number> = {};
+    const players = t.players.map(p => {
+        if (p.sprite) return p as RosterPlayer;
+        const sprites = position(t.race, p.pos)?.sprites ?? RACES.humans!.positions[1]!.sprites;
+        const i = (seen[p.pos] = (seen[p.pos] ?? -1) + 1);
+        return { ...p, sprite: sprites[i % sprites.length]! };
+    });
+    return { ...t, key, colour: t.homeColour ?? t.colour, players };
 };
 
 export const ROSTERS: Roster[] = [
     load('humans', humans), load('orcs', orcs), load('dwarfs', dwarfs),
     load('skaven', skaven), load('imperialnobility', nobility),
-    // league teams brought in from Tourplay to train against (8 Dec 2026)
-    load('kneecap-smashers', kneecap), load('trash-pandas', trashPandas),
 ];
+
+/** League teams (Sevens), experienced and kept apart from the stock practice teams: see teams/league/index.ts. */
+export const LEAGUE_ROSTERS: Roster[] = LEAGUE_TEAMS.map(([key, team]) => load(key, team));
 
 /** Classic (11-a-side) practice teams: the same franchises with full squads. Keys end in "-11". */
 export const CLASSIC_ROSTERS: Roster[] = [
@@ -51,9 +59,12 @@ export const CLASSIC_ROSTERS: Roster[] = [
     load('skaven-11', cSkaven), load('imperialnobility-11', cNobility),
 ];
 
-export const rosterByKey = (key: string) => ROSTERS.find(r => r.key === key) ?? CLASSIC_ROSTERS.find(r => r.key === key);
+export const rosterByKey = (key: string) =>
+    ROSTERS.find(r => r.key === key) ?? LEAGUE_ROSTERS.find(r => r.key === key) ?? CLASSIC_ROSTERS.find(r => r.key === key);
 /** The practice teams for a format. */
 export const rostersFor = (ruleset: RulesetId) => (ruleset === 'bb11' ? CLASSIC_ROSTERS : ROSTERS);
+/** The league teams for a format (the league plays Sevens). */
+export const leagueRostersFor = (ruleset: RulesetId) => (ruleset === 'bb11' ? [] : LEAGUE_ROSTERS);
 
 export function toTeamDef(r: Roster): TeamDef {
     return {

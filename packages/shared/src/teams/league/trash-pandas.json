@@ -1,0 +1,120 @@
+{
+    "name": "Trash Pandas",
+    "race": "skaven",
+    "colour": [
+        110,
+        30,
+        30
+    ],
+    "awayColour": [
+        200,
+        190,
+        90
+    ],
+    "rerolls": 2,
+    "apothecary": true,
+    "cheerleaders": 0,
+    "assistantCoaches": 0,
+    "fanFactor": 3,
+    "tv": 870000,
+    "treasury": 60000,
+    "source": "Tourplay roster (Underworld Challenge), coach jerem., 8 Dec 2026",
+    "players": [
+        {
+            "name": "Scurry",
+            "pos": "Gutter Runner",
+            "ma": 9,
+            "st": 2,
+            "ag": 2,
+            "pa": 4,
+            "av": 8,
+            "skills": [
+                "Dodge",
+                "Stab",
+                "Fend"
+            ]
+        },
+        {
+            "name": "Scamper",
+            "pos": "Gutter Runner",
+            "ma": 9,
+            "st": 2,
+            "ag": 2,
+            "pa": 4,
+            "av": 8,
+            "skills": [
+                "Dodge",
+                "Stab",
+                "Sure Hands"
+            ]
+        },
+        {
+            "name": "Wiggly Mays",
+            "pos": "Skaven Blitzer",
+            "ma": 8,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 9,
+            "skills": [
+                "Block",
+                "Strip Ball"
+            ]
+        },
+        {
+            "name": "Pablo Scrapdoval",
+            "pos": "Skaven Blitzer",
+            "ma": 8,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 9,
+            "skills": [
+                "Block",
+                "Strip Ball"
+            ]
+        },
+        {
+            "name": "Buster Sunset",
+            "pos": "Skaven Clanrat",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": []
+        },
+        {
+            "name": "Richie Valencia",
+            "pos": "Skaven Clanrat",
+            "ma": 7,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": []
+        },
+        {
+            "name": "Barry Castro",
+            "pos": "Skaven Clanrat",
+            "ma": 7,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [
+                "Block"
+            ]
+        },
+        {
+            "name": "Jimmie Oakland",
+            "pos": "Skaven Clanrat",
+            "ma": 7,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": []
+        }
+    ]
+}
