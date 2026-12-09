@@ -205,3 +205,80 @@ describe('Jump Up', () => {
         expect(bad.state.turnover).toBe(false);
     });
 });
+
+describe('Multiple Block', () => {
+    // Jorgen (ST 3, Multiple Block) marks Ugroth (a2) and Grukk (a1)
+    const two = (arrange?: (s: MatchState) => void) => scene(undefined, { a1: { x: 4, y: 9 } }, both(give('h2', 'Multiple Block'), s => arrange?.(s)));
+
+    it('hits both, one after the other, at ST 1 against ST 3: three dice their choice, and no follow-up', () => {
+        let r = act(two(), { t: 'activate', player: 'h2', as: 'block' });
+        const mb = legalActions(r.state, 'home').find(a => a.t === 'multiBlock')!;
+        expect(mb).toBeTruthy();
+        r = act(r.state, mb, [3, 3, 3]);
+        const all = [...r.events];
+        for (let n = 0; n < 30; n++) {
+            const w = awaiting(r.state);
+            if (!w || r.state.stack.at(-1)!.kind === 'turn') break;
+            expect(w.prompt).not.toBe('followUp');
+            const acts = legalActions(r.state, w.coach);
+            const a = acts.find(x => x.t === 'reroll' && !x.use) ?? acts.find(x => x.t === 'chooseDie') ?? acts.find(x => x.t === 'pushTo') ?? acts[0]!;
+            r = apply(r.state, w.coach, a, [3, 3, 3]);
+            all.push(...r.events);
+        }
+        const dice = all.filter((e): e is Extract<GameEvent, { e: 'blockDice' }> => e.e === 'blockDice');
+        expect(dice.map(d => [d.def, d.dice.length, d.chooser])).toEqual([[(mb as { targets: string[] }).targets[0], 3, 'away'], [(mb as { targets: string[] }).targets[1], 3, 'away']]);
+        expect(r.state.players.h2!.at).toEqual({ x: 5, y: 10 });   // never followed up
+    });
+
+    it('is only offered with two players to hit', () => {
+        const r = act(scene(undefined, {}, give('h2', 'Multiple Block')), { t: 'activate', player: 'h2', as: 'block' });
+        expect(legalActions(r.state, 'home').some(a => a.t === 'multiBlock')).toBe(false);
+    });
+});
+
+describe('Diving Catch', () => {
+    // Lukas (h5, PA 2+) holds the ball at (5,12); nobody in the way
+    const passing = (more: Record<string, { x: number; y: number }>, arrange?: (s: MatchState) => void) =>
+        scene(undefined, { h5: { x: 5, y: 12 }, ...more }, s => { s.players.a2!.at = null; s.ball = { at: { x: 5, y: 12 }, carrier: 'h5' }; arrange?.(s); });
+    const throwTo = (s: MatchState, to: { x: number; y: number }, dice: number[]) => {
+        const r = act(s, { t: 'activate', player: 'h5', as: 'pass' });
+        return act(r.state, { t: 'throw', to }, dice);
+    };
+
+    it('a pass landing in an empty square beside him: he dives for it', () => {
+        const r = throwTo(passing({ h1: { x: 4, y: 8 } }, give('h1', 'Diving Catch')), { x: 5, y: 8 }, [6, 3]);
+        expect(skill(r, 'Diving Catch')).toMatchObject({ player: 'h1' });
+        expect(r.state.ball).toEqual({ at: { x: 4, y: 8 }, carrier: 'h1' });
+    });
+
+    it('without it, the ball just hits the ground and bounces', () => {
+        const r = throwTo(passing({ h1: { x: 4, y: 8 } }), { x: 5, y: 8 }, [6, 1]);
+        expect(r.state.ball.carrier).toBeNull();
+    });
+
+    it('+1 to catch an accurate pass in his own square: a 2 is enough for AG 3+', () => {
+        const yes = throwTo(passing({ h1: { x: 5, y: 8 } }, give('h1', 'Diving Catch')), { x: 5, y: 8 }, [6, 2]);
+        expect(yes.state.ball.carrier).toBe('h1');
+        let no = throwTo(passing({ h1: { x: 5, y: 8 } }), { x: 5, y: 8 }, [6, 2]);
+        if (awaiting(no.state)?.prompt === 'roll') no = act(no.state, { t: 'reroll', use: false }, [1]);
+        expect(no.state.ball.carrier).not.toBe('h1');
+    });
+});
+
+describe('Shadowing', () => {
+    const dodgeAway = (dice: number[]) => {
+        const r = act(scene(undefined, {}, give('a2', 'Shadowing')), { t: 'activate', player: 'h2', as: 'move' });
+        return act(r.state, { t: 'step', to: { x: 5, y: 11 } }, dice);
+    };
+
+    it('on 4+ he follows the dodger into the square he left', () => {
+        const r = dodgeAway([6, 4]);
+        expect(skill(r, 'Shadowing')).toMatchObject({ player: 'a2' });
+        expect(r.state.players.a2!.at).toEqual({ x: 5, y: 10 });
+    });
+
+    it('on 1-3 he stays', () => {
+        const r = dodgeAway([6, 3]);
+        expect(r.state.players.a2!.at).toEqual({ x: 5, y: 9 });
+    });
+});

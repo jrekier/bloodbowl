@@ -411,7 +411,7 @@ export const Kick: Proc<KickFrame> = {
                     return 'await';
                 }
                 f.phase = 'caught';
-                pushFrame(s, { kind: 'bounce', from: { ...spot }, phase: 'land', catcherId: null, throwIn: false, catchMod: 0, kickoff: f.kicker });
+                pushFrame(s, { kind: 'bounce', from: { ...spot }, phase: 'land', catcherId: null, throwIn: false, catchMod: 0, kickoff: f.kicker, dc: true });
                 return 'go';
             }
             case 'caught':
@@ -461,7 +461,7 @@ export const Kick: Proc<KickFrame> = {
         if (a.t === 'highKick') {
             if (a.player) { const p = s.players[a.player]!; p.at = { ...f.spot! }; }
             f.phase = 'caught';
-            pushFrame(s, { kind: 'bounce', from: { ...f.spot! }, phase: 'land', catcherId: null, throwIn: false, catchMod: 0, kickoff: f.kicker });
+            pushFrame(s, { kind: 'bounce', from: { ...f.spot! }, phase: 'land', catcherId: null, throwIn: false, catchMod: 0, kickoff: f.kicker, dc: true });
         }
     },
 };

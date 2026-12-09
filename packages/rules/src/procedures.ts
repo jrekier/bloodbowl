@@ -114,6 +114,7 @@ function cleanUpTeam(s: MatchState, coach: Coach) {
             p.acted = false; p.moveUsed = 0; p.usedThisTurn = [];
         }
         p.stunnedThisTurn = false;
+        delete p.shadowed;
     }
     s.turnover = false;
     s.used = { blitz: false, pass: false, handoff: false, foul: false, ttm: false };
@@ -308,6 +309,11 @@ const Activation: Proc<ActivationFrame> = {
         if (f.as !== 'block' && canStillMove) {
             for (const n of neighbours(s, p.at!)) if (!playerAt(s, n)) actions.push({ t: 'step', to: n });
         }
+        if (!f.blockDone && f.as === 'block' && has(p, 'Multiple Block')) {
+            const marked = markers(s, p.at!, other(p.team), undefined, true).filter(e => e.state === 'standing');
+            for (let i = 0; i < marked.length; i++) for (let j = i + 1; j < marked.length; j++)
+                actions.push({ t: 'multiBlock', targets: [marked[i]!.id, marked[j]!.id] });
+        }
         if (!f.blockDone && (f.as === 'block' || (f.as === 'blitz' && canStillMove))) {
             for (const e of markers(s, p.at!, other(p.team), undefined, true)) {
                 actions.push({ t: 'block', target: e.id });
@@ -409,6 +415,16 @@ const Activation: Proc<ActivationFrame> = {
             });
             return;
         }
+        if (a.t === 'multiBlock') {
+            f.blockDone = true;
+            ctx.events.push({ e: 'skill', player: p.id, skill: 'Multiple Block', detail: `${P(s, a.targets[0]).name} and ${P(s, a.targets[1]).name}, at ST ${p.st - 2}` });
+            for (const target of [a.targets[1], a.targets[0]])         // the first named is resolved first
+                pushFrame(s, {
+                    kind: 'block', attId: p.id, defId: target, blitz: false, phase: 'roll', dice: [], chooser: p.team, chosen: null,
+                    rerolled: false, defFrom: null, knockDef: false, multi: true,
+                });
+            return;
+        }
         if (a.t === 'block' || a.t === 'stab' || a.t === 'vomit') {
             f.blockDone = true;
             pushFrame(s, {
@@ -432,12 +448,30 @@ function landDiver(s: MatchState, ctx: Ctx, from: Sq) {
     ctx.events.push({ e: 'skill', player: d.id, skill: 'Diving Tackle' });
 }
 
+/**
+ * Shadowing: an opponent marking the square a player just dodged out of rolls a D6 and, on 4+, steps into it
+ * (as many times a turn as his MA). Applied automatically.
+ */
+function shadow(s: MatchState, ctx: Ctx, mover: Player, from: Sq) {
+    if (playerAt(s, from) || looseBallAt(s, from)) return;
+    const sh = markers(s, from, other(mover.team), mover.id).find(e => has(e, 'Shadowing') && (e.shadowed ?? 0) < e.ma);
+    if (!sh) return;
+    sh.shadowed = (sh.shadowed ?? 0) + 1;
+    const d = roll(s, ctx);
+    ctx.events.push({ e: 'skill', player: sh.id, skill: 'Shadowing', detail: d >= 4 ? `${d}: he follows ${mover.name}` : `${d}: ${mover.name} slips away` });
+    if (d < 4) return;
+    const was = { ...sh.at! };
+    placeAt(s, sh, from);
+    ctx.events.push({ e: 'move', player: sh.id, from: was, to: { ...from } });
+}
+
 function fall(s: MatchState, ctx: Ctx, f: StepFrame, p: Player, reason: string) {
     // Arm Bar: falling while dodging away from his tackle zone
     const armBar = reason === 'failed dodge' ? markers(s, f.from, other(p.team), p.id).find(e => has(e, 'Arm Bar'))?.id : undefined;
     placeAt(s, p, f.to);
     ctx.events.push({ e: 'move', player: p.id, from: f.from, to: f.to });
     landDiver(s, ctx, f.from);
+    if (reason === 'failed dodge') shadow(s, ctx, p, f.from);
     popFrame(s, f);
     turnover(s, ctx, reason);
     if (looseBallAt(s, f.to)) pushFrame(s, { kind: 'bounce', from: { ...f.to }, phase: 'start', catcherId: null, throwIn: false });
@@ -481,6 +515,7 @@ const Step: Proc<StepFrame> = {
                 p.moveUsed += 1;
                 ctx.events.push({ e: 'move', player: p.id, from: f.from, to: f.to });
                 landDiver(s, ctx, f.from);
+                if (f.needDodge) shadow(s, ctx, p, f.from);
                 if (looseBallAt(s, f.to)) {
                     if (has(p, 'No Ball')) {            // can't take the ball: it bounces away
                         popFrame(s, f);
@@ -891,6 +926,23 @@ function arrive(s: MatchState, ctx: Ctx, f: BounceFrame, to: Sq, catchMod = 0): 
     return 'go';
 }
 
+/** Diving Catch: a ball landing in an empty square beside him (pass, throw-in, kick-off): he tries the catch from where he is. */
+function divingCatch(s: MatchState, ctx: Ctx, f: BounceFrame, at: Sq): boolean {
+    if (!onPitch(s, at) || playerAt(s, at)) return false;
+    const dc = Object.values(s.players).find(p => p.at && has(p, 'Diving Catch') && canCatch(p) && !p.distracted && adjacent(p.at, at));
+    if (!dc) return false;
+    ctx.events.push({ e: 'skill', player: dc.id, skill: 'Diving Catch' });
+    s.ball = { at: { ...dc.at! }, carrier: null };
+    f.phase = 'catch'; f.catcherId = dc.id; f.from = { ...dc.at! }; f.throwIn = false;
+    pushFrame(s, newRoll('catch', dc, dc.ag, 0 - markers(s, dc.at!, other(dc.team)).length));
+    return true;
+}
+function throwIn(s: MatchState, ctx: Ctx, f: BounceFrame, exit: Sq): StepResult {
+    const to = throwInLanding(s, ctx, exit);
+    if (divingCatch(s, ctx, f, to)) return 'go';
+    return arrive(s, ctx, f, to);
+}
+
 const Bounce: Proc<BounceFrame> = {
     step(s, f, ctx) {
         if (f.phase === 'catch') {
@@ -906,13 +958,14 @@ const Bounce: Proc<BounceFrame> = {
         if (f.phase === 'land') {          // a pass, hand-off or kick arriving: caught here, or it hits the ground and bounces
             f.phase = 'start';
             const occ = playerAt(s, f.from);
-            if (occ && canCatch(occ)) return arrive(s, ctx, f, f.from, f.catchMod ?? 0);
+            if (occ && canCatch(occ)) return arrive(s, ctx, f, f.from, (f.catchMod ?? 0) + (f.aimed && has(occ, 'Diving Catch') ? 1 : 0));
+            if (f.dc && divingCatch(s, ctx, f, f.from)) return 'go';
             s.ball = { at: { ...f.from }, carrier: null };
             return 'go';
         }
         if (f.throwIn) {
             f.throwIn = false;
-            return arrive(s, ctx, f, throwInLanding(s, ctx, f.from));
+            return throwIn(s, ctx, f, f.from);
         }
         const d = roll(s, ctx, 8);
         const dir = DIRS[d - 1]!;
@@ -924,7 +977,7 @@ const Bounce: Proc<BounceFrame> = {
             s.ret = 'touchback';
             return 'go';
         }
-        if (!onPitch(s, to)) return arrive(s, ctx, f, throwInLanding(s, ctx, f.from));
+        if (!onPitch(s, to)) return throwIn(s, ctx, f, f.from);
         return arrive(s, ctx, f, to);
     },
     legal: () => null,
@@ -970,6 +1023,8 @@ const Block: Proc<BlockFrame> = {
                 att.moveUsed += 1; f.phase = 'roll';
                 return 'go';
             case 'roll': {
+                // Multiple Block: both blocks are resolved in full, unless he's no longer on his feet for the second
+                if (f.multi && (!att.at || !isStanding(att) || !def.at || !isStanding(def))) { popFrame(s, f); return 'go'; }
                 if (has(def, 'Foul Appearance') && !f.faChecked) {
                     // before any dice: a D6, and on a 1 he can't bring himself to do it — the action and his activation end
                     f.faChecked = true;
@@ -999,6 +1054,7 @@ const Block: Proc<BlockFrame> = {
                 // Horns: +1 ST for the blocks of a Blitz
                 let attSt: number | undefined = f.blitz && has(att, 'Horns') ? att.st + 1 : undefined;
                 if (attSt !== undefined) ctx.events.push({ e: 'skill', player: att.id, skill: 'Horns', detail: `ST ${attSt}` });
+                if (f.multi) attSt = (attSt ?? att.st) - 2;
                 if (has(att, 'Dauntless') && def.st > (attSt ?? att.st)) {
                     const d = roll(s, ctx), st0 = attSt ?? att.st;
                     const ok = d + st0 > def.st;
@@ -1066,7 +1122,7 @@ const Block: Proc<BlockFrame> = {
                     s.ball = { at: { ...def.at }, carrier: null };
                     pushFrame(s, { kind: 'bounce', from: { ...def.at }, phase: 'start', catcherId: null, throwIn: false });
                 }
-                if (!f.defFrom || playerAt(s, f.defFrom) || !att.at || !isStanding(att)) return 'go';
+                if (f.multi || !f.defFrom || playerAt(s, f.defFrom) || !att.at || !isStanding(att)) return 'go';   // Multiple Block: no follow-up
                 if (has(def, 'Fend') && !juggernaut) { ctx.events.push({ e: 'skill', player: def.id, skill: 'Fend' }); return 'go'; }
                 if (has(att, 'Frenzy')) {
                     placeAt(s, att, f.defFrom);
@@ -1084,7 +1140,7 @@ const Block: Proc<BlockFrame> = {
                     return 'go';
                 }
                 // Frenzy: if he's still on his feet and next to us, hit him again.
-                if (has(att, 'Frenzy') && !f.second && att.at && isStanding(att) && def.at && isStanding(def) && adjacent(att.at, def.at)
+                if (has(att, 'Frenzy') && !f.second && !f.multi && att.at && isStanding(att) && def.at && isStanding(def) && adjacent(att.at, def.at)
                     && (!f.blitz || att.moveUsed < att.ma + maxRush(att))) {
                     ctx.events.push({ e: 'skill', player: att.id, skill: 'Frenzy', detail: 'second block' });
                     pushFrame(s, {
@@ -1292,7 +1348,8 @@ const Pass: Proc<PassFrame> = {
             case 'done':
                 popFrame(s, f);
                 pushFrame(s, { kind: 'possession', team: p.team });
-                pushFrame(s, { kind: 'bounce', from: { ...f.landing! }, phase: 'land', catcherId: null, throwIn: false, catchMod: f.result === 'accurate' ? 0 : -1 });
+                pushFrame(s, { kind: 'bounce', from: { ...f.landing! }, phase: 'land', catcherId: null, throwIn: false, catchMod: f.result === 'accurate' ? 0 : -1,
+                    dc: true, ...(f.result === 'accurate' ? { aimed: true } : {}) });
                 return 'go';
         }
     },

@@ -33,6 +33,8 @@ export interface Player {
     distracted: boolean;
     /** Eye Gouge: pushed back by an Eye Gouger, he gives no assists until he next activates. */
     gouged?: boolean;
+    /** Shadowing: times used this turn (up to his MA). */
+    shadowed?: number;
     usedPro: boolean;         // Pro is once per activation
     /** Kick-off "Dodgy Snack": stats to restore when the drive ends. */
     restore?: { ma: number; av: number };
@@ -101,6 +103,7 @@ export interface BlockFrame {
     rerolled: boolean; defFrom: Sq | null; knockDef: boolean;
     second?: boolean;            // Frenzy's second block
     faChecked?: boolean;         // Foul Appearance: the D6 before the dice has been rolled
+    multi?: boolean;             // Multiple Block: one of two blocks at ST −2, no follow-up
     stab?: boolean;              // Stab / Projectile Vomit instead of block dice
     vomit?: boolean;
 }
@@ -129,6 +132,10 @@ export interface BounceFrame {
     throwIn: boolean;                    // ball left the pitch at `from`: the crowd throws it back
     catchMod?: number;                   // 'land': extra modifier on the first catch (e.g. -1 inaccurate pass)
     kickoff?: Coach;                     // a kicked ball (value: the kicking team): off the pitch or in the kicker's half = touchback
+    /** A pass, throw-in or kick-off landing (not a bounce): a Diving Catch player beside the square may try for it. */
+    dc?: boolean;
+    /** An accurate pass arriving in its target square: +1 to a Diving Catch player's catch there. */
+    aimed?: boolean;
 }
 export type PassResult = 'accurate' | 'inaccurate' | 'fumble';
 export interface PassFrame {
@@ -237,6 +244,8 @@ export type Action =
     | { t: 'endTurn' }
     | { t: 'step'; to: Sq }
     | { t: 'block'; target: string }
+    /** Multiple Block: block two players he marks, one after the other, at ST −2, no follow-up. */
+    | { t: 'multiBlock'; targets: [string, string] }
     | { t: 'endActivation' }
     /** Take back the action just declared, while nothing has happened yet: the player hasn't acted after all. */
     | { t: 'cancelActivation' }

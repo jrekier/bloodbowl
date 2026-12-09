@@ -526,6 +526,22 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 <button className={!aimMode ? 'on' : ''} onClick={() => { setAimMode(false); setThrowTo(null); }}>Move first</button>
             </div>
         );
+        // Multiple Block: two of the players he marks at once, ST −2 for both, no follow-up
+        const multi = legal.filter((x): x is Extract<Action, { t: 'multiBlock' }> => x.t === 'multiBlock');
+        if (activation.as === 'block' && multi.length) {
+            extra = (
+                <div className="multi-block">
+                    <div className="sub">Multiple Block: hit two at once, at ST {selP.st - 2}, without following up — or tap one opponent for a single block.</div>
+                    <div className="btns">
+                        {multi.map(m => (
+                            <button key={m.targets.join('+')} className="btn sec small" onClick={() => { clearPlan(); hs.act(m); }}>
+                                {s.players[m.targets[0]]!.name} + {s.players[m.targets[1]]!.name}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
         if (activation.as === 'pass') {
             extra = s.ball.carrier !== selP.id ? <div className="sub">Pass: go and pick the ball up first, then throw.</div> : (
                 <>

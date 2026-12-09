@@ -36,7 +36,7 @@ export const SKILLS_IN_PLAY = new Set([
     'Dauntless', 'Dirty Player', 'No Ball', 'Secret Weapon', 'Fend', 'Give and Go', 'Pro', 'Diving Tackle',
     'Sneaky Git', 'Lone Fouler',
     'Guard', 'Defensive', 'Claws', 'Iron Hard Skin', 'Side Step', 'Titchy', 'Horns', 'Cannoneer', 'Unchannelled Fury',
-    'Foul Appearance', 'Arm Bar', 'Jump Up', 'Eye Gouge',
+    'Foul Appearance', 'Arm Bar', 'Jump Up', 'Eye Gouge', 'Multiple Block', 'Diving Catch', 'Shadowing',
     // nothing to do in a match: Unsteady forbids Secure the Ball (not in the game); Insignificant is a drafting limit
     'Unsteady', 'Insignificant',
 ]);
