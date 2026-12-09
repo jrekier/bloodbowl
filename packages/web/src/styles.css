@@ -15,8 +15,11 @@
   --parchment:
     radial-gradient(ellipse at 15% 8%, rgba(255,250,230,.45), transparent 45%),
     radial-gradient(ellipse at 90% 95%, rgba(130,75,25,.22), transparent 50%),
-    radial-gradient(circle at 82% 18%, transparent 0 34px, rgba(120,75,30,.16) 35px 39px, transparent 41px),
     var(--noise);
+  /* ale stains: where a tankard was set down on the page (inline SVG, the edge wobbled by a turbulence filter) */
+  --stain-1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cfilter id='w' x='-10%25' y='-10%25' width='120%25' height='120%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.045' numOctaves='2' seed='3'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='3.2'/%3E%3C/filter%3E%3Cg filter='url%28%23w%29'%3E%3Ccircle cx='52' cy='54' r='36' fill='rgb%28120%2C75%2C30%29' fill-opacity='0.028'/%3E%3Ccircle cx='52' cy='54' r='33.4' fill='none' stroke='rgb%28120%2C75%2C30%29' stroke-opacity='0.08' stroke-width='5'/%3E%3Ccircle cx='52' cy='54' r='36' fill='none' stroke='rgb%28120%2C75%2C30%29' stroke-opacity='0.24' stroke-width='1.6'/%3E%3Ccircle cx='70' cy='64' r='35' fill='rgb%28120%2C75%2C30%29' fill-opacity='0'/%3E%3Ccircle cx='70' cy='64' r='32.4' fill='none' stroke='rgb%28120%2C75%2C30%29' stroke-opacity='0.05' stroke-width='5' stroke-dasharray='70 220' stroke-dashoffset='-40'/%3E%3Ccircle cx='70' cy='64' r='35' fill='none' stroke='rgb%28120%2C75%2C30%29' stroke-opacity='0.13' stroke-width='1.6' stroke-dasharray='70 220' stroke-dashoffset='-40'/%3E%3C/g%3E%3C/svg%3E");
+  --stain-2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cfilter id='w' x='-10%25' y='-10%25' width='120%25' height='120%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.045' numOctaves='2' seed='8'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='3.2'/%3E%3C/filter%3E%3Cg filter='url%28%23w%29'%3E%3Ccircle cx='60' cy='60' r='34' fill='rgb%28120%2C75%2C30%29' fill-opacity='0'/%3E%3Ccircle cx='60' cy='60' r='31.4' fill='none' stroke='rgb%28120%2C75%2C30%29' stroke-opacity='0.06' stroke-width='5' stroke-dasharray='120 18 40 30' stroke-dashoffset='0'/%3E%3Ccircle cx='60' cy='60' r='34' fill='none' stroke='rgb%28120%2C75%2C30%29' stroke-opacity='0.17' stroke-width='1.6' stroke-dasharray='120 18 40 30' stroke-dashoffset='0'/%3E%3C/g%3E%3C/svg%3E");
+  --stain-3: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cfilter id='w' x='-10%25' y='-10%25' width='120%25' height='120%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.045' numOctaves='2' seed='5'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='3.2'/%3E%3C/filter%3E%3Cg filter='url%28%23w%29'%3E%3Ccircle cx='56' cy='52' r='30' fill='rgb%28120%2C75%2C30%29' fill-opacity='0.028'/%3E%3Ccircle cx='56' cy='52' r='27.4' fill='none' stroke='rgb%28120%2C75%2C30%29' stroke-opacity='0.07' stroke-width='5'/%3E%3Ccircle cx='56' cy='52' r='30' fill='none' stroke='rgb%28120%2C75%2C30%29' stroke-opacity='0.2' stroke-width='1.6'/%3E%3Cpath d='M79 70c3 5 4 9 3 13-1 3-4 3-5 0-1-4 0-8 2-13Z' fill='rgb%28120%2C75%2C30%29' fill-opacity='.14'/%3E%3Ccircle cx='86' cy='92' r='2.2' fill='rgb%28120%2C75%2C30%29' fill-opacity='.13'/%3E%3C/g%3E%3C/svg%3E");
 }
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; color: var(--parch); font-family: var(--ui); }
@@ -32,6 +35,20 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .parchment, .phone .panel, .desktop .panel .card, .log, .dugouts.sheet, .invite, .gameover .card, .pick-team, .proclamation {
   background-color: var(--parch); background-image: var(--parchment); color: var(--ink);
 }
+/* A stain on a few sheets only, each in its own place and some running off the edge, so it reads as an accident
+   rather than a pattern. --stain picks the ring, --stain-at where it was set down. */
+.log, .dugouts.sheet, .phone .panel, .gameover .card, .notes.card.parchment, .throwdown.card.parchment {
+  background-image: var(--stain), var(--parchment);
+  background-repeat: no-repeat, repeat, repeat, repeat;
+  background-position: var(--stain-at), 0 0, 0 0, 0 0;
+  background-size: var(--stain-size, 110px) var(--stain-size, 110px), auto, auto, auto;
+}
+.log { --stain: var(--stain-1); --stain-at: right -22px bottom 14%; }
+.dugouts.sheet { --stain: var(--stain-2); --stain-at: left 58% top -38px; --stain-size: 120px; }
+.phone .panel { --stain: var(--stain-3); --stain-at: left -26px bottom 10px; --stain-size: 96px; }
+.gameover .card { --stain: var(--stain-1); --stain-at: right 10% top 6%; }
+.notes.card.parchment { --stain: var(--stain-3); --stain-at: right 6% top -14px; --stain-size: 90px; }
+.throwdown.card.parchment { --stain: var(--stain-2); --stain-at: left 30% bottom -40px; --stain-size: 100px; }
 
 /* ── buttons: wax and wood ── */
 .btn { height: 48px; padding: 0 18px; border-radius: 8px; font-weight: 800; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 2px;
@@ -533,8 +550,6 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .team-foot { display: flex; justify-content: center; padding-top: 6px; }
 .team-foot .link { color: var(--parch3); }
 .page .newmatch { padding: 0; }
-/* the tankard ring is for big sheets only; small cards get plain parchment */
-.card.parchment { background-image: radial-gradient(ellipse at 15% 8%, rgba(255,250,230,.45), transparent 45%), radial-gradient(ellipse at 90% 95%, rgba(130,75,25,.2), transparent 50%), var(--noise) !important; }
 .page .newmatch { width: 100%; max-width: 760px; align-self: center; }
 .newmatch .seg, .signin .seg { background: var(--parch) var(--noise); border-color: var(--ink3); }
 .fine a { color: var(--gold); }
