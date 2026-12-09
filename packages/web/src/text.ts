@@ -1,8 +1,22 @@
 // Turns kernel events into play-by-play lines.
 
-import type { BlockFace, Casualty, GameEvent, MatchState, Sq } from '@bb/rules';
+import type { ActivationKind, BlockFace, Casualty, Coach, GameEvent, MatchState, Sq } from '@bb/rules';
 
-export interface LogLine { text: string; kind?: 'turn' | 'bad' | 'good' | 'td' }
+export interface LogLine {
+    text: string;
+    /** turn: a new turn or drive; act: a player starts an action (the lines after it belong to him);
+     *  td / turnover: drawn as bands; bad / good: red or green ink. */
+    kind?: 'turn' | 'act' | 'bad' | 'good' | 'td' | 'turnover';
+    /** Whose turn, action or touchdown: the log marks it in the team's colour. */
+    team?: Coach;
+    act?: ActivationKind;
+    /** Player names in the text, set in bold. */
+    names?: string[];
+}
+
+export const ACT_LABEL: Record<ActivationKind, string> = {
+    move: 'Move', block: 'Block', blitz: 'Blitz', pass: 'Pass', handoff: 'Hand-off', foul: 'Foul', ttm: 'Throw team-mate',
+};
 
 const FACE: Record<BlockFace, string> = {
     ATT_DOWN: 'Attacker Down', BOTH_DOWN: 'Both Down', PUSH: 'Push', STUMBLE: 'Stumble', POW: 'POW',
@@ -14,13 +28,21 @@ const TEST: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pi
 const CAS: Record<Casualty, string> = { bh: 'Badly Hurt', sh: 'Seriously Hurt', si: 'Serious Injury', li: 'Lasting Injury', dead: 'Dead' };
 
 export function describe(ev: GameEvent, s: MatchState): LogLine | null {
-    const n = (id: string) => s.players[id]?.name ?? id;
+    const names: string[] = [];
+    const n = (id: string) => { const name = s.players[id]?.name ?? id; if (!names.includes(name)) names.push(name); return name; };
+    const l = line(ev, s, n);
+    if (!l) return null;
+    if (names.length) l.names = names;
+    return l;
+}
+
+function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine | null {
     const team = (c: 'home' | 'away') => s.teams[c].name;
     switch (ev.e) {
-        case 'turnStart': return { text: `Turn ${ev.turn} · ${team(ev.coach)}${ev.turn === 1 ? ` · half ${ev.half}` : ''}`, kind: 'turn' };
+        case 'turnStart': return { text: `Turn ${ev.turn} · ${team(ev.coach)}${ev.turn === 1 ? ` · half ${ev.half}` : ''}`, kind: 'turn', team: ev.coach };
         case 'turnEnd': return null;
-        case 'cancelActivation': return { text: `${n(ev.player)} thinks better of it (${({ move: 'Move', block: 'Block', blitz: 'Blitz', pass: 'Pass', handoff: 'Hand-off', foul: 'Foul', ttm: 'Throw team-mate' } as const)[ev.as]} cancelled).` };
-        case 'activate': return { text: `${n(ev.player)} — ${({ move: 'Move', block: 'Block', blitz: 'Blitz', pass: 'Pass', handoff: 'Hand-off', foul: 'Foul', ttm: 'Throw team-mate' } as const)[ev.as]}` };
+        case 'cancelActivation': return { text: `${n(ev.player)} thinks better of it (${ACT_LABEL[ev.as]} cancelled).` };
+        case 'activate': return { text: `${n(ev.player)} — ${ACT_LABEL[ev.as]}`, kind: 'act', act: ev.as, team: s.players[ev.player]?.team };
         case 'standUp': return { text: `${n(ev.player)} stands up.` };
         case 'move': return null;
         case 'roll': return {
@@ -40,8 +62,8 @@ export function describe(ev: GameEvent, s: MatchState): LogLine | null {
         case 'pickUp': return { text: `${n(ev.player)} picks up the ball.`, kind: 'good' };
         case 'catch': return { text: `${n(ev.player)} catches the ball.`, kind: 'good' };
         case 'teamReroll': return { text: `${team(ev.coach)} use a team reroll.` };
-        case 'turnover': return { text: `TURNOVER — ${ev.reason}.`, kind: 'bad' };
-        case 'touchdown': return { text: `TOUCHDOWN ${team(ev.coach)}! ${n(ev.player)} scores.`, kind: 'td' };
+        case 'turnover': return { text: `Turnover — ${ev.reason}.`, kind: 'turnover', team: ev.coach };
+        case 'touchdown': return { text: `Touchdown ${team(ev.coach)}! ${n(ev.player)} scores.`, kind: 'td', team: ev.coach };
         case 'pass': return { text: `${n(ev.player)} throws a ${ev.range.toLowerCase()} pass (${ev.target}+): rolled ${ev.die}${ev.reroll ? ` (${ev.reroll === 'team' ? 'team reroll' : 'Pass'})` : ''} — ${ev.result}.`, kind: ev.result === 'accurate' ? 'good' : 'bad' };
         case 'scatter': return null;
         case 'intercept': return { text: `${n(ev.player)} tries to intercept (${ev.target}+): rolled ${ev.die} — ${ev.ok ? 'INTERCEPTED!' : 'misses.'}`, kind: ev.ok ? 'bad' : undefined };
@@ -64,7 +86,7 @@ export function describe(ev: GameEvent, s: MatchState): LogLine | null {
         case 'crashLanding': return { text: `${n(ev.missile)} crash-lands on ${n(ev.onto)}!`, kind: 'bad' };
         case 'toss': return ev.kick === undefined ? { text: `${team(ev.winner)} win the toss.` } : { text: `${team(ev.winner)} choose to ${ev.kick ? 'kick' : 'receive'}.` };
         case 'weather': return { text: `Weather: ${ev.weather}.` };
-        case 'driveStart': return { text: `New drive — ${team(ev.kicker)} kick.`, kind: 'turn' };
+        case 'driveStart': return { text: `New drive — ${team(ev.kicker)} kick.`, kind: 'turn', team: ev.kicker };
         case 'kick': return { text: `${team(ev.kicker)} kick: the ball scatters ${ev.dist} square${ev.dist === 1 ? '' : 's'}.` };
         case 'kickoffEvent': return { text: `Kick-off: ${ev.event} (${ev.dice[0]}+${ev.dice[1]}). ${ev.detail}`, kind: 'good' };
         case 'touchback': return { text: ev.player ? `Touchback: ${n(ev.player)} gets the ball.` : 'Touchback!' };

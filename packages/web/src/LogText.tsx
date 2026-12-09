@@ -1,0 +1,86 @@
+// The match log as read on parchment: ink for the story, colour only where the eye should land —
+// the team's colour on turn and action headings, a tag for the action, small dice for the rolls,
+// green or red for "made it" / "failed", and bands for touchdowns and turnovers.
+
+import type { Coach } from '@bb/rules';
+import type { ReactNode } from 'react';
+import { css, type RGB } from './kits';
+import { ACT_LABEL, type LogLine } from './text';
+
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// pip positions on a 16 × 16 face: corners, middles of the sides, centre
+const L = 4.4, M = 8, R = 11.6;
+const PIPS: Record<number, [number, number][]> = {
+    1: [[M, M]],
+    2: [[R, L], [L, R]],
+    3: [[R, L], [M, M], [L, R]],
+    4: [[L, L], [R, L], [L, R], [R, R]],
+    5: [[L, L], [R, L], [M, M], [L, R], [R, R]],
+    6: [[L, L], [R, L], [L, M], [R, M], [L, R], [R, R]],
+};
+
+/** A d6 showing this number, drawn small for the log (a plain number if it isn't 1–6). */
+export function D6({ n }: { n: number }) {
+    const pips = PIPS[n];
+    if (!pips) return <span className="log-die">{n}</span>;
+    return (
+        <svg className="log-d6" viewBox="0 0 16 16" role="img" aria-label={`${n}`}>
+            <title>{n}</title>
+            <rect x="0.9" y="0.9" width="14.2" height="14.2" rx="3.2" className="log-d6-body" />
+            {pips.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={n === 1 ? 2 : 1.45} className="log-d6-pip" />)}
+        </svg>
+    );
+}
+
+/** The line's words with names in bold, dice drawn as dice and the outcome of a roll in colour. */
+export function inline(l: LogLine): ReactNode[] {
+    const band = l.kind === 'td' || l.kind === 'turnover';   // a band is already coloured: no green or red inside it
+    const names = [...(l.names ?? [])].sort((a, b) => b.length - a.length).map(esc);
+    const re = new RegExp([
+        names.length ? `(${names.join('|')})` : '((?!))',   // keep the group numbering when there are no names
+        'rolled (\\d+)',                          // a single die
+        '\\b([1-6])\\+([1-6])\\b',                // two dice: armour, injury, kick-off
+        '(made it|INTERCEPTED!)',                 // outcomes
+        '(failed|misses)',
+    ].join('|'), 'g');
+    const out: ReactNode[] = [];
+    let at = 0, k = 0, m: RegExpExecArray | null;
+    while ((m = re.exec(l.text))) {
+        if (m.index > at) out.push(l.text.slice(at, m.index));
+        if (m[1]) out.push(<b key={k++}>{m[1]}</b>);
+        else if (m[2]) out.push('rolled ', <D6 key={k++} n={+m[2]} />);
+        else if (m[3]) out.push(<D6 key={k++} n={+m[3]} />, <D6 key={k++} n={+m[4]!} />);
+        else if (m[5]) out.push(band ? m[5] : <span key={k++} className="log-ok">{m[5]}</span>);
+        else if (m[6]) out.push(band ? m[6] : <span key={k++} className="log-fail">{m[6]}</span>);
+        at = m.index + m[0].length;
+    }
+    if (at < l.text.length) out.push(l.text.slice(at));
+    return out;
+}
+
+/** One line of the chronicle. `nested`: it belongs to the action heading above it. */
+export function LogEntry({ l, colours, nested }: { l: LogLine; colours: Record<Coach, RGB>; nested?: boolean }) {
+    const tint = l.team ? css(colours[l.team]) : undefined;
+    if (l.kind === 'turn') return (
+        <div className="log-line turn">{tint && <span className="log-shield" style={{ background: tint }} />}<span>{inline(l)}</span></div>
+    );
+    if (l.kind === 'act' && l.act) return (
+        <div className="log-line act">
+            {tint && <span className="log-pip" style={{ background: tint }} />}
+            <b>{l.names?.[0] ?? l.text}</b>
+            <span className={`log-tag ${l.act}`}>{ACT_LABEL[l.act]}</span>
+        </div>
+    );
+    return <div className={`log-line ${l.kind ?? ''}${nested && l.kind !== 'td' && l.kind !== 'turnover' ? ' sub' : ''}`}>{inline(l)}</div>;
+}
+
+/** Which lines sit under an action heading: from a player's activation to the next turn or drive. */
+export function nesting(lines: LogLine[]): boolean[] {
+    let inAct = false;
+    return lines.map(l => {
+        if (l.kind === 'turn') { inAct = false; return false; }
+        if (l.kind === 'act') { inAct = true; return false; }
+        return inAct;
+    });
+}

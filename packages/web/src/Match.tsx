@@ -12,9 +12,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { LogLine as LL } from './text';
 import { Pitch, pitchSize, toPx, type Badge, type Overlay } from './Pitch';
 import { spriteUrl } from './sprites';
-import { css, kitColours, LOGOS, rosterPlayer, type Roster } from './kits';
+import { css, kitColours, LOGOS, rosterPlayer, type RGB, type Roster } from './kits';
 import { changes, showStat, STAT_KEYS, STAT_LABEL, type StatKey } from '@bb/shared';
-import { faceLabel, neededLabel, pct, type LogLine } from './text';
+import { ACT_LABEL, faceLabel, neededLabel, pct, type LogLine } from './text';
+import { inline, LogEntry, nesting } from './LogText';
 import { ICONS, Wheel, type WheelItem } from './Wheel';
 import { prelude } from './Prelude';
 import { DieFace, FACE_FLAVOUR } from './BlockDie';
@@ -638,10 +639,10 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                         <PlayerCard key={peekP.id} p={peekP} roster={rosters[peekP.team]} colour={colours[peekP.team]} />
                     </div>
                 )}
-                <aside className="panel">{panel}{desktop && <Dugouts s={s} rosters={rosters} colours={colours} className="card" onPick={setPeek} />}{desktop && <Log lines={g.lines} />}</aside>
+                <aside className="panel">{panel}{desktop && <Dugouts s={s} rosters={rosters} colours={colours} className="card" onPick={setPeek} />}{desktop && <Log lines={g.lines} colours={colours} />}</aside>
             </div>
             {desktop && <div className="keys"><span><kbd>Click</kbd> select / move</span><span><kbd>Right-click</kbd> wheel</span><span><kbd>B</kbd> block <kbd>Z</kbd> blitz</span><span><kbd>Enter</kbd> go</span><span><kbd>Space</kbd> done</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span></div>}
-            {logOpen && !desktop && <div className="log-sheet" onClick={() => setLogOpen(false)}><Log lines={g.lines} /></div>}
+            {logOpen && !desktop && <div className="log-sheet" onClick={() => setLogOpen(false)}><Log lines={g.lines} colours={colours} /></div>}
             {benchOpen && !desktop && <div className="log-sheet" onClick={() => setBenchOpen(false)}><Dugouts s={s} rosters={rosters} colours={colours} className="sheet" onPick={setPeek} /></div>}
             {peek && !desktop && s.players[peek] && (
                 <div className="log-sheet peek-sheet" onClick={() => setPeek(null)} role="dialog" aria-label={`${s.players[peek]!.name}'s card`}>
@@ -757,7 +758,7 @@ function PanelContent(props: {
     const last = props.lines[props.lines.length - 1];
     const recent = !desktop && (
         <div className="foot">
-            <button className="recent" onClick={props.onShowLog} aria-label="Open the match log">{last && <span className={last.kind ?? ''}>{last.text}</span>}</button>
+            <button className="recent" onClick={props.onShowLog} aria-label="Open the match log">{last && <span className={last.kind ?? ''}>{last.kind === 'act' && last.act ? <><b>{last.names?.[0]}</b> <span className={`log-tag ${last.act}`}>{ACT_LABEL[last.act]}</span></> : inline(last)}</span>}</button>
             {canEnd && <button className={`btn small endturn ${props.armed ? 'pri armed' : 'sec'}`} onClick={props.onEndTurn}>{props.endLabel}</button>}
         </div>
     );
@@ -1034,13 +1035,14 @@ function Dugouts({ s, rosters, colours, className, onPick }: {
     );
 }
 
-function Log({ lines }: { lines: LogLine[] }) {
+function Log({ lines, colours }: { lines: LogLine[]; colours: Record<Coach, RGB> }) {
     const ref = useRef<HTMLDivElement>(null);
     useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }); }, [lines.length]);
+    const nested = nesting(lines);
     return (
         <div className="log" ref={ref}>
             <div className="log-h">The Chronicle of this Match</div>
-            {lines.map((l, i) => <div key={i} className={`log-line ${l.kind ?? ''}`}>{l.text}</div>)}
+            {lines.map((l, i) => <LogEntry key={i} l={l} colours={colours} nested={nested[i]} />)}
         </div>
     );
 }
