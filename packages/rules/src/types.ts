@@ -65,6 +65,10 @@ export interface ActivationFrame {
     done: boolean;               // pass / hand-off / foul / TTM: the action itself has happened
     handedOff?: boolean;         // Give and Go: hand-off made, may keep moving
     savageTargets?: string[];    // Animal Savagery: team-mates he may lash out at
+    /** Something has happened in this action that can't be taken back (a trait roll, standing up): no cancelling. */
+    committed?: boolean;
+    /** Bone Head / Really Stupid distraction he carried in, restored if the action is cancelled. */
+    wasDistracted?: boolean;
 }
 export interface StepFrame {
     kind: 'step'; playerId: string; from: Sq; to: Sq;
@@ -225,6 +229,8 @@ export type Action =
     | { t: 'step'; to: Sq }
     | { t: 'block'; target: string }
     | { t: 'endActivation' }
+    /** Take back the action just declared, while nothing has happened yet: the player hasn't acted after all. */
+    | { t: 'cancelActivation' }
     | { t: 'reroll'; use: boolean }
     | { t: 'chooseDie'; i: number }
     | { t: 'pushTo'; to: Sq }
@@ -256,6 +262,7 @@ export type GameEvent =
     | { e: 'turnStart'; coach: Coach; half: number; turn: number }
     | { e: 'turnEnd'; coach: Coach; turnover: boolean }
     | { e: 'activate'; player: string; as: ActivationKind }
+    | { e: 'cancelActivation'; player: string; as: ActivationKind }
     | { e: 'standUp'; player: string }
     | { e: 'move'; player: string; from: Sq; to: Sq }
     | { e: 'roll'; test: RollTest; player: string; die: number; target: number; mod: number; ok: boolean; reroll?: 'team' | string; trait?: string }

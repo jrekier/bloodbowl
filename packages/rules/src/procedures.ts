@@ -203,6 +203,15 @@ const Turn: Proc<TurnFrame> = {
 
 // ── Activation ───────────────────────────────────────────────────────────
 
+/**
+ * A declared action may be taken back while nothing has happened in it: no trait roll, not stood up, not a square
+ * moved, no block, pass, hand-off, foul or throw. (Standing up shows in moveUsed.)
+ */
+export function cancellable(s: MatchState, f: ActivationFrame): boolean {
+    const p = s.players[f.playerId];
+    return !!p && f.phase === 'act' && !f.committed && !f.blockDone && !f.done && !f.handedOff && p.moveUsed === 0 && !s.turnover;
+}
+
 const TRAITS = ['Bone Head', 'Really Stupid', 'Animal Savagery'] as const;
 
 function traitTarget(s: MatchState, p: Player, trait: typeof TRAITS[number], as: ActivationFrame['as']): number {
@@ -218,10 +227,12 @@ const Activation: Proc<ActivationFrame> = {
         const p = P(s, f.playerId);
         if (s.turnover || checkTouchdown(s, ctx) || p.at === null) { popFrame(s, f); return 'go'; }
         if (f.phase === 'start') {
+            if (p.distracted) f.wasDistracted = true;
             p.distracted = false;
             const trait = TRAITS.find(t => has(p, t));
             if (trait) {
                 f.phase = 'traits';
+                f.committed = true;
                 const r = newRoll('trait', p, traitTarget(s, p, trait, f.as), 0, true);
                 r.trait = trait;
                 pushFrame(s, r);
@@ -305,11 +316,23 @@ const Activation: Proc<ActivationFrame> = {
                 }
             }
         }
+        if (cancellable(s, f)) actions.push({ t: 'cancelActivation' });
         actions.push({ t: 'endActivation' });
         return { coach: p.team, actions };
     },
     handle(s, f, a, ctx) {
         const p = P(s, f.playerId);
+        if (a.t === 'cancelActivation') {
+            // as if never declared: he may act again, and a Blitz / Pass / Hand-off / Foul / TTM is free again this turn
+            popFrame(s, f);
+            p.acted = false; p.moveUsed = 0;
+            if (f.wasDistracted) p.distracted = true;
+            if (f.as !== 'move' && f.as !== 'block') s.used[f.as as OncePerTurn] = false;
+            const turn = s.stack[s.stack.length - 1];
+            if (turn?.kind === 'turn' && turn.charge !== undefined) turn.charge += 1;
+            ctx.events.push({ e: 'cancelActivation', player: p.id, as: f.as });
+            return;
+        }
         if (a.t === 'lashOut') {
             // Animal Savagery: he lashes out at a team-mate, then carries on.
             const m = P(s, a.target);

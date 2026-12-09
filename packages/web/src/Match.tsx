@@ -260,6 +260,9 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     }, [atTurn, atActivation, hs, clearPlan, canStillAct, armed]);
     const endLabel = armed !== null ? `Really end? ${canStillAct} still to act` : 'End turn';
 
+    /** The action just declared can still be taken back (nothing has happened in it yet). */
+    const canCancel = legal.some(a => a.t === 'cancelActivation');
+
     // ── wheel ────────────────────────────────────────────────────────────
     const wheelItems = useCallback((pid: string): WheelItem[] => {
         const items: WheelItem[] = [];
@@ -276,10 +279,11 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 if (a.as === 'ttm') items.push({ key: 'ttm', label: 'Throw|team-mate', accent: '#B9D46A', fill: '#1F2614', icon: ICONS.ttm, shortcut: desktop ? 'T' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
             }
         } else if (atActivation && activation?.playerId === pid) {
+            if (canCancel) items.push({ key: 'cancel', label: 'Cancel|action', accent: '#CDB27C', icon: ICONS.back, onPick: () => { setWheelFor(null); clearPlan(); hs.act({ t: 'cancelActivation' }); } });
             items.push({ key: 'stop', label: 'End action', accent: '#CDB27C', icon: ICONS.stop, onPick: () => { setWheelFor(null); clearPlan(); hs.act({ t: 'endActivation' }); } });
         }
         return items;
-    }, [s, atTurn, atActivation, activation, legal, desktop, hs, clearPlan]);
+    }, [s, atTurn, atActivation, activation, legal, desktop, hs, clearPlan, canCancel]);
 
     const openWheel = (pid: string) => { if (wheelItems(pid).length) { setSelId(pid); setWheelFor(pid); clearPlan(); } };
 
@@ -337,7 +341,9 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             if (w && occ.team === w.coach && (atTurn || atActivation)) {
                 // Picking another player ends the current one's action, as at the table.
                 if (activation && occ.id !== activation.playerId) {
-                    if (legal.some(a => a.t === 'endActivation')) { hs.act({ t: 'endActivation' }); setSelId(occ.id); setDest(null); setBlitzTarget(null); }
+                    // nothing done yet: take the declaration back rather than waste him
+                    const leave: Action | null = canCancel ? { t: 'cancelActivation' } : legal.some(a => a.t === 'endActivation') ? { t: 'endActivation' } : null;
+                    if (leave) { clearPlan(); hs.act(leave); setSelId(occ.id); setDest(null); setBlitzTarget(null); }
                     return;
                 }
                 // Again on the selected player: phone, his wheel; desktop (right-click is the wheel), let him go.
@@ -369,7 +375,13 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         const onKey = (e: KeyboardEvent) => {
             if (e.target instanceof HTMLInputElement) return;
             const k = e.key.toLowerCase();
-            if (k === 'escape') { setWheelFor(null); setArmed(null); if (plan) clearPlan(); else if (atTurn) setSelId(null); return; }
+            if (k === 'escape') {
+                setWheelFor(null); setArmed(null);
+                if (plan || throwTo) { clearPlan(); setThrowTo(null); }
+                else if (atActivation && canCancel && w && mineC(w.coach)) hs.act({ t: 'cancelActivation' });
+                else if (atTurn) setSelId(null);
+                return;
+            }
             // Space: "done with him". Mid-action it ends his action (a planned route is cleared first); otherwise it
             // works like Esc. Never the turn, and nothing while a prompt waits. It never presses a focused button.
             if (k === ' ') {
@@ -401,7 +413,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [s, plan, go, clearPlan, atTurn, atActivation, endTurn, top, legal, hs, sel, activations, aimAction, throwNow, wheelFor, throwTo, w, mineC]);
+    }, [s, plan, go, clearPlan, atTurn, atActivation, endTurn, top, legal, hs, sel, activations, aimAction, throwNow, wheelFor, throwTo, w, mineC, canCancel]);
 
     // ── layers for the pitch ──────────────────────────────────────────────
     const overlays: Overlay[] = [];
@@ -913,7 +925,10 @@ function PanelContent(props: {
                 <div className="card">
                     {playerCard}
                     {acting && <div className="row spread"><span className="sub">{({ blitz: activation!.blockDone ? 'Blitzing — block done, keep moving' : 'Blitzing — tap any opponent to run in and block', block: 'Blocking — tap an adjacent opponent', move: 'Moving', pass: 'Passing', handoff: 'Handing off', foul: 'Fouling', ttm: 'Throwing a team-mate' } as Record<string, string>)[activation!.as]}</span>
-                        <button className="btn sec small" onClick={() => onAct({ t: 'endActivation' })}>End action</button></div>}
+                        <span className="btns-inline">
+                            {legal.some(a => a.t === 'cancelActivation') && <button className="btn sec small" title="He hasn't done anything yet: take the action back" onClick={() => onAct({ t: 'cancelActivation' })}>Cancel{desktop && <kbd>Esc</kbd>}</button>}
+                            <button className="btn sec small" onClick={() => onAct({ t: 'endActivation' })}>End action</button>
+                        </span></div>}
                     {acting && props.extra}
                     {!acting && yours && !selP.acted && !desktop && <div className="hint1">{selP.state === 'prone'
                         ? <><b>Tap a square</b> to move, or <b>tap him again</b> → Stand up.</>

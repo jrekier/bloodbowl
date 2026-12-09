@@ -567,3 +567,5 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .dg-p.pick { cursor: pointer; }
 .dg-p.pick:hover .dg-name { text-decoration: underline; }
 .setup-card { padding: 8px 0 2px; border-top: 1px dashed rgba(90,60,30,.3); }
+
+.btns-inline { display: inline-flex; gap: 6px; }

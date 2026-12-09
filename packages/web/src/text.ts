@@ -19,6 +19,7 @@ export function describe(ev: GameEvent, s: MatchState): LogLine | null {
     switch (ev.e) {
         case 'turnStart': return { text: `Turn ${ev.turn} · ${team(ev.coach)}${ev.turn === 1 ? ` · half ${ev.half}` : ''}`, kind: 'turn' };
         case 'turnEnd': return null;
+        case 'cancelActivation': return { text: `${n(ev.player)} thinks better of it (${({ move: 'Move', block: 'Block', blitz: 'Blitz', pass: 'Pass', handoff: 'Hand-off', foul: 'Foul', ttm: 'Throw team-mate' } as const)[ev.as]} cancelled).` };
         case 'activate': return { text: `${n(ev.player)} — ${({ move: 'Move', block: 'Block', blitz: 'Blitz', pass: 'Pass', handoff: 'Hand-off', foul: 'Foul', ttm: 'Throw team-mate' } as const)[ev.as]}` };
         case 'standUp': return { text: `${n(ev.player)} stands up.` };
         case 'move': return null;
