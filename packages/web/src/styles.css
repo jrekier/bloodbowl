@@ -265,6 +265,19 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .aim .row b { font-family: var(--display); font-weight: 400; font-size: 22px; }
 
 .token-tag.dz { background: #4D6FB0; box-shadow: 0 0 0 1px #1d2d52; left: auto; right: 2px; }
+/* skills learned on top of the position's (Pitch SkillPips): bottom-left, the corner nothing else uses */
+.skill-pips { position: absolute; left: 2px; bottom: 2px; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 1px; z-index: 1; }
+.skill-pip { box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 0 2px; border-radius: 3px;
+       border: 1.5px solid var(--ink); color: var(--ink); font-family: var(--ui); font-weight: 800; line-height: 1; letter-spacing: -.02em; }
+.skill-pips.small .skill-pip { padding: 0; border-width: 1px; border-radius: 2px; }
+.skill-pip.general  { background: #F1E4C3; }
+.skill-pip.agility  { background: #A8CF85; }
+.skill-pip.strength { background: #E8A39A; }
+.skill-pip.passing  { background: #9DBEE8; }
+.skill-pip.devious  { background: #6B5B4E; color: #F6E7C1; }
+.skill-pip.mutation { background: #C2B3EA; }
+.skill-pip.trait    { background: #C9C2B6; }
+.skill-pip.more     { background: rgba(42,26,13,.8); color: #F6E7C1; border-style: dashed; border-color: #F6E7C1; }
 .seg.three { grid-template-columns: repeat(3, 1fr); }
 .news { padding: 10px 12px 10px 14px; border-radius: 2px; background: #F4E6BF; border-left: 4px solid var(--rubric); color: var(--ink); font-size: 14px; line-height: 1.4; font-style: italic;
         box-shadow: 0 1px 0 rgba(90,60,30,.4); }

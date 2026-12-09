@@ -8,6 +8,7 @@ import { LIFT, registerPitch, useDrag } from './drag';
 import { hash, type Scar } from './decor';
 import { spriteUrl, useSpritesReady } from './sprites';
 import { css, rosterPlayer, type RGB, type Roster } from './kits';
+import { changes, skillAbbr, skillCategory } from '@bb/shared';
 
 export type Orientation = 'v' | 'h';
 
@@ -93,6 +94,23 @@ const Turf = memo(function Turf({ cell, o, home, away, W, H, classic }: { cell: 
 });
 
 const SPRITES = { blood: 6, goo: 3, divot: 4 } as const;
+
+/** Skills learned on top of the position's: small marks up the bottom-left corner, coloured by category.
+ *  Two letters on big squares, plain dots on small ones; past three, the last mark becomes "+n". */
+function SkillPips({ skills, cell }: { skills: string[]; cell: number }) {
+    if (!skills.length) return null;
+    const big = cell >= 36;
+    const shown = skills.length > 3 ? skills.slice(0, 2) : skills;
+    const more = skills.length - shown.length;
+    const h = big ? Math.max(12, Math.round(cell * 0.22)) : Math.max(7, Math.round(cell * 0.23));
+    const size: React.CSSProperties = big ? { height: h, minWidth: h + 3, fontSize: h - 3 } : { width: h, height: h };
+    return (
+        <span className={`skill-pips${big ? '' : ' small'}`} aria-label={`Learned: ${skills.join(', ')}`}>
+            {shown.map(s => <span key={s} className={`skill-pip ${skillCategory(s)}`} style={size}>{big ? skillAbbr(s) : null}</span>)}
+            {more > 0 && <span className="skill-pip more" style={size}>{big ? `+${more}` : null}</span>}
+        </span>
+    );
+}
 
 /** Sprite height in px at this cell size: one scale for everyone, but never much wider than a square. */
 function spriteHeight(sprite: { base: { w: number; h: number }; armour: { w: number; h: number } } | undefined, cell: number) {
@@ -196,11 +214,13 @@ export function Pitch(p: Props) {
                 const down = pl.state === 'prone' || pl.state === 'stunned';
                 // One scale for everyone, so an Ogre stands a head taller than a Lineman and a Goblin shorter.
                 const h = spriteHeight(r?.sprite, cell);
+                const learned = changes(p.rosters[pl.team].race, pl.position, pl).extra;
                 return (
                     <div key={pl.id} className="token" style={{ left, top, width: cell, height: cell, opacity: dragOn?.id === pl.id ? 0.28 : p.dimmed.has(pl.id) ? 0.5 : 1 }}>
                         {url
                             ? <img className="px" src={url} alt={pl.name} style={{ height: h, transform: down ? `rotate(${pl.state === 'stunned' ? -90 : 90}deg)` : undefined, filter: pl.state === 'stunned' ? 'saturate(.5) brightness(.85)' : undefined }} />
                             : <span className="token-fallback" style={{ background: css(p.colours[pl.team]) }}>{pl.name[0]}</span>}
+                        <SkillPips skills={learned} cell={cell} />
                         {pl.state === 'stunned' && <span className="token-tag">S</span>}
                         {pl.distracted && <span className="token-tag dz">zz</span>}
                         {ball.carrier === pl.id && <span className="ball carried" style={{ width: cell * 0.3, height: cell * 0.3 }} />}
