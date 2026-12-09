@@ -3,9 +3,9 @@
 // limits and the budget as warnings and never stops a coach.
 
 import {
-    BUDGET, COLOURS, describeEntry, foldTeam, gp, PLAYER_NAMES, RACE_KEYS, RACES, raceName, REROLL_COST,
-    SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, STAFF_COSTS, STAFF_LIMITS, teamRoster,
-    type EntryBody, type Me, type RGB, type Team, type TeamEntry,
+    better, BUDGET, changes, COLOURS, describeEntry, foldTeam, gp, PLAYER_NAMES, position, RACE_KEYS, RACES, raceName, REROLL_COST,
+    showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, STAFF_COSTS, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
+    type Changes, type EntryBody, type Me, type RGB, type StatKey, type Team, type TeamEntry,
 } from '@bb/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from './api';
@@ -182,8 +182,10 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                 <div className="roster">
                     {t.players.length === 0 && <div className="empty">Nobody signed yet. {mine && <button className="link" onClick={() => setTab('hire')}>Hire some brutes.</button>}</div>}
                     {t.players.map((p, i) => (
-                        <PlayerRow key={p.pid} p={p} sprite={roster.players[i]!.sprite} colour={t.colour} mine={mine} busy={busy}
+                        <PlayerRow key={p.pid} p={p} race={t.race} sprite={roster.players[i]!.sprite} colour={t.colour} mine={mine} busy={busy}
                                    onRename={name => add({ kind: 'renamePlayer', pid: p.pid, name })}
+                                   onStat={(stat, delta) => add({ kind: 'stat', pid: p.pid, stat, delta })}
+                                   onValue={delta => add({ kind: 'value', pid: p.pid, delta })}
                                    onSkill={(skill, on) => add({ kind: 'skill', pid: p.pid, skill, add: on })}
                                    onFire={() => { if (confirm(`Let ${p.name} go?`)) add({ kind: 'fire', pid: p.pid }); }} />
                     ))}
@@ -243,20 +245,34 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
     );
 }
 
-function Stats({ p }: { p: { ma: number; st: number; ag: number; pa: number | null; av: number } }) {
+/** The five characteristics; with `c`, the ones that differ from the position's profile are marked (▲ better, ▼ worse). */
+export function Stats({ p, c }: { p: { ma: number; st: number; ag: number; pa: number | null; av: number }; c?: Changes }) {
     return (
         <span className="stat-row">
-            <span><small>MA</small>{p.ma}</span><span><small>ST</small>{p.st}</span><span><small>AG</small>{p.ag}+</span>
-            <span><small>PA</small>{p.pa ? `${p.pa}+` : '–'}</span><span><small>AV</small>{p.av}+</span>
+            {STAT_KEYS.map(k => {
+                const t = c?.trend[k] ?? 0;
+                return (
+                    <span key={k} className={t > 0 ? 'up' : t < 0 ? 'down' : undefined}
+                          title={t && c?.base ? `${t > 0 ? 'Improved' : 'Injured'}: the position has ${showStat(k, c.base[k])}` : undefined}>
+                        <small>{STAT_LABEL[k]}</small>{showStat(k, p[k])}{t > 0 ? '▲' : t < 0 ? '▼' : ''}
+                    </span>
+                );
+            })}
         </span>
     );
 }
 
-function PlayerRow({ p, sprite, colour, mine, busy, onRename, onSkill, onFire }: {
-    p: Team['players'][number]; sprite: Parameters<typeof Sprite>[0]['sprite']; colour: RGB; mine: boolean; busy: boolean;
-    onRename: (n: string) => void; onSkill: (s: string, on: boolean) => void; onFire: () => void;
+function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onStat, onValue, onFire }: {
+    p: Team['players'][number]; race: string; sprite: Parameters<typeof Sprite>[0]['sprite']; colour: RGB; mine: boolean; busy: boolean;
+    onRename: (n: string) => void; onSkill: (s: string, on: boolean) => void;
+    onStat: (stat: StatKey, delta: number) => void; onValue: (delta: number) => void; onFire: () => void;
 }) {
     const [picking, setPicking] = useState(false);
+    const [adjusting, setAdjusting] = useState(false);
+    const [k, setK] = useState('');
+    const c = changes(race, p.position, p);
+    const baseCost = position(race, p.position)?.cost;
+    const valueK = Math.round(Number(k));
     const [q, setQ] = useState('');
     const options = useMemo(() => SKILLS.filter(s => !p.skills.includes(s) && s.toLowerCase().includes(q.toLowerCase())), [p.skills, q]);
     return (
@@ -265,9 +281,9 @@ function PlayerRow({ p, sprite, colour, mine, busy, onRename, onSkill, onFire }:
             <div className="grow">
                 <div className="pr-top">
                     <EditableName value={p.name} editable={mine} onSave={onRename} className="pr-name" />
-                    <span className="sub">{p.position} · {gp(p.cost)}</span>
+                    <span className="sub">{p.position} · {gp(p.cost)}{baseCost !== undefined && p.cost !== baseCost ? ` (${gp(baseCost)} ${p.cost > baseCost ? '+' : '−'} ${gp(Math.abs(p.cost - baseCost))})` : ''}</span>
                 </div>
-                <Stats p={p} />
+                <Stats p={p} c={c} />
                 <div className="skills">
                     {p.skills.map(s => {
                         const extra = p.extra.includes(s);
@@ -278,7 +294,32 @@ function PlayerRow({ p, sprite, colour, mine, busy, onRename, onSkill, onFire }:
                         );
                     })}
                     {mine && <button className="skill add" onClick={() => setPicking(!picking)}>{picking ? 'Close' : '+ Skill'}</button>}
+                    {mine && <button className="skill add" onClick={() => setAdjusting(!adjusting)}>{adjusting ? 'Done' : 'Stats & value'}</button>}
                 </div>
+                {adjusting && (
+                    <div className="adjust">
+                        <div className="sub">An advancement or an injury: each change goes in the team's history.</div>
+                        <div className="adjust-stats">
+                            {STAT_KEYS.map(s => (
+                                <div key={s} className="adjust-stat">
+                                    <small>{STAT_LABEL[s]}</small>
+                                    <button className="btn sec small step" disabled={busy || (s === 'pa' && p.pa === null)} title={`Worse ${STAT_LABEL[s]} (injury)`}
+                                            onClick={() => onStat(s, -better(s))}>▼</button>
+                                    <b className={c.trend[s] > 0 ? 'up' : c.trend[s] < 0 ? 'down' : undefined}>{showStat(s, p[s])}</b>
+                                    <button className="btn sec small step" disabled={busy || (s === 'pa' && p.pa === null)} title={`Better ${STAT_LABEL[s]}`}
+                                            onClick={() => onStat(s, better(s))}>▲</button>
+                                </div>
+                            ))}
+                        </div>
+                        <div className="adjust-value">
+                            <span>Value</span>
+                            <input inputMode="numeric" placeholder="e.g. 20 or -10" value={k} onChange={e => setK(e.target.value)} aria-label="Change in value, in thousands" />
+                            <span>k</span>
+                            <button className="btn sec small" disabled={busy || !Number.isFinite(valueK) || valueK === 0}
+                                    onClick={() => { onValue(valueK * 1000); setK(''); }}>Apply</button>
+                        </div>
+                    </div>
+                )}
                 {picking && (
                     <div className="picker">
                         <input autoFocus placeholder="Find a skill…" value={q} onChange={e => setQ(e.target.value)} />

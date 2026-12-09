@@ -7,6 +7,7 @@
 import type { TeamDef } from '@bb/rules';
 import { BUDGET, position, RACE_NAMES, RACES, REROLL_COST, STAFF_COSTS, STAFF_LIMITS } from './races.js';
 import type { RGB, Roster } from './rosters.js';
+import { better, clampStat, STAT_KEYS, STAT_LABEL, type StatKey } from './stats.js';
 
 export type EntryBody =
     | { kind: 'create'; race: string; name: string; colour: RGB; awayColour: RGB }
@@ -16,6 +17,10 @@ export type EntryBody =
     | { kind: 'fire'; pid: string }
     | { kind: 'renamePlayer'; pid: string; name: string }
     | { kind: 'skill'; pid: string; skill: string; add: boolean }
+    /** A characteristic changed: an advancement or an injury. `delta` applies to the stored number (AG/PA: −1 is better). */
+    | { kind: 'stat'; pid: string; stat: StatKey; delta: number }
+    /** The player's value changed (advancements raise it): counts in team value. */
+    | { kind: 'value'; pid: string; delta: number }
     | { kind: 'staff'; rerolls?: number; apothecary?: boolean; assistantCoaches?: number; cheerleaders?: number; fans?: number }
     | { kind: 'treasury'; delta: number }
     | { kind: 'retire' }
@@ -36,7 +41,7 @@ export interface TeamPlayer {
     ma: number; st: number; ag: number; pa: number | null; av: number;
     skills: string[];        // the position's own skills, then extras
     extra: string[];         // skills added on top of the position's
-    cost: number;
+    cost: number;            // the position's cost plus any value entries
 }
 
 export interface Team {
@@ -88,6 +93,19 @@ export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team 
                 if (!b.add) { p.skills = p.skills.filter(s => s !== b.skill); p.extra = p.extra.filter(s => s !== b.skill); }
                 break;
             }
+            case 'stat': {
+                const p = t.players.find(x => x.pid === b.pid);
+                if (!p || !STAT_KEYS.includes(b.stat)) break;
+                const d = Math.trunc(Number(b.delta) || 0);
+                if (b.stat === 'pa') { if (p.pa !== null) p.pa = clampStat('pa', p.pa + d); }
+                else p[b.stat] = clampStat(b.stat, p[b.stat] + d);
+                break;
+            }
+            case 'value': {
+                const p = t.players.find(x => x.pid === b.pid);
+                if (p) p.cost = Math.max(0, p.cost + Math.trunc(Number(b.delta) || 0));
+                break;
+            }
             case 'staff':
                 if (b.rerolls !== undefined) t.rerolls = clampInt(b.rerolls);
                 if (b.apothecary !== undefined) t.apothecary = !!b.apothecary;
@@ -105,7 +123,8 @@ export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team 
 
 /** Gold spent drafting: players, re-rolls and staff (dedicated fans beyond the first included). */
 export function teamCost(t: Team) {
-    return t.players.reduce((s, p) => s + p.cost, 0) + t.rerolls * REROLL_COST + (t.apothecary ? STAFF_COSTS.apothecary : 0)
+    // what the draft paid: the position's price, not what advancements have added since
+    return t.players.reduce((s, p) => s + (position(t.race, p.position)?.cost ?? p.cost), 0) + t.rerolls * REROLL_COST + (t.apothecary ? STAFF_COSTS.apothecary : 0)
         + t.assistantCoaches * STAFF_COSTS.assistantCoach + t.cheerleaders * STAFF_COSTS.cheerleader
         + Math.max(0, t.fans - STAFF_LIMITS.fanFactorMin) * STAFF_COSTS.dedicatedFan;
 }
@@ -176,6 +195,11 @@ export function describeEntry(e: TeamEntry, t?: Team): string {
         case 'fire': return `Let ${who(b.pid)} go.`;
         case 'renamePlayer': return `Renamed a player ${b.name}.`;
         case 'skill': return `${b.add ? 'Gave' : 'Took'} ${b.skill} ${b.add ? 'to' : 'from'} ${who(b.pid)}.`;
+        case 'stat': {
+            const up = b.delta * better(b.stat) > 0, n = Math.abs(b.delta);
+            return `${who(b.pid)}: ${up ? '+' : '−'}${n} ${STAT_LABEL[b.stat]}${up ? '' : ' (injury)'}.`;
+        }
+        case 'value': return `${who(b.pid)}: value ${b.delta >= 0 ? '+' : '−'}${gp(Math.abs(b.delta))}.`;
         case 'staff': {
             const parts: string[] = [];
             if (b.rerolls !== undefined) parts.push(`re-rolls ${b.rerolls}`);
@@ -207,6 +231,13 @@ export function validEntry(b: unknown, t: Team | null): string | null {
         case 'fire': return hasP(e.pid) ? null : 'No such player.';
         case 'renamePlayer': return hasP(e.pid) && name(e.name) ? null : 'Bad name.';
         case 'skill': return hasP(e.pid) && typeof e.skill === 'string' && e.skill.length > 0 && e.skill.length <= 40 && typeof e.add === 'boolean' ? null : 'Bad skill.';
+        case 'stat': {
+            const p = t.players.find(x => x.pid === e.pid);
+            if (!p) return 'No such player.';
+            if (!STAT_KEYS.includes(e.stat) || !Number.isInteger(e.delta) || e.delta === 0 || Math.abs(e.delta) > 3) return 'Bad stat change.';
+            return e.stat === 'pa' && p.pa === null ? 'This player has no PA.' : null;
+        }
+        case 'value': return hasP(e.pid) && Number.isInteger(e.delta) && e.delta !== 0 && Math.abs(e.delta) <= 1_000_000 ? null : 'Bad value.';
         case 'staff': return ['rerolls', 'assistantCoaches', 'cheerleaders', 'fans'].every(k => (e as Record<string, unknown>)[k] === undefined || Number.isInteger((e as Record<string, unknown>)[k]))
             && (e.apothecary === undefined || typeof e.apothecary === 'boolean') ? null : 'Bad staff.';
         case 'treasury': return Number.isInteger(e.delta) && Math.abs(e.delta) <= 10_000_000 ? null : 'Bad amount.';

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { foldTeam, teamCost, teamDef, teamRoster, teamValue, teamWarnings, validEntry, type EntryBody, type TeamEntry } from '../src/ledger';
+import { describeEntry, foldTeam, teamCost, teamDef, teamRoster, teamValue, teamWarnings, validEntry, type EntryBody, type TeamEntry } from '../src/ledger';
+import { changes } from '../src/stats';
 import { BUDGET } from '../src/races';
 
 const ledger = (...bodies: EntryBody[]): TeamEntry[] =>
@@ -57,5 +58,50 @@ describe('team ledger', () => {
         expect(validEntry({ kind: 'staff', rerolls: 9 }, t)).toBeNull();          // over the limit: allowed, warned
         expect(validEntry({ kind: 'fire', pid: 'nobody' }, t)).not.toBeNull();
         expect(validEntry(create, t)).not.toBeNull();                             // a team is created once
+    });
+});
+
+describe('experienced players', () => {
+    const dwarfs: EntryBody = { kind: 'create', race: 'dwarfs', name: 'Kneecap Smashers', colour: [60, 90, 140], awayColour: [170, 80, 25] };
+    const hire: EntryBody = { kind: 'hire', pid: 'p1', position: 'Dwarf Runner', name: 'Steve', sprite: 0 };
+
+    it('stat changes and value changes fold onto the player, and the history says what happened', () => {
+        const e = ledger(dwarfs, hire,
+            { kind: 'skill', pid: 'p1', skill: 'Tackle', add: true },
+            { kind: 'value', pid: 'p1', delta: 25000 },
+            { kind: 'stat', pid: 'p1', stat: 'ag', delta: -1 },          // AG 3+ → 2+: better
+            { kind: 'stat', pid: 'p1', stat: 'ma', delta: -1 },          // an injury
+        );
+        const t = foldTeam('t1', 'jorgen', e);
+        expect(t.players[0]).toMatchObject({ ma: 5, ag: 2, cost: 105000, extra: ['Tackle'] });
+        expect(teamValue(t)).toBe(105000);
+        expect(teamCost(t)).toBe(80000);                                 // the draft paid for a fresh runner
+        expect(teamDef(t).players[0]).toMatchObject({ ma: 5, ag: 2, skills: ['Sprint', 'Sure Hands', 'Thick Skull', 'Tackle'] });
+        expect(describeEntry(e[4]!, t)).toBe('Steve: +1 AG.');
+        expect(describeEntry(e[5]!, t)).toBe('Steve: −1 MA (injury).');
+        expect(describeEntry(e[3]!, t)).toBe('Steve: value +25k.');
+    });
+
+    it('a player compared with his position', () => {
+        const t = foldTeam('t1', 'jorgen', ledger(dwarfs, hire, { kind: 'stat', pid: 'p1', stat: 'ag', delta: -1 }, { kind: 'stat', pid: 'p1', stat: 'av', delta: -1 },
+            { kind: 'skill', pid: 'p1', skill: 'Tackle', add: true }));
+        const p = t.players[0]!;
+        const c = changes('dwarfs', p.position, p);
+        expect(c.trend).toEqual({ ma: 0, st: 0, ag: 1, pa: 0, av: -1 });
+        expect(c.extra).toEqual(['Tackle']);
+        expect(c.any).toBe(true);
+        expect(changes('dwarfs', 'Dwarf Runner', { ma: 6, st: 3, ag: 3, pa: 4, av: 9, skills: ['Sprint', 'Sure Hands', 'Thick Skull'] }).any).toBe(false);
+    });
+
+    it('stays within the limits and refuses nonsense', () => {
+        const t0 = foldTeam('t1', 'jorgen', ledger(dwarfs, hire, { kind: 'hire', pid: 'p2', position: 'Deathroller', name: 'Tarik', sprite: 0 }));
+        expect(t0.players[1]!.pa).toBeNull();
+        expect(validEntry({ kind: 'stat', pid: 'p2', stat: 'pa', delta: -1 }, t0)).not.toBeNull();
+        expect(validEntry({ kind: 'stat', pid: 'p1', stat: 'xx' as never, delta: 1 }, t0)).not.toBeNull();
+        expect(validEntry({ kind: 'stat', pid: 'p1', stat: 'st', delta: 0 }, t0)).not.toBeNull();
+        expect(validEntry({ kind: 'stat', pid: 'p1', stat: 'st', delta: 1 }, t0)).toBeNull();
+        expect(validEntry({ kind: 'value', pid: 'p1', delta: 20000 }, t0)).toBeNull();
+        const many = Array.from({ length: 12 }, (): EntryBody => ({ kind: 'stat', pid: 'p1', stat: 'ag', delta: -1 }));
+        expect(foldTeam('t1', 'jorgen', ledger(dwarfs, hire, ...many)).players[0]!.ag).toBe(1);
     });
 });

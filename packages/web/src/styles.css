@@ -536,3 +536,20 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 @keyframes ball-bob { from { transform: translateY(0); } to { transform: translateY(-14%); } }
 @keyframes ball-shadow { from { transform: scale(1); opacity: .9; } to { transform: scale(.85); opacity: .7; } }
 @media (prefers-reduced-motion: reduce) { .ball.airborne, .ball-shadow, .ball-ring { animation: none; } }
+
+/* experienced players: characteristics above or below the position's, and the editor for them */
+.stat-row .up, .adjust-stat b.up { color: #2E6B1F; }
+.stat-row .down, .adjust-stat b.down { color: var(--rubric); }
+.adjust { margin-top: 8px; padding: 8px 10px; border: 1px dashed rgba(90,60,30,.4); border-radius: 4px; display: flex; flex-direction: column; gap: 8px; }
+.adjust .sub { font-size: 13px; color: var(--ink2); }
+.adjust-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.adjust-stat { display: inline-flex; align-items: center; gap: 4px; }
+.adjust-stat small { font: 400 12px var(--sc); color: var(--ink3); width: 22px; }
+.adjust-stat b { min-width: 26px; text-align: center; }
+.adjust-stat .step { width: 30px; height: 30px; font-size: 13px !important; }
+.adjust-value { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.adjust-value input { width: 110px; height: 34px; }
+.pcard .stats .up b { color: #2E6B1F; }
+.pcard .stats .down b { color: var(--rubric); }
+.chip.extra { background: rgba(224,172,58,.35); border-color: var(--gold-dark); font-weight: 700; }
+.pcard .line .up { color: #2E6B1F; font-weight: 700; } .pcard .line .down { color: var(--rubric); font-weight: 700; }

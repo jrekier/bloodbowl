@@ -13,6 +13,7 @@ import type { LogLine as LL } from './text';
 import { Pitch, pitchSize, toPx, type Badge, type Overlay } from './Pitch';
 import { spriteUrl } from './sprites';
 import { css, kitColours, LOGOS, rosterPlayer, type Roster } from './kits';
+import { changes, showStat, STAT_KEYS, STAT_LABEL, type StatKey } from '@bb/shared';
 import { faceLabel, neededLabel, pct, type LogLine } from './text';
 import { ICONS, Wheel, type WheelItem } from './Wheel';
 import { prelude } from './Prelude';
@@ -641,15 +642,25 @@ function PlayerCard({ p, roster, colour, compact, acting, phone }: { p: Player; 
     const r = rosterPlayer(roster, p);
     const url = r ? spriteUrl(r.sprite, colour) : undefined;
     const st = p.state === 'standing' ? null : p.state === 'prone' ? 'Prone' : p.state === 'stunned' ? 'Stunned' : p.state.toUpperCase();
+    // what sets him apart from a fresh player of his position: ▲ improved, ▼ injured, skills he has on top
+    const c = changes(roster.race, p.position, p);
+    const tone = (k: StatKey) => (c.trend[k] > 0 ? 'up' : c.trend[k] < 0 ? 'down' : undefined);
+    const arrow = (k: StatKey) => (c.trend[k] > 0 ? '▲' : c.trend[k] < 0 ? '▼' : '');
+    const was = (k: StatKey) => (c.trend[k] && c.base ? `${STAT_LABEL[k]}: the position has ${showStat(k, c.base[k])}` : undefined);
     if (phone && !open) {
         // One line: who he is, his numbers, his skills (cut short). Tap for the full card.
-        const ma = acting ? `MA ${Math.max(0, p.ma - p.moveUsed)}/${p.ma}` : `MA ${p.ma}`;
+        const ma = acting ? `${Math.max(0, p.ma - p.moveUsed)}/${p.ma}` : `${p.ma}`;
         return (
             <button className="pcard mini" onClick={() => setOpen(true)} aria-label={`${p.name}: show stats and skills`}>
                 <div className="pcard-sprite" style={{ background: css(colour) }}>{url && <img className="px" src={url} alt="" />}</div>
                 <div className="pcard-name">
                     <div className="title">{p.name}<span className="sub"> · {p.position}{st ? ` · ${st}` : ''}{p.acted && !acting ? ' · acted' : ''}</span></div>
-                    <div className="line">{ma} · ST {p.st} · AG {p.ag}+ · PA {p.pa ? `${p.pa}+` : '–'} · AV {p.av}+{p.skills.length ? <i> · {p.skills.join(', ')}</i> : null}</div>
+                    <div className="line">
+                        {STAT_KEYS.map((k, i) => (
+                            <span key={k}>{i ? ' · ' : ''}<span className={tone(k)}>{STAT_LABEL[k]} {k === 'ma' ? ma : showStat(k, p[k])}{arrow(k)}</span></span>
+                        ))}
+                        {p.skills.length ? <i> · {p.skills.map((sk, i) => <span key={sk} className={c.extra.includes(sk) ? 'up' : undefined}>{i ? ', ' : ''}{sk}</span>)}</i> : null}
+                    </div>
                 </div>
                 <span className="more">▾</span>
             </button>
@@ -665,10 +676,11 @@ function PlayerCard({ p, roster, colour, compact, acting, phone }: { p: Player; 
                 </div>
             </div>
             {!compact && <div className="stats">
-                {([['MA', `${p.ma}`], ['ST', `${p.st}`], ['AG', `${p.ag}+`], ['PA', p.pa ? `${p.pa}+` : '–'], ['AV', `${p.av}+`]] as const).map(([k, v]) =>
-                    <div key={k}><small>{k}</small><b>{v}</b></div>)}
+                {STAT_KEYS.map(k =>
+                    <div key={k} className={tone(k)} title={was(k)}><small>{STAT_LABEL[k]}</small><b>{showStat(k, p[k])}{arrow(k)}</b></div>)}
             </div>}
-            {!compact && p.skills.length > 0 && <div className="chips">{p.skills.map(sk => <span key={sk} className="chip">{sk}</span>)}</div>}
+            {!compact && p.skills.length > 0 && <div className="chips">{p.skills.map(sk =>
+                <span key={sk} className={`chip ${c.extra.includes(sk) ? 'extra' : ''}`} title={c.extra.includes(sk) ? 'Gained on top of his position\'s skills' : undefined}>{sk}</span>)}</div>}
         </div>
     );
 }
