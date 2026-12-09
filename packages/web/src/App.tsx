@@ -77,9 +77,21 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
 
     const [vs, setVs] = useState<'both' | 'computer'>('computer');
     // Inducements: only Bribes for now. The budget is shown, never enforced (the coaches' business).
-    const [bribes, setBribes] = useState({ home: 0, away: 0 });
+    // null = not set by hand: the computer spends its petty cash on Bribes, a coach starts with none.
+    const [bribes, setBribes] = useState<{ home: number | null; away: number | null }>({ home: null, away: null });
     const terms = { home: bribeTerms(h.race), away: bribeTerms(a.race) };
-    const nBribes = { home: Math.min(bribes.home, terms.home.max), away: Math.min(bribes.away, terms.away.max) };
+    // Petty cash: the team with the lower value may spend the difference (plus its treasury) on inducements.
+    const budget = (mine: Option, theirs: Option) =>
+        mine.tv !== undefined && theirs.tv !== undefined && mine.tv < theirs.tv && !mirror ? theirs.tv - mine.tv + (mine.treasury ?? 0) : 0;
+    const purse = { home: budget(h, a), away: budget(a, h) };
+    const auto = (side: 'home' | 'away') =>
+        vs === 'computer' && side === 'away' ? Math.min(terms.away.max, Math.floor(purse.away / terms.away.cost)) : 0;
+    const nBribes = {
+        home: Math.min(bribes.home ?? auto('home'), terms.home.max),
+        away: Math.min(bribes.away ?? auto('away'), terms.away.max),
+    };
+    // a different pairing or opponent starts from the defaults again
+    useEffect(() => { setBribes({ home: null, away: null }); }, [h.id, a.id, vs]);
     if (hs.game) return <Match hs={{ ...hs, quit: () => { hs.quit(); } }} seat={hs.game.ai ? (hs.game.ai === 'home' ? 'away' : 'home') : 'both'} />;
 
     const picker = (label: string, value: Option, set: (k: string) => void, kit: (o: Option) => [number, number, number]) => (
@@ -112,7 +124,6 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
             </div>
         );
     };
-    // Petty cash: the team with the lower value may spend the difference (plus its treasury) on inducements.
     const petty = h.tv !== undefined && a.tv !== undefined && h.tv !== a.tv && !mirror ? (() => {
         const [lo, hi, side] = h.tv! < a.tv! ? [h, a, 'home' as const] : [a, h, 'away' as const];
         const budget = hi.tv! - lo.tv! + (lo.treasury ?? 0);
@@ -142,7 +153,7 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
                         <div className="card parchment form-card">
                             {bribeRow('home', h, h.name)}
                             {bribeRow('away', a, awayName)}
-                            <div className="sub">A Bribe keeps a fouler or a Secret Weapon on the pitch on a 2+.{petty ? ` ${petty}` : ''}</div>
+                            <div className="sub">A Bribe keeps a fouler or a Secret Weapon on the pitch on a 2+.{petty ? ` ${petty}` : ''}{vs === 'computer' && bribes.away === null && nBribes.away ? ' The computer spends its petty cash on Bribes.' : ''}</div>
                         </div>
                     </section>
                     <button className="btn pri wide" onClick={() => hs.start(h.roster, { ...a.roster, name: awayName },

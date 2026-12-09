@@ -627,7 +627,8 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, endLabel, armed, ca
                     ? <span className="to-play">Full time</span>
                     : <span className="to-play"><span className="dot-team" style={{ background: css(colours[who]) }} />{s.teams[who].name}{desktop ? ' to play' : ''}</span>}
                 {s.weather && desktop && <span>{s.weather}</span>}
-                {!desktop && <span className="rr">RR {s.rerolls.home}·{s.rerolls.away}</span>}
+                {s.bribes && desktop && <span title="Bribes in hand, home · away">Bribes {s.bribes.home}·{s.bribes.away}</span>}
+                {!desktop && <span className="rr">RR {s.rerolls.home}·{s.rerolls.away}{s.bribes ? ` · Bribes ${s.bribes.home}·${s.bribes.away}` : ''}</span>}
                 {desktop && canEnd && <button className={`btn small ${armed ? 'pri armed' : 'sec'}`} onClick={onEndTurn}>{endLabel} <kbd>E</kbd></button>}
                 {leave}
             </div>
