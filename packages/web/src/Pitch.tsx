@@ -214,7 +214,7 @@ export function Pitch(p: Props) {
                 const down = pl.state === 'prone' || pl.state === 'stunned';
                 // One scale for everyone, so an Ogre stands a head taller than a Lineman and a Goblin shorter.
                 const h = spriteHeight(r?.sprite, cell);
-                const learned = changes(p.rosters[pl.team].race, pl.position, pl).extra;
+                const learned = changes(p.rosters[pl.team].race, pl.position, pl, p.rosters[pl.team].profiles?.[pl.position]).extra;   // profiles: league races not in races.json
                 return (
                     <div key={pl.id} className="token" style={{ left, top, width: cell, height: cell, opacity: dragOn?.id === pl.id ? 0.28 : p.dimmed.has(pl.id) ? 0.5 : 1 }}>
                         {url
