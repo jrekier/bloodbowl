@@ -12,6 +12,9 @@ export const LOGOS: Record<string, string> = {
     humans: '/assets/logos/Human_BB2025.svg', orcs: '/assets/logos/Orc_BB2025.svg',
     dwarfs: '/assets/logos/Dwarf_BB2025.svg', skaven: '/assets/logos/Skaven_BB2025.svg',
     imperialnobility: '/assets/logos/ImperialNobility_BB2025.svg',
+    // races met only in league teams so far (no roster in races.json)
+    chaosdwarf: '/assets/logos/ChaosDwarf_BB2025.svg', snotling: '/assets/logos/Snotling_BB2025.svg',
+    necromantic: '/assets/logos/Necromantic_BB2025.svg', khorne: '/assets/logos/Khorne_BB2025.svg',
 };
 
 
