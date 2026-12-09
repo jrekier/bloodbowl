@@ -212,3 +212,33 @@ describe('fouling', () => {
         expect(ev(['Dirty Player', 'Lone Fouler'])).toBeGreaterThan(ev(['Dirty Player']));
     });
 });
+
+describe('No Ball', () => {
+    // a loose ball at (5,9); our Deathroller-like big guy (No Ball) right beside it, a lineman three squares back
+    const looseBall = () => {
+        const { state } = newMatch(setup(), [1], { quickStart: true });
+        for (const p of Object.values(state.players)) { p.at = null; p.state = 'reserve'; }
+        Object.assign(state.players.h1!, { at: { x: 5, y: 10 }, state: 'standing', ma: 5, st: 7, skills: ['No Ball', 'Juggernaut', 'Dirty Player'] });
+        Object.assign(state.players.h3!, { at: { x: 5, y: 12 }, state: 'standing' });
+        Object.assign(state.players.a1!, { at: { x: 1, y: 2 }, state: 'standing' });
+        state.ball = { at: { x: 5, y: 9 }, carrier: null };
+        return state;
+    };
+
+    it('never sends a No Ball player onto a loose ball (it would only bounce off him); a lineman picks it up', () => {
+        const before = looseBall();
+        const bot = new Bot('home', 1);
+        let s = before;
+        const moves: { player: string; to: Sq }[] = [];
+        for (let n = 0; n < 200; n++) {
+            const w = awaiting(s);
+            if (!w || w.coach !== 'home') break;
+            const r = apply(s, 'home', bot.decide(s), [6, 6, 6, 6, 6, 6]);
+            for (const e of r.events) if (e.e === 'move') moves.push({ player: e.player, to: e.to });
+            s = r.state;
+            if (r.events.some(e => e.e === 'turnEnd')) break;
+        }
+        expect(moves.filter(m => m.player === 'h1' && m.to.x === 5 && m.to.y === 9)).toEqual([]);
+        expect(s.ball.carrier).toBe('h3');
+    });
+});

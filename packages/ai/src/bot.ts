@@ -96,7 +96,15 @@ export class Bot {
     private opts(s: MatchState, id: string): Record<string, MoveOption> {
         if (this.routesFor !== s) { this.routes.clear(); this.routesFor = s; }
         let o = this.routes.get(id);
-        if (!o) { o = moveOptions(s, id); this.routes.set(id, o); }
+        if (!o) {
+            o = moveOptions(s, id);
+            // A No Ball player stepping onto a loose ball only knocks it away (it bounces off him): his routes go round it.
+            const loose = s.ball.carrier === null ? s.ball.at : null;
+            const p = s.players[id];
+            if (loose && p && has(p, 'No Ball'))
+                o = Object.fromEntries(Object.entries(o).filter(([, r]) => !r.path.some(q => sqEq(q, loose))));
+            this.routes.set(id, o);
+        }
         return o;
     }
     private planTurn = '';
