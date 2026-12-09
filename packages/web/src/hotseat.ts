@@ -147,7 +147,9 @@ export function useHotseat() {
     // The computer coach: when it's his decision, think (from what a coach can see) and play after a short pause.
     const bot = useRef<{ key: string; bot: Bot } | null>(null);
     useEffect(() => {
-        if (!game?.ai || game.state.status !== 'play' || game.queue.length) return;
+        // A queued route only stays queued while a prompt is open (drain runs it straight through otherwise).
+        // If that prompt is the computer's (Diving Tackle, an interception…), he answers and the route resumes.
+        if (!game?.ai || game.state.status !== 'play') return;
         const w = awaiting(game.state);
         if (!w || w.coach !== game.ai) return;
         const key = `${game.setup.seed}:${game.ai}`;
