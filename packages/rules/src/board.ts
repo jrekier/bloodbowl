@@ -129,25 +129,36 @@ export const kickTargetOk = (s: HasRules, kicker: Coach, q: Sq) => onPitch(s, q)
 export const endZoneRow = (s: HasRules, team: Coach) => (team === 'home' ? 0 : rulesOf(s).rows - 1);
 
 /** Assists for `forTeam` on a block against `target` (excluding the two blockers). */
-export function assists(state: MatchState, forTeam: Coach, target: Player, att: Player, def: Player): number {
+/**
+ * Assists for `forTeam` against `target`. `block`: a Block (Guard works there, not on a Foul).
+ * Guard: he assists however many opponents mark him — unless, during his own team's turn, one of them has Defensive.
+ * Eye Gouge: a player gouged since his last activation gives none.
+ */
+export function assists(state: MatchState, forTeam: Coach, target: Player, att: Player, def: Player, block = true): number {
     const enemy: Coach = forTeam === 'home' ? 'away' : 'home';
     return Object.values(state.players).filter(h => {
-        if (h.team !== forTeam || h.id === att.id || h.id === def.id || !isStanding(h) || h.distracted) return false;
+        if (h.team !== forTeam || h.id === att.id || h.id === def.id || !isStanding(h) || h.distracted || h.gouged) return false;
         if (!adjacent(h.at!, target.at!)) return false;
         // Marked by any enemy other than the player being blocked → no assist.
         const markedBy = markers(state, h.at!, enemy).filter(e => e.id !== target.id);
-        return markedBy.length === 0;
+        if (markedBy.length === 0) return true;
+        if (!block || !has(h, 'Guard')) return false;
+        return !(state.active === h.team && markers(state, h.at!, enemy).some(e => has(e, 'Defensive')));
     }).length;
 }
+
+/** Squares of movement standing up costs (Jump Up: none). */
+export const standCost = (p: Player) => (p.state === 'prone' && !has(p, 'Jump Up') ? Math.min(3, p.ma) : 0);
 
 export const maxRush = (p: Player) => 2 + (has(p, 'Sprint') ? 1 : 0);
 
 /** Dodge modifier into `to` from `from`: −1 per marker at `to` (Stunty ignores these), −1 per Prehensile Tail marking `from`. */
 export function dodgeMod(s: MatchState, p: Player, from: Sq, to: Sq): number {
     const enemy: Coach = p.team === 'home' ? 'away' : 'home';
-    const tz = has(p, 'Stunty') ? 0 : markers(s, to, enemy).length;
+    // Titchy: +1 to his own dodges, and marking by a Titchy player costs nobody anything
+    const tz = has(p, 'Stunty') ? 0 : markers(s, to, enemy).filter(e => !has(e, 'Titchy')).length;
     const tails = markers(s, from, enemy).filter(e => has(e, 'Prehensile Tail')).length;
-    return 0 - tz - tails;
+    return (has(p, 'Titchy') ? 1 : 0) - tz - tails;
 }
 
 /** Does this team play under a special rule (e.g. 'Bribery and Corruption')? */

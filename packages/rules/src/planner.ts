@@ -2,7 +2,7 @@
 // which rolls and what chance; how many block dice and who picks. Nothing here
 // rolls dice or changes state — the coach still sends one `step` at a time.
 
-import { adjacent, assists, has, rulesOf, markers, maxRush, neighbours, playerAt, sqEq } from './board.js';
+import { adjacent, assists, has, rulesOf, markers, maxRush, neighbours, playerAt, sqEq, standCost } from './board.js';
 import { blockOdds } from './odds.js';
 import { other, type Coach, type MatchState, type Player, type Sq } from './types.js';
 
@@ -55,7 +55,7 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
     const p = state.players[playerId];
     if (!p || !p.at || (p.state !== 'standing' && p.state !== 'prone')) return {};
     const enemy = other(p.team);
-    const used = p.state === 'prone' ? Math.min(3, p.ma) : p.moveUsed;
+    const used = p.state === 'prone' ? standCost(p) : p.moveUsed;
     const allowance = p.ma + maxRush(p) - used;
     const teamReroll = p.team === state.active && state.rerolls[p.team] > 0 && !state.rerollUsed[p.team];
     const loose = state.ball.carrier === null ? state.ball.at : null;
@@ -96,7 +96,8 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
                 if (used + k - 1 >= p.ma) add('rush', 2, 0, 'Sure Feet');
                 if (fromMarkers.length > 0) {
                     // −1 per marker where he lands (Stunty ignores those), −1 per Prehensile Tail on the square he leaves (as dodgeMod)
-                    const mod = 0 - (has(p, 'Stunty') ? 0 : markersAt(to).length) - fromMarkers.filter(e => has(e, 'Prehensile Tail')).length;
+                    const mod = (has(p, 'Titchy') ? 1 : 0) - (has(p, 'Stunty') ? 0 : markersAt(to).filter(e => !has(e, 'Titchy')).length)
+                        - fromMarkers.filter(e => has(e, 'Prehensile Tail')).length;
                     add('dodge', p.ag, mod, tackled ? null : 'Dodge');
                     // Break Tackle (once per turn): +1, or +2 at ST 5+.
                     if (has(p, 'Break Tackle') && !skills.includes('Break Tackle')) {
@@ -158,7 +159,7 @@ export function bestApproach(state: MatchState, playerId: string, targetId: stri
     opts: Record<string, MoveOption> = moveOptions(state, playerId), used?: number): { option: MoveOption; dice?: { n: 1 | 2 | 3; chooser: Coach }; score: number } | null {
     const p = state.players[playerId], t = state.players[targetId];
     if (!p?.at || !t?.at) return null;
-    const spent = used ?? (p.state === 'prone' ? Math.min(3, p.ma) : p.moveUsed);
+    const spent = used ?? (p.state === 'prone' ? standCost(p) : p.moveUsed);
     const enemy = other(p.team);
     let best: { option: MoveOption; dice?: { n: 1 | 2 | 3; chooser: Coach }; score: number } | null = null;
     for (const o of Object.values(opts)) {
@@ -170,7 +171,7 @@ export function bestApproach(state: MatchState, playerId: string, targetId: stri
             if (steps >= p.ma + maxRush(p)) continue;                          // no movement left for the block
             const pRush = steps + 1 > p.ma ? (has(p, 'Sure Feet') ? 35 / 36 : 5 / 6) : 1;
             const moved: MatchState = { ...state, players: { ...state.players, [p.id]: { ...p, at: o.to } } };
-            dice = blockDice(moved, p.id, t.id);
+            dice = blockDice(moved, p.id, t.id, has(p, 'Horns') ? p.st + 1 : undefined);
             const odds = blockOdds(moved.players[p.id]!, t, dice.n, dice.chooser, state.ball.carrier);
             const pGet = o.p * pRush;
             score = pGet * ((1 - odds.pAttDown) + odds.pDefDown) - (1 - pGet) * 0.5 - exposed * 0.06;
@@ -238,7 +239,9 @@ export function passTarget(state: MatchState, passerId: string, to: Sq) {
     const dist = passDistance(p.at!, to);
     const range = passRange(dist);
     const tz = markers(state, p.at!, other(p.team)).length;
-    return { dist, range: range.label, target: Math.min((p.pa ?? 6) + range.mod + tz, 6), tz };
+    // Cannoneer: +1 on a Long Pass or a Long Bomb
+    const cannon = has(p, 'Cannoneer') && (range.label === 'Long' || range.label === 'Long Bomb') ? 1 : 0;
+    return { dist, range: range.label, target: Math.max(2, Math.min((p.pa ?? 6) + range.mod + tz - cannon, 6)), tz };
 }
 
 export interface PassPreview {

@@ -167,7 +167,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         if (!declaring && !blitzing) return null;
         const t = s.players[targetId];
         if (!t?.at || t.team === selP.team || t.state !== 'standing') return null;
-        const used = declaring ? (selP.state === 'prone' ? 3 : 0) : selP.moveUsed;
+        const used = declaring ? (selP.state === 'prone' && !selP.skills.includes('Jump Up') ? 3 : 0) : selP.moveUsed;
         const opts = declaring ? moveOptions(s, selP.id) : options;
         // the best square to hit him from: odds of getting there × the block's odds from there, minus exposure
         const app = bestApproach(s, selP.id, targetId, 'blitz', opts, used);

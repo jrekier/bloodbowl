@@ -31,6 +31,8 @@ export interface Player {
     usedThisTurn: string[];   // once-per-turn skills already used (Dodge, Sure Feet, …)
     /** Bone Head / Really Stupid / Animal Savagery failed: no tackle zone, no assists until he next activates. */
     distracted: boolean;
+    /** Eye Gouge: pushed back by an Eye Gouger, he gives no assists until he next activates. */
+    gouged?: boolean;
     usedPro: boolean;         // Pro is once per activation
     /** Kick-off "Dodgy Snack": stats to restore when the drive ends. */
     restore?: { ma: number; av: number };
@@ -60,7 +62,7 @@ export interface TurnFrame {
 }
 export interface ActivationFrame {
     kind: 'activation'; playerId: string; as: ActivationKind;
-    phase: 'start' | 'traits' | 'savage' | 'standing' | 'standRoll' | 'act';
+    phase: 'start' | 'traits' | 'savage' | 'standing' | 'standRoll' | 'jumpUp' | 'act';
     blockDone: boolean;          // blitz/block: the block has been thrown
     done: boolean;               // pass / hand-off / foul / TTM: the action itself has happened
     handedOff?: boolean;         // Give and Go: hand-off made, may keep moving
@@ -89,7 +91,7 @@ export interface RollFrame {
     divers?: string[];                   // dodge: opponents who may Diving Tackle
     dived?: boolean;
     breakTackle?: boolean;               // Break Tackle bonus already folded in
-    trait?: 'Bone Head' | 'Really Stupid' | 'Animal Savagery' | 'Loner';
+    trait?: 'Bone Head' | 'Really Stupid' | 'Animal Savagery' | 'Unchannelled Fury' | 'Loner';
 }
 export type BlockFace = 'ATT_DOWN' | 'BOTH_DOWN' | 'PUSH' | 'STUMBLE' | 'POW';
 export interface BlockFrame {
@@ -98,6 +100,7 @@ export interface BlockFrame {
     dice: BlockFace[]; chooser: Coach; chosen: BlockFace | null;
     rerolled: boolean; defFrom: Sq | null; knockDef: boolean;
     second?: boolean;            // Frenzy's second block
+    faChecked?: boolean;         // Foul Appearance: the D6 before the dice has been rolled
     stab?: boolean;              // Stab / Projectile Vomit instead of block dice
     vomit?: boolean;
 }
@@ -105,6 +108,10 @@ export interface PushFrame {
     kind: 'push'; pusherAt: Sq; targetId: string;
     phase: 'start' | 'choose' | 'move' | 'chained';
     options: Sq[]; to: Sq | null; chooser: Coach;
+    /** The blocker (not set on a chain push): Eye Gouge. */
+    byId?: string;
+    /** Side Step: the pushed player's coach picks any free square next to him. */
+    sideStep?: boolean;
 }
 export interface FollowUpFrame { kind: 'followUp'; attId: string; to: Sq }
 export interface KnockDownFrame {
@@ -114,6 +121,8 @@ export interface KnockDownFrame {
     foul?: boolean;
     /** Lone Fouler: a foul with no assists on either side may re-roll a failed armour roll. */
     loneFouler?: boolean;
+    /** Arm Bar: he fell dodging away from an Arm Bar player: +1 on armour or injury. */
+    armBar?: string;
 }
 export interface BounceFrame {
     kind: 'bounce'; from: Sq; phase: 'start' | 'catch' | 'land'; catcherId: string | null;

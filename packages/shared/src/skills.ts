@@ -20,7 +20,7 @@ for (const [cat, names] of Object.entries(BY_CATEGORY)) for (const n of names) C
 export const skillCategory = (skill: string): SkillCategory => CATEGORY.get(skill) ?? 'trait';
 
 /** Where the initials would make two skills look alike. */
-const ABBR: Record<string, string> = { Taunt: 'Tn', Leader: 'Ld' };
+const ABBR: Record<string, string> = { Taunt: 'Tn', Leader: 'Ld', 'Multiple Block': 'Mu' };
 
 /** Two letters for the pitch: "Bl" for Block, "MB" for Mighty Blow, "NS" for Nerves of Steel. */
 export function skillAbbr(skill: string): string {

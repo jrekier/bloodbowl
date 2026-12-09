@@ -169,7 +169,7 @@ const Turn: Proc<TurnFrame> = {
             if (p.team !== f.coach || p.at === null || p.acted) continue;
             if (p.state !== 'standing' && p.state !== 'prone') continue;
             actions.push({ t: 'activate', player: p.id, as: 'move' });
-            if (!charge && p.state === 'standing' && enemiesStanding.some(e => adjacent(e.at!, p.at!)))
+            if (!charge && (p.state === 'standing' || has(p, 'Jump Up')) && enemiesStanding.some(e => adjacent(e.at!, p.at!)))
                 actions.push({ t: 'activate', player: p.id, as: 'block' });
             if (!s.used.blitz && enemiesStanding.length > 0)
                 actions.push({ t: 'activate', player: p.id, as: 'blitz' });
@@ -212,13 +212,14 @@ export function cancellable(s: MatchState, f: ActivationFrame): boolean {
     return !!p && f.phase === 'act' && !f.committed && !f.blockDone && !f.done && !f.handedOff && p.moveUsed === 0 && !s.turnover;
 }
 
-const TRAITS = ['Bone Head', 'Really Stupid', 'Animal Savagery'] as const;
+const TRAITS = ['Bone Head', 'Really Stupid', 'Animal Savagery', 'Unchannelled Fury'] as const;
 
 function traitTarget(s: MatchState, p: Player, trait: typeof TRAITS[number], as: ActivationFrame['as']): number {
     if (trait === 'Bone Head') return 2;
     if (trait === 'Really Stupid')
         return Object.values(s.players).some(m => m.team === p.team && m.id !== p.id && isStanding(m) && !m.distracted
             && !has(m, 'Really Stupid') && adjacent(m.at!, p.at!)) ? 2 : 4;
+    // Animal Savagery and Unchannelled Fury: a D6, +2 for a Block or a Blitz, 4+ to act
     return as === 'block' || as === 'blitz' ? 2 : 4;
 }
 
@@ -229,6 +230,7 @@ const Activation: Proc<ActivationFrame> = {
         if (f.phase === 'start') {
             if (p.distracted) f.wasDistracted = true;
             p.distracted = false;
+            delete p.gouged;
             const trait = TRAITS.find(t => has(p, t));
             if (trait) {
                 f.phase = 'traits';
@@ -247,13 +249,27 @@ const Activation: Proc<ActivationFrame> = {
                 const mates = Object.values(s.players).filter(m => m.team === p.team && m.id !== p.id && isStanding(m) && adjacent(m.at!, p.at!));
                 if (mates.length) { f.phase = 'savage'; f.savageTargets = mates.map(m => m.id); return 'await'; }
             }
-            p.distracted = true;                  // Bone Head / Really Stupid: activation lost, no tackle zone
+            // Unchannelled Fury: nothing happens, the activation ends. Bone Head / Really Stupid: no tackle zone either.
+            if (!has(p, 'Unchannelled Fury')) p.distracted = true;
             popFrame(s, f);
             return 'go';
         }
         if (f.phase === 'savage') return 'await';
         if (f.phase === 'standing') {
             f.phase = 'act';
+            if (p.state === 'prone' && has(p, 'Jump Up')) {
+                f.committed = true;
+                if (f.as === 'block') {
+                    // a Block from the ground: an Agility test at +1; fail and he stays down, his activation over
+                    f.phase = 'jumpUp';
+                    pushFrame(s, newRoll('standUp', p, p.ag, 1));
+                    return 'go';
+                }
+                p.state = 'standing';                              // up for free: no movement spent
+                ctx.events.push({ e: 'standUp', player: p.id });
+                ctx.events.push({ e: 'skill', player: p.id, skill: 'Jump Up' });
+                return 'go';
+            }
             if (p.state === 'prone') {
                 if (p.ma >= 3) {
                     p.state = 'standing'; p.moveUsed = 3;
@@ -263,6 +279,14 @@ const Activation: Proc<ActivationFrame> = {
                     pushFrame(s, newRoll('standUp', p, 4, 0));
                 }
             }
+            return 'go';
+        }
+        if (f.phase === 'jumpUp') {
+            f.phase = 'act';
+            if (takeRet(s) === 'fail') { popFrame(s, f); return 'go'; }
+            p.state = 'standing';
+            ctx.events.push({ e: 'standUp', player: p.id });
+            ctx.events.push({ e: 'skill', player: p.id, skill: 'Jump Up' });
             return 'go';
         }
         if (f.phase === 'standRoll') {
@@ -369,7 +393,7 @@ const Activation: Proc<ActivationFrame> = {
         if (a.t === 'foul') {
             f.done = true;
             const t = P(s, a.target);
-            const off = assists(s, p.team, t, p, t), def = assists(s, t.team, p, p, t);
+            const off = assists(s, p.team, t, p, t, false), def = assists(s, t.team, p, p, t, false);
             ctx.events.push({ e: 'foul', player: p.id, target: t.id });
             pushFrame(s, {
                 kind: 'knockDown', playerId: t.id, byId: p.id, phase: 'start', foul: true, armourMod: off - def,
@@ -409,13 +433,15 @@ function landDiver(s: MatchState, ctx: Ctx, from: Sq) {
 }
 
 function fall(s: MatchState, ctx: Ctx, f: StepFrame, p: Player, reason: string) {
+    // Arm Bar: falling while dodging away from his tackle zone
+    const armBar = reason === 'failed dodge' ? markers(s, f.from, other(p.team), p.id).find(e => has(e, 'Arm Bar'))?.id : undefined;
     placeAt(s, p, f.to);
     ctx.events.push({ e: 'move', player: p.id, from: f.from, to: f.to });
     landDiver(s, ctx, f.from);
     popFrame(s, f);
     turnover(s, ctx, reason);
     if (looseBallAt(s, f.to)) pushFrame(s, { kind: 'bounce', from: { ...f.to }, phase: 'start', catcherId: null, throwIn: false });
-    pushFrame(s, { kind: 'knockDown', playerId: p.id, byId: null, phase: 'start' });
+    pushFrame(s, { kind: 'knockDown', playerId: p.id, byId: null, phase: 'start', ...(armBar ? { armBar } : {}) });
 }
 
 const Step: Proc<StepFrame> = {
@@ -675,22 +701,29 @@ const Apothecary: Proc<ApothecaryFrame> = {
 type Hurt = { doubles: boolean; armourDoubles: boolean; broken: boolean; result: 'stunned' | 'ko' | 'cas' | null; total: number };
 function armourAndInjury(
     s: MatchState, ctx: Ctx, p: Player,
-    opts: { bonus?: number; base?: number; crowd?: boolean; reroll?: { player: string; skill: string } } = {},
+    opts: { bonus?: number; base?: number; crowd?: boolean; reroll?: { player: string; skill: string }; claws?: string } = {},
 ): Hurt {
     let bonus = opts.bonus ?? 0;
-    const base = opts.base ?? 0;
+    // Iron Hard Skin: no modifiers of the opposition's on his Armour roll (assists, Dirty Player, Mighty Blow…), no Claws
+    const ihs = has(p, 'Iron Hard Skin');
+    const base = ihs ? 0 : opts.base ?? 0;
+    const claws = !!opts.claws && !ihs;
     // a +1 that can go either way goes on armour only when it makes the difference
-    const onArmour = (t: number) => (bonus && t + base < p.av && t + base + bonus >= p.av ? bonus : 0);
+    const onArmour = (t: number) => (!ihs && bonus && t + base < p.av && t + base + bonus >= p.av ? bonus : 0);
+    // Claws: a natural 8+ breaks armour, whatever its value
+    const breaks = (t: number, extra: number) => t + base + extra >= p.av || (claws && t >= 8);
     let a1 = roll(s, ctx), a2 = roll(s, ctx);
     let armourBonus = onArmour(a1 + a2);
-    let broken = a1 + a2 + base + armourBonus >= p.av;
+    let broken = breaks(a1 + a2, armourBonus);
     if (!broken && opts.reroll) {
         ctx.events.push({ e: 'armour', player: p.id, dice: [a1, a2], mod: base, broken });
         ctx.events.push({ e: 'skill', player: opts.reroll.player, skill: opts.reroll.skill, detail: 're-rolls the armour roll' });
         a1 = roll(s, ctx); a2 = roll(s, ctx);
         armourBonus = onArmour(a1 + a2);
-        broken = a1 + a2 + base + armourBonus >= p.av;
+        broken = breaks(a1 + a2, armourBonus);
     }
+    if (claws && broken && a1 + a2 + base + armourBonus < p.av) ctx.events.push({ e: 'skill', player: opts.claws!, skill: 'Claws', detail: `${a1 + a2} breaks AV ${p.av}+` });
+    if (ihs && ((opts.base ?? 0) !== 0 || opts.bonus || opts.claws)) ctx.events.push({ e: 'skill', player: p.id, skill: 'Iron Hard Skin', detail: 'no modifiers on his armour' });
     if (armourBonus) bonus = 0;
     ctx.events.push({ e: 'armour', player: p.id, dice: [a1, a2], mod: base + armourBonus, broken });
     const armourDoubles = a1 === a2;
@@ -713,10 +746,13 @@ const KnockDown: Proc<KnockDownFrame> = {
             ctx.events.push({ e: 'knockedDown', player: p.id, by: f.byId, at: square });
         }
         if (hadBall) { s.ball.carrier = null; s.ball.at = square; }
-        // +1 that may go on armour or injury: Mighty Blow on a block, Dirty Player on a foul.
-        const bonus = by && has(by, f.foul ? 'Dirty Player' : 'Mighty Blow') ? 1 : 0;
+        // +1 that may go on armour or injury: Mighty Blow on a block, Dirty Player on a foul, Arm Bar on a fall when dodging.
+        const bonus = by && has(by, f.foul ? 'Dirty Player' : 'Mighty Blow') ? 1 : f.armBar ? 1 : 0;
+        if (f.armBar) ctx.events.push({ e: 'skill', player: f.armBar, skill: 'Arm Bar' });
         const reroll = f.loneFouler && by ? { player: by.id, skill: 'Lone Fouler' } : undefined;
-        const { doubles, armourDoubles, broken, result, total } = armourAndInjury(s, ctx, p, { bonus, base: f.armourMod ?? 0, reroll });
+        // Claws: only for the player throwing the block
+        const claws = !f.foul && by && by.team === s.active && has(by, 'Claws') ? by.id : undefined;
+        const { doubles, armourDoubles, broken, result, total } = armourAndInjury(s, ctx, p, { bonus, base: f.armourMod ?? 0, reroll, claws });
         popFrame(s, f);
         if (p.team === s.active && !f.quiet && !f.foul) turnover(s, ctx, 'player knocked down');
         if (hadBall) pushFrame(s, { kind: 'bounce', from: square, phase: 'start', catcherId: null, throwIn: false });
@@ -934,6 +970,18 @@ const Block: Proc<BlockFrame> = {
                 att.moveUsed += 1; f.phase = 'roll';
                 return 'go';
             case 'roll': {
+                if (has(def, 'Foul Appearance') && !f.faChecked) {
+                    // before any dice: a D6, and on a 1 he can't bring himself to do it — the action and his activation end
+                    f.faChecked = true;
+                    const d = roll(s, ctx);
+                    ctx.events.push({ e: 'skill', player: def.id, skill: 'Foul Appearance', detail: d === 1 ? `${att.name} rolls a 1 and recoils` : `${att.name} rolls ${d} and steels himself` });
+                    if (d === 1) {
+                        popFrame(s, f);
+                        const act = s.stack[s.stack.length - 1];
+                        if (act?.kind === 'activation') { act.blockDone = true; act.done = true; }
+                        return 'go';
+                    }
+                }
                 if (f.stab) {
                     popFrame(s, f);
                     ctx.events.push({ e: 'stab', player: att.id, target: def.id });
@@ -948,11 +996,13 @@ const Block: Proc<BlockFrame> = {
                     hurtInPlace(s, ctx, victim, armourAndInjury(s, ctx, victim));
                     return 'go';
                 }
-                let attSt: number | undefined;
-                if (has(att, 'Dauntless') && def.st > att.st) {
-                    const d = roll(s, ctx);
-                    const ok = d + att.st > def.st;
-                    ctx.events.push({ e: 'skill', player: att.id, skill: 'Dauntless', detail: `${d} + ST ${att.st} ${ok ? '— matches his strength' : '— not enough'}` });
+                // Horns: +1 ST for the blocks of a Blitz
+                let attSt: number | undefined = f.blitz && has(att, 'Horns') ? att.st + 1 : undefined;
+                if (attSt !== undefined) ctx.events.push({ e: 'skill', player: att.id, skill: 'Horns', detail: `ST ${attSt}` });
+                if (has(att, 'Dauntless') && def.st > (attSt ?? att.st)) {
+                    const d = roll(s, ctx), st0 = attSt ?? att.st;
+                    const ok = d + st0 > def.st;
+                    ctx.events.push({ e: 'skill', player: att.id, skill: 'Dauntless', detail: `${d} + ST ${st0} ${ok ? '— matches his strength' : '— not enough'}` });
                     if (ok) attSt = def.st;
                 }
                 const { n, chooser } = blockDice(s, att.id, def.id, attSt);
@@ -1005,7 +1055,7 @@ const Block: Proc<BlockFrame> = {
                 f.phase = 'pushed';
                 pushFrame(s, {
                     kind: 'push', pusherAt: { ...att.at! }, targetId: def.id,
-                    phase: 'start', options: [], to: null, chooser: att.team,
+                    phase: 'start', options: [], to: null, chooser: att.team, byId: att.id,
                 });
                 return 'go';
             }
@@ -1104,6 +1154,9 @@ function finishPush(s: MatchState, ctx: Ctx, f: PushFrame) {
     const ballWasHere = looseBallAt(s, to);
     placeAt(s, target, to);
     ctx.events.push({ e: 'push', player: target.id, from, to: { ...to } });
+    // Eye Gouge: no assists from him until he next activates
+    const by = f.byId ? s.players[f.byId] : undefined;
+    if (by && has(by, 'Eye Gouge')) { target.gouged = true; ctx.events.push({ e: 'skill', player: by.id, skill: 'Eye Gouge', detail: `${target.name} gives no assists until he next acts` }); }
     if (ballWasHere) pushFrame(s, { kind: 'bounce', from: { ...to }, phase: 'start', catcherId: null, throwIn: false });
 }
 
@@ -1111,6 +1164,17 @@ const Push: Proc<PushFrame> = {
     step(s, f, ctx) {
         const target = P(s, f.targetId);
         if (f.phase === 'start') {
+            // Side Step: his own coach picks any free square next to him (if there is none, the usual push)
+            if (has(target, 'Side Step')) {
+                const free = neighbours(s, target.at!).filter(q => !playerAt(s, q));
+                if (free.length) {
+                    ctx.events.push({ e: 'skill', player: target.id, skill: 'Side Step' });
+                    f.options = free; f.chooser = target.team; f.sideStep = true;
+                    if (free.length === 1) { f.to = free[0]!; f.phase = 'move'; return 'go'; }
+                    f.phase = 'choose';
+                    return 'await';
+                }
+            }
             const c = pushCandidates(f.pusherAt, target.at!);
             const empty = c.filter(q => onPitch(s, q) && !playerAt(s, q));
             const off = c.filter(q => !onPitch(s, q));
