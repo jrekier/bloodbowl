@@ -35,7 +35,8 @@
                 "Regeneration",
                 "Unsteady"
             ],
-            "cost": 40000
+            "cost": 40000,
+            "lineman": true
         },
         "Werewolf": {
             "ma": 8,
@@ -94,7 +95,8 @@
                 "Eye Gouge",
                 "Regeneration",
                 "Unsteady"
-            ]
+            ],
+            "veteran": true
         },
         {
             "name": "Ozzy Oz'bones",

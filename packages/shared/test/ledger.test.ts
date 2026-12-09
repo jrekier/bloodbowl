@@ -105,3 +105,31 @@ describe('experienced players', () => {
         expect(foldTeam('t1', 'jorgen', ledger(dwarfs, hire, ...many)).players[0]!.ag).toBe(1);
     });
 });
+
+describe('the Veteran and journeymen in a built team', () => {
+    const dwarfs: EntryBody = { kind: 'create', race: 'dwarfs', name: 'Short Stack', colour: [60, 90, 140], awayColour: [170, 80, 25] };
+    const hires = ['A', 'B', 'C'].map((n, i): EntryBody => ({ kind: 'hire', pid: `l${i}`, position: 'Dwarf Lineman', name: n, sprite: 0 }));
+    const runner: EntryBody = { kind: 'hire', pid: 'r', position: 'Dwarf Runner', name: 'Steve', sprite: 0 };
+
+    it('a Lineman can be made the Veteran: MA −1, not shown as an injury; naming another hands the role over', () => {
+        const t0 = foldTeam('t1', 'jorgen', ledger(dwarfs, ...hires, runner));
+        expect(teamWarnings(t0).join(' ')).toMatch(/No Veteran/);
+        expect(validEntry({ kind: 'veteran', pid: 'r' }, t0)).not.toBeNull();         // not a Lineman
+        expect(validEntry({ kind: 'veteran', pid: 'l0' }, t0)).toBeNull();
+        const t1 = foldTeam('t1', 'jorgen', ledger(dwarfs, ...hires, runner, { kind: 'veteran', pid: 'l0' }));
+        expect(t1.players[0]).toMatchObject({ veteran: true, ma: 3 });
+        expect(teamWarnings(t1).join(' ')).not.toMatch(/No Veteran/);
+        expect(changes('dwarfs', 'Dwarf Lineman', t1.players[0]!).trend.ma).toBe(0);
+        expect(teamDef(t1).players[0]).toMatchObject({ veteran: true, ma: 3 });
+        expect(teamRoster(t1).players[0]!.veteran).toBe(true);
+        expect(describeEntry({ body: { kind: 'veteran', pid: 'l0' } } as TeamEntry, t1)).toMatch(/Veteran/);
+        const t2 = foldTeam('t1', 'jorgen', ledger(dwarfs, ...hires, runner, { kind: 'veteran', pid: 'l0' }, { kind: 'veteran', pid: 'l1' }));
+        expect(t2.players.filter(p => p.veteran).map(p => p.name)).toEqual(['B']);
+        expect(t2.players[0]!.ma).toBe(4);
+    });
+
+    it('a team built with four players takes the field with three free journeymen', () => {
+        const d = teamDef(foldTeam('t1', 'jorgen', ledger(dwarfs, ...hires, runner)));
+        expect(d.journeyman).toMatchObject({ position: 'Dwarf Lineman', ma: 4 });
+    });
+});

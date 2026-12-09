@@ -48,6 +48,8 @@ export interface Ruleset {
     apothecary: 'standard' | 'reserves';
     /** Argue the Call: the lowest D6 that overturns a send-off; whether a 1 stops a team arguing again. null: no arguing (v1). */
     argue: { from: number; banOnOne: boolean } | null;
+    /** Journeymen hired free to make up the numbers: their Loner target (Sevens 5+, Classic 4+); null: none (v1). */
+    journeymanLoner: number | null;
 }
 
 const SEVENS_PITCH = { cols: 11, rows: 20, turnsPerHalf: 6, maxRush: 2, onPitch: 7, wide: 2, los: { home: 13, away: 6 } } as const;
@@ -59,14 +61,14 @@ export const RULESETS: Record<RulesetId, Ruleset> = {
         id: 'bb7', name: 'Sevens', ...SEVENS_PITCH, wideMax: 1, losCentreOnly: true,
         kickDistance: 'low2d6', throwIn: 'd6+2',
         kickoff: { four: 'Alert Defence', fourPlus: 1, snapPlus: 1, chargePlus: 1, timeOutFrom: 5, timeOutBy: 'kicker', invasion: 'one', highKickInZone: true, getTheRef: 'bribe', staff: true },
-        injury: 'sevens', apothecary: 'reserves', argue: { from: 5, banOnOne: false },
+        injury: 'sevens', apothecary: 'reserves', argue: { from: 5, banOnOne: false }, journeymanLoner: 5,
     },
     // Classic (BB2025): each half is 13 rows, the lines meet at the halfway line; wide zones 4 squares, at most 2 players each.
     bb11: {
         id: 'bb11', name: 'Classic', cols: 15, rows: 26, turnsPerHalf: 8, maxRush: 2, onPitch: 11, wide: 4, wideMax: 2, los: { home: 13, away: 12 }, losCentreOnly: true,
         kickDistance: 'd6', throwIn: '2d6',
         kickoff: { four: 'Solid Defence', fourPlus: 3, snapPlus: 3, chargePlus: 3, timeOutFrom: 6, timeOutBy: 'kicker', invasion: 'd3', highKickInZone: false, getTheRef: 'bribe', staff: true },
-        injury: 'standard', apothecary: 'standard', argue: { from: 6, banOnOne: true },
+        injury: 'standard', apothecary: 'standard', argue: { from: 6, banOnOne: true }, journeymanLoner: 4,
     },
     // Sevens as the v1 app played it. Matches created before rulesets existed replay under it, so their stored
     // action logs stay valid; new matches name 'bb7' or 'bb11'.
@@ -74,7 +76,7 @@ export const RULESETS: Record<RulesetId, Ruleset> = {
         id: 'bb7-v1', name: 'Sevens', ...SEVENS_PITCH, wideMax: 2, losCentreOnly: false,
         kickDistance: 'low2d6', throwIn: '2d6',
         kickoff: { four: 'Solid Defence', fourPlus: 3, snapPlus: 1, chargePlus: 1, timeOutFrom: 4, timeOutBy: 'either', invasion: 'one', highKickInZone: false, getTheRef: 'reroll', staff: false },
-        injury: 'sevens', apothecary: 'reserves', argue: null,
+        injury: 'sevens', apothecary: 'reserves', argue: null, journeymanLoner: null,
     },
 };
 /** The Sevens ruleset (kept for callers that only ever play Sevens). */

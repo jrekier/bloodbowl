@@ -51,7 +51,8 @@
                 "Block",
                 "Defensive",
                 "Thick Skull"
-            ]
+            ],
+            "veteran": true
         },
         {
             "name": "Bardak",

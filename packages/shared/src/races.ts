@@ -8,6 +8,8 @@ import type { RGB, SpriteRef } from './rosters.js';
 export interface PositionDef {
     pos: string; ma: number; st: number; ag: number; pa: number | null; av: number;
     skills: string[]; cost: number; limit: number; sprites: SpriteRef[];
+    /** The Lineman keyword: may be the Sevens Veteran; the 0-16 one is where journeymen come from. */
+    lineman?: boolean;
 }
 export interface RaceDef { specialRules: string[]; colour: RGB; min: number; max: number; positions: PositionDef[] }
 
@@ -51,3 +53,9 @@ export function bribeTerms(race: string, specialRules?: string[]): { cost: numbe
 }
 
 export const position = (race: string, pos: string) => RACES[race]?.positions.find(p => p.pos === pos);
+
+/** Where a short team's free journeymen come from: the race's 0-16 Lineman position. */
+export function journeymanPosition(race: string): PositionDef | undefined {
+    const ps = RACES[race]?.positions ?? [];
+    return ps.filter(p => p.lineman).sort((a, b) => b.limit - a.limit)[0];
+}

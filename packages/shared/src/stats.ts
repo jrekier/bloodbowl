@@ -37,9 +37,10 @@ export interface Changes {
  * How this player differs from a fresh player of his position. `profile` stands in for a position the race data
  * doesn't have (a league team of a race the app has no roster for).
  */
-export function changes(race: string, pos: string, p: Stats & { skills: string[] }, profile?: Stats & { skills: string[] }): Changes {
+export function changes(race: string, pos: string, p: Stats & { skills: string[]; veteran?: boolean }, profile?: Stats & { skills: string[] }): Changes {
     const pd = position(race, pos) ?? profile;
-    const base: Stats | null = pd ? { ma: pd.ma, st: pd.st, ag: pd.ag, pa: pd.pa, av: pd.av } : null;
+    // the Veteran's MA −1 is part of being the Veteran, not an injury
+    const base: Stats | null = pd ? { ma: pd.ma - (p.veteran ? 1 : 0), st: pd.st, ag: pd.ag, pa: pd.pa, av: pd.av } : null;
     const t = Object.fromEntries(STAT_KEYS.map(k => [k, base ? trend(k, p[k], base[k]) : 0])) as Record<StatKey, -1 | 0 | 1>;
     const extra = pd ? p.skills.filter(s => !pd.skills.includes(s)) : [];
     return { base, trend: t, extra, any: extra.length > 0 || STAT_KEYS.some(k => t[k] !== 0) };

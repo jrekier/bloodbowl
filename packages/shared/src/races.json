@@ -75,7 +75,7 @@
      ]
     },
     {
-     "pos": "Lineman",
+     "pos": "Lineman", "lineman": true,
      "ma": 6,
      "st": 3,
      "ag": 3,
@@ -306,7 +306,7 @@
    "max": 11,
    "positions": [
     {
-     "pos": "Goblin Lineman",
+     "pos": "Goblin Lineman", "lineman": true,
      "ma": 6,
      "st": 2,
      "ag": 3,
@@ -413,7 +413,7 @@
      ]
     },
     {
-     "pos": "Orc Lineman",
+     "pos": "Orc Lineman", "lineman": true,
      "ma": 5,
      "st": 3,
      "ag": 3,
@@ -705,7 +705,7 @@
    "max": 11,
    "positions": [
     {
-     "pos": "Skaven Clanrat",
+     "pos": "Skaven Clanrat", "lineman": true,
      "ma": 7,
      "st": 3,
      "ag": 3,
@@ -966,7 +966,7 @@
    "max": 11,
    "positions": [
     {
-     "pos": "Dwarf Lineman",
+     "pos": "Dwarf Lineman", "lineman": true,
      "ma": 4,
      "st": 3,
      "ag": 4,
@@ -1282,7 +1282,7 @@
    "max": 11,
    "positions": [
     {
-     "pos": "Imperial Retainer",
+     "pos": "Imperial Retainer", "lineman": true,
      "ma": 6,
      "st": 3,
      "ag": 3,

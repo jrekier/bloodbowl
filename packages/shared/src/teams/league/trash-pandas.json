@@ -82,7 +82,8 @@
             "ag": 3,
             "pa": 4,
             "av": 8,
-            "skills": []
+            "skills": [],
+            "veteran": true
         },
         {
             "name": "Richie Valencia",

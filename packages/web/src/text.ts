@@ -93,6 +93,7 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
         case 'crashLanding': return { text: `${n(ev.missile)} crash-lands on ${n(ev.onto)}!`, kind: 'bad' };
         case 'toss': return ev.kick === undefined ? { text: `${team(ev.winner)} win the toss.` } : { text: `${team(ev.winner)} choose to ${ev.kick ? 'kick' : 'receive'}.` };
         case 'weather': return { text: `Weather: ${ev.weather}.` };
+        case 'journeyman': return { text: `${n(ev.player)} signs on for the match: a journeyman to make up the numbers (free, Loner).` };
         case 'driveStart': return { text: `New drive — ${team(ev.kicker)} kick.`, kind: 'turn', team: ev.kicker };
         case 'kick': return { text: `${team(ev.kicker)} kick: the ball scatters ${ev.dist} square${ev.dist === 1 ? '' : 's'}.` };
         case 'kickoffEvent': return { text: `Kick-off: ${ev.event} (${ev.dice[0]}+${ev.dice[1]}). ${ev.detail}`, kind: 'good' };

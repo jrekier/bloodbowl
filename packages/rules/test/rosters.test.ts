@@ -57,7 +57,7 @@ function play(seed: string, home: Raw, away: Raw, ruleset: RulesetId = 'bb7') {
             && acts.some(x => x.t === 'activate' && x.player === state.ball.carrier && x.as === 'move')) {
             a = { t: 'activate', player: state.ball.carrier, as: 'move' };
         } else if (top.kind === 'turn' || top.kind === 'activation') {
-            const fancy = acts.filter(x => x.t !== 'step' && x.t !== 'endTurn' && x.t !== 'endActivation' && !(x.t === 'activate' && x.as === 'move'));
+            const fancy = acts.filter(x => x.t !== 'step' && x.t !== 'endTurn' && x.t !== 'endActivation' && x.t !== 'cancelActivation' && !(x.t === 'activate' && x.as === 'move'));
             const end = acts.find(x => x.t === 'endActivation' || x.t === 'endTurn');
             a = end && rnd() < 0.12 ? end : fancy.length && rnd() < 0.5 ? fancy[Math.floor(rnd() * fancy.length)]! : a;
         }

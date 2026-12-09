@@ -2,7 +2,7 @@
 // Shared by the web client (sprites, colours) and the server (creating matches).
 
 import type { RulesetId, TeamDef } from '@bb/rules';
-import { position, RACES } from './races.js';
+import { journeymanPosition, position, RACES } from './races.js';
 import extraSprites from './sprites-extra.json' with { type: 'json' };
 
 /**
@@ -29,7 +29,13 @@ export interface SpriteRef {
     armour: { x: number; y: number; w: number; h: number };
     armourTrimLeft?: number;
 }
-export interface RosterPlayer { name: string; pos: string; ma: number; st: number; ag: number; pa: number | null; av: number; skills: string[]; sprite: SpriteRef }
+export interface RosterPlayer {
+    name: string; pos: string; ma: number; st: number; ag: number; pa: number | null; av: number; skills: string[]; sprite: SpriteRef;
+    /** Sevens: the team's Veteran (his MA −1 already in `ma`). */
+    veteran?: boolean;
+    /** Loner (N+), when not 4+. */
+    loner?: number;
+}
 export interface Roster {
     key: string; name: string; race: string; colour: RGB; awayColour: RGB; rerolls: number; apothecary?: boolean; players: RosterPlayer[];
     /** The format the team is drafted for: 'bb7' Sevens (default) or 'bb11' Classic. */
@@ -44,7 +50,7 @@ export interface Roster {
     profiles?: Record<string, Profile>;
 }
 /** A position's normal characteristics, skills and cost. */
-export interface Profile { ma: number; st: number; ag: number; pa: number | null; av: number; skills: string[]; cost?: number }
+export interface Profile { ma: number; st: number; ag: number; pa: number | null; av: number; skills: string[]; cost?: number; lineman?: boolean }
 
 const load = (key: string, j: unknown): Roster => {
     const t = j as Omit<Roster, 'key' | 'players'> & { homeColour?: RGB; players: (Omit<RosterPlayer, 'sprite'> & { sprite?: SpriteRef; look?: string })[] };
@@ -83,13 +89,24 @@ export const rostersFor = (ruleset: RulesetId) => (ruleset === 'bb11' ? CLASSIC_
 /** The league teams for a format (the league plays Sevens). */
 export const leagueRostersFor = (ruleset: RulesetId) => (ruleset === 'bb11' ? [] : LEAGUE_ROSTERS);
 
+/** The Lineman a short team hires journeymen from: the race's 0-16 position, or a league team's Lineman profile. */
+export function journeymanDef(race: string, profiles?: Record<string, Profile>): TeamDef['journeyman'] {
+    const pd = journeymanPosition(race);
+    if (pd) return { name: 'Journeyman', position: pd.pos, ma: pd.ma, st: pd.st, ag: pd.ag, pa: pd.pa, av: pd.av, skills: [...pd.skills] };
+    const [pos, pr] = Object.entries(profiles ?? {}).find(([, x]) => x.lineman) ?? [];
+    return pos && pr ? { name: 'Journeyman', position: pos, ma: pr.ma, st: pr.st, ag: pr.ag, pa: pr.pa, av: pr.av, skills: [...pr.skills] } : undefined;
+}
+
 export function toTeamDef(r: Roster): TeamDef {
+    const journeyman = journeymanDef(r.race, r.profiles);
     return {
         name: r.name, rerolls: r.rerolls, apothecary: !!r.apothecary,
         cheerleaders: r.cheerleaders ?? 0, assistantCoaches: r.assistantCoaches ?? 0, fanFactor: r.fanFactor ?? 1,
         specialRules: [...(r.specialRules ?? RACES[r.race]?.specialRules ?? [])],
         players: r.players.map(p => ({
             name: p.name, position: p.pos, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa ?? null, av: p.av, skills: p.skills,
+            ...(p.veteran ? { veteran: true } : {}), ...(p.loner ? { loner: p.loner } : {}),
         })),
+        ...(journeyman ? { journeyman } : {}),
     };
 }

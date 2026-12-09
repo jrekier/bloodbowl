@@ -35,6 +35,13 @@ export interface Player {
     gouged?: boolean;
     /** Shadowing: times used this turn (up to his MA). */
     shadowed?: number;
+    /** Loner (N+): the roll a team re-roll needs (default 4). */
+    loner?: number;
+    /** Hired free for this match to make up the numbers. */
+    journeyman?: boolean;
+    /** Sevens: the team's Veteran (a Lineman, MA −1 already applied) and whether his once-a-game re-roll is spent. */
+    veteran?: boolean;
+    veteranUsed?: boolean;
     usedPro: boolean;         // Pro is once per activation
     /** Kick-off "Dodgy Snack": stats to restore when the drive ends. */
     restore?: { ma: number; av: number };
@@ -88,7 +95,7 @@ export interface RollFrame {
     noSkillReroll: boolean;              // e.g. Tackle cancels Dodge
     rerolled: boolean;                   // only one reroll of any kind per roll
     rerollSource: string | null;         // 'team' or the skill used
-    offer?: 'Pro' | 'team' | null;       // which reroll the coach is being offered
+    offer?: 'Pro' | 'Veteran' | 'team' | null;   // which reroll the coach is being offered
     from?: Sq;                           // dodge: the square being left (Diving Tackle)
     divers?: string[];                   // dodge: opponents who may Diving Tackle
     dived?: boolean;
@@ -98,7 +105,7 @@ export interface RollFrame {
 export type BlockFace = 'ATT_DOWN' | 'BOTH_DOWN' | 'PUSH' | 'STUMBLE' | 'POW';
 export interface BlockFrame {
     kind: 'block'; attId: string; defId: string; blitz: boolean;
-    phase: 'pay' | 'paid' | 'roll' | 'offer' | 'choose' | 'resolve' | 'pushed' | 'followed' | 'done';
+    phase: 'pay' | 'paid' | 'roll' | 'offer' | 'choose' | 'vetOffer' | 'resolve' | 'pushed' | 'followed' | 'done';
     dice: BlockFace[]; chooser: Coach; chosen: BlockFace | null;
     rerolled: boolean; defFrom: Sq | null; knockDef: boolean;
     second?: boolean;            // Frenzy's second block
@@ -142,7 +149,8 @@ export interface PassFrame {
     kind: 'pass'; passerId: string; to: Sq; target: number; rangeLabel: string;
     phase: 'roll' | 'offer' | 'flight' | 'intercept' | 'land' | 'done';
     rolls: number[]; result: PassResult | null;
-    passSkillUsed: boolean; teamRerollUsed: boolean; offer: 'Pass' | 'team' | null;
+    passSkillUsed: boolean; teamRerollUsed: boolean; offer: 'Pass' | 'Veteran' | 'team' | null;
+    vetUsed?: boolean;                   // the Veteran's once-a-game re-roll went on this pass
     landing: Sq | null; interceptors: string[];
 }
 /** Pushed below a pass / hand-off / thrown carrier: once the ball settles, a turnover unless `team` holds it. */
@@ -325,6 +333,7 @@ export type GameEvent =
     | { e: 'stab'; player: string; target: string }
     | { e: 'vomit'; player: string; target: string; die: number; ok: boolean }
     | { e: 'driveStart'; kicker: Coach; half: number }
+    | { e: 'journeyman'; player: string }
     | { e: 'halfTime' }
     | { e: 'conceded'; coach: Coach }
     | { e: 'gameOver'; score: Record<Coach, number> };

@@ -74,7 +74,8 @@
             "skills": [
                 "Frenzy"
             ],
-            "cost": 50000
+            "cost": 50000,
+            "lineman": true
         }
     },
     "players": [
@@ -145,7 +146,8 @@
             "av": 8,
             "skills": [
                 "Frenzy"
-            ]
+            ],
+            "veteran": true
         },
         {
             "name": "Hedglass",

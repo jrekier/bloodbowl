@@ -712,7 +712,7 @@ function PlayerCard({ p, roster, colour, compact, acting, phone }: { p: Player; 
             <button className="pcard mini" onClick={() => setOpen(true)} aria-label={`${p.name}: show stats and skills`}>
                 <div className="pcard-sprite" style={{ background: css(colour) }}>{url && <img className="px" src={url} alt="" />}</div>
                 <div className="pcard-name">
-                    <div className="title">{p.name}<span className="sub"> · {p.position}{st ? ` · ${st}` : ''}{p.acted && !acting ? ' · acted' : ''}</span></div>
+                    <div className="title">{p.name}<span className="sub"> · {p.position}{p.veteran ? ' · ★' : ''}{p.journeyman ? ' · Journeyman' : ''}{st ? ` · ${st}` : ''}{p.acted && !acting ? ' · acted' : ''}</span></div>
                     <div className="line">
                         {STAT_KEYS.map((k, i) => (
                             <span key={k}>{i ? ' · ' : ''}<span className={tone(k)}>{STAT_LABEL[k]} {k === 'ma' ? ma : showStat(k, p[k])}{arrow(k)}</span></span>
@@ -730,7 +730,7 @@ function PlayerCard({ p, roster, colour, compact, acting, phone }: { p: Player; 
                 <div className="pcard-sprite" style={{ background: css(colour) }}>{url && <img className="px" src={url} alt="" />}</div>
                 <div className="pcard-name">
                     <div className="title">{p.name}</div>
-                    <div className="sub">{p.position}{st ? ` · ${st}` : ''}{p.acted && !acting ? ' · has acted' : ''}{compact ? ` · MA ${p.ma - p.moveUsed > 0 ? p.ma - p.moveUsed : 0} left` : ''}</div>
+                    <div className="sub">{p.position}{p.veteran ? ` · ★ Veteran${p.veteranUsed ? ' (re-roll used)' : ''}` : ''}{p.journeyman ? ' · Journeyman' : ''}{st ? ` · ${st}` : ''}{p.acted && !acting ? ' · has acted' : ''}{compact ? ` · MA ${p.ma - p.moveUsed > 0 ? p.ma - p.moveUsed : 0} left` : ''}</div>
                 </div>
             </div>
             {!compact && <div className="stats">
@@ -738,7 +738,7 @@ function PlayerCard({ p, roster, colour, compact, acting, phone }: { p: Player; 
                     <div key={k} className={tone(k)} title={was(k)}><small>{STAT_LABEL[k]}</small><b>{showStat(k, p[k])}{arrow(k)}</b></div>)}
             </div>}
             {!compact && p.skills.length > 0 && <div className="chips">{p.skills.map(sk =>
-                <span key={sk} className={`chip ${c.extra.includes(sk) ? 'extra' : ''}`} title={c.extra.includes(sk) ? 'Gained on top of his position\'s skills' : undefined}>{sk}</span>)}</div>}
+                <span key={sk} className={`chip ${c.extra.includes(sk) ? 'extra' : ''}`} title={c.extra.includes(sk) ? 'Gained on top of his position\'s skills' : undefined}>{sk === 'Loner' ? `Loner (${p.loner ?? 4}+)` : sk}</span>)}</div>}
         </div>
     );
 }
@@ -781,7 +781,7 @@ function PanelContent(props: {
                 <div className="warn">{pf.result === 'fumble' ? 'If you accept, the ball bounces from the thrower and your turn ends.' : 'If you accept, the ball scatters three times from the target — and a catch there is at −1.'}</div>
                 <div className="btns two">
                     <button className="btn sec" onClick={() => onAct({ t: 'reroll', use: false })}>Accept{desktop && <kbd>A</kbd>}</button>
-                    <button className="btn pri" onClick={() => onAct({ t: 'reroll', use: true })}>{pf.offer === 'Pass' ? 'Use Pass skill' : `Team reroll · ${s.rerolls[w!.coach]} left`}{desktop && <kbd>R</kbd>}</button>
+                    <button className="btn pri" onClick={() => onAct({ t: 'reroll', use: true })}>{pf.offer === 'Pass' ? 'Use Pass skill' : pf.offer === 'Veteran' ? "Veteran's re-roll (once a game)" : `Team reroll · ${s.rerolls[w!.coach]} left`}{desktop && <kbd>R</kbd>}</button>
                 </div>
             </div>
         );
@@ -814,6 +814,7 @@ function PanelContent(props: {
         })() : [];
         const failMeans = savage.length
             ? `${n(rf.playerId)} lashes out at ${savage.length === 1 ? n(savage[0]!.id) : 'a team-mate next to him (you pick who)'}: knocked down, a turnover only if he holds the ball. Then ${n(rf.playerId)} carries on with his action`
+            : rf.trait === 'Unchannelled Fury' ? `${n(rf.playerId)} does nothing this turn`
             : rf.trait ? `${n(rf.playerId)} does nothing this turn and loses his tackle zone`
             : rf.test === 'pickup' ? 'the ball bounces and your turn ends'
             : rf.test === 'catch' ? 'the ball bounces'
@@ -831,9 +832,22 @@ function PanelContent(props: {
                 <div className="warn">If you accept, {failMeans}.</div>
                 <div className="btns two">
                     <button className="btn sec" onClick={() => onAct({ t: 'reroll', use: false })}>Accept{desktop && <kbd>A</kbd>}</button>
-                    <button className="btn pri" onClick={() => onAct({ t: 'reroll', use: true })}>{rf.offer === 'Pro' ? 'Use Pro (3+ to reroll)' : `Team reroll · ${s.rerolls[w!.coach]} left`}{rf.offer !== 'Pro' && s.players[rf.playerId]?.skills.includes('Loner') ? ' · Loner 4+' : ''}{desktop && <kbd>R</kbd>}</button>
+                    <button className="btn pri" onClick={() => onAct({ t: 'reroll', use: true })}>{rf.offer === 'Pro' ? 'Use Pro (3+ to reroll)' : rf.offer === 'Veteran' ? "Veteran's re-roll (once a game)" : `Team reroll · ${s.rerolls[w!.coach]} left`}{rf.offer === 'team' && s.players[rf.playerId]?.skills.includes('Loner') ? ` · Loner ${s.players[rf.playerId]!.loner ?? 4}+` : ''}{desktop && <kbd>R</kbd>}</button>
                 </div>
                 <div className="note">{teamName(w!.coach)} to decide</div>
+            </div>
+        );
+    }
+    if (top?.kind === 'block' && (top as BlockFrame).phase === 'vetOffer') {
+        const bf = top as BlockFrame;
+        return (
+            <div className="card prompt">
+                <div className="h">{n(bf.attId)} is going down</div>
+                <div className="sub">{faceLabel(bf.chosen!)} would knock him over. He's the team's Veteran: once a game he may roll all the block dice again.</div>
+                <div className="btns two">
+                    <button className="btn sec" onClick={() => onAct({ t: 'reroll', use: false })}>Take it{desktop && <kbd>A</kbd>}</button>
+                    <button className="btn pri" onClick={() => onAct({ t: 'reroll', use: true })}>Veteran's re-roll{desktop && <kbd>R</kbd>}</button>
+                </div>
             </div>
         );
     }

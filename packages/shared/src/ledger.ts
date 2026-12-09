@@ -6,7 +6,7 @@
 
 import type { TeamDef } from '@bb/rules';
 import { BUDGET, position, RACE_NAMES, RACES, REROLL_COST, STAFF_COSTS, STAFF_LIMITS } from './races.js';
-import type { RGB, Roster } from './rosters.js';
+import { journeymanDef, type RGB, type Roster } from './rosters.js';
 import { better, clampStat, STAT_KEYS, STAT_LABEL, type StatKey } from './stats.js';
 
 export type EntryBody =
@@ -21,6 +21,8 @@ export type EntryBody =
     | { kind: 'stat'; pid: string; stat: StatKey; delta: number }
     /** The player's value changed (advancements raise it): counts in team value. */
     | { kind: 'value'; pid: string; delta: number }
+    /** Sevens: this Lineman is the team's Veteran (MA −1, a re-roll once a game); the previous one, if any, steps down. */
+    | { kind: 'veteran'; pid: string }
     | { kind: 'staff'; rerolls?: number; apothecary?: boolean; assistantCoaches?: number; cheerleaders?: number; fans?: number }
     | { kind: 'treasury'; delta: number }
     | { kind: 'retire' }
@@ -42,6 +44,7 @@ export interface TeamPlayer {
     skills: string[];        // the position's own skills, then extras
     extra: string[];         // skills added on top of the position's
     cost: number;            // the position's cost plus any value entries
+    veteran?: boolean;       // Sevens: the team's Veteran (his MA −1 is in `ma`)
 }
 
 export interface Team {
@@ -106,6 +109,13 @@ export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team 
                 if (p) p.cost = Math.max(0, p.cost + Math.trunc(Number(b.delta) || 0));
                 break;
             }
+            case 'veteran': {
+                const p = t.players.find(x => x.pid === b.pid);
+                if (!p || p.veteran) break;
+                for (const o of t.players) if (o.veteran) { o.veteran = false; o.ma += 1; }   // one Veteran at a time
+                p.veteran = true; p.ma = Math.max(1, p.ma - 1);
+                break;
+            }
             case 'staff':
                 if (b.rerolls !== undefined) t.rerolls = clampInt(b.rerolls);
                 if (b.apothecary !== undefined) t.apothecary = !!b.apothecary;
@@ -152,6 +162,8 @@ export function teamWarnings(t: Team): string[] {
     if (t.assistantCoaches > STAFF_LIMITS.assistantCoaches) w.push(`${t.assistantCoaches} assistant coaches: at most ${STAFF_LIMITS.assistantCoaches}.`);
     if (t.cheerleaders > STAFF_LIMITS.cheerleaders) w.push(`${t.cheerleaders} cheerleaders: at most ${STAFF_LIMITS.cheerleaders}.`);
     if (t.fans > STAFF_LIMITS.fanFactor) w.push(`${t.fans} dedicated fans: at most ${STAFF_LIMITS.fanFactor}.`);
+    if (race.positions.some(pd => pd.lineman) && t.players.some(p => position(t.race, p.position)?.lineman) && !t.players.some(p => p.veteran))
+        w.push('No Veteran yet: a Sevens team names one Lineman (MA −1, a re-roll once a game).');
     const added = t.players.filter(p => p.extra.length);
     if (added.length) w.push(`Skills added by hand on ${added.length} player${added.length === 1 ? '' : 's'} (not counted in team value).`);
     return w;
@@ -166,7 +178,7 @@ export function teamRoster(t: Team): Roster {
         players: t.players.map(p => {
             const pd = position(t.race, p.position);
             const sprite = pd?.sprites[p.sprite % pd.sprites.length] ?? RACES.humans!.positions[1]!.sprites[0]!;
-            return { name: p.name, pos: p.position, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: p.skills, sprite };
+            return { name: p.name, pos: p.position, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: p.skills, sprite, ...(p.veteran ? { veteran: true } : {}) };
         }),
     };
 }
@@ -177,7 +189,10 @@ export function teamDef(t: Team): TeamDef {
         name: t.name, rerolls: t.rerolls, apothecary: t.apothecary,
         cheerleaders: t.cheerleaders, assistantCoaches: t.assistantCoaches, fanFactor: t.fans,
         specialRules: [...(RACES[t.race]?.specialRules ?? [])],
-        players: t.players.map(p => ({ name: p.name, position: p.position, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...p.skills] })),
+        players: t.players.map(p => ({
+            name: p.name, position: p.position, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...p.skills], ...(p.veteran ? { veteran: true } : {}),
+        })),
+        ...(journeymanDef(t.race) ? { journeyman: journeymanDef(t.race) } : {}),
     };
 }
 
@@ -200,6 +215,7 @@ export function describeEntry(e: TeamEntry, t?: Team): string {
             return `${who(b.pid)}: ${up ? '+' : '−'}${n} ${STAT_LABEL[b.stat]}${up ? '' : ' (injury)'}.`;
         }
         case 'value': return `${who(b.pid)}: value ${b.delta >= 0 ? '+' : '−'}${gp(Math.abs(b.delta))}.`;
+        case 'veteran': return `Made ${who(b.pid)} the team's Veteran.`;
         case 'staff': {
             const parts: string[] = [];
             if (b.rerolls !== undefined) parts.push(`re-rolls ${b.rerolls}`);
@@ -238,6 +254,11 @@ export function validEntry(b: unknown, t: Team | null): string | null {
             return e.stat === 'pa' && p.pa === null ? 'This player has no PA.' : null;
         }
         case 'value': return hasP(e.pid) && Number.isInteger(e.delta) && e.delta !== 0 && Math.abs(e.delta) <= 1_000_000 ? null : 'Bad value.';
+        case 'veteran': {
+            const p = t.players.find(x => x.pid === e.pid);
+            if (!p) return 'No such player.';
+            return position(t.race, p.position)?.lineman ? null : 'Only a Lineman can be the Veteran.';
+        }
         case 'staff': return ['rerolls', 'assistantCoaches', 'cheerleaders', 'fans'].every(k => (e as Record<string, unknown>)[k] === undefined || Number.isInteger((e as Record<string, unknown>)[k]))
             && (e.apothecary === undefined || typeof e.apothecary === 'boolean') ? null : 'Bad staff.';
         case 'treasury': return Number.isInteger(e.delta) && Math.abs(e.delta) <= 10_000_000 ? null : 'Bad amount.';

@@ -88,7 +88,8 @@
                 "Stunty",
                 "Titchy"
             ],
-            "cost": 0
+            "cost": 0,
+            "lineman": true
         }
     },
     "players": [

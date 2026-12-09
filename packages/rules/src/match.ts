@@ -21,6 +21,10 @@ export interface PlayerDef {
     name: string; position: string;
     ma: number; st: number; ag: number; pa: number | null; av: number;
     skills?: string[];
+    /** Loner (N+): the roll a team re-roll needs (default 4). */
+    loner?: number;
+    /** Sevens: the team's Veteran (his MA −1 already in `ma`). */
+    veteran?: boolean;
 }
 export interface TeamDef {
     name: string; rerolls: number; apothecary?: boolean; players: PlayerDef[];
@@ -30,6 +34,8 @@ export interface TeamDef {
     bribes?: number;
     /** Team special rules, e.g. 'Bribery and Corruption' (the ones the engine knows act; the rest are ignored). */
     specialRules?: string[];
+    /** The Lineman a team hires from, free, when it has fewer players than take the pitch (Sevens 7, Classic 11). */
+    journeyman?: PlayerDef;
 }
 export interface MatchSetup { seed: string; home: TeamDef; away: TeamDef; /** 'bb7' Sevens, 'bb11' Classic; none = a v1 Sevens match ('bb7-v1'). */ ruleset?: RulesetId }
 export interface LoggedAction { coach: Coach; action: Action }
@@ -51,9 +57,24 @@ const FORMATION_HOME: Sq[] = [
 ];
 const mirror = (s: Sq, rows: number): Sq => ({ x: s.x, y: rows - 1 - s.y });
 
-function buildPlayers(team: Coach, def: TeamDef, rows: number): Player[] {
+/**
+ * The team's players, made up to the number that take the pitch with journeymen of its Lineman position (free,
+ * for this match, with Loner) when the team is short and its ruleset hires them.
+ */
+export function lineUp(def: TeamDef, ruleset: RulesetId): (PlayerDef & { journeyman?: boolean })[] {
+    const R = rulesOf({ ruleset });
+    const short = R.onPitch - def.players.length;
+    if (!def.journeyman || R.journeymanLoner === null || short <= 0) return def.players;
+    const j = def.journeyman;
+    const skills = [...(j.skills ?? []).filter(s => s !== 'Loner'), 'Loner'];
+    return [...def.players, ...Array.from({ length: short }, (_, k) => ({
+        ...j, name: short > 1 ? `Journeyman ${k + 1}` : 'Journeyman', skills, loner: R.journeymanLoner!, veteran: false, journeyman: true,
+    }))];
+}
+
+function buildPlayers(team: Coach, def: TeamDef, rows: number, ruleset: RulesetId): Player[] {
     const formation = team === 'home' ? FORMATION_HOME : FORMATION_HOME.map(q => mirror(q, rows));
-    return def.players.map((p, i) => {
+    return lineUp(def, ruleset).map((p, i) => {
         const slot = formation[i] ?? null;
         return {
             id: `${team[0]}${i + 1}`, team, name: p.name, position: p.position,
@@ -61,6 +82,7 @@ function buildPlayers(team: Coach, def: TeamDef, rows: number): Player[] {
             at: slot ? { ...slot } : null, state: slot ? 'standing' : 'reserve', slot,
             acted: false, moveUsed: 0, stunnedThisTurn: false, usedThisTurn: [],
             distracted: false, usedPro: false, playedThisDrive: false,
+            ...(p.loner ? { loner: p.loner } : {}), ...(p.veteran ? { veteran: true } : {}), ...(p.journeyman ? { journeyman: true } : {}),
         };
     });
 }
@@ -76,7 +98,8 @@ export interface NewMatchOptions {
  */
 export function newMatch(setup: MatchSetup, forced: number[] = [], opts: NewMatchOptions = {}): { state: MatchState; events: GameEvent[] } {
     const players: Record<string, Player> = {};
-    for (const p of [...buildPlayers('home', setup.home, rulesOf(setup).rows), ...buildPlayers('away', setup.away, rulesOf(setup).rows)]) players[p.id] = p;
+    const rs = setup.ruleset ?? 'bb7-v1';
+    for (const p of [...buildPlayers('home', setup.home, rulesOf(setup).rows, rs), ...buildPlayers('away', setup.away, rulesOf(setup).rows, rs)]) players[p.id] = p;
     const state: MatchState = {
         v: 1, ruleset: setup.ruleset ?? 'bb7-v1', rng: seedRng(setup.seed),
         half: 1, turn: { home: 0, away: 0 }, active: 'home', receivingFirst: 'home',
@@ -94,6 +117,7 @@ export function newMatch(setup: MatchSetup, forced: number[] = [], opts: NewMatc
         ...(setup.home.bribes || setup.away.bribes ? { bribes: { home: setup.home.bribes ?? 0, away: setup.away.bribes ?? 0 } } : {}),
     };
     const ctx: Ctx = { events: [], forced: [...forced] };
+    for (const p of Object.values(players)) if (p.journeyman) ctx.events.push({ e: 'journeyman', player: p.id });
     if (opts.quickStart) {
         state.receivingFirst = roll(state, ctx) <= 3 ? 'home' : 'away';
         state.kicker = state.receivingFirst === 'home' ? 'away' : 'home';

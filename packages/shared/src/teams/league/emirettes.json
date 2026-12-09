@@ -31,7 +31,8 @@
             "ag": 3,
             "pa": 4,
             "av": 9,
-            "skills": []
+            "skills": [],
+            "veteran": true
         },
         {
             "name": "Berta Friedemann",
@@ -59,7 +60,8 @@
                 "Mighty Blow",
                 "Thick Skull",
                 "Throw Team-Mate"
-            ]
+            ],
+            "loner": 3
         },
         {
             "name": "Lubin Rühle",

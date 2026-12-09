@@ -58,7 +58,8 @@
             "pa": 4,
             "av": 8,
             "skills": [],
-            "cost": 40000
+            "cost": 40000,
+            "lineman": true
         }
     },
     "players": [
@@ -129,7 +130,8 @@
             "ag": 3,
             "pa": 4,
             "av": 8,
-            "skills": []
+            "skills": [],
+            "veteran": true
         },
         {
             "name": "Shossez",

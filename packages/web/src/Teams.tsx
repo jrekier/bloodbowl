@@ -186,6 +186,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                                    onRename={name => add({ kind: 'renamePlayer', pid: p.pid, name })}
                                    onStat={(stat, delta) => add({ kind: 'stat', pid: p.pid, stat, delta })}
                                    onValue={delta => add({ kind: 'value', pid: p.pid, delta })}
+                                   onVeteran={() => add({ kind: 'veteran', pid: p.pid })}
                                    onSkill={(skill, on) => add({ kind: 'skill', pid: p.pid, skill, add: on })}
                                    onFire={() => { if (confirm(`Let ${p.name} go?`)) add({ kind: 'fire', pid: p.pid }); }} />
                     ))}
@@ -262,11 +263,12 @@ export function Stats({ p, c }: { p: { ma: number; st: number; ag: number; pa: n
     );
 }
 
-function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onStat, onValue, onFire }: {
+function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onStat, onValue, onVeteran, onFire }: {
     p: Team['players'][number]; race: string; sprite: Parameters<typeof Sprite>[0]['sprite']; colour: RGB; mine: boolean; busy: boolean;
     onRename: (n: string) => void; onSkill: (s: string, on: boolean) => void;
-    onStat: (stat: StatKey, delta: number) => void; onValue: (delta: number) => void; onFire: () => void;
+    onStat: (stat: StatKey, delta: number) => void; onValue: (delta: number) => void; onVeteran: () => void; onFire: () => void;
 }) {
+    const lineman = !!position(race, p.position)?.lineman;
     const [picking, setPicking] = useState(false);
     const [adjusting, setAdjusting] = useState(false);
     const [k, setK] = useState('');
@@ -281,6 +283,7 @@ function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onS
             <div className="grow">
                 <div className="pr-top">
                     <EditableName value={p.name} editable={mine} onSave={onRename} className="pr-name" />
+                    {p.veteran && <span className="skill extra" title="Sevens: MA −1, and once a game a re-roll of a failed pick-up, catch or pass, or of a block that would floor him">★ Veteran</span>}
                     <span className="sub">{p.position} · {gp(p.cost)}{baseCost !== undefined && p.cost !== baseCost ? ` (${gp(baseCost)} ${p.cost > baseCost ? '+' : '−'} ${gp(Math.abs(p.cost - baseCost))})` : ''}</span>
                 </div>
                 <Stats p={p} c={c} />
@@ -295,6 +298,7 @@ function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onS
                     })}
                     {mine && <button className="skill add" onClick={() => setPicking(!picking)}>{picking ? 'Close' : '+ Skill'}</button>}
                     {mine && <button className="skill add" onClick={() => setAdjusting(!adjusting)}>{adjusting ? 'Done' : 'Stats & value'}</button>}
+                    {mine && lineman && !p.veteran && <button className="skill add" disabled={busy} title="One Lineman per Sevens team: MA −1, a re-roll once a game" onClick={onVeteran}>Make Veteran</button>}
                 </div>
                 {adjusting && (
                     <div className="adjust">

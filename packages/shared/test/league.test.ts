@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { changes } from '../src/stats';
-import { LEAGUE_ROSTERS, leagueRostersFor, rosterByKey, ROSTERS, rostersFor, toTeamDef } from '../src/rosters';
+import { lineUp } from '@bb/rules';
+import { RACES } from '../src/races';
+import { CLASSIC_ROSTERS, LEAGUE_ROSTERS, leagueRostersFor, rosterByKey, ROSTERS, rostersFor, toTeamDef } from '../src/rosters';
 
 describe('league teams', () => {
     it('are kept apart from the stock practice teams', () => {
@@ -24,7 +26,10 @@ describe('league teams', () => {
     it('play with their experience: injuries and gained skills as on the sheet', () => {
         const dwarfs = rosterByKey('kneecap-smashers')!;
         const grimnir = dwarfs.players.find(p => p.name === 'Grimnir')!;
-        expect(changes(dwarfs.race, grimnir.pos, grimnir).trend.ma).toBe(-1);
+        // Grimnir is the ★ Veteran: his MA −1 comes with the role, it isn't an injury
+        expect(grimnir.veteran).toBe(true);
+        expect(changes(dwarfs.race, grimnir.pos, grimnir).trend.ma).toBe(0);
+        expect(toTeamDef(dwarfs).players.find(p => p.name === 'Grimnir')!.veteran).toBe(true);
         expect(toTeamDef(dwarfs).specialRules).toContain('Bribery and Corruption');
         expect(toTeamDef(dwarfs).players.find(p => p.name === 'Bardak')!.skills).toContain('Lone Fouler');
     });
@@ -49,8 +54,41 @@ describe('league teams', () => {
         expect(toTeamDef(snots).specialRules).toContain('Bribery and Corruption');
         const necro = rosterByKey('jackson-seven')!;
         const bone = necro.players.find(p => p.name === 'Bone Jovi')!;
-        expect(changes(necro.race, bone.pos, bone, necro.profiles?.[bone.pos]).trend.ma).toBe(-1);
+        expect(bone.veteran).toBe(true);
+        expect(changes(necro.race, bone.pos, bone, necro.profiles?.[bone.pos]).trend.ma).toBe(0);
         expect(snots.players.find(p => p.name === 'Waaaaaagon')!.sprite.sheet).toBe('/assets/sprites/snotling.gif');   // its own Pump Wagon
+    });
+});
+
+describe('journeymen and Veterans', () => {
+    it('every team brings a free Lineman template for when it is short, its race’s or its own profile', () => {
+        for (const r of LEAGUE_ROSTERS) {
+            if (r.key === 'kaboom-kompany' || r.key === 'jackson-seven' || r.key === 'khorne-ychons' || r.key === 'hashuts-hazelnuts' || RACES[r.race])
+                expect(toTeamDef(r).journeyman?.position, r.name).toBeTruthy();
+        }
+        expect(toTeamDef(rosterByKey('kneecap-smashers')!).journeyman).toMatchObject({ position: 'Dwarf Lineman', ma: 4, st: 3 });
+        expect(toTeamDef(rosterByKey('jackson-seven')!).journeyman?.position).toBe('Zombie Lineman');
+    });
+
+    it('the short teams line up seven: Kneecap Smashers and the Emirettes get a journeyman', () => {
+        for (const key of ['kneecap-smashers', 'emirettes']) {
+            const ps = lineUp(toTeamDef(rosterByKey(key)!), 'bb7');
+            expect(ps.length, key).toBe(7);
+            expect(ps[6]).toMatchObject({ journeyman: true, loner: 5 });
+            expect(ps[6]!.skills).toContain('Loner');
+        }
+        expect(lineUp(toTeamDef(rosterByKey('kneecap-smashers')!), 'bb7-v1').length).toBe(6);   // old replays are untouched
+    });
+
+    it('one Veteran per team on the sheets, and Loner (3+) on the Emirettes’ Ogre', () => {
+        for (const r of LEAGUE_ROSTERS) expect(r.players.filter(p => p.veteran).length, r.name).toBeLessThanOrEqual(1);
+        expect(rosterByKey('emirettes')!.players.find(p => p.name === 'Ruk Bloodbreath')!.loner).toBe(3);
+        expect(toTeamDef(rosterByKey('emirettes')!).players.find(p => p.name === 'Ruk Bloodbreath')!.loner).toBe(3);
+    });
+
+    it('the practice teams name their Veteran too', () => {
+        for (const r of ROSTERS) expect(r.players.filter(p => p.veteran).length, r.name).toBe(1);
+        for (const r of CLASSIC_ROSTERS) expect(r.players.filter(p => p.veteran).length, r.name).toBe(0);   // Classic has no Veteran
     });
 });
 
