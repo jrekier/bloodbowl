@@ -173,20 +173,25 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .die, .bdie { background: linear-gradient(160deg, #FBF3DE, #E6D6B0); color: var(--ink); border: 2px solid var(--ink); box-shadow: inset 0 -3px 0 rgba(120,90,50,.25), 0 4px 0 #5C4630; }
 .die { width: 52px; height: 52px; flex: none; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-family: var(--display); font-size: 34px; transform: rotate(-4deg); }
 .die.bad { color: var(--rubric); }
-.dice { display: grid; gap: 12px; }
-.dice.n1 { grid-template-columns: 1fr; } .dice.n2 { grid-template-columns: 1fr 1fr; } .dice.n3 { grid-template-columns: 1fr 1fr 1fr; }
-.bdie { height: 108px; border-radius: 12px; font-family: var(--display); font-size: 21px; letter-spacing: .01em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
-.bdie:nth-child(1) { transform: rotate(-2deg); } .bdie:nth-child(2) { transform: rotate(1.5deg); } .bdie:nth-child(3) { transform: rotate(-1deg); }
-.bdie kbd { margin: 0; }
-.bdie { color: var(--ink); }
-.bdie.POW, .bdie.STUMBLE { color: var(--green); }
+/* block dice: square, like the real thing — a bone cube lit from the top left, the face nearly filling it, the name underneath */
+.dice { display: flex; justify-content: center; gap: 18px; padding: 4px 0 2px; }
+.bdie-slot { display: flex; flex-direction: column; align-items: center; gap: 9px; }
+.bdie-slot:nth-child(1) { transform: rotate(-2.5deg); } .bdie-slot:nth-child(2) { transform: rotate(1.8deg); } .bdie-slot:nth-child(3) { transform: rotate(-1.2deg); }
+.bdie { width: 92px; height: 92px; padding: 0; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 19px;
+        background: radial-gradient(120% 120% at 28% 22%, #FFFAEC 0%, #F4E8CB 45%, #E3D0A4 100%);
+        box-shadow: inset 0 2px 0 rgba(255,255,255,.75), inset 0 -6px 0 rgba(120,90,50,.22), inset -4px 0 0 rgba(120,90,50,.1), 0 5px 0 #5C4630, 0 9px 12px rgba(0,0,0,.28);
+        transition: transform .12s, box-shadow .12s; }
+.bdie .die-face { width: 74%; height: 74%; flex: none; filter: drop-shadow(0 1px 0 rgba(255,255,255,.6)); }
 .bdie.ATT_DOWN { color: var(--rubric); }
-.bdie .die-face { flex: none; }
-.bdie-cap { font: 400 12px var(--sc); color: var(--ink2); white-space: nowrap; }
-.phone .bdie { height: 96px; }
-.phone .bdie .die-face { width: 44px; height: 44px; }
-.bdie:disabled { opacity: .85; cursor: default; }
-.bdie:not(:disabled):hover { outline: 3px solid var(--gold); outline-offset: 2px; }
+.bdie.BOTH_DOWN, .bdie.PUSH { color: var(--ink); }
+.bdie.POW, .bdie.STUMBLE { color: #3E7A24; }
+.bdie-cap { display: flex; align-items: center; gap: 6px; font: 400 13px var(--sc); color: var(--ink2); white-space: nowrap; }
+.bdie-cap kbd { margin: 0; }
+.phone .bdie { width: 78px; height: 78px; border-radius: 16px; }
+.phone .dice { gap: 14px; }
+.bdie:disabled { cursor: default; }
+.bdie:not(:disabled):hover { transform: translateY(-2px); box-shadow: inset 0 2px 0 rgba(255,255,255,.75), inset 0 -6px 0 rgba(120,90,50,.22), inset -4px 0 0 rgba(120,90,50,.1), 0 7px 0 #5C4630, 0 12px 14px rgba(0,0,0,.3), 0 0 0 3px var(--gold); }
+.bdie:not(:disabled):active { transform: translateY(3px); box-shadow: inset 0 2px 0 rgba(255,255,255,.75), inset 0 -6px 0 rgba(120,90,50,.22), 0 2px 0 #5C4630, 0 4px 6px rgba(0,0,0,.25); }
 
 .odds { display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: 4px; background: rgba(90,60,30,.10); border: 1.5px dashed rgba(90,60,30,.4); }
 .odds > div:not(.grow) { text-align: center; }
@@ -269,6 +274,11 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .log-d6-pip { fill: var(--ink); }
 .log-line.bad .log-d6-pip { fill: var(--rubric); }
 .recent .log-d6 { width: 15px; height: 15px; }
+.bd-ink { fill: var(--ink); }
+.bd-paper { fill: #FBF3DE; }
+.bd-red { fill: var(--rubric); stroke: var(--ink); }
+.bd-green { fill: #3E7A24; stroke: var(--ink); }
+.log-bd + .log-bd { margin-left: 2px; }
 .log-ok { color: var(--green); font-weight: 700; }
 .log-fail { color: var(--rubric); font-weight: 700; }
 .log-line.bad, .recent .bad { color: var(--rubric); }

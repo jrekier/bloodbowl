@@ -847,9 +847,12 @@ function PanelContent(props: {
                 <div className="sub">{n(bf.attId)} vs {n(bf.defId)} — {offer ? `${teamName(s.players[bf.attId]!.team)} may reroll first` : `${teamName(chooserTeam)} choose${chooserTeam === s.players[bf.attId]!.team ? '' : ' (defender)'}`}</div>
                 <div className={`dice n${bf.dice.length}`}>
                     {bf.dice.map((f, i) => (
-                        <button key={i} className={`bdie ${f}`} aria-label={faceLabel(f)} title={`${faceLabel(f)} — ${FACE_FLAVOUR[f]}`} disabled={offer || !has(a => a.t === 'chooseDie' && a.i === i)} onClick={() => onAct({ t: 'chooseDie', i })}>
-                            <DieFace face={f} /><span className="bdie-cap">{faceLabel(f)}</span>{desktop && !offer && <kbd>{i + 1}</kbd>}
-                        </button>
+                        <div key={i} className="bdie-slot">
+                            <button className={`bdie ${f}`} aria-label={faceLabel(f)} title={`${faceLabel(f)} — ${FACE_FLAVOUR[f]}`} disabled={offer || !has(a => a.t === 'chooseDie' && a.i === i)} onClick={() => onAct({ t: 'chooseDie', i })}>
+                                <DieFace face={f} />
+                            </button>
+                            <span className="bdie-cap" aria-hidden="true">{faceLabel(f)}{desktop && !offer && <kbd>{i + 1}</kbd>}</span>
+                        </div>
                     ))}
                 </div>
                 {offer && <div className="btns two">

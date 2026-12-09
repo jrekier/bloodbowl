@@ -12,6 +12,10 @@ export interface LogLine {
     act?: ActivationKind;
     /** Player names in the text, set in bold. */
     names?: string[];
+    /** Block dice: the log draws these faces after `lead` (the text before them), then `after`. */
+    faces?: BlockFace[];
+    lead?: string;
+    after?: string;
 }
 
 export const ACT_LABEL: Record<ActivationKind, string> = {
@@ -49,8 +53,11 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
             text: `${ev.trait ?? TEST[ev.test]} ${needed(ev.target, ev.mod)}: rolled ${ev.die}${ev.reroll ? ` (${ev.reroll === 'team' ? 'team reroll' : ev.reroll})` : ''} — ${ev.ok ? 'made it' : 'failed'}.`,
             kind: ev.ok ? undefined : 'bad',
         };
-        case 'blockDice': return { text: `${n(ev.att)} blocks ${n(ev.def)}: ${ev.dice.map(faceLabel).join(' · ')}${ev.chooser !== s.players[ev.att]?.team ? ' (defender picks)' : ''}` };
-        case 'blockChoice': return { text: `→ ${faceLabel(ev.face)}` };
+        case 'blockDice': {
+            const lead = `${n(ev.att)} blocks ${n(ev.def)}:`, after = ev.chooser !== s.players[ev.att]?.team ? ' (defender picks)' : '';
+            return { text: `${lead} ${ev.dice.map(faceLabel).join(' · ')}${after}`, lead, faces: ev.dice, after };
+        }
+        case 'blockChoice': return { text: `→ ${faceLabel(ev.face)}`, lead: '→', faces: [ev.face], after: ` ${faceLabel(ev.face)}` };
         case 'push': return ev.to ? null : { text: `${n(ev.player)} is pushed into the crowd!`, kind: 'bad' };
         case 'followUp': return { text: `${n(ev.player)} follows up.` };
         case 'knockedDown': return { text: `${n(ev.player)} goes down.`, kind: 'bad' };

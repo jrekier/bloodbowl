@@ -5,7 +5,8 @@
 import type { Coach } from '@bb/rules';
 import type { ReactNode } from 'react';
 import { css, type RGB } from './kits';
-import { ACT_LABEL, type LogLine } from './text';
+import { MiniBlockDie } from './BlockDie';
+import { ACT_LABEL, faceLabel, type LogLine } from './text';
 
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -33,8 +34,17 @@ export function D6({ n }: { n: number }) {
     );
 }
 
-/** The line's words with names in bold, dice drawn as dice and the outcome of a roll in colour. */
+/** The line's words with names in bold, dice drawn as dice (block dice too) and the outcome of a roll in colour. */
 export function inline(l: LogLine): ReactNode[] {
+    if (l.faces && l.lead !== undefined) return [
+        ...words({ ...l, text: l.lead }), ' ',
+        ...l.faces.map((f, i) => <MiniBlockDie key={`bd${i}`} face={f} label={faceLabel(f)} />),
+        l.after ?? '',
+    ];
+    return words(l);
+}
+
+function words(l: LogLine): ReactNode[] {
     const band = l.kind === 'td' || l.kind === 'turnover';   // a band is already coloured: no green or red inside it
     const names = [...(l.names ?? [])].sort((a, b) => b.length - a.length).map(esc);
     const re = new RegExp([
