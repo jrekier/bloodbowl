@@ -1,0 +1,144 @@
+{
+    "snotling": {
+        "Snotling Lineman": [
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 3, "y": 0, "w": 12, "h": 16}, "armour": {"x": 39, "y": 0, "w": 12, "h": 16}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 3, "y": 19, "w": 15, "h": 17}, "armour": {"x": 39, "y": 19, "w": 15, "h": 17}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 1, "y": 37, "w": 16, "h": 19}, "armour": {"x": 37, "y": 37, "w": 16, "h": 19}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 2, "y": 60, "w": 14, "h": 16}, "armour": {"x": 38, "y": 60, "w": 14, "h": 16}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 0, "y": 79, "w": 18, "h": 17}, "armour": {"x": 36, "y": 79, "w": 18, "h": 17}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 2, "y": 100, "w": 16, "h": 16}, "armour": {"x": 38, "y": 100, "w": 16, "h": 16}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 1, "y": 117, "w": 17, "h": 19}, "armour": {"x": 37, "y": 117, "w": 17, "h": 19}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 0, "y": 140, "w": 19, "h": 16}, "armour": {"x": 37, "y": 140, "w": 19, "h": 16}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 1, "y": 157, "w": 16, "h": 19}, "armour": {"x": 37, "y": 157, "w": 16, "h": 19}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 1, "y": 179, "w": 17, "h": 17}, "armour": {"x": 38, "y": 179, "w": 17, "h": 17}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 1, "y": 197, "w": 15, "h": 19}, "armour": {"x": 37, "y": 197, "w": 15, "h": 19}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 1, "y": 217, "w": 16, "h": 19}, "armour": {"x": 37, "y": 217, "w": 16, "h": 19}}
+        ],
+        "Stilty Runna": [
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 0, "y": 237, "w": 19, "h": 23}, "armour": {"x": 35, "y": 237, "w": 19, "h": 23}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 0, "y": 396, "w": 21, "h": 23}, "armour": {"x": 43, "y": 396, "w": 21, "h": 23}}
+        ],
+        "Fungus Flinga": [
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 2, "y": 261, "w": 17, "h": 20}, "armour": {"x": 37, "y": 261, "w": 17, "h": 20}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 0, "y": 282, "w": 19, "h": 18}, "armour": {"x": 35, "y": 282, "w": 19, "h": 18}}
+        ],
+        "Pump Wagon": [
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 0, "y": 301, "w": 44, "h": 35}, "armour": {"x": 33, "y": 301, "w": 44, "h": 35}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 0, "y": 440, "w": 37, "h": 37}, "armour": {"x": 42, "y": 440, "w": 37, "h": 37}}
+        ],
+        "Trained Troll": [
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 0, "y": 337, "w": 38, "h": 38}, "armour": {"x": 39, "y": 337, "w": 38, "h": 38}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 1, "y": 478, "w": 40, "h": 40}, "armour": {"x": 43, "y": 478, "w": 39, "h": 40}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 0, "y": 518, "w": 37, "h": 40}, "armour": {"x": 42, "y": 518, "w": 37, "h": 40}}
+        ],
+        "Fun-hoppa": [
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 3, "y": 375, "w": 14, "h": 20}, "armour": {"x": 45, "y": 375, "w": 14, "h": 20}},
+            {"sheet": "/assets/sprites/snotling.gif", "base": {"x": 0, "y": 420, "w": 20, "h": 19}, "armour": {"x": 42, "y": 420, "w": 20, "h": 19}}
+        ]
+    },
+    "khorne": {
+        "Bloodborn Marauder": [
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 0, "w": 24, "h": 30}, "armour": {"x": 40, "y": 0, "w": 24, "h": 30}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 31, "w": 23, "h": 26}, "armour": {"x": 40, "y": 31, "w": 23, "h": 26}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 58, "w": 25, "h": 26}, "armour": {"x": 40, "y": 58, "w": 25, "h": 26}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 85, "w": 23, "h": 27}, "armour": {"x": 40, "y": 85, "w": 23, "h": 27}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 113, "w": 21, "h": 25}, "armour": {"x": 40, "y": 113, "w": 21, "h": 25}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 139, "w": 24, "h": 27}, "armour": {"x": 40, "y": 139, "w": 24, "h": 27}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 167, "w": 25, "h": 26}, "armour": {"x": 40, "y": 167, "w": 25, "h": 26}}
+        ],
+        "Khorngor": [
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 194, "w": 25, "h": 27}, "armour": {"x": 40, "y": 194, "w": 25, "h": 27}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 222, "w": 25, "h": 27}, "armour": {"x": 40, "y": 222, "w": 25, "h": 27}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 1, "y": 250, "w": 25, "h": 27}, "armour": {"x": 41, "y": 250, "w": 25, "h": 27}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 1, "y": 278, "w": 25, "h": 27}, "armour": {"x": 41, "y": 278, "w": 25, "h": 27}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 1, "y": 306, "w": 25, "h": 27}, "armour": {"x": 41, "y": 306, "w": 25, "h": 27}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 334, "w": 26, "h": 27}, "armour": {"x": 40, "y": 334, "w": 26, "h": 27}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 362, "w": 25, "h": 27}, "armour": {"x": 40, "y": 362, "w": 25, "h": 27}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 1, "y": 390, "w": 25, "h": 27}, "armour": {"x": 41, "y": 390, "w": 25, "h": 27}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 418, "w": 25, "h": 27}, "armour": {"x": 40, "y": 418, "w": 25, "h": 27}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 446, "w": 25, "h": 27}, "armour": {"x": 40, "y": 446, "w": 25, "h": 27}}
+        ],
+        "Bloodseeker": [
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 474, "w": 31, "h": 39}, "armour": {"x": 40, "y": 474, "w": 31, "h": 39}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 514, "w": 31, "h": 39}, "armour": {"x": 40, "y": 514, "w": 31, "h": 39}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 554, "w": 29, "h": 39}, "armour": {"x": 40, "y": 554, "w": 29, "h": 39}},
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 594, "w": 30, "h": 39}, "armour": {"x": 40, "y": 594, "w": 30, "h": 39}}
+        ],
+        "Bloodspawn": [
+            {"sheet": "/assets/sprites/khorne.gif", "base": {"x": 0, "y": 634, "w": 33, "h": 39}, "armour": {"x": 40, "y": 634, "w": 32, "h": 39}}
+        ]
+    },
+    "chaosdwarf": {
+        "Hobgoblin Lineman": [
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 2, "y": 0, "w": 21, "h": 25}, "armour": {"x": 38, "y": 0, "w": 21, "h": 25}},
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 4, "y": 27, "w": 19, "h": 27}, "armour": {"x": 40, "y": 27, "w": 19, "h": 27}},
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 2, "y": 56, "w": 21, "h": 26}, "armour": {"x": 38, "y": 56, "w": 21, "h": 26}},
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 4, "y": 84, "w": 19, "h": 26}, "armour": {"x": 40, "y": 84, "w": 19, "h": 26}}
+        ],
+        "Chaos Dwarf Blocker": [
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 1, "y": 111, "w": 23, "h": 28}, "armour": {"x": 37, "y": 111, "w": 23, "h": 28}},
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 2, "y": 141, "w": 22, "h": 28}, "armour": {"x": 38, "y": 141, "w": 22, "h": 28}},
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 2, "y": 171, "w": 22, "h": 28}, "armour": {"x": 38, "y": 171, "w": 22, "h": 28}},
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 2, "y": 201, "w": 22, "h": 28}, "armour": {"x": 38, "y": 201, "w": 22, "h": 28}},
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 0, "y": 231, "w": 25, "h": 28}, "armour": {"x": 36, "y": 231, "w": 25, "h": 28}},
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 0, "y": 262, "w": 25, "h": 27}, "armour": {"x": 36, "y": 262, "w": 25, "h": 27}}
+        ],
+        "Bull Centaur": [
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 0, "y": 291, "w": 31, "h": 39}, "armour": {"x": 36, "y": 291, "w": 31, "h": 39}},
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 0, "y": 331, "w": 31, "h": 39}, "armour": {"x": 36, "y": 331, "w": 31, "h": 39}}
+        ],
+        "Minotaur": [
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 1, "y": 371, "w": 35, "h": 39}, "armour": {"x": 37, "y": 371, "w": 33, "h": 39}}
+        ],
+        "Chaos Dwarf Flamesmith": [
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 0, "y": 411, "w": 30, "h": 23}, "armour": {"x": 29, "y": 411, "w": 30, "h": 23}},
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 0, "y": 435, "w": 30, "h": 23}, "armour": {"x": 29, "y": 435, "w": 30, "h": 23}}
+        ],
+        "Hobgoblin Sneaky Stabba": [
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 0, "y": 459, "w": 27, "h": 27}, "armour": {"x": 29, "y": 459, "w": 27, "h": 27}},
+            {"sheet": "/assets/sprites/chaosdwarf.gif", "base": {"x": 0, "y": 487, "w": 25, "h": 27}, "armour": {"x": 29, "y": 487, "w": 25, "h": 27}}
+        ]
+    },
+    "necromantic": {
+        "Zombie Lineman": [
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 3, "y": 0, "w": 20, "h": 27}, "armour": {"x": 33, "y": 0, "w": 20, "h": 27}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 4, "y": 28, "w": 19, "h": 26}, "armour": {"x": 34, "y": 28, "w": 19, "h": 26}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 4, "y": 55, "w": 19, "h": 26}, "armour": {"x": 34, "y": 55, "w": 19, "h": 26}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 3, "y": 82, "w": 20, "h": 27}, "armour": {"x": 33, "y": 82, "w": 20, "h": 27}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 3, "y": 110, "w": 20, "h": 28}, "armour": {"x": 33, "y": 110, "w": 20, "h": 28}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 1, "y": 139, "w": 20, "h": 26}, "armour": {"x": 31, "y": 139, "w": 20, "h": 26}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 1, "y": 166, "w": 24, "h": 25}, "armour": {"x": 31, "y": 166, "w": 24, "h": 25}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 3, "y": 192, "w": 21, "h": 27}, "armour": {"x": 33, "y": 192, "w": 21, "h": 27}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 4, "y": 220, "w": 23, "h": 25}, "armour": {"x": 34, "y": 220, "w": 23, "h": 25}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 3, "y": 246, "w": 21, "h": 28}, "armour": {"x": 33, "y": 246, "w": 21, "h": 28}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 275, "w": 25, "h": 27}, "armour": {"x": 30, "y": 275, "w": 25, "h": 27}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 2, "y": 303, "w": 22, "h": 27}, "armour": {"x": 32, "y": 303, "w": 22, "h": 27}}
+        ],
+        "Ghoul Runner": [
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 331, "w": 25, "h": 27}, "armour": {"x": 30, "y": 331, "w": 25, "h": 27}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 359, "w": 26, "h": 27}, "armour": {"x": 30, "y": 359, "w": 26, "h": 27}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 387, "w": 26, "h": 27}, "armour": {"x": 30, "y": 387, "w": 26, "h": 27}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 415, "w": 26, "h": 27}, "armour": {"x": 30, "y": 415, "w": 26, "h": 27}}
+        ],
+        "Wight": [
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 443, "w": 23, "h": 26}, "armour": {"x": 30, "y": 443, "w": 23, "h": 26}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 470, "w": 23, "h": 26}, "armour": {"x": 30, "y": 470, "w": 23, "h": 26}}
+        ],
+        "Flesh Golem": [
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 497, "w": 30, "h": 31}, "armour": {"x": 30, "y": 497, "w": 29, "h": 31}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 530, "w": 30, "h": 30}, "armour": {"x": 30, "y": 530, "w": 29, "h": 30}}
+        ],
+        "Werewolf": [
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 561, "w": 25, "h": 27}, "armour": {"x": 30, "y": 561, "w": 25, "h": 27}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 589, "w": 25, "h": 27}, "armour": {"x": 30, "y": 589, "w": 25, "h": 27}}
+        ],
+        "Wraith": [
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 616, "w": 22, "h": 28}, "armour": {"x": 30, "y": 616, "w": 22, "h": 28}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 644, "w": 22, "h": 28}, "armour": {"x": 30, "y": 644, "w": 22, "h": 28}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 672, "w": 22, "h": 28}, "armour": {"x": 30, "y": 672, "w": 22, "h": 28}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 700, "w": 24, "h": 28}, "armour": {"x": 30, "y": 700, "w": 24, "h": 28}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 729, "w": 24, "h": 27}, "armour": {"x": 30, "y": 729, "w": 24, "h": 27}},
+            {"sheet": "/assets/sprites/necromantic.gif", "base": {"x": 0, "y": 756, "w": 22, "h": 28}, "armour": {"x": 30, "y": 756, "w": 22, "h": 28}}
+        ]
+    }
+}

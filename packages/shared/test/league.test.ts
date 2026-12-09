@@ -50,6 +50,22 @@ describe('league teams', () => {
         const necro = rosterByKey('jackson-seven')!;
         const bone = necro.players.find(p => p.name === 'Bone Jovi')!;
         expect(changes(necro.race, bone.pos, bone, necro.profiles?.[bone.pos]).trend.ma).toBe(-1);
-        expect(snots.players.find(p => p.name === 'Waaaaaagon')!.sprite.sheet).toContain('dwarf');   // the Deathroller's look
+        expect(snots.players.find(p => p.name === 'Waaaaaagon')!.sprite.sheet).toBe('/assets/sprites/snotling.gif');   // its own Pump Wagon
+    });
+});
+
+describe('league sprites', () => {
+    it('the four new races wear their own sheets, and every sheet exists', async () => {
+        const { existsSync } = await import('node:fs');
+        const own = { 'hashuts-hazelnuts': 'chaosdwarf', 'kaboom-kompany': 'snotling', 'jackson-seven': 'necromantic', 'khorne-ychons': 'khorne' } as const;
+        for (const [key, race] of Object.entries(own))
+            for (const p of rosterByKey(key)!.players) expect(p.sprite.sheet, `${key}: ${p.name}`).toBe(`/assets/sprites/${race}.gif`);
+        for (const r of LEAGUE_ROSTERS) for (const p of r.players)
+            expect(existsSync(new URL(`../../web/public${p.sprite.sheet}`, import.meta.url)), p.sprite.sheet).toBe(true);
+    });
+
+    it('team-mates of a position wear different figures where the sheet has several', () => {
+        const zombies = rosterByKey('jackson-seven')!.players.filter(p => p.pos === 'Zombie Lineman').map(p => p.sprite.base.y);
+        expect(new Set(zombies).size).toBe(zombies.length);
     });
 });

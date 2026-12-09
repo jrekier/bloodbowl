@@ -92,8 +92,7 @@
                 "Loner",
                 "Mighty Blow",
                 "Unchannelled Fury"
-            ],
-            "look": "orcs/Troll"
+            ]
         },
         {
             "name": "Etto",
@@ -106,8 +105,7 @@
             "skills": [
                 "Frenzy",
                 "Arm Bar"
-            ],
-            "look": "orcs/Big Un Blocker"
+            ]
         },
         {
             "name": "Dbif",
@@ -120,8 +118,7 @@
             "skills": [
                 "Frenzy",
                 "Tackle"
-            ],
-            "look": "orcs/Big Un Blocker"
+            ]
         },
         {
             "name": "Lee",
@@ -136,8 +133,7 @@
                 "Juggernaut",
                 "Jump Up",
                 "Thick Skull"
-            ],
-            "look": "orcs/Orc Blitzer"
+            ]
         },
         {
             "name": "Muse",
@@ -149,8 +145,7 @@
             "av": 8,
             "skills": [
                 "Frenzy"
-            ],
-            "look": "humans/Lineman"
+            ]
         },
         {
             "name": "Hedglass",
@@ -163,8 +158,7 @@
             "skills": [
                 "Frenzy",
                 "Sure Hands"
-            ],
-            "look": "humans/Lineman"
+            ]
         },
         {
             "name": "Hedfrite",
@@ -176,8 +170,7 @@
             "av": 8,
             "skills": [
                 "Frenzy"
-            ],
-            "look": "humans/Lineman"
+            ]
         },
         {
             "name": "Heille",
@@ -189,8 +182,7 @@
             "av": 8,
             "skills": [
                 "Frenzy"
-            ],
-            "look": "humans/Lineman"
+            ]
         }
     ],
     "source": "Tourplay team sheet (PDF), 9 Dec 2026"

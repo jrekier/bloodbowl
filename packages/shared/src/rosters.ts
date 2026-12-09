@@ -3,6 +3,13 @@
 
 import type { RulesetId, TeamDef } from '@bb/rules';
 import { position, RACES } from './races.js';
+import extraSprites from './sprites-extra.json' with { type: 'json' };
+
+/**
+ * Sprites for races the app has no roster for yet (league teams), cut from their sheets: race → position → sprites.
+ * Includes positions no team uses yet (Ghoul Runner, Flesh Golem, Minotaur, Stilty Runna…), ready for when one does.
+ */
+export const EXTRA_SPRITES = extraSprites as unknown as Record<string, Record<string, SpriteRef[]>>;
 import cDwarfs from './teams/classic/team-dwarfs.json' with { type: 'json' };
 import cHumans from './teams/classic/team-humans.json' with { type: 'json' };
 import cNobility from './teams/classic/team-imperialnobility.json' with { type: 'json' };
@@ -47,7 +54,8 @@ const load = (key: string, j: unknown): Roster => {
     const players = t.players.map(({ look, ...p }) => {
         if (p.sprite) return p as RosterPlayer;
         const [lr, lp] = (look ?? '').split('/');
-        const sprites = position(t.race, p.pos)?.sprites ?? (lr && lp ? position(lr, lp)?.sprites : undefined) ?? RACES.humans!.positions[1]!.sprites;
+        const sprites = position(t.race, p.pos)?.sprites ?? EXTRA_SPRITES[t.race]?.[p.pos]
+            ?? (lr && lp ? position(lr, lp)?.sprites ?? EXTRA_SPRITES[lr]?.[lp] : undefined) ?? RACES.humans!.positions[1]!.sprites;
         const i = (seen[p.pos] = (seen[p.pos] ?? -1) + 1);
         return { ...p, sprite: sprites[i % sprites.length]! };
     });

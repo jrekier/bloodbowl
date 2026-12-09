@@ -11,7 +11,8 @@
 //      Optional, for what the app doesn't know yet: `specialRules` (the team's rules as the sheet lists them; else the
 //      race's), `raceName` (shown instead of the race key), `profiles` (position → its normal ma/st/ag/pa/av, skills
 //      and cost, so a race the app has no roster for still shows what is improved, injured or gained), and a player's
-//      `look`: "race/Position" of a position whose sprite he borrows (e.g. "orcs/Troll").
+//      `look`: "race/Position" of a position whose sprite he borrows (e.g. "orcs/Troll") when neither races.json nor
+//      sprites-extra.json has one for his position.
 //   2. Import it below and add it to LEAGUE_TEAMS with a short key (letters, digits and dashes).
 
 import emirettes from './emirettes.json' with { type: 'json' };

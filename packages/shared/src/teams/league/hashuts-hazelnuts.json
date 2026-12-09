@@ -76,8 +76,7 @@
                 "Thick Skull",
                 "Unsteady",
                 "Frenzy"
-            ],
-            "look": "dwarfs/Dwarf Blitzer"
+            ]
         },
         {
             "name": "Adiphae Scornbite",
@@ -92,8 +91,7 @@
                 "Sure Feet",
                 "Thick Skull",
                 "Unsteady"
-            ],
-            "look": "dwarfs/Dwarf Blitzer"
+            ]
         },
         {
             "name": "Trogmegok Goldback",
@@ -107,8 +105,7 @@
                 "Block",
                 "Iron Hard Skin",
                 "Thick Skull"
-            ],
-            "look": "dwarfs/Dwarf Lineman"
+            ]
         },
         {
             "name": "Vidgim Stonebrand",
@@ -122,8 +119,7 @@
                 "Block",
                 "Iron Hard Skin",
                 "Thick Skull"
-            ],
-            "look": "dwarfs/Dwarf Lineman"
+            ]
         },
         {
             "name": "Dhioni",
@@ -133,8 +129,7 @@
             "ag": 3,
             "pa": 4,
             "av": 8,
-            "skills": [],
-            "look": "orcs/Orc Lineman"
+            "skills": []
         },
         {
             "name": "Shossez",
@@ -144,8 +139,7 @@
             "ag": 3,
             "pa": 4,
             "av": 8,
-            "skills": [],
-            "look": "orcs/Orc Lineman"
+            "skills": []
         },
         {
             "name": "Xuzdutia",
@@ -155,8 +149,7 @@
             "ag": 3,
             "pa": 4,
             "av": 8,
-            "skills": [],
-            "look": "orcs/Orc Lineman"
+            "skills": []
         },
         {
             "name": "Knasa",
@@ -166,8 +159,7 @@
             "ag": 3,
             "pa": 4,
             "av": 8,
-            "skills": [],
-            "look": "orcs/Orc Lineman"
+            "skills": []
         }
     ],
     "source": "Tourplay team sheet (PDF), 9 Dec 2026"

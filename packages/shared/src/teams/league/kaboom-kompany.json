@@ -106,8 +106,7 @@
                 "Mighty Blow",
                 "Really Stupid",
                 "Stand Firm"
-            ],
-            "look": "dwarfs/Deathroller"
+            ]
         },
         {
             "name": "Zul'jin",
@@ -124,8 +123,7 @@
                 "Really Stupid",
                 "Regeneration",
                 "Throw Team-Mate"
-            ],
-            "look": "orcs/Troll"
+            ]
         },
         {
             "name": "Jinx",
@@ -144,8 +142,7 @@
                 "Stunty",
                 "Titchy",
                 "Cannoneer"
-            ],
-            "look": "orcs/Goblin Lineman"
+            ]
         },
         {
             "name": "Stixe",
@@ -164,8 +161,7 @@
                 "Stunty",
                 "Titchy",
                 "Pass"
-            ],
-            "look": "orcs/Goblin Lineman"
+            ]
         },
         {
             "name": "23 328",
@@ -182,8 +178,7 @@
                 "Side Step",
                 "Stunty",
                 "Titchy"
-            ],
-            "look": "orcs/Goblin Lineman"
+            ]
         },
         {
             "name": "Guz",
@@ -200,8 +195,7 @@
                 "Side Step",
                 "Stunty",
                 "Titchy"
-            ],
-            "look": "orcs/Goblin Lineman"
+            ]
         },
         {
             "name": "Pux",
@@ -219,8 +213,7 @@
                 "Stunty",
                 "Titchy",
                 "Sneaky Git"
-            ],
-            "look": "orcs/Goblin Lineman"
+            ]
         },
         {
             "name": "Ikx",
@@ -237,8 +230,7 @@
                 "Side Step",
                 "Stunty",
                 "Titchy"
-            ],
-            "look": "orcs/Goblin Lineman"
+            ]
         },
         {
             "name": "Péqak",
@@ -255,8 +247,7 @@
                 "Side Step",
                 "Stunty",
                 "Titchy"
-            ],
-            "look": "orcs/Goblin Lineman"
+            ]
         },
         {
             "name": "Ytr",
@@ -273,8 +264,7 @@
                 "Side Step",
                 "Stunty",
                 "Titchy"
-            ],
-            "look": "orcs/Goblin Lineman"
+            ]
         }
     ],
     "source": "Tourplay team sheet (PDF), 9 Dec 2026"
