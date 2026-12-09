@@ -649,7 +649,7 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, endLabel, armed, ca
 }) {
     const side = (c: Coach) => (
         <div className={`bug-team ${c}`} style={{ background: css(colours[c]) }}>
-            <img src={LOGOS[rosters[c].race]} alt="" className="logo" />
+            {LOGOS[rosters[c].race] ? <img src={LOGOS[rosters[c].race]} alt="" className="logo" /> : <Initials name={s.teams[c].name} className="logo" />}
             <span className="bug-name">{s.teams[c].name}</span>
             {desktop && <span className="bug-rr">RR {s.rerolls[c]}</span>}
         </div>
@@ -684,7 +684,7 @@ function PlayerCard({ p, roster, colour, compact, acting, phone }: { p: Player; 
     const url = r ? spriteUrl(r.sprite, colour) : undefined;
     const st = ({ standing: null, prone: 'Prone', stunned: 'Stunned', reserve: 'In reserve', ko: 'KO', cas: 'Injured', sentOff: 'Sent off' } as const)[p.state];
     // what sets him apart from a fresh player of his position: ▲ improved, ▼ injured, skills he has on top
-    const c = changes(roster.race, p.position, p);
+    const c = changes(roster.race, p.position, p, roster.profiles?.[p.position]);
     const tone = (k: StatKey) => (c.trend[k] > 0 ? 'up' : c.trend[k] < 0 ? 'down' : undefined);
     const arrow = (k: StatKey) => (c.trend[k] > 0 ? '▲' : c.trend[k] < 0 ? '▼' : '');
     const was = (k: StatKey) => (c.trend[k] && c.base ? `${STAT_LABEL[k]}: the position has ${showStat(k, c.base[k])}` : undefined);
@@ -1070,5 +1070,17 @@ function Herald({ events, salt }: { events: GameEvent[]; salt: number }) {
                 <div className="procl-quip">{shown.quip}</div>
             </div>
         </div>
+    );
+}
+
+/** A team with no race badge yet (a league team of a race the app doesn't have): its initials, as on its sheet. */
+export function Initials({ name, className, size }: { name: string; className?: string; size?: number }) {
+    const ini = name.replace(/^the\s+/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join('');
+    return (
+        <span className={className} aria-hidden="true"
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', fontWeight: 800,
+                       border: '2px solid currentColor', ...(size ? { width: size, height: size, fontSize: size * 0.4 } : { fontSize: '0.8em' }) }}>
+            {ini}
+        </span>
     );
 }

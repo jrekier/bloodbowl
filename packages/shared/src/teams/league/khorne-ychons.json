@@ -1,0 +1,197 @@
+{
+    "name": "Khorne Ychons",
+    "race": "khorne",
+    "raceName": "Khorne",
+    "colour": [
+        185,
+        40,
+        135
+    ],
+    "awayColour": [
+        35,
+        30,
+        30
+    ],
+    "rerolls": 0,
+    "apothecary": true,
+    "cheerleaders": 0,
+    "assistantCoaches": 0,
+    "fanFactor": 1,
+    "tv": 750000,
+    "treasury": 40000,
+    "specialRules": [
+        "Chaos Clash",
+        "Favoured of Khorne",
+        "Brawlin' Brutes"
+    ],
+    "profiles": {
+        "Bloodspawn": {
+            "ma": 5,
+            "st": 5,
+            "ag": 4,
+            "pa": 6,
+            "av": 9,
+            "skills": [
+                "Claws",
+                "Frenzy",
+                "Loner",
+                "Mighty Blow",
+                "Unchannelled Fury"
+            ],
+            "cost": 160000
+        },
+        "Bloodseeker": {
+            "ma": 5,
+            "st": 4,
+            "ag": 4,
+            "pa": 6,
+            "av": 10,
+            "skills": [
+                "Frenzy"
+            ],
+            "cost": 105000
+        },
+        "Khorngor": {
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 9,
+            "skills": [
+                "Horns",
+                "Juggernaut",
+                "Jump Up",
+                "Thick Skull"
+            ],
+            "cost": 70000
+        },
+        "Bloodborn Marauder": {
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [
+                "Frenzy"
+            ],
+            "cost": 50000
+        }
+    },
+    "players": [
+        {
+            "name": "Pop",
+            "pos": "Bloodspawn",
+            "ma": 5,
+            "st": 5,
+            "ag": 4,
+            "pa": 6,
+            "av": 9,
+            "skills": [
+                "Claws",
+                "Frenzy",
+                "Loner",
+                "Mighty Blow",
+                "Unchannelled Fury"
+            ],
+            "look": "orcs/Troll"
+        },
+        {
+            "name": "Etto",
+            "pos": "Bloodseeker",
+            "ma": 5,
+            "st": 4,
+            "ag": 4,
+            "pa": 6,
+            "av": 10,
+            "skills": [
+                "Frenzy",
+                "Arm Bar"
+            ],
+            "look": "orcs/Big Un Blocker"
+        },
+        {
+            "name": "Dbif",
+            "pos": "Bloodseeker",
+            "ma": 5,
+            "st": 4,
+            "ag": 4,
+            "pa": 6,
+            "av": 10,
+            "skills": [
+                "Frenzy",
+                "Tackle"
+            ],
+            "look": "orcs/Big Un Blocker"
+        },
+        {
+            "name": "Lee",
+            "pos": "Khorngor",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 9,
+            "skills": [
+                "Horns",
+                "Juggernaut",
+                "Jump Up",
+                "Thick Skull"
+            ],
+            "look": "orcs/Orc Blitzer"
+        },
+        {
+            "name": "Muse",
+            "pos": "Bloodborn Marauder",
+            "ma": 5,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [
+                "Frenzy"
+            ],
+            "look": "humans/Lineman"
+        },
+        {
+            "name": "Hedglass",
+            "pos": "Bloodborn Marauder",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [
+                "Frenzy",
+                "Sure Hands"
+            ],
+            "look": "humans/Lineman"
+        },
+        {
+            "name": "Hedfrite",
+            "pos": "Bloodborn Marauder",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [
+                "Frenzy"
+            ],
+            "look": "humans/Lineman"
+        },
+        {
+            "name": "Heille",
+            "pos": "Bloodborn Marauder",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [
+                "Frenzy"
+            ],
+            "look": "humans/Lineman"
+        }
+    ],
+    "source": "Tourplay team sheet (PDF), 9 Dec 2026"
+}

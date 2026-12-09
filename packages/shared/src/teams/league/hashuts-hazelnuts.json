@@ -1,0 +1,174 @@
+{
+    "name": "Hashut's Hazelnuts",
+    "race": "chaosdwarf",
+    "raceName": "Chaos Dwarf",
+    "colour": [
+        120,
+        35,
+        25
+    ],
+    "awayColour": [
+        205,
+        165,
+        70
+    ],
+    "rerolls": 0,
+    "apothecary": false,
+    "cheerleaders": 0,
+    "assistantCoaches": 0,
+    "fanFactor": 1,
+    "tv": 570000,
+    "treasury": 100000,
+    "specialRules": [
+        "Badlands Brawl",
+        "Favoured of Hashut"
+    ],
+    "profiles": {
+        "Bull Centaur": {
+            "ma": 6,
+            "st": 4,
+            "ag": 4,
+            "pa": 6,
+            "av": 10,
+            "skills": [
+                "Sprint",
+                "Sure Feet",
+                "Thick Skull",
+                "Unsteady"
+            ],
+            "cost": 130000
+        },
+        "Chaos Dwarf Blocker": {
+            "ma": 4,
+            "st": 3,
+            "ag": 4,
+            "pa": 6,
+            "av": 10,
+            "skills": [
+                "Block",
+                "Iron Hard Skin",
+                "Thick Skull"
+            ],
+            "cost": 70000
+        },
+        "Hobgoblin Lineman": {
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [],
+            "cost": 40000
+        }
+    },
+    "players": [
+        {
+            "name": "Athedon Hac",
+            "pos": "Bull Centaur",
+            "ma": 6,
+            "st": 4,
+            "ag": 4,
+            "pa": 6,
+            "av": 10,
+            "skills": [
+                "Sprint",
+                "Sure Feet",
+                "Thick Skull",
+                "Unsteady",
+                "Frenzy"
+            ],
+            "look": "dwarfs/Dwarf Blitzer"
+        },
+        {
+            "name": "Adiphae Scornbite",
+            "pos": "Bull Centaur",
+            "ma": 6,
+            "st": 4,
+            "ag": 4,
+            "pa": 6,
+            "av": 10,
+            "skills": [
+                "Sprint",
+                "Sure Feet",
+                "Thick Skull",
+                "Unsteady"
+            ],
+            "look": "dwarfs/Dwarf Blitzer"
+        },
+        {
+            "name": "Trogmegok Goldback",
+            "pos": "Chaos Dwarf Blocker",
+            "ma": 4,
+            "st": 3,
+            "ag": 4,
+            "pa": 6,
+            "av": 10,
+            "skills": [
+                "Block",
+                "Iron Hard Skin",
+                "Thick Skull"
+            ],
+            "look": "dwarfs/Dwarf Lineman"
+        },
+        {
+            "name": "Vidgim Stonebrand",
+            "pos": "Chaos Dwarf Blocker",
+            "ma": 4,
+            "st": 3,
+            "ag": 4,
+            "pa": 6,
+            "av": 10,
+            "skills": [
+                "Block",
+                "Iron Hard Skin",
+                "Thick Skull"
+            ],
+            "look": "dwarfs/Dwarf Lineman"
+        },
+        {
+            "name": "Dhioni",
+            "pos": "Hobgoblin Lineman",
+            "ma": 5,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [],
+            "look": "orcs/Orc Lineman"
+        },
+        {
+            "name": "Shossez",
+            "pos": "Hobgoblin Lineman",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [],
+            "look": "orcs/Orc Lineman"
+        },
+        {
+            "name": "Xuzdutia",
+            "pos": "Hobgoblin Lineman",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [],
+            "look": "orcs/Orc Lineman"
+        },
+        {
+            "name": "Knasa",
+            "pos": "Hobgoblin Lineman",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [],
+            "look": "orcs/Orc Lineman"
+        }
+    ],
+    "source": "Tourplay team sheet (PDF), 9 Dec 2026"
+}

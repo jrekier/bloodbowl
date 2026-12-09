@@ -1,0 +1,281 @@
+{
+    "name": "Kaboom Kompany",
+    "race": "snotling",
+    "raceName": "Snotling",
+    "colour": [
+        70,
+        135,
+        40
+    ],
+    "awayColour": [
+        225,
+        200,
+        70
+    ],
+    "rerolls": 2,
+    "apothecary": true,
+    "cheerleaders": 0,
+    "assistantCoaches": 3,
+    "fanFactor": 2,
+    "tv": 645000,
+    "treasury": 125000,
+    "specialRules": [
+        "Underworld Challenge",
+        "Bribery and Corruption",
+        "Low Cost Linemen",
+        "Swarming"
+    ],
+    "profiles": {
+        "Pump Wagon": {
+            "ma": 5,
+            "st": 5,
+            "ag": 5,
+            "pa": 6,
+            "av": 9,
+            "skills": [
+                "Dirty Player",
+                "Juggernaut",
+                "Mighty Blow",
+                "Really Stupid",
+                "Stand Firm"
+            ],
+            "cost": 100000
+        },
+        "Trained Troll": {
+            "ma": 4,
+            "st": 5,
+            "ag": 5,
+            "pa": 5,
+            "av": 10,
+            "skills": [
+                "Always Hungry",
+                "Mighty Blow",
+                "Projectile Vomit",
+                "Really Stupid",
+                "Regeneration",
+                "Throw Team-Mate"
+            ],
+            "cost": 115000
+        },
+        "Fungus Flinga": {
+            "ma": 5,
+            "st": 1,
+            "ag": 3,
+            "pa": 4,
+            "av": 6,
+            "skills": [
+                "Bombardier",
+                "Dodge",
+                "Right Stuff",
+                "Secret Weapon",
+                "Side Step",
+                "Stunty",
+                "Titchy"
+            ],
+            "cost": 30000
+        },
+        "Snotling Lineman": {
+            "ma": 5,
+            "st": 1,
+            "ag": 3,
+            "pa": 4,
+            "av": 6,
+            "skills": [
+                "Dodge",
+                "Insignificant",
+                "Right Stuff",
+                "Side Step",
+                "Stunty",
+                "Titchy"
+            ],
+            "cost": 0
+        }
+    },
+    "players": [
+        {
+            "name": "Waaaaaagon",
+            "pos": "Pump Wagon",
+            "ma": 5,
+            "st": 5,
+            "ag": 5,
+            "pa": 6,
+            "av": 9,
+            "skills": [
+                "Dirty Player",
+                "Juggernaut",
+                "Mighty Blow",
+                "Really Stupid",
+                "Stand Firm"
+            ],
+            "look": "dwarfs/Deathroller"
+        },
+        {
+            "name": "Zul'jin",
+            "pos": "Trained Troll",
+            "ma": 4,
+            "st": 5,
+            "ag": 5,
+            "pa": 5,
+            "av": 10,
+            "skills": [
+                "Always Hungry",
+                "Mighty Blow",
+                "Projectile Vomit",
+                "Really Stupid",
+                "Regeneration",
+                "Throw Team-Mate"
+            ],
+            "look": "orcs/Troll"
+        },
+        {
+            "name": "Jinx",
+            "pos": "Fungus Flinga",
+            "ma": 5,
+            "st": 1,
+            "ag": 3,
+            "pa": 4,
+            "av": 6,
+            "skills": [
+                "Bombardier",
+                "Dodge",
+                "Right Stuff",
+                "Secret Weapon",
+                "Side Step",
+                "Stunty",
+                "Titchy",
+                "Cannoneer"
+            ],
+            "look": "orcs/Goblin Lineman"
+        },
+        {
+            "name": "Stixe",
+            "pos": "Fungus Flinga",
+            "ma": 5,
+            "st": 1,
+            "ag": 3,
+            "pa": 4,
+            "av": 6,
+            "skills": [
+                "Bombardier",
+                "Dodge",
+                "Right Stuff",
+                "Secret Weapon",
+                "Side Step",
+                "Stunty",
+                "Titchy",
+                "Pass"
+            ],
+            "look": "orcs/Goblin Lineman"
+        },
+        {
+            "name": "23 328",
+            "pos": "Snotling Lineman",
+            "ma": 5,
+            "st": 1,
+            "ag": 3,
+            "pa": 4,
+            "av": 6,
+            "skills": [
+                "Dodge",
+                "Insignificant",
+                "Right Stuff",
+                "Side Step",
+                "Stunty",
+                "Titchy"
+            ],
+            "look": "orcs/Goblin Lineman"
+        },
+        {
+            "name": "Guz",
+            "pos": "Snotling Lineman",
+            "ma": 5,
+            "st": 1,
+            "ag": 3,
+            "pa": 4,
+            "av": 6,
+            "skills": [
+                "Dodge",
+                "Insignificant",
+                "Right Stuff",
+                "Side Step",
+                "Stunty",
+                "Titchy"
+            ],
+            "look": "orcs/Goblin Lineman"
+        },
+        {
+            "name": "Pux",
+            "pos": "Snotling Lineman",
+            "ma": 5,
+            "st": 1,
+            "ag": 3,
+            "pa": 4,
+            "av": 6,
+            "skills": [
+                "Dodge",
+                "Insignificant",
+                "Right Stuff",
+                "Side Step",
+                "Stunty",
+                "Titchy",
+                "Sneaky Git"
+            ],
+            "look": "orcs/Goblin Lineman"
+        },
+        {
+            "name": "Ikx",
+            "pos": "Snotling Lineman",
+            "ma": 5,
+            "st": 1,
+            "ag": 3,
+            "pa": 4,
+            "av": 6,
+            "skills": [
+                "Dodge",
+                "Insignificant",
+                "Right Stuff",
+                "Side Step",
+                "Stunty",
+                "Titchy"
+            ],
+            "look": "orcs/Goblin Lineman"
+        },
+        {
+            "name": "Péqak",
+            "pos": "Snotling Lineman",
+            "ma": 5,
+            "st": 1,
+            "ag": 3,
+            "pa": 4,
+            "av": 6,
+            "skills": [
+                "Dodge",
+                "Insignificant",
+                "Right Stuff",
+                "Side Step",
+                "Stunty",
+                "Titchy"
+            ],
+            "look": "orcs/Goblin Lineman"
+        },
+        {
+            "name": "Ytr",
+            "pos": "Snotling Lineman",
+            "ma": 5,
+            "st": 1,
+            "ag": 3,
+            "pa": 4,
+            "av": 6,
+            "skills": [
+                "Dodge",
+                "Insignificant",
+                "Right Stuff",
+                "Side Step",
+                "Stunty",
+                "Titchy"
+            ],
+            "look": "orcs/Goblin Lineman"
+        }
+    ],
+    "source": "Tourplay team sheet (PDF), 9 Dec 2026"
+}

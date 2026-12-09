@@ -4,7 +4,9 @@ import { LEAGUE_ROSTERS, leagueRostersFor, rosterByKey, ROSTERS, rostersFor, toT
 
 describe('league teams', () => {
     it('are kept apart from the stock practice teams', () => {
-        expect(LEAGUE_ROSTERS.map(r => r.key)).toEqual(['kneecap-smashers', 'trash-pandas']);
+        expect(LEAGUE_ROSTERS.map(r => r.key)).toEqual([
+            'kneecap-smashers', 'trash-pandas', 'hashuts-hazelnuts', 'kaboom-kompany', 'emirettes', 'jackson-seven', 'khorne-ychons', 'inherited-wealth',
+        ]);
         expect(ROSTERS.some(r => r.key === 'kneecap-smashers')).toBe(false);
         expect(rostersFor('bb7')).toBe(ROSTERS);
         expect(leagueRostersFor('bb7')).toBe(LEAGUE_ROSTERS);
@@ -25,5 +27,29 @@ describe('league teams', () => {
         expect(changes(dwarfs.race, grimnir.pos, grimnir).trend.ma).toBe(-1);
         expect(toTeamDef(dwarfs).specialRules).toContain('Bribery and Corruption');
         expect(toTeamDef(dwarfs).players.find(p => p.name === 'Bardak')!.skills).toContain('Lone Fouler');
+    });
+
+    it('every league team plays: Sevens-sized, real positions or profiles, sensible numbers', () => {
+        for (const r of LEAGUE_ROSTERS) {
+            const d = toTeamDef(r);
+            expect(d.players.length, r.name).toBeGreaterThanOrEqual(6);
+            expect(d.players.length, r.name).toBeLessThanOrEqual(11);
+            for (const p of r.players) {
+                const c = changes(r.race, p.pos, p, r.profiles?.[p.pos]);
+                expect(c.base, `${r.name}: ${p.name} (${p.pos})`).not.toBeNull();
+                expect(p.sprite?.sheet, p.name).toBeTruthy();
+            }
+        }
+    });
+
+    it('a race the app has no roster for still shows injuries and gained skills, and carries its own team rules', () => {
+        const snots = rosterByKey('kaboom-kompany')!;
+        const jinx = snots.players.find(p => p.name === 'Jinx')!;
+        expect(changes(snots.race, jinx.pos, jinx, snots.profiles?.[jinx.pos]).extra).toEqual(['Cannoneer']);
+        expect(toTeamDef(snots).specialRules).toContain('Bribery and Corruption');
+        const necro = rosterByKey('jackson-seven')!;
+        const bone = necro.players.find(p => p.name === 'Bone Jovi')!;
+        expect(changes(necro.race, bone.pos, bone, necro.profiles?.[bone.pos]).trend.ma).toBe(-1);
+        expect(snots.players.find(p => p.name === 'Waaaaaagon')!.sprite.sheet).toContain('dwarf');   // the Deathroller's look
     });
 });

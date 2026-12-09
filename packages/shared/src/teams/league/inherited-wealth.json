@@ -1,0 +1,149 @@
+{
+    "name": "The Inherited Wealth",
+    "race": "imperialnobility",
+    "colour": [
+        105,
+        40,
+        125
+    ],
+    "awayColour": [
+        225,
+        185,
+        70
+    ],
+    "rerolls": 1,
+    "apothecary": true,
+    "cheerleaders": 0,
+    "assistantCoaches": 0,
+    "fanFactor": 5,
+    "tv": 875000,
+    "treasury": 160000,
+    "specialRules": [
+        "Old World Classic"
+    ],
+    "players": [
+        {
+            "name": "Lothar Leitgeb",
+            "pos": "Imperial Retainer",
+            "ma": 5,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [
+                "Fend",
+                "Block"
+            ]
+        },
+        {
+            "name": "Reginald Dividend",
+            "pos": "Imperial Retainer",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [
+                "Fend",
+                "Frenzy"
+            ]
+        },
+        {
+            "name": "Cedric Privilege",
+            "pos": "Imperial Retainer",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [
+                "Fend",
+                "Tackle"
+            ]
+        },
+        {
+            "name": "Gonzalo Jonke",
+            "pos": "Imperial Retainer",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [
+                "Fend"
+            ]
+        },
+        {
+            "name": "Percival Pennyworth",
+            "pos": "Imperial Retainer",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 8,
+            "skills": [
+                "Fend"
+            ]
+        },
+        {
+            "name": "Irvine",
+            "pos": "Noble Blitzer",
+            "ma": 7,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 9,
+            "skills": [
+                "Block",
+                "Catch",
+                "Pro",
+                "Dodge"
+            ]
+        },
+        {
+            "name": "Jacques",
+            "pos": "Noble Blitzer",
+            "ma": 7,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 9,
+            "skills": [
+                "Block",
+                "Catch",
+                "Pro",
+                "Diving Catch"
+            ]
+        },
+        {
+            "name": "Brutus Trustfund",
+            "pos": "Bodyguard",
+            "ma": 5,
+            "st": 3,
+            "ag": 3,
+            "pa": 4,
+            "av": 9,
+            "skills": [
+                "Stand Firm",
+                "Wrestle",
+                "Guard"
+            ]
+        },
+        {
+            "name": "Edmund Primogenitus",
+            "pos": "Imperial Thrower",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": 2,
+            "av": 9,
+            "skills": [
+                "Give and Go",
+                "Pass",
+                "Pro",
+                "Frenzy"
+            ]
+        }
+    ],
+    "source": "Tourplay team sheet (PDF), 9 Dec 2026"
+}

@@ -1,0 +1,199 @@
+{
+    "name": "The Jackson Seven",
+    "race": "necromantic",
+    "raceName": "Necromantic Horror",
+    "colour": [
+        215,
+        95,
+        30
+    ],
+    "awayColour": [
+        45,
+        40,
+        40
+    ],
+    "rerolls": 1,
+    "apothecary": false,
+    "cheerleaders": 0,
+    "assistantCoaches": 0,
+    "fanFactor": 1,
+    "tv": 735000,
+    "treasury": 35000,
+    "specialRules": [
+        "Sylvanian Spotlight",
+        "Master of Undeath"
+    ],
+    "profiles": {
+        "Zombie Lineman": {
+            "ma": 4,
+            "st": 3,
+            "ag": 4,
+            "pa": 6,
+            "av": 9,
+            "skills": [
+                "Eye Gouge",
+                "Regeneration",
+                "Unsteady"
+            ],
+            "cost": 40000
+        },
+        "Werewolf": {
+            "ma": 8,
+            "st": 3,
+            "ag": 3,
+            "pa": 3,
+            "av": 9,
+            "skills": [
+                "Claws",
+                "Frenzy",
+                "Regeneration"
+            ],
+            "cost": 120000
+        },
+        "Wraith": {
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": null,
+            "av": 9,
+            "skills": [
+                "Block",
+                "Foul Appearance",
+                "No Ball",
+                "Regeneration",
+                "Side Step"
+            ],
+            "cost": 85000
+        }
+    },
+    "players": [
+        {
+            "name": "Ringo Starve",
+            "pos": "Zombie Lineman",
+            "ma": 4,
+            "st": 3,
+            "ag": 4,
+            "pa": 6,
+            "av": 9,
+            "skills": [
+                "Eye Gouge",
+                "Regeneration",
+                "Unsteady",
+                "Shadowing"
+            ],
+            "look": "humans/Lineman"
+        },
+        {
+            "name": "Bone Jovi",
+            "pos": "Zombie Lineman",
+            "ma": 3,
+            "st": 3,
+            "ag": 4,
+            "pa": 6,
+            "av": 9,
+            "skills": [
+                "Eye Gouge",
+                "Regeneration",
+                "Unsteady"
+            ],
+            "look": "humans/Lineman"
+        },
+        {
+            "name": "Ozzy Oz'bones",
+            "pos": "Zombie Lineman",
+            "ma": 4,
+            "st": 3,
+            "ag": 4,
+            "pa": 6,
+            "av": 9,
+            "skills": [
+                "Eye Gouge",
+                "Regeneration",
+                "Unsteady"
+            ],
+            "look": "humans/Lineman"
+        },
+        {
+            "name": "Rotten Stewart",
+            "pos": "Zombie Lineman",
+            "ma": 4,
+            "st": 3,
+            "ag": 4,
+            "pa": 6,
+            "av": 9,
+            "skills": [
+                "Eye Gouge",
+                "Regeneration",
+                "Unsteady"
+            ],
+            "look": "humans/Lineman"
+        },
+        {
+            "name": "Hurt Cobain",
+            "pos": "Werewolf",
+            "ma": 8,
+            "st": 3,
+            "ag": 3,
+            "pa": 3,
+            "av": 9,
+            "skills": [
+                "Claws",
+                "Frenzy",
+                "Regeneration",
+                "Block"
+            ],
+            "look": "orcs/Orc Blitzer"
+        },
+        {
+            "name": "Deady Mercury",
+            "pos": "Werewolf",
+            "ma": 8,
+            "st": 3,
+            "ag": 3,
+            "pa": 3,
+            "av": 9,
+            "skills": [
+                "Claws",
+                "Frenzy",
+                "Regeneration",
+                "Block"
+            ],
+            "look": "orcs/Orc Blitzer"
+        },
+        {
+            "name": "David Boo'ie",
+            "pos": "Wraith",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": null,
+            "av": 9,
+            "skills": [
+                "Block",
+                "Foul Appearance",
+                "No Ball",
+                "Regeneration",
+                "Side Step"
+            ],
+            "look": "humans/Catcher"
+        },
+        {
+            "name": "Amy Wine-Ghost",
+            "pos": "Wraith",
+            "ma": 6,
+            "st": 3,
+            "ag": 3,
+            "pa": null,
+            "av": 9,
+            "skills": [
+                "Block",
+                "Foul Appearance",
+                "No Ball",
+                "Regeneration",
+                "Side Step"
+            ],
+            "look": "humans/Catcher"
+        }
+    ],
+    "source": "Tourplay team sheet (PDF), 9 Dec 2026"
+}

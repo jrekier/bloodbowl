@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, useMe } from './api';
 import { useHotseat } from './hotseat';
 import { Lobby } from './Lobby';
-import { Match } from './Match';
+import { Initials, Match } from './Match';
 import { go, link, usePath } from './nav';
 import { useOnline } from './online';
 import { Page, SignIn, TopBar } from './Shell';
@@ -86,7 +86,7 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
     // Inducements: only Bribes for now. The budget is shown, never enforced (the coaches' business).
     // null = not set by hand: the computer spends its petty cash on Bribes, a coach starts with none.
     const [bribes, setBribes] = useState<{ home: number | null; away: number | null }>({ home: null, away: null });
-    const terms = { home: bribeTerms(h.race), away: bribeTerms(a.race) };
+    const terms = { home: bribeTerms(h.race, h.roster.specialRules), away: bribeTerms(a.race, a.roster.specialRules) };
     // Petty cash: the team with the lower value may spend the difference (plus its treasury) on inducements.
     const budget = (mine: Option, theirs: Option) =>
         mine.tv !== undefined && theirs.tv !== undefined && mine.tv < theirs.tv && !mirror ? theirs.tv - mine.tv + (mine.treasury ?? 0) : 0;
@@ -121,9 +121,9 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
                     <button key={o.id} className={`pick-team ${value.id === o.id ? 'on' : ''}`}
                             style={value.id === o.id ? { borderColor: css(kit(o)), boxShadow: `inset 0 3px 0 ${css(kit(o))}` } : undefined}
                             onClick={() => set(o.id)}>
-                        <img src={LOGOS[o.race]} alt="" />
+                        {LOGOS[o.race] ? <img src={LOGOS[o.race]} alt="" /> : <Initials name={o.name} size={48} />}
                         <span className="pick-name">{o.name}</span>
-                        <span className="pick-race">{raceName(o.race)}{o.own ? ' · thine' : ''}{o.group === 'league' && o.tv ? ` · ${gp(o.tv)}` : ''}{format === 'bb11' ? ` · ${o.roster.players.length} players` : ''}</span>
+                        <span className="pick-race">{o.roster.raceName ?? raceName(o.race)}{o.own ? ' · thine' : ''}{o.group === 'league' && o.tv ? ` · ${gp(o.tv)}` : ''}{format === 'bb11' ? ` · ${o.roster.players.length} players` : ''}</span>
                     </button>
                 ))}
             </div>

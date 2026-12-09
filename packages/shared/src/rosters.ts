@@ -30,15 +30,24 @@ export interface Roster {
     cheerleaders?: number; assistantCoaches?: number; fanFactor?: number;
     /** Team value and treasury as the team's own sheet gives them (for the inducement budget). */
     tv?: number; treasury?: number;
+    /** League teams: the team's special rules as its sheet lists them (else the race's). */
+    specialRules?: string[];
+    /** League teams of a race the app has no roster for: its name, and its positions' normal profiles. */
+    raceName?: string;
+    profiles?: Record<string, Profile>;
 }
+/** A position's normal characteristics, skills and cost. */
+export interface Profile { ma: number; st: number; ag: number; pa: number | null; av: number; skills: string[]; cost?: number }
 
 const load = (key: string, j: unknown): Roster => {
-    const t = j as Omit<Roster, 'key' | 'players'> & { homeColour?: RGB; players: (Omit<RosterPlayer, 'sprite'> & { sprite?: SpriteRef })[] };
-    // a player without a sprite gets his position's look (team-mates of the same position take turns)
+    const t = j as Omit<Roster, 'key' | 'players'> & { homeColour?: RGB; players: (Omit<RosterPlayer, 'sprite'> & { sprite?: SpriteRef; look?: string })[] };
+    // a player without a sprite gets his position's look, or the one he borrows ("race/Position");
+    // team-mates of the same position take turns
     const seen: Record<string, number> = {};
-    const players = t.players.map(p => {
+    const players = t.players.map(({ look, ...p }) => {
         if (p.sprite) return p as RosterPlayer;
-        const sprites = position(t.race, p.pos)?.sprites ?? RACES.humans!.positions[1]!.sprites;
+        const [lr, lp] = (look ?? '').split('/');
+        const sprites = position(t.race, p.pos)?.sprites ?? (lr && lp ? position(lr, lp)?.sprites : undefined) ?? RACES.humans!.positions[1]!.sprites;
         const i = (seen[p.pos] = (seen[p.pos] ?? -1) + 1);
         return { ...p, sprite: sprites[i % sprites.length]! };
     });
@@ -70,7 +79,7 @@ export function toTeamDef(r: Roster): TeamDef {
     return {
         name: r.name, rerolls: r.rerolls, apothecary: !!r.apothecary,
         cheerleaders: r.cheerleaders ?? 0, assistantCoaches: r.assistantCoaches ?? 0, fanFactor: r.fanFactor ?? 1,
-        specialRules: [...(RACES[r.race]?.specialRules ?? [])],
+        specialRules: [...(r.specialRules ?? RACES[r.race]?.specialRules ?? [])],
         players: r.players.map(p => ({
             name: p.name, position: p.pos, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa ?? null, av: p.av, skills: p.skills,
         })),
