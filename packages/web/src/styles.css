@@ -553,3 +553,17 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .pcard .stats .down b { color: var(--rubric); }
 .chip.extra { background: rgba(224,172,58,.35); border-color: var(--gold-dark); font-weight: 700; }
 .pcard .line .up { color: #2E6B1F; font-weight: 700; } .pcard .line .down { color: var(--rubric); font-weight: 700; }
+
+/* a player's card at any moment: floating beside the pitch on desktop, a sheet on phones */
+.match-body { position: relative; }
+.peek-float { position: absolute; left: 14px; bottom: 14px; width: 300px; padding: 14px 16px; border-radius: 4px; z-index: 15;
+              box-shadow: 0 8px 24px rgba(0,0,0,.55); }
+.peek-float.right { left: auto; right: 424px; }   /* clear of the 390px side panel */
+.peek-float.hover { pointer-events: none; }
+.peek-x { position: absolute; top: 6px; right: 8px; border: 0; background: none; color: var(--rubric); font-size: 22px; font-weight: 800; line-height: 1; cursor: pointer; }
+.peek-sheet { z-index: 30; }
+.peek-card { width: 100%; padding: 16px 18px calc(16px + env(safe-area-inset-bottom)); border-radius: 4px 4px 0 0; }
+.peek-hint { margin-top: 8px; text-align: center; font-size: 12px; }
+.dg-p.pick { cursor: pointer; }
+.dg-p.pick:hover .dg-name { text-decoration: underline; }
+.setup-card { padding: 8px 0 2px; border-top: 1px dashed rgba(90,60,30,.3); }

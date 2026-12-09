@@ -95,6 +95,8 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const [selId, setSelId] = useState<string | null>(null);
     const [dest, setDest] = useState<string | null>(null);
     const [hover, setHover] = useState<string | null>(null);
+    /** A player whose card is open just to look at him (any moment, either team, on the pitch or in the dugout). */
+    const [peek, setPeek] = useState<string | null>(null);
     const [blitzTarget, setBlitzTarget] = useState<string | null>(null);
     const [wheelFor, setWheelFor] = useState<string | null>(null);
     const [logOpen, setLogOpen] = useState(false);
@@ -287,11 +289,17 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const layer = prelude({
         s, legal, coach: w?.coach ?? null, mine: mineC, desktop, rosters, colours,
         setupSel, setSetupSel, kickTo, setKickTo, hover, act: hs.act, kickoffNews: hs.game?.news ?? null,
+        card: p => <PlayerCard key={p.id} p={p} roster={rosters[p.team]} colour={colours[p.team]} phone={!desktop} />,
     });
 
     const onSquare = (q: Sq, how: 'tap' | 'context' | 'long') => {
+        const who = playerAt(s, q);
+        // A long press shows anyone's card, except one of thine at thy turn, where it opens his wheel.
+        const wheelable = !layer && who && w && mineC(w.coach) && who.team === w.coach && (atTurn || atActivation);
+        if (how === 'long' && who && !wheelable) { setPeek(who.id); return; }
         if (layer) { if (how === 'tap') layer.onTap(q); return; }
-        if (w && !mineC(w.coach)) return;
+        // Not thy move: a tap just looks at the player.
+        if (w && !mineC(w.coach)) { if (who && how === 'tap') setPeek(who.id); return; }
         if (wheelFor) { setWheelFor(null); return; }
         if (pushFrame) {
             const opt = pushFrame.options.find(o => sqEq(o, q));
@@ -557,6 +565,13 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     }
 
     // Always in the score bar: prompts take over the panel, and one must still be able to leave.
+    // The card being looked at: on desktop whoever the pointer is over (unless he's the selected player, whose card the
+    // panel shows), else the one picked with a long press, a tap in the dugouts or a tap during the other side's move.
+    const hoverQ = desktop && hover ? hover.split(',').map(Number) as [number, number] : null;
+    const hoverP = hoverQ ? playerAt(s, { x: hoverQ[0], y: hoverQ[1] }) : undefined;
+    const shownHover = hoverP && !(hoverP.id === selP?.id && !layer) ? hoverP : undefined;
+    const peekP = shownHover ?? (peek ? s.players[peek] : undefined);
+    const peekRight = !!(shownHover?.at && toPx(shownHover.at, orientation, cell).left < size.w / 2);
     const leave = <LeaveLinks hs={hs} over={s.status === 'over'} short={!desktop} />;
     const panel = layer ? layer.panel : (w && !mineC(w.coach) && s.status !== 'over') ? (
         <>
@@ -589,11 +604,25 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                         </Pitch>
                     )}
                 </main>
-                <aside className="panel">{panel}{desktop && <Dugouts s={s} rosters={rosters} colours={colours} className="card" />}{desktop && <Log lines={g.lines} />}</aside>
+                {desktop && peekP && (
+                    <div className={`peek-float parchment ${shownHover ? 'hover' : ''} ${peekRight ? 'right' : ''}`}>
+                        {!shownHover && <button className="peek-x" aria-label="Close" onClick={() => setPeek(null)}>×</button>}
+                        <PlayerCard key={peekP.id} p={peekP} roster={rosters[peekP.team]} colour={colours[peekP.team]} />
+                    </div>
+                )}
+                <aside className="panel">{panel}{desktop && <Dugouts s={s} rosters={rosters} colours={colours} className="card" onPick={setPeek} />}{desktop && <Log lines={g.lines} />}</aside>
             </div>
             {desktop && <div className="keys"><span><kbd>Click</kbd> select / move</span><span><kbd>Right-click</kbd> wheel</span><span><kbd>B</kbd> block <kbd>Z</kbd> blitz</span><span><kbd>Enter</kbd> go</span><span><kbd>Space</kbd> done</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span></div>}
             {logOpen && !desktop && <div className="log-sheet" onClick={() => setLogOpen(false)}><Log lines={g.lines} /></div>}
-            {benchOpen && !desktop && <div className="log-sheet" onClick={() => setBenchOpen(false)}><Dugouts s={s} rosters={rosters} colours={colours} className="sheet" /></div>}
+            {benchOpen && !desktop && <div className="log-sheet" onClick={() => setBenchOpen(false)}><Dugouts s={s} rosters={rosters} colours={colours} className="sheet" onPick={setPeek} /></div>}
+            {peek && !desktop && s.players[peek] && (
+                <div className="log-sheet peek-sheet" onClick={() => setPeek(null)} role="dialog" aria-label={`${s.players[peek]!.name}'s card`}>
+                    <div className="peek-card parchment">
+                        <PlayerCard key={peek} p={s.players[peek]!} roster={rosters[s.players[peek]!.team]} colour={colours[s.players[peek]!.team]} />
+                        <div className="sub peek-hint">Tap anywhere to close.</div>
+                    </div>
+                </div>
+            )}
             <Herald events={g.lastEvents} salt={g.lines.length} />
             {s.status === 'over' && <GameOver s={s} onNew={hs.quit} online={!!hs.online} />}
         </div>
@@ -641,7 +670,7 @@ function PlayerCard({ p, roster, colour, compact, acting, phone }: { p: Player; 
     const [open, setOpen] = useState(false);
     const r = rosterPlayer(roster, p);
     const url = r ? spriteUrl(r.sprite, colour) : undefined;
-    const st = p.state === 'standing' ? null : p.state === 'prone' ? 'Prone' : p.state === 'stunned' ? 'Stunned' : p.state.toUpperCase();
+    const st = ({ standing: null, prone: 'Prone', stunned: 'Stunned', reserve: 'In reserve', ko: 'KO', cas: 'Injured', sentOff: 'Sent off' } as const)[p.state];
     // what sets him apart from a fresh player of his position: ▲ improved, ▼ injured, skills he has on top
     const c = changes(roster.race, p.position, p);
     const tone = (k: StatKey) => (c.trend[k] > 0 ? 'up' : c.trend[k] < 0 ? 'down' : undefined);
@@ -929,7 +958,11 @@ const BOXES: { key: string; label: string; has: (p: Player) => boolean }[] = [
     { key: 'off', label: 'Sent off', has: p => p.state === 'sentOff' },
 ];
 
-function Dugouts({ s, rosters, colours, className }: { s: MatchState; rosters: Record<Coach, Roster>; colours: Record<Coach, [number, number, number]>; className: string }) {
+function Dugouts({ s, rosters, colours, className, onPick }: {
+    s: MatchState; rosters: Record<Coach, Roster>; colours: Record<Coach, [number, number, number]>; className: string;
+    /** Open a player's card. */
+    onPick?: (id: string) => void;
+}) {
     return (
         <div className={`dugouts ${className}`} onClick={e => e.stopPropagation()}>
             <div className="log-h">The Dugouts</div>
@@ -950,7 +983,10 @@ function Dugouts({ s, rosters, colours, className }: { s: MatchState; rosters: R
                                         const url = r ? spriteUrl(r.sprite, colours[c]) : undefined;
                                         const cas = p.casualty ? CAS_SHORT[p.casualty] : null;
                                         return (
-                                            <span className="dg-p" key={p.id} title={`${p.name} · ${p.position}${cas ? ` · ${cas[1]}` : ''}`}>
+                                            <span className={`dg-p${onPick ? ' pick' : ''}`} key={p.id} title={`${p.name} · ${p.position}${cas ? ` · ${cas[1]}` : ''}`}
+                                                  role={onPick ? 'button' : undefined} tabIndex={onPick ? 0 : undefined}
+                                                  onClick={onPick ? () => onPick(p.id) : undefined}
+                                                  onKeyDown={onPick ? e => { if (e.key === 'Enter') onPick(p.id); } : undefined}>
                                                 {url && <img className="px" src={url} alt="" />}
                                                 <span className="dg-name">{p.name}</span>
                                                 {cas && <span className={`dg-cas ${p.casualty}`}>{cas[0]}</span>}

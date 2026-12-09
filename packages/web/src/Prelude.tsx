@@ -30,6 +30,8 @@ export interface PreludeArgs {
     hover: string | null;
     act: (a: Action) => void;
     kickoffNews: string | null;
+    /** The player card (stats, skills, what has changed), for whoever is picked during set-up. */
+    card: (p: Player) => ReactNode;
 }
 
 export interface PreludeLayer {
@@ -160,6 +162,7 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
                         <div className="row spread"><div className="h">{teamName(s, c)} · {title}</div>
                             {f.mode === 'setup' && <button className="btn sec small" onClick={() => { a.act({ t: 'setupAuto' }); a.setSetupSel(null); }}>{s.kicker === f.coach ? 'Kicking formation' : 'Receiving formation'}</button>}</div>
                         <div className="sub">{hint}</div>
+                        {sel && <div className="setup-card">{a.card(sel)}</div>}
                         {!oneStep && (
                             <Bench empty={bench.length === 0}>{bench.map(p => (
                                 <Chip key={p.id} p={p} roster={a.rosters[c]} colour={a.colours[c]} on={a.setupSel === p.id}
