@@ -299,7 +299,8 @@ const Sky = memo(function Sky({ weather }: { weather: Weather | null }) {
     if (!kind) return null;
     return (
         <div className={`sky ${kind}`} aria-hidden="true">
-            {(kind === 'blizzard' || kind === 'rain') && <><i className="far" /><i className="near" /></>}
+            {kind === 'blizzard' && <i className="far" />}
+            {(kind === 'blizzard' || kind === 'rain') && <i className="near" />}
         </div>
     );
 });

@@ -647,11 +647,9 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .sky.blizzard .near { background: url(/assets/pitch/snow-near.webp) 0 0 / 256px 256px; opacity: .6; animation: wx-snow-near 7s linear infinite; }
 @keyframes wx-snow-far { to { transform: translate3d(192px, 384px, 0); } }
 @keyframes wx-snow-near { to { transform: translate3d(256px, 512px, 0); } }
-.sky.rain { background: linear-gradient(rgba(40,52,64,.16), rgba(40,52,64,.10)); }
-.sky.rain .far { background: url(/assets/pitch/rain.webp) 0 0 / 160px 160px; opacity: .22; animation: wx-rain-far .7s linear infinite; }
-.sky.rain .near { background: url(/assets/pitch/rain.webp) 0 0 / 256px 256px; opacity: .38; animation: wx-rain-near .45s linear infinite; }
-@keyframes wx-rain-far { to { transform: translate3d(0, 320px, 0); } }
-@keyframes wx-rain-near { to { transform: translate3d(0, 512px, 0); } }
+.sky.rain { background: linear-gradient(rgba(40,52,64,.10), rgba(40,52,64,.06)); }
+.sky.rain .near { background: url(/assets/pitch/rain.webp) 0 0 / 384px 384px; opacity: .16; animation: wx-rain .8s linear infinite; }
+@keyframes wx-rain { to { transform: translate3d(0, 384px, 0); } }
 .sky.heat { background: radial-gradient(ellipse at center, transparent 45%, rgba(255,150,50,.14) 100%); animation: wx-pulse 5s ease-in-out infinite alternate; }
 .sky.sunny { background: radial-gradient(circle at 0 0, rgba(255,248,215,.38), transparent 60%); animation: wx-pulse 7s ease-in-out infinite alternate; }
 @keyframes wx-pulse { from { opacity: .65; } to { opacity: 1; } }
