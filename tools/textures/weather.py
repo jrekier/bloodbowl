@@ -1,6 +1,6 @@
 """Bake the weather overlays: one RGBA layer per weather and pitch, laid over the turf
-(portrait; the app turns it for the landscape pitch), plus the tiles the falling snow
-and rain are drawn with. Run: python3 tools/textures/weather.py
+(portrait; the app turns it for the landscape pitch). The falling snow and rain are
+drawn live (packages/web/src/Sky.tsx). Run: python3 tools/textures/weather.py
 Writes into packages/web/public/assets/pitch/. Deterministic (fixed seeds).
 
 The overlays follow the turf's own wear (gen.py), so the ice sets on the mud of the
@@ -173,38 +173,6 @@ def sunny(F, seed):
     return rgba(rgb, a)
 
 
-# ── what falls from the sky: seamless tiles, scrolled in the app ─────────────
-
-T = 256
-
-
-def snow_tile(seed, n, r0, r1, blur):
-    rng = np.random.default_rng(seed)
-    a = np.zeros((T, T), np.float32)
-    yy, xx = np.mgrid[0:T, 0:T].astype(np.float32)
-    for _ in range(n):
-        cx, cy, r = rng.uniform(0, T), rng.uniform(0, T), rng.uniform(r0, r1)
-        for ox in (-T, 0, T):
-            for oy in (-T, 0, T):
-                a = np.maximum(a, np.clip(r - np.hypot(xx - cx - ox, yy - cy - oy), 0, 1) * rng.uniform(0.6, 1.0))
-    a = ndimage.gaussian_filter(a, blur, mode='wrap')
-    a = a / max(a.max(), 1e-6)
-    return rgba(np.full((T, T, 3), 250, np.float32), a * 0.95)
-
-
-def rain_tile(seed, n):
-    rng = np.random.default_rng(seed)
-    a = np.zeros((T, T), np.float32)
-    for _ in range(n):
-        cx, cy, L = rng.uniform(0, T), rng.uniform(0, T), rng.uniform(14, 34)
-        for t in np.linspace(0, 1, int(L * 2)):
-            x, y = (cx - 0.18 * L * t) % T, (cy + L * t) % T                       # falling, slightly slanted
-            a[int(y), int(x)] = max(a[int(y), int(x)], 0.35 + 0.65 * t)
-    a = ndimage.gaussian_filter(a, 0.6, mode='wrap')
-    a = np.clip(a / a.max() * 1.4, 0, 1)
-    return rgba(np.full((T, T, 3), 214, np.float32) + np.array([0, 6, 16], np.float32), a * 0.55)
-
-
 def main():
     import sys
     os.makedirs(OUT, exist_ok=True)
@@ -212,11 +180,8 @@ def main():
         F = fields(**P)
         for name, fn in (('blizzard', blizzard), ('heat', heat), ('rain', rain), ('sunny', sunny)):
             fn(F, 900).save(os.path.join(OUT, f'wx-{name}{P["suffix"]}.webp'), quality=82, method=6)
-    snow_tile(1, 26, 1.2, 2.4, 0.7).save(os.path.join(OUT, 'snow-near.webp'), quality=88)
-    snow_tile(2, 70, 0.6, 1.3, 0.5).save(os.path.join(OUT, 'snow-far.webp'), quality=88)
-    rain_tile(3, 60).save(os.path.join(OUT, 'rain.webp'), quality=88)
     for f in sorted(os.listdir(OUT)):
-        if f.startswith(('wx-', 'snow', 'rain')):
+        if f.startswith('wx-'):
             print(f, os.path.getsize(os.path.join(OUT, f)) // 1024, 'KB')
 
 

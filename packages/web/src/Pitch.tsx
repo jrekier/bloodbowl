@@ -6,6 +6,7 @@ import { onPitch, rulesOf, type Coach, type HasRules, type KickFrame, type Match
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { LIFT, registerPitch, useDrag } from './drag';
 import { hash, type Scar } from './decor';
+import { Sky } from './Sky';
 import { spriteUrl, useSpritesReady } from './sprites';
 import { css, rosterPlayer, type RGB, type Roster } from './kits';
 import { changes, skillAbbr, skillCategory } from '@bb/shared';
@@ -289,20 +290,20 @@ export function Pitch(p: Props) {
                 return <span key={i} className={`badge ${b.tone}${cell < 32 ? ' tiny' : ''}`} style={{ left: left + cell * 0.5, top: top - (cell < 32 ? 5 : 7) }}>{b.text}</span>;
             })}
 
-            <Sky weather={p.weather ?? state.weather} />
+            <WeatherLayer weather={p.weather ?? state.weather} cell={cell} />
             {p.children}
         </div>
     );
 }
 
-/** What falls on the players: snow in a blizzard, rain in a downpour; a shimmer in the heat, a glare in the sun. */
-const Sky = memo(function Sky({ weather }: { weather: Weather | null }) {
+/** Over the players: snow or rain falling toward the pitch (Sky.tsx); a shimmer in the heat, a glare in the sun. */
+const WeatherLayer = memo(function WeatherLayer({ weather, cell }: { weather: Weather | null; cell: number }) {
     const kind = weather && WX[weather];
     if (!kind) return null;
     return (
         <div className={`sky ${kind}`} aria-hidden="true">
-            {kind === 'blizzard' && <i className="far" />}
-            {(kind === 'blizzard' || kind === 'rain') && <i className="near" />}
+            {kind === 'blizzard' && <Sky kind="snow" cell={cell} />}
+            {kind === 'rain' && <Sky kind="rain" cell={cell} />}
         </div>
     );
 });
