@@ -51,9 +51,11 @@ const better = (a: Node, b: Node | undefined) => {
  * Works for a player who has not been activated yet (a prone player pays 3 MA
  * to stand) as well as one already moving.
  */
-export function moveOptions(state: MatchState, playerId: string): Record<string, MoveOption> {
+export function moveOptions(state: MatchState, playerId: string, opts: { secure?: boolean } = {}): Record<string, MoveOption> {
     const p = state.players[playerId];
     if (!p || !p.at || (p.state !== 'standing' && p.state !== 'prone')) return {};
+    // Secure the Ball (declared, or being planned): the pick-up is a flat 2+ with no Sure Hands, and he stops there
+    const secure = opts.secure ?? state.stack.some(f => f.kind === 'activation' && f.playerId === playerId && f.as === 'secure');
     const enemy = other(p.team);
     const used = p.state === 'prone' ? standCost(p) : p.moveUsed;
     const allowance = p.ma + maxRush(p) - used;
@@ -78,6 +80,7 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
     for (let k = 1; k <= allowance; k++) {
         const next = new Map<string, Node>();
         for (const node of layer.values()) {
+            if (secure && node.carrying) continue;                 // the ball secured: his activation is over
             const fromMarkers = markersAt(node.at);
             const tackled = fromMarkers.some(e => has(e, 'Tackle'));
             for (const to of neighbours(state, node.at)) {
@@ -108,7 +111,8 @@ export function moveOptions(state: MatchState, playerId: string): Record<string,
                 }
                 let carrying = node.carrying;
                 if (!carrying && loose && sqEq(loose, to) && !has(p, 'No Ball')) {
-                    add('pickup', p.ag, (0 - markersAt(to).length), 'Sure Hands');
+                    if (secure) add('pickup', 2, 0, null);
+                    else add('pickup', p.ag, (0 - markersAt(to).length), 'Sure Hands');
                     carrying = true;
                 }
                 const prob = rolls.reduce((acc, r) => acc * r.p, node.prob);

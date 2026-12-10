@@ -7,7 +7,7 @@
 // reference, so the whole stack serialises as JSON.
 
 import {
-    rulesOf, DIRS, adjacent, assists, dodgeMod, endZoneRow, has, hasRule, isStanding, kickTargetOk, markers, maxRush,
+    rulesOf, DIRS, adjacent, assists, canSecureTheBall, dodgeMod, endZoneRow, has, hasRule, isStanding, kickTargetOk, markers, maxRush,
     neighbours, onPitch, playerAt, sqEq,
 } from './board.js';
 import { roll, type Ctx } from './rng.js';
@@ -118,7 +118,7 @@ function cleanUpTeam(s: MatchState, coach: Coach) {
         delete p.shadowed;
     }
     s.turnover = false;
-    s.used = { blitz: false, pass: false, handoff: false, foul: false, ttm: false };
+    s.used = { blitz: false, pass: false, handoff: false, foul: false, ttm: false, secure: false };
 }
 
 function endTurn(s: MatchState, ctx: Ctx, f: TurnFrame) {
@@ -127,7 +127,7 @@ function endTurn(s: MatchState, ctx: Ctx, f: TurnFrame) {
     if (f.charge !== undefined) {               // kick-off Charge!: not a real turn
         for (const p of Object.values(s.players)) if (p.team === coach) { p.acted = false; p.moveUsed = 0; p.usedThisTurn = []; }
         s.turnover = false;
-        s.used = { blitz: false, pass: false, handoff: false, foul: false, ttm: false };
+        s.used = { blitz: false, pass: false, handoff: false, foul: false, ttm: false, secure: false };
         return;
     }
     ctx.events.push({ e: 'turnEnd', coach, turnover: s.turnover });
@@ -185,6 +185,8 @@ const Turn: Proc<TurnFrame> = {
             if (!s.used.ttm && p.state === 'standing' && has(p, 'Throw Team-Mate')
                 && Object.values(s.players).some(m => m.team === f.coach && m.id !== p.id && isStanding(m) && has(m, 'Right Stuff')))
                 actions.push({ t: 'activate', player: p.id, as: 'ttm' });
+            if (canSecureTheBall(s, p))
+                actions.push({ t: 'activate', player: p.id, as: 'secure' });
         }
         actions.push({ t: 'endTurn' });
         return { coach: f.coach, actions };
@@ -299,6 +301,7 @@ const Activation: Proc<ActivationFrame> = {
             return 'go';
         }
         if (p.state !== 'standing' || (f.as === 'block' && f.blockDone) || f.done) { popFrame(s, f); return 'go'; }
+        if (f.as === 'secure' && s.ball.carrier === p.id) { popFrame(s, f); return 'go'; }   // secured: his activation ends
         return 'await';
     },
     legal(s, f) {
@@ -374,7 +377,12 @@ const Activation: Proc<ActivationFrame> = {
             pushFrame(s, { kind: 'knockDown', playerId: m.id, byId: p.id, phase: 'start', quiet: true });
             return;
         }
-        if (a.t === 'endActivation') { popFrame(s, f); return; }
+        if (a.t === 'endActivation') {
+            popFrame(s, f);
+            // Secure the Ball: the move must finish on the ball
+            if (f.as === 'secure' && s.ball.carrier !== p.id) turnover(s, ctx, 'did not reach the ball to secure it');
+            return;
+        }
         if (a.t === 'step') {
             pushFrame(s, { kind: 'step', playerId: p.id, from: { ...p.at! }, to: a.to, phase: 'start', needDodge: false });
             return;
@@ -524,6 +532,14 @@ const Step: Proc<StepFrame> = {
                         return 'go';
                     }
                     f.phase = 'pickup';
+                    const act = s.stack.find((x): x is ActivationFrame => x.kind === 'activation' && x.playerId === p.id);
+                    if (act?.as === 'secure') {
+                        // Secure the Ball: a 2+ whatever his Agility or the markers; Sure Hands may not re-roll it, Pro or a team re-roll may
+                        const r = newRoll('pickup', p, 2, 0, true);
+                        r.secure = true;
+                        pushFrame(s, r);
+                        return 'go';
+                    }
                     pushFrame(s, newRoll('pickup', p, p.ag, (0 - markers(s, f.to, enemy).length)));
                     return 'go';
                 }
@@ -596,6 +612,7 @@ const Roll: Proc<RollFrame> = {
             e: 'roll', test: f.test, player: p.id, die: d, target: f.target, mod: f.mod, ok,
             ...(f.rerollSource ? { reroll: f.rerollSource } : {}),
             ...(f.trait ? { trait: f.trait } : {}),
+            ...(f.secure ? { secure: true as const } : {}),
         });
         if (ok && f.test === 'dodge' && !f.dived && d !== 6 && f.divers?.length && !success(d, f.target, f.mod - 2)) {
             (f as { phase: string }).phase = 'diving';

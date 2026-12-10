@@ -181,7 +181,7 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
                             home: { ...(h.def ?? toTeamDef(h.roster)), bribes: nBribes.home },
                             away: { ...(a.def ?? toTeamDef(a.roster)), name: awayName, bribes: nBribes.away },
                         }, vs === 'computer' ? 'away' : null, format)}>Kick off</button>
-                    {format === 'bb11' && [h, a].some(o => o.roster.players.length < 11) && <p className="fine">A team with fewer than 11 players fields all it has.</p>}
+                    {format === 'bb11' && [h, a].some(o => o.roster.players.length < 11) && <p className="fine">A team with fewer than 11 players is made up with free journeymen (Loner 4+).</p>}
                     {!me && <p className="fine">Sign in to play friends online, from the lobby. <a {...link('/')}>Sign in</a></p>}
                 </div>
             </Page>

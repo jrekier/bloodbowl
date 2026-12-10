@@ -19,7 +19,7 @@ export interface LogLine {
 }
 
 export const ACT_LABEL: Record<ActivationKind, string> = {
-    move: 'Move', block: 'Block', blitz: 'Blitz', pass: 'Pass', handoff: 'Hand-off', foul: 'Foul', ttm: 'Throw team-mate',
+    move: 'Move', block: 'Block', blitz: 'Blitz', pass: 'Pass', handoff: 'Hand-off', foul: 'Foul', ttm: 'Throw team-mate', secure: 'Secure the ball',
 };
 
 const FACE: Record<BlockFace, string> = {
@@ -50,7 +50,7 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
         case 'standUp': return { text: `${n(ev.player)} stands up.` };
         case 'move': return null;
         case 'roll': return {
-            text: `${ev.trait ?? TEST[ev.test]} ${needed(ev.target, ev.mod)}: rolled ${ev.die}${ev.reroll ? ` (${ev.reroll === 'team' ? 'team reroll' : ev.reroll})` : ''} — ${ev.ok ? 'made it' : 'failed'}.`,
+            text: `${ev.trait ?? (ev.secure ? 'Secure the ball' : TEST[ev.test])} ${needed(ev.target, ev.mod)}: rolled ${ev.die}${ev.reroll ? ` (${ev.reroll === 'team' ? 'team reroll' : ev.reroll})` : ''} — ${ev.ok ? 'made it' : 'failed'}.`,
             kind: ev.ok ? undefined : 'bad',
         };
         case 'blockDice': {

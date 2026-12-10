@@ -335,15 +335,22 @@ export class Bot {
             if (free) return go(free.att, 'block', { kind: 'block', target: free.def });
         }
 
-        // 3. a loose ball: the surest pair of hands goes for it
+        // 3. a loose ball: the surest pair of hands goes for it. Secure the Ball (a flat 2+, but he stops on the ball)
+        //    when it is clearly surer than a plain pick-up; a plain one keeps him free to run on with it.
         if (!carrier && s.ball.at) {
-            let best: { id: string; p: number } | null = null;
+            let best: { id: string; p: number; as: 'move' | 'secure' } | null = null;
             for (const p of ready) {
-                if (!can(p.id, 'move')) continue;
-                const o = this.opts(s, p.id)[sqKey(s.ball.at)];
-                if (o && (!best || o.pReroll > best.p)) best = { id: p.id, p: o.pReroll };
+                const options: ['move' | 'secure', MoveOption | undefined][] = [
+                    ['move', can(p.id, 'move') ? this.opts(s, p.id)[sqKey(s.ball.at)] : undefined],
+                    ['secure', can(p.id, 'secure') ? moveOptions(s, p.id, { secure: true })[sqKey(s.ball.at)] : undefined],
+                ];
+                for (const [as, o] of options) {
+                    const pr = o ? o.pReroll - (as === 'secure' ? 0.05 : 0) : -1;
+                    if (o && (!best || pr > best.p)) best = { id: p.id, p: pr, as };
+                }
             }
-            if (best && best.p >= this.st.pickupMin) return go(best.id, 'move', { kind: 'move', to: s.ball.at, why: 'pickup' });
+            if (best && best.p >= this.st.pickupMin)
+                return go(best.id, best.as, { kind: 'move', to: s.ball.at, why: best.as === 'secure' ? 'secure' : 'pickup' });
         }
 
         // 4. blitz: their carrier above all

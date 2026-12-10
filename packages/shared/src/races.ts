@@ -39,7 +39,7 @@ export const SKILLS_IN_PLAY = new Set([
     'Sneaky Git', 'Lone Fouler',
     'Guard', 'Defensive', 'Claws', 'Iron Hard Skin', 'Side Step', 'Titchy', 'Horns', 'Cannoneer', 'Unchannelled Fury',
     'Foul Appearance', 'Arm Bar', 'Jump Up', 'Eye Gouge', 'Multiple Block', 'Diving Catch', 'Shadowing',
-    // nothing to do in a match: Unsteady forbids Secure the Ball (not in the game); Insignificant is a drafting limit
+    // Unsteady: may not Secure the Ball. Insignificant is a drafting limit, nothing to do in a match.
     'Unsteady', 'Insignificant',
 ]);
 

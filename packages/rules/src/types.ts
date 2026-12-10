@@ -59,10 +59,10 @@ export interface Ball { at: Sq | null; carrier: string | null }
 // dodge → reroll offer…). Each frame is a small serialisable record; the
 // engine in procedures.ts advances the top frame until one needs a coach.
 
-export type ActivationKind = 'move' | 'block' | 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm';
+export type ActivationKind = 'move' | 'block' | 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'secure';
 export type Weather = 'Sweltering Heat' | 'Very Sunny' | 'Perfect Conditions' | 'Pouring Rain' | 'Blizzard';
 /** Actions a team may declare only once per turn. */
-export type OncePerTurn = 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm';
+export type OncePerTurn = 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'secure';
 
 export interface TurnFrame {
     kind: 'turn'; coach: Coach; ended: boolean;
@@ -101,6 +101,7 @@ export interface RollFrame {
     dived?: boolean;
     breakTackle?: boolean;               // Break Tackle bonus already folded in
     trait?: 'Bone Head' | 'Really Stupid' | 'Animal Savagery' | 'Unchannelled Fury' | 'Loner';
+    secure?: boolean;                    // pickup: the Secure the Ball roll (2+, no Sure Hands)
 }
 export type BlockFace = 'ATT_DOWN' | 'BOTH_DOWN' | 'PUSH' | 'STUMBLE' | 'POW';
 export interface BlockFrame {
@@ -291,7 +292,7 @@ export type GameEvent =
     | { e: 'cancelActivation'; player: string; as: ActivationKind }
     | { e: 'standUp'; player: string }
     | { e: 'move'; player: string; from: Sq; to: Sq }
-    | { e: 'roll'; test: RollTest; player: string; die: number; target: number; mod: number; ok: boolean; reroll?: 'team' | string; trait?: string }
+    | { e: 'roll'; test: RollTest; player: string; die: number; target: number; mod: number; ok: boolean; reroll?: 'team' | string; trait?: string; secure?: true }
     | { e: 'blockDice'; att: string; def: string; dice: BlockFace[]; chooser: Coach }
     | { e: 'blockChoice'; face: BlockFace }
     | { e: 'push'; player: string; from: Sq; to: Sq | null }

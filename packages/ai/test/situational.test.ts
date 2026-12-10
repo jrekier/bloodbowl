@@ -242,3 +242,24 @@ describe('No Ball', () => {
         expect(s.ball.carrier).toBe('h3');
     });
 });
+
+describe('Secure the Ball', () => {
+    /** Sevens; home's lineman h1 two squares from a loose ball, their only player far away. */
+    const loose = (ag: number) => {
+        const { state } = newMatch(setup('secure', m => { m.ruleset = 'bb7'; }), [1], { quickStart: true });
+        for (const p of Object.values(state.players)) { p.at = null; p.state = 'reserve'; }
+        Object.assign(state.players.h1!, { at: { x: 5, y: 12 }, state: 'standing', ag, skills: [] });
+        Object.assign(state.players.a1!, { at: { x: 1, y: 3 }, state: 'standing' });
+        state.ball = { at: { x: 5, y: 10 }, carrier: null };
+        return state;
+    };
+    const first = (s: MatchState) => new Bot('home', 1).decide(s);
+
+    it('a clumsy player with nobody near the ball secures it rather than scrabbling for it', () => {
+        expect(first(loose(5))).toEqual({ t: 'activate', player: 'h1', as: 'secure' });
+    });
+
+    it('a sure-handed one just picks it up and keeps going', () => {
+        expect(first(loose(2))).toMatchObject({ t: 'activate', player: 'h1', as: 'move' });
+    });
+});

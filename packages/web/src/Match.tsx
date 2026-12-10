@@ -264,6 +264,13 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     /** The action just declared can still be taken back (nothing has happened in it yet). */
     const canCancel = legal.some(a => a.t === 'cancelActivation');
 
+    /** Secure the Ball: declare it and walk the safest route onto the ball (he stops there; the 2+ roll ends his activation). */
+    const secureActions = useCallback((a: Action & { t: 'activate' }): Action[] => {
+        const ball = s.ball.at;
+        const o = ball ? moveOptions(s, a.player, { secure: true })[`${ball.x},${ball.y}`] : undefined;
+        return [a, ...(o ? o.path.map(to => ({ t: 'step', to }) as Action) : [])];
+    }, [s]);
+
     // ── wheel ────────────────────────────────────────────────────────────
     const wheelItems = useCallback((pid: string): WheelItem[] => {
         const items: WheelItem[] = [];
@@ -277,6 +284,10 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 if (a.as === 'foul') items.push({ key: 'foul', label: 'Foul', accent: '#D2281E', fill: '#2E1512', icon: ICONS.foul, shortcut: desktop ? 'F' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
                 if (a.as === 'handoff') items.push({ key: 'handoff', label: 'Hand-off', accent: '#E0AC3A', icon: ICONS.handoff, shortcut: desktop ? 'H' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
                 if (a.as === 'pass') items.push({ key: 'pass', label: 'Pass', accent: '#E0AC3A', icon: ICONS.pass, shortcut: desktop ? 'P' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
+                if (a.as === 'secure') items.push({
+                    key: 'secure', label: 'Secure|the ball', accent: '#E0AC3A', icon: ICONS.secure, shortcut: desktop ? 'G' : undefined,
+                    onPick: () => { setWheelFor(null); clearPlan(); hs.run(secureActions(a)); },
+                });
                 if (a.as === 'ttm') items.push({ key: 'ttm', label: 'Throw|team-mate', accent: '#B9D46A', fill: '#1F2614', icon: ICONS.ttm, shortcut: desktop ? 'T' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
             }
         } else if (atActivation && activation?.playerId === pid) {
@@ -284,7 +295,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             items.push({ key: 'stop', label: 'End action', accent: '#CDB27C', icon: ICONS.stop, onPick: () => { setWheelFor(null); clearPlan(); hs.act({ t: 'endActivation' }); } });
         }
         return items;
-    }, [s, atTurn, atActivation, activation, legal, desktop, hs, clearPlan, canCancel]);
+    }, [s, atTurn, atActivation, activation, legal, desktop, hs, clearPlan, canCancel, secureActions]);
 
     const openWheel = (pid: string) => { if (wheelItems(pid).length) { setSelId(pid); setWheelFor(pid); clearPlan(); } };
 
@@ -401,7 +412,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             if (choose && /^[1-3]$/.test(k)) { const i = Number(k) - 1; if (legal.some(a => a.t === 'chooseDie' && a.i === i)) hs.act({ t: 'chooseDie', i }); return; }
             if (k === 'r' && legal.some(a => a.t === 'reroll' && a.use)) { hs.act({ t: 'reroll', use: true }); return; }
             if (k === 'a' && legal.some(a => a.t === 'reroll' && !a.use)) { hs.act({ t: 'reroll', use: false }); return; }
-            const KEYS: Record<string, string> = { b: 'block', z: 'blitz', p: 'pass', h: 'handoff', f: 'foul', t: 'ttm' };
+            const KEYS: Record<string, string> = { b: 'block', z: 'blitz', p: 'pass', h: 'handoff', f: 'foul', t: 'ttm', g: 'secure' };
             if (k === 's' && sel && atTurn && s.players[sel]?.state === 'prone') {
                 const a = activations.find(x => x.as === 'move');
                 if (a) { clearPlan(); hs.run([a, { t: 'endActivation' }]); }
@@ -409,12 +420,13 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             }
             if (KEYS[k] && sel && atTurn) {
                 const a = activations.find(x => x.as === KEYS[k]);
-                if (a) hs.act(a);
+                if (a?.as === 'secure') { clearPlan(); hs.run(secureActions(a)); }
+                else if (a) hs.act(a);
             }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [s, plan, go, clearPlan, atTurn, atActivation, endTurn, top, legal, hs, sel, activations, aimAction, throwNow, wheelFor, throwTo, w, mineC, canCancel]);
+    }, [s, plan, go, clearPlan, atTurn, atActivation, endTurn, top, legal, hs, sel, activations, aimAction, throwNow, wheelFor, throwTo, w, mineC, canCancel, secureActions]);
 
     // ── layers for the pitch ──────────────────────────────────────────────
     const overlays: Overlay[] = [];
@@ -590,6 +602,8 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             extra = <div className="sub">{s.ball.carrier === selP.id ? 'Hand-off: tap any team-mate — if he isn\'t adjacent yet, you\'ll see the route first. Or tap a square to move him.' : 'Hand-off: go and pick the ball up first, then hand it off.'}</div>;
         } else if (activation.as === 'foul') {
             extra = <div className="sub">Foul: tap a player on the ground — if he isn't adjacent yet, you'll see the route first.</div>;
+        } else if (activation.as === 'secure') {
+            extra = <div className="sub">Secure the ball: move onto the ball and pick it up on a 2+ (no Sure Hands; Pro or a team re-roll may). His action ends there. Ending it anywhere else is a turnover.</div>;
         }
     }
 
@@ -958,7 +972,7 @@ function PanelContent(props: {
             <>
                 <div className="card">
                     {playerCard}
-                    {acting && <div className="row spread"><span className="sub">{({ blitz: activation!.blockDone ? 'Blitzing — block done, keep moving' : 'Blitzing — tap any opponent to run in and block', block: 'Blocking — tap an adjacent opponent', move: 'Moving', pass: 'Passing', handoff: 'Handing off', foul: 'Fouling', ttm: 'Throwing a team-mate' } as Record<string, string>)[activation!.as]}</span>
+                    {acting && <div className="row spread"><span className="sub">{({ blitz: activation!.blockDone ? 'Blitzing — block done, keep moving' : 'Blitzing — tap any opponent to run in and block', block: 'Blocking — tap an adjacent opponent', move: 'Moving', pass: 'Passing', handoff: 'Handing off', foul: 'Fouling', ttm: 'Throwing a team-mate', secure: 'Securing the ball — onto the ball, 2+ to pick it up' } as Record<string, string>)[activation!.as]}</span>
                         <span className="btns-inline">
                             {legal.some(a => a.t === 'cancelActivation') && <button className="btn sec small" title="He hasn't done anything yet: take the action back" onClick={() => onAct({ t: 'cancelActivation' })}>Cancel{desktop && <kbd>Esc</kbd>}</button>}
                             <button className="btn sec small" onClick={() => onAct({ t: 'endActivation' })}>End action</button>
