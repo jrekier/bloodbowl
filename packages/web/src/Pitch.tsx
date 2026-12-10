@@ -2,7 +2,7 @@
 // Orientation 'v' (phone): home attacks up, row 0 at the top.
 // Orientation 'h' (desktop): the same pitch turned sideways, row 0 on the left.
 
-import { onPitch, rulesOf, type Coach, type HasRules, type KickFrame, type MatchState, type Sq } from '@bb/rules';
+import { onPitch, rulesOf, type Coach, type HasRules, type KickFrame, type MatchState, type Sq, type Weather } from '@bb/rules';
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { LIFT, registerPitch, useDrag } from './drag';
 import { hash, type Scar } from './decor';
@@ -71,7 +71,10 @@ const OVERLAY_STYLE: Record<Overlay['kind'], React.CSSProperties> = {
 
 const ASSET = '/assets/pitch/';
 
-const Turf = memo(function Turf({ cell, o, home, away, W, H, classic }: { cell: number; o: Orientation; home: string; away: string; W: number; H: number; classic: boolean }) {
+/** The weather's mark on the turf (tools/textures/weather.py): snow and ice, scorched grass, puddles, the glare of the sun. */
+const WX: Partial<Record<Weather, string>> = { Blizzard: 'blizzard', 'Sweltering Heat': 'heat', 'Pouring Rain': 'rain', 'Very Sunny': 'sunny' };
+
+const Turf = memo(function Turf({ cell, o, home, away, W, H, classic, weather }: { cell: number; o: Orientation; home: string; away: string; W: number; H: number; classic: boolean; weather: Weather | null }) {
     const w = W * cell, h = H * cell;
     const vw = o === 'h' ? h : w, vh = o === 'h' ? w : h;
     const grid: string[] = [];
@@ -80,6 +83,11 @@ const Turf = memo(function Turf({ cell, o, home, away, W, H, classic }: { cell: 
     return (
         <>
             <img className="turf" src={`${ASSET}turf-${o}${classic ? '-11' : ''}.webp`} width={vw} height={vh} alt="" draggable={false} />
+            {weather && WX[weather] && (
+                // baked portrait: turned onto its side like the end zones below for the landscape pitch
+                <img className="turf wx" src={`${ASSET}wx-${WX[weather]}${classic ? '-11' : ''}.webp`} alt="" draggable={false}
+                     style={{ width: w, height: h, right: 'auto', bottom: 'auto', transformOrigin: '0 0', transform: o === 'h' ? 'matrix(0,1,1,0,0,0)' : undefined }} />
+            )}
             <svg className="turf" width={vw} height={vh} viewBox={`0 0 ${vw} ${vh}`} aria-hidden="true">
                 <g transform={o === 'h' ? 'matrix(0 1 1 0 0 0)' : undefined}>
                     <rect y={0} width={w} height={cell} fill={away} style={{ mixBlendMode: 'color' }} opacity={0.6} />
@@ -194,7 +202,7 @@ export function Pitch(p: Props) {
             }}
             onContextMenu={e => { e.preventDefault(); const q = sqAt(e); if (q) p.onSquare(q, 'context'); }}
         >
-            <Turf cell={cell} o={o} home={css(p.colours.home)} away={css(p.colours.away)} W={rulesOf(state).cols} H={rulesOf(state).rows} classic={rulesOf(state).id === 'bb11'} />
+            <Turf cell={cell} o={o} home={css(p.colours.home)} away={css(p.colours.away)} W={rulesOf(state).cols} H={rulesOf(state).rows} classic={rulesOf(state).id === 'bb11'} weather={state.weather} />
             {p.scars && p.scars.length > 0 && <ScarLayer scars={p.scars} cell={cell} o={o} />}
 
             {p.overlays.map((ov, i) => {
@@ -279,7 +287,19 @@ export function Pitch(p: Props) {
                 return <span key={i} className={`badge ${b.tone}${cell < 32 ? ' tiny' : ''}`} style={{ left: left + cell * 0.5, top: top - (cell < 32 ? 5 : 7) }}>{b.text}</span>;
             })}
 
+            <Sky weather={state.weather} />
             {p.children}
         </div>
     );
 }
+
+/** What falls on the players: snow in a blizzard, rain in a downpour; a shimmer in the heat, a glare in the sun. */
+const Sky = memo(function Sky({ weather }: { weather: Weather | null }) {
+    const kind = weather && WX[weather];
+    if (!kind) return null;
+    return (
+        <div className={`sky ${kind}`} aria-hidden="true">
+            {(kind === 'blizzard' || kind === 'rain') && <><i className="far" /><i className="near" /></>}
+        </div>
+    );
+});
