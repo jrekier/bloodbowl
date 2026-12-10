@@ -1,6 +1,6 @@
 // Turns kernel events into play-by-play lines.
 
-import type { ActivationKind, BlockFace, Casualty, Coach, GameEvent, MatchState, Sq } from '@bb/rules';
+import { rulesOf, type ActivationKind, type BlockFace, type Casualty, type Coach, type GameEvent, type MatchState, type Sq, type Weather } from '@bb/rules';
 
 export interface LogLine {
     text: string;
@@ -17,6 +17,15 @@ export interface LogLine {
     lead?: string;
     after?: string;
 }
+
+/** What each weather does to play (Core Rules, Weather Table). */
+export const WEATHER_EFFECT: Record<Weather, string> = {
+    'Sweltering Heat': 'At the end of each drive D3 players from each side collapse and miss the next one.',
+    'Very Sunny': '−1 to passes and Throw Team-Mate.',
+    'Perfect Conditions': '',
+    'Pouring Rain': '−1 to pick up, catch or intercept the ball.',
+    'Blizzard': 'Rushes fail on a 1 or 2; only Quick or Short passes.',
+};
 
 export const ACT_LABEL: Record<ActivationKind, string> = {
     move: 'Move', block: 'Block', blitz: 'Blitz', pass: 'Pass', handoff: 'Hand-off', foul: 'Foul', ttm: 'Throw team-mate', secure: 'Secure the ball',
@@ -92,7 +101,11 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
         case 'throwMate': return { text: `${n(ev.player)} throws ${n(ev.missile)} (${ev.target}+): rolled ${ev.die} — ${ev.result}.`, kind: ev.result === 'fumble' ? 'bad' : ev.result === 'superb' ? 'good' : undefined };
         case 'crashLanding': return { text: `${n(ev.missile)} crash-lands on ${n(ev.onto)}!`, kind: 'bad' };
         case 'toss': return ev.kick === undefined ? { text: `${team(ev.winner)} win the toss.` } : { text: `${team(ev.winner)} choose to ${ev.kick ? 'kick' : 'receive'}.` };
-        case 'weather': return { text: `Weather: ${ev.weather}.` };
+        case 'weather': return { text: `Weather: ${ev.weather}.${WEATHER_EFFECT[ev.weather] && rulesOf(s).weatherEffects ? ` ${WEATHER_EFFECT[ev.weather]}` : ''}` };
+        case 'heat': return {
+            text: `Sweltering Heat (D3: ${ev.die}): ${ev.players.length ? `${ev.players.map(n).join(', ')} collapse${ev.players.length === 1 ? 's' : ''} in the heat and miss${ev.players.length === 1 ? 'es' : ''} the next drive.` : 'nobody collapses.'}`,
+            kind: ev.players.length ? 'bad' : undefined,
+        };
         case 'journeyman': return { text: `${n(ev.player)} signs on for the match: a journeyman to make up the numbers (free, Loner).` };
         case 'driveStart': return { text: `New drive — ${team(ev.kicker)} kick.`, kind: 'turn', team: ev.kicker };
         case 'kick': return { text: `${team(ev.kicker)} kick: the ball scatters ${ev.dist} square${ev.dist === 1 ? '' : 's'}.` };

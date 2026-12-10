@@ -7,11 +7,11 @@
 // reference, so the whole stack serialises as JSON.
 
 import {
-    rulesOf, DIRS, adjacent, assists, canSecureTheBall, dodgeMod, endZoneRow, has, hasRule, isStanding, kickTargetOk, markers, maxRush,
+    rulesOf, DIRS, adjacent, assists, blizzardPasses, canSecureTheBall, dodgeMod, weatherMod, endZoneRow, has, hasRule, isStanding, kickTargetOk, markers, maxRush,
     neighbours, onPitch, playerAt, sqEq,
 } from './board.js';
 import { roll, type Ctx } from './rng.js';
-import { MAX_PASS, MAX_TTM, blockDice, interceptors, passDistance, passTarget } from './planner.js';
+import { MAX_PASS, MAX_TTM, blockDice, interceptChance, interceptors, passDistance, passTarget } from './planner.js';
 import { startDrive } from './kickoff.js';
 import {
     other, type Action, type ActivationFrame, type ApothecaryFrame, type BlockFace, type BlockFrame, type BounceFrame,
@@ -329,7 +329,7 @@ const Activation: Proc<ActivationFrame> = {
         if (f.as === 'pass' && carrying) {
             for (let x = 0; x < rulesOf(s).cols; x++) for (let y = 0; y < rulesOf(s).rows; y++) {
                 const d = passDistance(p.at!, { x, y });
-                if (d >= 1 && d <= MAX_PASS && !(x === p.at!.x && y === p.at!.y)) actions.push({ t: 'throw', to: { x, y } });
+                if (d >= 1 && d <= (blizzardPasses(s) ? 6 : MAX_PASS) && !(x === p.at!.x && y === p.at!.y)) actions.push({ t: 'throw', to: { x, y } });
             }
         }
         if (f.as === 'handoff' && carrying && !f.handedOff) {
@@ -496,7 +496,7 @@ const Step: Proc<StepFrame> = {
                 f.needDodge = markers(s, f.from, enemy).length > 0;
                 if (p.moveUsed >= p.ma) {
                     f.phase = 'rush';
-                    pushFrame(s, newRoll('rush', p, 2, 0));
+                    pushFrame(s, newRoll('rush', p, 2, weatherMod(s, 'rush')));
                 } else f.phase = 'preDodge';
                 return 'go';
             }
@@ -535,12 +535,12 @@ const Step: Proc<StepFrame> = {
                     const act = s.stack.find((x): x is ActivationFrame => x.kind === 'activation' && x.playerId === p.id);
                     if (act?.as === 'secure') {
                         // Secure the Ball: a 2+ whatever his Agility or the markers; Sure Hands may not re-roll it, Pro or a team re-roll may
-                        const r = newRoll('pickup', p, 2, 0, true);
+                        const r = newRoll('pickup', p, 2, weatherMod(s, 'ball'), true);   // NAF: Pouring Rain applies
                         r.secure = true;
                         pushFrame(s, r);
                         return 'go';
                     }
-                    pushFrame(s, newRoll('pickup', p, p.ag, (0 - markers(s, f.to, enemy).length)));
+                    pushFrame(s, newRoll('pickup', p, p.ag, weatherMod(s, 'ball') - markers(s, f.to, enemy).length));
                     return 'go';
                 }
                 popFrame(s, f);
@@ -947,7 +947,7 @@ function arrive(s: MatchState, ctx: Ctx, f: BounceFrame, to: Sq, catchMod = 0): 
         f.phase = 'catch';
         f.catcherId = occ.id;
         f.from = { ...to };
-        pushFrame(s, newRoll('catch', occ, occ.ag, catchMod - markers(s, to, other(occ.team)).length));
+        pushFrame(s, newRoll('catch', occ, occ.ag, catchMod + weatherMod(s, 'ball') - markers(s, to, other(occ.team)).length));
         return 'go';
     }
     if (occ) { f.from = { ...to }; f.throwIn = false; return 'go'; }   // bounces off a prone player (or a No Ball one)
@@ -964,7 +964,7 @@ function divingCatch(s: MatchState, ctx: Ctx, f: BounceFrame, at: Sq): boolean {
     ctx.events.push({ e: 'skill', player: dc.id, skill: 'Diving Catch' });
     s.ball = { at: { ...dc.at! }, carrier: null };
     f.phase = 'catch'; f.catcherId = dc.id; f.from = { ...dc.at! }; f.throwIn = false;
-    pushFrame(s, newRoll('catch', dc, dc.ag, 0 - markers(s, dc.at!, other(dc.team)).length));
+    pushFrame(s, newRoll('catch', dc, dc.ag, weatherMod(s, 'ball') - markers(s, dc.at!, other(dc.team)).length));
     return true;
 }
 function throwIn(s: MatchState, ctx: Ctx, f: BounceFrame, exit: Sq): StepResult {
@@ -1041,7 +1041,7 @@ const Block: Proc<BlockFrame> = {
         const juggernaut = f.blitz && has(att, 'Juggernaut');
         switch (f.phase) {
             case 'pay':            // a blitz pays one square of movement for the block
-                if (att.moveUsed >= att.ma) { f.phase = 'paid'; pushFrame(s, newRoll('rush', att, 2, 0)); }
+                if (att.moveUsed >= att.ma) { f.phase = 'paid'; pushFrame(s, newRoll('rush', att, 2, weatherMod(s, 'rush'))); }
                 else { att.moveUsed += 1; f.phase = 'roll'; }
                 return 'go';
             case 'paid':
@@ -1428,7 +1428,7 @@ const Pass: Proc<PassFrame> = {
         if (a.t === 'intercept') {
             if (a.player) {
                 const i = P(s, a.player);
-                const target = Math.min(i.ag + (f.result === 'accurate' ? 3 : 2) + markers(s, i.at!, other(i.team)).length + (has(i, 'Stunty') ? 1 : 0), 6);
+                const { target } = interceptChance(s, i.id, f.result === 'accurate');
                 const d = roll(s, ctx);
                 const ok = d !== 1 && (d === 6 || d >= target);
                 ctx.events.push({ e: 'intercept', player: i.id, die: d, target, ok });
@@ -1490,7 +1490,7 @@ const Ttm: Proc<TtmFrame> = {
             }
             case 'throw': {
                 const dist = passDistance(t.at!, f.to);
-                const mods = (dist <= 3 ? 0 : 1) + markers(s, t.at!, enemy).length;
+                const mods = (dist <= 3 ? 0 : 1) + markers(s, t.at!, enemy).length - weatherMod(s, 'pass');
                 const d = roll(s, ctx);
                 const fumble = d === 1 || d - mods <= 1;
                 f.quality = fumble ? 'fumble' : d === 6 || d >= (t.pa ?? 6) + mods ? 'superb' : 'subpar';

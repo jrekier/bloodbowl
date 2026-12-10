@@ -14,7 +14,7 @@ import {
 
 // ── helpers ──────────────────────────────────────────────────────────────
 
-const available = (p: Player) => p.state !== 'ko' && p.state !== 'cas' && p.state !== 'sentOff';
+const available = (p: Player) => p.state !== 'ko' && p.state !== 'cas' && p.state !== 'sentOff' && !p.heat;
 const teamPlayers = (s: MatchState, c: Coach) => Object.values(s.players).filter(p => p.team === c);
 
 export function rollWeather(s: MatchState, ctx: Ctx): Weather {
@@ -125,6 +125,7 @@ export function startDrive(s: MatchState, ctx: Ctx, kicker: Coach) {
     }
     s.turnover = false;
     s.scoredBy = null;
+    swelteringHeat(s, ctx);
     const bribeFor: string[] = [];
     for (const p of Object.values(s.players)) {
         if (p.restore) { p.ma = p.restore.ma; p.av = p.restore.av; delete p.restore; }
@@ -142,6 +143,28 @@ export function startDrive(s: MatchState, ctx: Ctx, kicker: Coach) {
         return;
     }
     beginDrive(s, ctx, kicker);
+}
+
+/**
+ * Sweltering Heat, at the end of each drive: one D3; each coach picks that many of his players who were on the pitch
+ * at random, and they sit the next drive out in the reserves. Those who sat out the last one are back.
+ */
+function swelteringHeat(s: MatchState, ctx: Ctx) {
+    for (const p of Object.values(s.players)) delete p.heat;
+    if (!rulesOf(s).weatherEffects || s.weather !== 'Sweltering Heat') return;
+    const onPitch = (c: Coach) => teamPlayers(s, c).filter(p => p.at && p.state !== 'ko' && p.state !== 'cas' && p.state !== 'sentOff');
+    if (!onPitch('home').length && !onPitch('away').length) return;          // the opening drive: nobody has played yet
+    const n = roll(s, ctx, 3);
+    const out: string[] = [];
+    for (const c of ['home', 'away'] as Coach[]) {
+        const pool = onPitch(c);
+        for (let i = 0; i < n && pool.length; i++) {
+            const p = pool.splice(roll(s, ctx, pool.length) - 1, 1)[0]!;
+            p.at = null; p.state = 'reserve'; p.heat = true;
+            out.push(p.id);
+        }
+    }
+    ctx.events.push({ e: 'heat', die: n, players: out });
 }
 
 /** KO recovery, then set-ups and the kick. */

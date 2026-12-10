@@ -52,6 +52,8 @@ export interface Ruleset {
     journeymanLoner: number | null;
     /** BB2025 Secure the Ball: a once-a-turn action, move to the loose ball and pick it up on a 2+. false: not in v1. */
     secureTheBall: boolean;
+    /** The weather table's effects on play (heat, sun, rain, blizzard). false: v1 only showed the weather. */
+    weatherEffects: boolean;
 }
 
 const SEVENS_PITCH = { cols: 11, rows: 20, turnsPerHalf: 6, maxRush: 2, onPitch: 7, wide: 2, los: { home: 13, away: 6 } } as const;
@@ -63,14 +65,14 @@ export const RULESETS: Record<RulesetId, Ruleset> = {
         id: 'bb7', name: 'Sevens', ...SEVENS_PITCH, wideMax: 1, losCentreOnly: true,
         kickDistance: 'low2d6', throwIn: 'd6+2',
         kickoff: { four: 'Alert Defence', fourPlus: 1, snapPlus: 1, chargePlus: 1, timeOutFrom: 5, timeOutBy: 'kicker', invasion: 'one', highKickInZone: true, getTheRef: 'bribe', staff: true },
-        injury: 'sevens', apothecary: 'reserves', argue: { from: 5, banOnOne: false }, journeymanLoner: 5, secureTheBall: true,
+        injury: 'sevens', apothecary: 'reserves', argue: { from: 5, banOnOne: false }, journeymanLoner: 5, secureTheBall: true, weatherEffects: true,
     },
     // Classic (BB2025): each half is 13 rows, the lines meet at the halfway line; wide zones 4 squares, at most 2 players each.
     bb11: {
         id: 'bb11', name: 'Classic', cols: 15, rows: 26, turnsPerHalf: 8, maxRush: 2, onPitch: 11, wide: 4, wideMax: 2, los: { home: 13, away: 12 }, losCentreOnly: true,
         kickDistance: 'd6', throwIn: '2d6',
         kickoff: { four: 'Solid Defence', fourPlus: 3, snapPlus: 3, chargePlus: 3, timeOutFrom: 6, timeOutBy: 'kicker', invasion: 'd3', highKickInZone: false, getTheRef: 'bribe', staff: true },
-        injury: 'standard', apothecary: 'standard', argue: { from: 6, banOnOne: true }, journeymanLoner: 4, secureTheBall: true,
+        injury: 'standard', apothecary: 'standard', argue: { from: 6, banOnOne: true }, journeymanLoner: 4, secureTheBall: true, weatherEffects: true,
     },
     // Sevens as the v1 app played it. Matches created before rulesets existed replay under it, so their stored
     // action logs stay valid; new matches name 'bb7' or 'bb11'.
@@ -78,7 +80,7 @@ export const RULESETS: Record<RulesetId, Ruleset> = {
         id: 'bb7-v1', name: 'Sevens', ...SEVENS_PITCH, wideMax: 2, losCentreOnly: false,
         kickDistance: 'low2d6', throwIn: '2d6',
         kickoff: { four: 'Solid Defence', fourPlus: 3, snapPlus: 1, chargePlus: 1, timeOutFrom: 4, timeOutBy: 'either', invasion: 'one', highKickInZone: false, getTheRef: 'reroll', staff: false },
-        injury: 'sevens', apothecary: 'reserves', argue: null, journeymanLoner: null, secureTheBall: false,
+        injury: 'sevens', apothecary: 'reserves', argue: null, journeymanLoner: null, secureTheBall: false, weatherEffects: false,
     },
 };
 /** The Sevens ruleset (kept for callers that only ever play Sevens). */
@@ -182,3 +184,15 @@ export function canSecureTheBall(s: MatchState, p: Player): boolean {
     return !Object.values(s.players).some(e => e.team !== p.team && isStanding(e) && !e.distracted
         && Math.max(Math.abs(e.at!.x - ball.x), Math.abs(e.at!.y - ball.y)) <= 2);
 }
+
+/**
+ * The weather's modifier to a roll (Core Rules, Weather Table): Pouring Rain −1 to pick up, catch or intercept the ball;
+ * Very Sunny −1 to Passing Ability tests (passes, Throw Team-Mate); Blizzard −1 to Rush rolls (it fails on a 1 or 2).
+ */
+export function weatherMod(s: MatchState, roll: 'ball' | 'pass' | 'rush'): number {
+    if (!rulesOf(s).weatherEffects) return 0;
+    const w = s.weather;
+    return (roll === 'ball' && w === 'Pouring Rain') || (roll === 'pass' && w === 'Very Sunny') || (roll === 'rush' && w === 'Blizzard') ? -1 : 0;
+}
+/** Blizzard: only Quick or Short passes. */
+export const blizzardPasses = (s: MatchState) => rulesOf(s).weatherEffects && s.weather === 'Blizzard';

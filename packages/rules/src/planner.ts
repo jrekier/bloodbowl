@@ -2,7 +2,7 @@
 // which rolls and what chance; how many block dice and who picks. Nothing here
 // rolls dice or changes state — the coach still sends one `step` at a time.
 
-import { adjacent, assists, has, rulesOf, markers, maxRush, neighbours, playerAt, sqEq, standCost } from './board.js';
+import { adjacent, assists, has, rulesOf, markers, maxRush, neighbours, playerAt, sqEq, standCost, weatherMod } from './board.js';
 import { blockOdds } from './odds.js';
 import { other, type Coach, type MatchState, type Player, type Sq } from './types.js';
 
@@ -96,7 +96,7 @@ export function moveOptions(state: MatchState, playerId: string, opts: { secure?
                     }
                     rolls.push({ at: to, test, target, mod, p: chance });
                 };
-                if (used + k - 1 >= p.ma) add('rush', 2, 0, 'Sure Feet');
+                if (used + k - 1 >= p.ma) add('rush', 2, weatherMod(state, 'rush'), 'Sure Feet');
                 if (fromMarkers.length > 0) {
                     // −1 per marker where he lands (Stunty ignores those), −1 per Prehensile Tail on the square he leaves (as dodgeMod)
                     const mod = (has(p, 'Titchy') ? 1 : 0) - (has(p, 'Stunty') ? 0 : markersAt(to).filter(e => !has(e, 'Titchy')).length)
@@ -111,8 +111,8 @@ export function moveOptions(state: MatchState, playerId: string, opts: { secure?
                 }
                 let carrying = node.carrying;
                 if (!carrying && loose && sqEq(loose, to) && !has(p, 'No Ball')) {
-                    if (secure) add('pickup', 2, 0, null);
-                    else add('pickup', p.ag, (0 - markersAt(to).length), 'Sure Hands');
+                    if (secure) add('pickup', 2, weatherMod(state, 'ball'), null);
+                    else add('pickup', p.ag, weatherMod(state, 'ball') - markersAt(to).length, 'Sure Hands');
                     carrying = true;
                 }
                 const prob = rolls.reduce((acc, r) => acc * r.p, node.prob);
@@ -245,7 +245,7 @@ export function passTarget(state: MatchState, passerId: string, to: Sq) {
     const tz = markers(state, p.at!, other(p.team)).length;
     // Cannoneer: +1 on a Long Pass or a Long Bomb
     const cannon = has(p, 'Cannoneer') && (range.label === 'Long' || range.label === 'Long Bomb') ? 1 : 0;
-    return { dist, range: range.label, target: Math.max(2, Math.min((p.pa ?? 6) + range.mod + tz - cannon, 6)), tz };
+    return { dist, range: range.label, target: Math.max(2, Math.min((p.pa ?? 6) + range.mod + tz - cannon - weatherMod(state, 'pass'), 6)), tz };
 }
 
 export interface PassPreview {
@@ -269,7 +269,7 @@ export function passPreview(state: MatchState, passerId: string, to: Sq): PassPr
     const receiver = recv && recv.state === 'standing' ? recv.id : null;
     let pCatch: number | null = null;
     if (recv && receiver) {
-        const c = rollChance(recv.ag, 0 - markers(state, to, other(recv.team)).length);
+        const c = rollChance(recv.ag, weatherMod(state, 'ball') - markers(state, to, other(recv.team)).length);
         pCatch = has(recv, 'Catch') ? c + (1 - c) * c : c;
     }
     return {
@@ -284,7 +284,7 @@ export interface TtmPreview { dist: number; range: 'Quick' | 'Short'; target: nu
 export function ttmPreview(state: MatchState, throwerId: string, to: Sq): TtmPreview {
     const p = state.players[throwerId] as Player;
     const dist = passDistance(p.at!, to);
-    const mods = (dist <= 3 ? 0 : 1) + markers(state, p.at!, other(p.team)).length;
+    const mods = (dist <= 3 ? 0 : 1) + markers(state, p.at!, other(p.team)).length - weatherMod(state, 'pass');
     let sup = 0, fum = 0;
     for (let d = 1; d <= 6; d++) {
         const fumble = d === 1 || d - mods <= 1;
@@ -297,6 +297,6 @@ export function ttmPreview(state: MatchState, throwerId: string, to: Sq): TtmPre
 /** Chance an opponent intercepts: AG + 3 (accurate) or + 2 (inaccurate), +1 per marker, +1 Stunty, natural 6 always. */
 export function interceptChance(state: MatchState, playerId: string, accurate: boolean): { target: number; p: number } {
     const i = state.players[playerId] as Player;
-    const target = Math.min(i.ag + (accurate ? 3 : 2) + markers(state, i.at!, other(i.team)).length + (has(i, 'Stunty') ? 1 : 0), 6);
+    const target = Math.min(i.ag + (accurate ? 3 : 2) + markers(state, i.at!, other(i.team)).length + (has(i, 'Stunty') ? 1 : 0) - weatherMod(state, 'ball'), 6);
     return { target, p: (7 - target) / 6 };
 }

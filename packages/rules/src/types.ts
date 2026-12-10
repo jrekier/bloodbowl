@@ -45,6 +45,8 @@ export interface Player {
     usedPro: boolean;         // Pro is once per activation
     /** Kick-off "Dodgy Snack": stats to restore when the drive ends. */
     restore?: { ma: number; av: number };
+    /** Sweltering Heat: collapsed at the end of the last drive, sits this one out in the reserves. */
+    heat?: boolean;
     playedThisDrive: boolean; // for Secret Weapon
     /** How bad a casualty is: Badly Hurt, Seriously Hurt, Serious Injury, Lasting Injury, Dead. */
     casualty?: Casualty;
@@ -324,6 +326,7 @@ export type GameEvent =
     | { e: 'kick'; kicker: Coach; aim: Sq; spot: Sq; dir: number; dist: number }
     | { e: 'kickoffEvent'; event: KickoffEvent; dice: [number, number]; detail: string }
     | { e: 'weather'; weather: Weather }
+    | { e: 'heat'; die: number; players: string[] }
     | { e: 'touchback'; player?: string }
     | { e: 'koRecovery'; player: string; die: number; ok: boolean }
     | { e: 'trait'; player: string; trait: string; die: number; target: number; ok: boolean }

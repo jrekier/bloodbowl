@@ -14,7 +14,7 @@ import { Pitch, pitchSize, toPx, type Badge, type Overlay } from './Pitch';
 import { spriteUrl } from './sprites';
 import { css, kitColours, LOGOS, rosterPlayer, type RGB, type Roster } from './kits';
 import { changes, showStat, STAT_KEYS, STAT_LABEL, type StatKey } from '@bb/shared';
-import { ACT_LABEL, faceLabel, neededLabel, pct, type LogLine } from './text';
+import { ACT_LABEL, faceLabel, neededLabel, pct, WEATHER_EFFECT, type LogLine } from './text';
 import { inline, LogEntry, nesting } from './LogText';
 import { ICONS, Wheel, type WheelItem } from './Wheel';
 import { prelude } from './Prelude';
@@ -699,7 +699,7 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, endLabel, armed, ca
                 {s.status === 'over'
                     ? <span className="to-play">Full time</span>
                     : <span className="to-play"><span className="dot-team" style={{ background: css(colours[who]) }} />{s.teams[who].name}{desktop ? ' to play' : ''}</span>}
-                {s.weather && desktop && <span>{s.weather}</span>}
+                {s.weather && desktop && <span title={rulesOf(s).weatherEffects ? WEATHER_EFFECT[s.weather] || undefined : undefined}>{s.weather}</span>}
                 {s.bribes && desktop && <span title="Bribes in hand, home · away">Bribes {s.bribes.home}·{s.bribes.away}</span>}
                 {!desktop && <span className="rr">RR {s.rerolls.home}·{s.rerolls.away}{s.bribes ? ` · Bribes ${s.bribes.home}·${s.bribes.away}` : ''}</span>}
                 {desktop && canEnd && <button className={`btn small ${armed ? 'pri armed' : 'sec'}`} onClick={onEndTurn}>{endLabel} <kbd>E</kbd></button>}
@@ -713,7 +713,8 @@ function PlayerCard({ p, roster, colour, compact, acting, phone }: { p: Player; 
     const [open, setOpen] = useState(false);
     const r = rosterPlayer(roster, p);
     const url = r ? spriteUrl(r.sprite, colour) : undefined;
-    const st = ({ standing: null, prone: 'Prone', stunned: 'Stunned', reserve: 'In reserve', ko: 'KO', cas: 'Injured', sentOff: 'Sent off' } as const)[p.state];
+    const st = p.heat ? 'Overcome by the heat: sits this drive out'
+        : ({ standing: null, prone: 'Prone', stunned: 'Stunned', reserve: 'In reserve', ko: 'KO', cas: 'Injured', sentOff: 'Sent off' } as const)[p.state];
     // what sets him apart from a fresh player of his position: ▲ improved, ▼ injured, skills he has on top
     const c = changes(roster.race, p.position, p, roster.profiles?.[p.position]);
     const tone = (k: StatKey) => (c.trend[k] > 0 ? 'up' : c.trend[k] < 0 ? 'down' : undefined);
@@ -1015,7 +1016,8 @@ const CAS_SHORT: Record<Casualty, [string, string]> = {
     bh: ['BH', 'Badly Hurt'], sh: ['SH', 'Seriously Hurt'], si: ['SI', 'Serious Injury'], li: ['LI', 'Lasting Injury'], dead: ['Dead', 'Dead'],
 };
 const BOXES: { key: string; label: string; has: (p: Player) => boolean }[] = [
-    { key: 'res', label: 'Reserves', has: p => p.state === 'reserve' && !p.at },
+    { key: 'res', label: 'Reserves', has: p => p.state === 'reserve' && !p.at && !p.heat },
+    { key: 'heat', label: 'Heat', has: p => !!p.heat },
     { key: 'ko', label: "KO'd", has: p => p.state === 'ko' },
     { key: 'cas', label: 'Casualties', has: p => p.state === 'cas' },
     { key: 'off', label: 'Sent off', has: p => p.state === 'sentOff' },
