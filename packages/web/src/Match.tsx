@@ -6,7 +6,7 @@ import {
     adjacent, awaiting, bestApproach, blockDice, interceptChance, legalActions, moveOptions, passDistance, passPreview, passRange,
     onPitch, playerAt, rulesOf, sqEq, sqKey, ttmPreview,
     type Action, type ActivationFrame, type GameEvent, type BlockFrame, type Coach, type MatchState,
-    type Casualty, type MoveOption, type PassFrame, type Player, type PushFrame, type RollFrame, type Sq,
+    type Casualty, type MoveOption, type PassFrame, type Player, type PushFrame, type RollFrame, type Sq, type Weather,
 } from '@bb/rules';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LogLine as LL } from './text';
@@ -79,9 +79,14 @@ function useBox<T extends HTMLElement>() {
 const ROLL_NAME: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing' };
 const BAND = { Quick: 'band0', Short: 'band1', Long: 'band2', 'Long Bomb': 'band3' } as const;
 
+/** Debug (?debug in the address): try each weather's look on the pitch. Display only: the rules keep the weather rolled. */
+const DEBUG = typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug');
+const WEATHERS: Weather[] = ['Perfect Conditions', 'Very Sunny', 'Pouring Rain', 'Sweltering Heat', 'Blizzard'];
+
 export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const g = hs.game!;
     const s = g.state;
+    const [wxLook, setWxLook] = useState<Weather | null>(null);
     const desktop = useDesktop();
     const rosters = g.rosters;
     const colours = useMemo(() => kitColours(rosters.home, rosters.away), [rosters]);
@@ -634,13 +639,19 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             <ScoreBug s={s} rosters={rosters} colours={colours} desktop={desktop} onEndTurn={endTurn} endLabel={endLabel} armed={armed !== null} canEnd={(atTurn || atActivation) && !!w && mineC(w.coach)} leave={leave} who={w?.coach ?? s.active} />
             <div className="match-body">
                 {!desktop && <button className="btn sec small bench-fab" onClick={() => setBenchOpen(true)} aria-label="The dugouts">Bench</button>}
+                {DEBUG && (
+                    <select className="wx-debug" value={wxLook ?? ''} onChange={e => setWxLook((e.target.value || null) as Weather | null)} title="Debug: the pitch's look only; the rules keep the weather rolled">
+                        <option value="">Weather as rolled ({s.weather ?? 'none yet'})</option>
+                        {WEATHERS.map(x => <option key={x} value={x}>{x}</option>)}
+                    </select>
+                )}
                 {zoomable && <div className="zoom-btns">
                     <button className="btn sec small" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom(x => Math.max(1, +(x - 0.4).toFixed(2)))}>−</button>
                     <button className="btn sec small" aria-label="Zoom in" disabled={zoom >= 2.2} onClick={() => setZoom(x => Math.min(2.2, +(x + 0.4).toFixed(2)))}>+</button>
                 </div>}
                 <main className={`pitch-area${zoomable ? ' zoomable' : ''}`} ref={areaRef} {...pinchHandlers}>
                     {area.w > 0 && (
-                        <Pitch state={s} rosters={rosters} colours={colours} orientation={orientation} cell={cell}
+                        <Pitch state={s} rosters={rosters} colours={colours} orientation={orientation} cell={cell} weather={wxLook ?? undefined}
                                overlays={overlays} badges={badges} dots={dots} dimmed={dimmed} scars={g.scars}
                                onSquare={onSquare} onHover={q => setHover(q && desktop ? sqKey(q) : null)} drag={layer?.drag}>
                             {wheel}

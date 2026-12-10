@@ -34,6 +34,8 @@ interface Props {
     /** Set-up: which players can be dragged, where they may land, and how a drag starts. */
     drag?: { can: (id: string) => boolean; ok: (id: string, q: Sq) => boolean; start: (e: React.PointerEvent, id: string) => void };
     children?: ReactNode;         // extra layers positioned in pitch pixels (the wheel)
+    /** Draw this weather instead of the match's (debug). */
+    weather?: Weather;
 }
 
 /** Pitch size in px for this match's ruleset (Sevens 11 × 20, Classic 15 × 26). */
@@ -202,7 +204,7 @@ export function Pitch(p: Props) {
             }}
             onContextMenu={e => { e.preventDefault(); const q = sqAt(e); if (q) p.onSquare(q, 'context'); }}
         >
-            <Turf cell={cell} o={o} home={css(p.colours.home)} away={css(p.colours.away)} W={rulesOf(state).cols} H={rulesOf(state).rows} classic={rulesOf(state).id === 'bb11'} weather={state.weather} />
+            <Turf cell={cell} o={o} home={css(p.colours.home)} away={css(p.colours.away)} W={rulesOf(state).cols} H={rulesOf(state).rows} classic={rulesOf(state).id === 'bb11'} weather={p.weather ?? state.weather} />
             {p.scars && p.scars.length > 0 && <ScarLayer scars={p.scars} cell={cell} o={o} />}
 
             {p.overlays.map((ov, i) => {
@@ -287,7 +289,7 @@ export function Pitch(p: Props) {
                 return <span key={i} className={`badge ${b.tone}${cell < 32 ? ' tiny' : ''}`} style={{ left: left + cell * 0.5, top: top - (cell < 32 ? 5 : 7) }}>{b.text}</span>;
             })}
 
-            <Sky weather={state.weather} />
+            <Sky weather={p.weather ?? state.weather} />
             {p.children}
         </div>
     );
