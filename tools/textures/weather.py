@@ -11,28 +11,15 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-from gen import CELL, CLASSIC, OUT, SEVENS, fbm, line_kernel, mix, smoothstep
+from gen import CELL, CLASSIC, OUT, SEVENS, fbm, line_field, line_kernel, mix, smoothstep, wear_field
 
 
 def fields(cols, rows, hlines, vlines, scrums, **_):
     """The turf's wear and painted lines, worked out exactly as gen.turf does."""
     W, H = cols * CELL, rows * CELL
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-
-    def band(row, sx, sy):
-        return np.exp(-((yy - row * CELL) ** 2) / (2 * (sy * CELL) ** 2)) * np.exp(-((xx - W / 2) ** 2) / (2 * (sx * CELL) ** 2))
-    g = sum(k * band(r, 2.0 if k == 1.0 else 1.5, 0.7 if k == 1.0 else 0.9) for r, k in scrums) \
-        + 0.3 * band(1.3, 1.4, 0.5) + 0.3 * band(rows - 1.3, 1.4, 0.5)
-    wear = g * 1.0 + 0.32 * fbm((H, W), 45, 4, seed=4) + 0.1 * fbm((H, W), 9, 2, seed=5)
-    lw = CELL * 0.07
-    lines = np.zeros((H, W), np.float32)
-    for r in hlines:
-        lines = np.maximum(lines, np.clip(lw / 2 - np.abs(yy - r * CELL) + 0.5, 0, 1))
-    for c in vlines:
-        lines = np.maximum(lines, np.clip(lw / 2 - np.abs(xx - c * CELL) + 0.5, 0, 1) * ((yy >= CELL) & (yy <= (rows - 1) * CELL)))
-    m = lw / 2 + 3
-    for d in (np.abs(yy - m), np.abs(yy - (H - m)), np.abs(xx - m), np.abs(xx - (W - m))):
-        lines = np.maximum(lines, np.clip(lw / 2 - d + 0.5, 0, 1))
+    wear = wear_field(xx, yy, W, rows, scrums)
+    lines = line_field(xx, yy, W, H, rows, hlines, vlines)
     return dict(W=W, H=H, xx=xx, yy=yy, wear=wear, dry=smoothstep(wear, 0.25, 0.7), bare=smoothstep(wear, 0.72, 0.98), lines=lines)
 
 

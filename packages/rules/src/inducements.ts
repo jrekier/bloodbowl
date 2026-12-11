@@ -182,7 +182,7 @@ function applyPrayer(s: MatchState, ctx: Ctx, c: Coach, pr: Prayer, queue: Prega
  */
 export function startInducements(s: MatchState, ctx: Ctx, setup: MatchSetup): PregameChoice[] {
     const sides: Coach[] = ['home', 'away'];
-    const any = sides.some(c => Object.values(setup[c].inducements ?? {}).some(n => (n ?? 0) > 0));
+    const any = sides.some(c => Object.values(setup[c].inducements ?? {}).some(n => (Array.isArray(n) ? n.length : n ?? 0) > 0));
     if (!any) return [];
     const queue: PregameChoice[] = [];
     s.extras = { home: blank(), away: blank() };
@@ -202,18 +202,23 @@ export function startInducements(s: MatchState, ctx: Ctx, setup: MatchSetup): Pr
         const I = setup[c].inducements ?? {}, X = s.extras[c];
         const table = rulesOf(s).id === 'bb11' ? PRAYERS_D16 : PRAYERS_D8;
         const rolls: NuffleRoll[] = [];
-        for (let i = 0; i < Math.min(I.prayers ?? 0, table.length); i++) {
+        // debug: the Prayers asked for (those on this format's table, once each), no dice
+        const pickedP = I.debugPrayers?.filter((p, k, a) => table.includes(p) && a.indexOf(p) === k);
+        for (let i = 0; i < (pickedP ? pickedP.length : Math.min(I.prayers ?? 0, table.length)); i++) {
             const results: string[] = [];
             let pr: Prayer;
-            do { pr = table[roll(s, ctx, table.length) - 1]!; results.push(pr); } while (X.prayers.includes(pr));   // duplicates are re-rolled
+            if (pickedP) results.push(pr = pickedP[i]!);
+            else do { pr = table[roll(s, ctx, table.length) - 1]!; results.push(pr); } while (X.prayers.includes(pr));   // duplicates are re-rolled
             X.prayers.push(pr);
             rolls.push({ table: 'prayer', results, detail: applyPrayer(s, ctx, c, pr, queue) });
         }
         const scrolled = () => X.wizard > (I.wizard ?? 0);
-        for (let i = 0; i < Math.min(I.desperateMeasures ?? 0, MEASURES.length); i++) {
+        const pickedM = I.debugMeasures?.filter((m, k, a) => MEASURES.includes(m) && a.indexOf(m) === k);
+        for (let i = 0; i < (pickedM ? pickedM.length : Math.min(I.desperateMeasures ?? 0, MEASURES.length)); i++) {
             const results: string[] = [];
             let m: Measure;
-            do { m = MEASURES[roll(s, ctx, 8) - 1]!; results.push(m); } while (X.measures.includes(m) || (m === 'Magic Scroll' && scrolled()));
+            if (pickedM) results.push(m = pickedM[i]!);
+            else do { m = MEASURES[roll(s, ctx, 8) - 1]!; results.push(m); } while (X.measures.includes(m) || (m === 'Magic Scroll' && scrolled()));
             if (m === 'Magic Scroll') {
                 X.wizard += 1;
                 say(ctx, c, `Desperate Measure: ${m}`, 'A free Sports-Wizard for the game.', { good: true });

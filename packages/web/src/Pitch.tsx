@@ -2,7 +2,7 @@
 // Orientation 'v' (phone): home attacks up, row 0 at the top.
 // Orientation 'h' (desktop): the same pitch turned sideways, row 0 on the left.
 
-import { onPitch, rulesOf, type Coach, type HasRules, type KickFrame, type MatchState, type Sq, type Weather } from '@bb/rules';
+import { onPitch, prayer, rulesOf, trapdoors, type Coach, type HasRules, type KickFrame, type MatchState, type Sq, type Weather } from '@bb/rules';
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { LIFT, registerPitch, useDrag } from './drag';
 import { hash, type Scar } from './decor';
@@ -83,6 +83,8 @@ const Turf = memo(function Turf({ cell, o, home, away, W, H, classic, weather }:
     const grid: string[] = [];
     for (let x = 1; x < W; x++) grid.push(`M${x * cell} 0V${h}`);
     for (let y = 1; y < H; y++) grid.push(`M0 ${y * cell}H${w}`);
+    // the baked end zones are chequered light and dark: the light checks take the team colour
+    const tint = classic ? 0.6 : 0.85;
     return (
         <>
             <img className="turf" src={`${ASSET}turf-${o}${classic ? '-11' : ''}.webp`} width={vw} height={vh} alt="" draggable={false} />
@@ -93,11 +95,11 @@ const Turf = memo(function Turf({ cell, o, home, away, W, H, classic, weather }:
             )}
             <svg className="turf" width={vw} height={vh} viewBox={`0 0 ${vw} ${vh}`} aria-hidden="true">
                 <g transform={o === 'h' ? 'matrix(0 1 1 0 0 0)' : undefined}>
-                    <rect y={0} width={w} height={cell} fill={away} style={{ mixBlendMode: 'color' }} opacity={0.6} />
+                    <rect y={0} width={w} height={cell} fill={away} style={{ mixBlendMode: 'color' }} opacity={tint} />
                     <rect y={0} width={w} height={cell} fill={away} style={{ mixBlendMode: 'multiply' }} opacity={0.18} />
-                    <rect y={h - cell} width={w} height={cell} fill={home} style={{ mixBlendMode: 'color' }} opacity={0.6} />
+                    <rect y={h - cell} width={w} height={cell} fill={home} style={{ mixBlendMode: 'color' }} opacity={tint} />
                     <rect y={h - cell} width={w} height={cell} fill={home} style={{ mixBlendMode: 'multiply' }} opacity={0.18} />
-                    <path d={grid.join('')} stroke="rgba(10,20,5,.2)" strokeWidth={1} />
+                    <path d={grid.join('')} stroke={classic ? 'rgba(10,20,5,.2)' : 'rgba(10,20,5,.11)'} strokeWidth={1} />
                 </g>
             </svg>
         </>
@@ -132,6 +134,20 @@ function spriteHeight(sprite: { base: { w: number; h: number }; armour: { w: num
 
 /** A human Lineman's sprite (26 px tall) is drawn at SCALE of a square; everyone else in proportion. */
 const REF_H = 26, SCALE = 0.82, MAX_W = 1.06;
+
+/** Treacherous Trapdoor: the hatches show on the turf only once the prayer is in play (sprite: tools/textures/gen.py).
+ *  The sprite is portrait, transposed for the landscape pitch like the turf. */
+function Trapdoors({ at, cell, o }: { at: Sq[]; cell: number; o: Orientation }) {
+    return (
+        <div className="turf">
+            {at.map(q => {
+                const { left, top } = toPx(q, o, cell);
+                return <img key={`${q.x},${q.y}`} src={`${ASSET}trapdoor.webp`} alt="" draggable={false}
+                            style={{ position: 'absolute', left, top, width: cell, height: cell, transform: o === 'h' ? 'matrix(0,1,1,0,0,0)' : undefined }} />;
+            })}
+        </div>
+    );
+}
 
 /** The mess the match leaves behind: divots, blood, the odd puddle of Troll vomit. */
 function ScarLayer({ scars, cell, o }: { scars: Scar[]; cell: number; o: Orientation }) {
@@ -206,6 +222,7 @@ export function Pitch(p: Props) {
             onContextMenu={e => { e.preventDefault(); const q = sqAt(e); if (q) p.onSquare(q, 'context'); }}
         >
             <Turf cell={cell} o={o} home={css(p.colours.home)} away={css(p.colours.away)} W={rulesOf(state).cols} H={rulesOf(state).rows} classic={rulesOf(state).id === 'bb11'} weather={p.weather ?? state.weather} />
+            {(prayer(state, 'home', 'Treacherous Trapdoor') || prayer(state, 'away', 'Treacherous Trapdoor')) && <Trapdoors at={trapdoors(state)} cell={cell} o={o} />}
             {p.scars && p.scars.length > 0 && <ScarLayer scars={p.scars} cell={cell} o={o} />}
 
             {p.overlays.map((ov, i) => {

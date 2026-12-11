@@ -1,0 +1,34 @@
+
+/* ── The pennants: Prayers and Desperate Measures, hung up when the match starts ───────────── */
+.pn-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 12px; overflow: auto;
+  background: rgba(14,8,4,.82); animation: pn-in .25s ease-out; }
+.match.pn-open > :not(.pn-overlay) { filter: blur(6px) brightness(.8); pointer-events: none; }   /* the log would spoil it */
+.pn-show { width: min(1000px, 100%); max-height: calc(100vh - 24px); overflow: auto; padding: 14px 10px 18px; }
+.pn-head { text-align: center; font: 400 30px var(--display); color: var(--gold); text-shadow: 0 2px 0 #000; }
+.pn-sub { text-align: center; font: 400 15px var(--sc); color: var(--parch3); margin-bottom: 10px; }
+.pn-team { margin: 6px 0 10px; }
+.pn-team-h { display: flex; align-items: center; gap: 8px; font: 400 17px var(--sc); color: var(--parch); margin: 0 6px; }
+.pn-team-h i { width: 12px; height: 14px; border-radius: 2px 2px 50% 50%; box-shadow: 0 0 0 1.5px var(--gold); }
+.pn-rope { position: relative; display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: center; padding-top: 10px; }
+.pn-rope::before { content: ''; position: absolute; left: 0; right: 0; top: 8px; height: 3px; border-radius: 2px;
+  background: repeating-linear-gradient(90deg, #8a6a3e 0 6px, #5e4423 6px 9px); box-shadow: 0 2px 3px rgba(0,0,0,.5); }
+.pn { --team: #A3201A; position: relative; width: 146px; height: 226px; transform-origin: 50% 0;
+  animation: pn-drop .8s cubic-bezier(.2,1.6,.4,1) both; animation-delay: calc(var(--i) * 140ms); }
+.pn::before { content: ''; position: absolute; left: 50%; top: -6px; width: 14px; height: 10px; margin-left: -7px; border: 2.5px solid #C9A25A; border-bottom: 0; border-radius: 8px 8px 0 0; }
+.pn-cloth { position: absolute; inset: 0; padding: 3px; background: var(--gold); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 86%, 0 100%); filter: drop-shadow(0 6px 6px rgba(0,0,0,.5)); }
+.pn-in { height: 100%; box-sizing: border-box; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 86%, 0 100%);
+  background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(0,0,0,.18)), var(--team);
+  display: flex; flex-direction: column; align-items: center; padding: 10px 10px 0; text-align: center; }
+.pn-kind { font: 400 10.5px var(--sc); letter-spacing: .06em; color: rgba(255,246,222,.85); text-transform: uppercase; }
+.pn-medal { width: 66px; height: 66px; flex: none; border-radius: 50%; margin: 5px 0 6px; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, #FFF6DE, var(--parch) 55%, var(--parch2));
+  box-shadow: 0 0 0 2.5px var(--gold), 0 0 0 4px rgba(0,0,0,.35), inset 0 -3px 4px rgba(90,60,30,.35); }
+.pn-medal svg { width: 50px; height: 50px; }
+.pn-name { font: 400 17px/1.02 var(--display); color: #FFF6DE; text-shadow: 0 2px 0 rgba(0,0,0,.45); }
+.pn-desc { font: 400 11.5px/1.25 var(--ui); color: rgba(255,246,222,.92); margin-top: 5px; }
+.pn.light .pn-name, .pn.light .pn-desc, .pn.light .pn-kind { color: var(--ink); text-shadow: none; }
+.pn-foot { text-align: center; margin-top: 14px; }
+.pn-foot .btn { padding: 0 28px; }
+@keyframes pn-in { from { opacity: 0; } }
+@keyframes pn-drop { 0% { transform: rotate(-70deg) scaleY(.4); opacity: 0; } 60% { transform: rotate(9deg); opacity: 1; } 80% { transform: rotate(-4deg); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pn, .pn-overlay { animation: none; } }

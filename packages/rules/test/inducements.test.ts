@@ -136,6 +136,24 @@ describe('Prayers to Nuffle', () => {
     });
 });
 
+describe('debug: chosen instead of rolled', () => {
+    it('the Prayers and Desperate Measures asked for, no dice (only the ones that pick a random player roll)', () => {
+        const { state } = newMatch(setup('dbg', m => {
+            m.ruleset = 'bb7';
+            m.home.inducements = { debugPrayers: ['Moles Under the Pitch', 'Stiletto', 'Stiletto'], debugMeasures: ['Grudge Match', 'Magic Scroll'] };
+        }), [3, 1]);   // 3: Stiletto's random player; 1: the coin
+        expect(state.extras!.home.prayers).toEqual(['Moles Under the Pitch', 'Stiletto']);
+        expect(state.players.h3!.skills).toContain('Stab');
+        expect(state.extras!.home).toMatchObject({ measures: ['Grudge Match'], wizard: 1 });
+        expect(state.extras!.home.rolls!.map(r => r.results)).toEqual([['Moles Under the Pitch'], ['Stiletto'], ['Grudge Match'], ['Magic Scroll']]);
+        expect(awaiting(state)?.prompt).toBe('toss');
+    });
+    it("a Prayer that isn't on this format's table is left out (Sevens has no Bad Habits)", () => {
+        const { state } = newMatch(setup('dbg', m => { m.ruleset = 'bb7'; m.home.inducements = { debugPrayers: ['Bad Habits', 'Iron Man'] }; }), [1]);
+        expect(state.extras!.home.prayers).toEqual(['Iron Man']);
+    });
+});
+
 describe('sideline help', () => {
     it("Blitzer's Best Kegs: +1 each to KO recovery", () => {
         const s = pitch('bb11', {}, { home: { kegs: 2 } });

@@ -228,6 +228,8 @@ export interface Induced {
     prayers?: number; cheerleaders?: number; assistantCoaches?: number; mascot?: number; weatherMage?: number; kegs?: number;
     extraTraining?: number; mortuaryAssistant?: number; plagueDoctor?: number; riotousRookies?: number; wanderingApothecaries?: number;
     chef?: number; biasedReferee?: number; bugman?: number; wizard?: number; desperateMeasures?: number;
+    /** Debug (Practice with ?debug): these Prayers and Desperate Measures instead of rolling for them. Part of the setup, so replays match. */
+    debugPrayers?: Prayer[]; debugMeasures?: Measure[];
 }
 /** What a team's inducements leave it with during the match. */
 export interface TeamExtras {

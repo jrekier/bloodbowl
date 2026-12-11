@@ -2,11 +2,11 @@
 // Classic, Spike! Journal 22 for Sevens — and how the purchases go into the rules kernel's TeamDef.
 // Prices as of the latest FAQ (Prayers to Nuffle went from 10,000 to 25,000 gp).
 
-import type { Induced, PlayerDef, RulesetId, TeamDef } from '@bb/rules';
+import type { Induced, Measure, PlayerDef, Prayer, RulesetId, TeamDef } from '@bb/rules';
 import { RACES } from './races.js';
 import type { Profile } from './rosters.js';
 
-export type InducementKey = keyof Induced | 'bribes' | 'mercenaries';
+export type InducementKey = Exclude<keyof Induced, 'debugPrayers' | 'debugMeasures'> | 'bribes' | 'mercenaries';
 export interface InducementDef {
     key: InducementKey; name: string; max: number; cost: number;
     /** What it does, in a line. */
@@ -15,7 +15,11 @@ export interface InducementDef {
     because?: string;
 }
 /** Bought for one match: how many of each, and the Mercenaries hired. */
-export interface Picks { n: Partial<Record<InducementKey, number>>; mercs: Merc[] }
+export interface Picks {
+    n: Partial<Record<InducementKey, number>>; mercs: Merc[];
+    /** Debug (Practice with ?debug): these Prayers and Desperate Measures instead of rolling. */
+    debug?: { prayers?: Prayer[]; measures?: Measure[] };
+}
 export interface Merc { pos: string; skill?: string }
 export const NO_PICKS: Picks = { n: {}, mercs: [] };
 
@@ -100,8 +104,10 @@ export function withInducements(def: TeamDef, list: InducementDef[], picks: Pick
     const ind: Induced = {};
     for (const d of list) {
         const n = Math.min(picks.n[d.key] ?? 0, d.max);
-        if (n > 0 && d.key !== 'bribes' && d.key !== 'mercenaries') ind[d.key] = n;
+        if (n > 0 && d.key !== 'bribes' && d.key !== 'mercenaries') ind[d.key as Exclude<InducementKey, 'bribes' | 'mercenaries'>] = n;
     }
+    if (picks.debug?.prayers?.length && list.some(d => d.key === 'prayers')) ind.debugPrayers = [...picks.debug.prayers];
+    if (picks.debug?.measures?.length && list.some(d => d.key === 'desperateMeasures')) ind.debugMeasures = [...picks.debug.measures];
     const pos = mercenaryPositions(race, profiles);
     const mercs: PlayerDef[] = list.some(d => d.key === 'mercenaries') ? picks.mercs.slice(0, 3).flatMap((m, i) => {
         const p = pos.find(x => x.pos === m.pos)?.profile;

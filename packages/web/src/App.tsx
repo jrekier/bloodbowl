@@ -1,6 +1,9 @@
 import type { RulesetId, TeamDef } from '@bb/rules';
 import { autoPicks, gp, inducementList, leagueRostersFor, NO_PICKS, pettyCash, picksCost, raceName, rostersFor, teamDef, teamRoster, withInducements, type Me, type Picks, type Roster } from '@bb/shared';
 import { InducementPicker } from './Inducements';
+
+/** ?debug in the address: test helpers (pick the Prayers and Desperate Measures instead of rolling). */
+const DEBUG = typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug');
 import { useEffect, useMemo, useState } from 'react';
 import { api, useMe } from './api';
 import { useHotseat } from './hotseat';
@@ -163,7 +166,7 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
                                 const o = side === 'home' ? h : a;
                                 return <InducementPicker key={`${side}-${o.id}-${format}`} name={side === 'home' ? h.name : awayName} race={o.race} profiles={o.roster.profiles}
                                     list={lists[side]} picks={P[side]} onChange={p => setPicks(x => ({ ...x, [side]: p }))}
-                                    budget={budgetOf(side)} treasury={o.treasury} auto={side === 'away' && auto} ruleset={format} />;
+                                    budget={budgetOf(side)} treasury={o.treasury} auto={side === 'away' && auto} ruleset={format} debug={DEBUG} />;
                             })}
                             <div className="sub">{under
                                 ? `${under === 'home' ? h.name : awayName} (${gp((under === 'home' ? h : a).tv!)}) against ${under === 'home' ? awayName : h.name} (${gp((under === 'home' ? a : h).tv!)}): ${gp(Math.abs(h.tv! - a.tv!))} petty cash${favSpend ? ` + ${gp(favSpend)} the favourite spent` : ''}${(under === 'home' ? h : a).treasury ? ` + up to ${gp(Math.min(50_000, (under === 'home' ? h : a).treasury!))} of its treasury` : ''}.`

@@ -1,6 +1,6 @@
 """Bake the pitch textures: turf (portrait and landscape, Sevens and Classic) and
 the mess sprites (blood, divots, vomit). Run: python3 tools/textures/gen.py
-(or `python3 tools/textures/gen.py classic` for the Classic turf alone).
+(or `... gen.py classic` / `... gen.py sevens` for one turf alone).
 Writes into packages/web/public/assets/pitch/. Deterministic (fixed seeds)."""
 
 import os
@@ -13,8 +13,38 @@ OUT = os.path.join(os.path.dirname(__file__), '../../packages/web/public/assets/
 CELL = 80
 
 # Pitch shapes: size, painted lines (rows and wide-zone columns) and where the scrums wear the grass.
-SEVENS = dict(cols=11, rows=20, hlines=(1, 7, 10, 13, 19), vlines=(2, 9), scrums=((7, 1.0), (13, 1.0), (10, 0.55)), suffix='')
+# Sevens follows the official mat: mown in a chequerboard, no halfway line, chequered end zones (tinted with the
+# team colours in the app). The trapdoors are a separate sprite, shown only once Treacherous Trapdoor is in play.
+SEVENS = dict(cols=11, rows=20, hlines=(1, 7, 13, 19), vlines=(2, 9), scrums=((7, 1.0), (13, 1.0), (10, 0.55)), suffix='',
+              mow='checker', checks=3)
 CLASSIC = dict(cols=15, rows=26, hlines=(1, 13, 25), vlines=(4, 11), scrums=((13, 1.0), (12, 0.6), (14, 0.6)), suffix='-11')
+
+
+def wear_field(xx, yy, W, rows, scrums):
+    """Where the grass is worn: the scrums at the lines of scrimmage and midfield, a little in the end zones."""
+    def band(row, sx, sy):
+        return np.exp(-((yy - row * CELL) ** 2) / (2 * (sy * CELL) ** 2)) * np.exp(-((xx - W / 2) ** 2) / (2 * (sx * CELL) ** 2))
+    g = sum(k * band(r, 2.0 if k == 1.0 else 1.5, 0.7 if k == 1.0 else 0.9) for r, k in scrums) \
+        + 0.3 * band(1.3, 1.4, 0.5) + 0.3 * band(rows - 1.3, 1.4, 0.5)
+    shape = xx.shape
+    return g * 1.0 + 0.32 * fbm(shape, 45, 4, seed=4) + 0.1 * fbm(shape, 9, 2, seed=5)
+
+
+def line_field(xx, yy, W, H, rows, hlines, vlines):
+    """Coverage of the painted lines (before wear): touchlines, end zone and scrimmage lines, wide zones."""
+    lw = CELL * 0.07
+    def hline(y):
+        return np.clip(lw / 2 - np.abs(yy - y) + 0.5, 0, 1)
+    def vline(x, y0=0, y1=H):
+        return np.clip(lw / 2 - np.abs(xx - x) + 0.5, 0, 1) * ((yy >= y0) & (yy <= y1))
+    alpha = np.zeros(xx.shape, np.float32)
+    for r in hlines:
+        alpha = np.maximum(alpha, hline(r * CELL))
+    for c in vlines:
+        alpha = np.maximum(alpha, vline(c * CELL, CELL, (rows - 1) * CELL))
+    m = lw / 2 + 3
+    alpha = np.maximum.reduce([alpha, hline(m), hline(H - m), vline(m), vline(W - m)])
+    return alpha
 
 
 def fbm(shape, scale, octaves=4, seed=0, persistence=0.5):
@@ -57,7 +87,41 @@ def mix(a, b, t):
     return a * (1 - t) + b * t
 
 
-def turf(cols, rows, hlines, vlines, scrums, suffix):
+def trapdoor(seed=0, C=160):
+    """The trapdoor sprite (Treacherous Trapdoor), one square at C px: a wooden hatch set into the turf,
+    planks, two iron straps along the pitch, a ring pull, a dark frame and its soft shadow. Portrait; the app turns it."""
+    v, u = np.mgrid[0:C, 0:C].astype(np.float32)
+    inset = C * 0.1
+    inside = (u >= inset) & (u <= C - inset) & (v >= inset) & (v <= C - inset)
+    f = C / 80 * 4
+    frame = (u >= inset - f) & (u <= C - inset + f) & (v >= inset - f) & (v <= C - inset + f)
+    shadow = ndimage.gaussian_filter(np.roll(frame, (int(f), int(f)), (0, 1)).astype(np.float32), C / 40) * (~frame)
+    n = 4
+    pw = (C - 2 * inset) / n
+    k = np.floor((v - inset) / pw)
+    grain = fbm((C, C), C / 26, 2, seed=seed + 40)
+    streak = np.sin((u + 14 * grain + k * 13) * 0.45) * 0.5 + 0.5
+    img = mix(np.array([92, 64, 38], np.float32), np.array([128, 92, 56], np.float32), np.clip(0.35 + 0.4 * streak + 0.15 * np.cos(k * 2.1), 0, 1))
+    gap = np.abs((v - inset) % pw) < C / 50
+    img = mix(img, np.array([34, 24, 14], np.float32), gap.astype(np.float32) * 0.85)
+    img = np.where((frame & ~inside)[..., None], np.array([30, 22, 14], np.float32), img)
+    for sv in (0.3, 0.7):
+        w = C * 0.045
+        strap = inside & (np.abs(u - sv * C) < w)
+        iron = np.array([70, 70, 74], np.float32) * (1 + 0.15 * np.clip((sv * C - u) / w, -1, 1))[..., None]
+        img = np.where(strap[..., None], iron, img)
+        for rv in (0.2, 0.4, 0.6, 0.8):
+            rivet = inside & (np.hypot(v - rv * C, u - sv * C) < C / 36)
+            img = np.where(rivet[..., None], np.array([150, 150, 150], np.float32), img)
+    d = np.hypot(u - C * 0.5, v - C * 0.5)
+    ring = inside & (np.abs(d - C * 0.085) < C / 44)
+    img = np.where(ring[..., None], np.array([46, 44, 44], np.float32), img)
+    a = np.where(frame, 1.0, shadow * 0.45)
+    img = np.where(frame[..., None], img, 0)
+    return Image.fromarray(np.dstack([np.clip(img, 0, 255), np.clip(a, 0, 1) * 255]).astype(np.uint8), 'RGBA')
+
+
+def turf(cols, rows, hlines, vlines, scrums, suffix, mow='stripes', checks=0):
     W, H = cols * CELL, rows * CELL
     rng = np.random.default_rng(7)
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
@@ -66,11 +130,16 @@ def turf(cols, rows, hlines, vlines, scrums, suffix):
     base = np.array([56, 90, 40], np.float32)
     yellow = np.array([84, 98, 46], np.float32)
     blue = np.array([42, 82, 46], np.float32)
+    if mow == 'checker':                                             # the mat's warmer, olive grass
+        base, yellow, blue = base + [10, 2, -2], yellow + [10, 4, -2], blue + [8, 4, -4]
     drift = fbm((H, W), 260, 4, seed=1)
     col = np.where(drift[..., None] > 0, mix(base, yellow, drift * 0.55), mix(base, blue, -drift * 0.5))
 
     fine = rng.standard_normal((H, W)).astype(np.float32)
-    stripe = ((yy // (2 * CELL)) % 2).astype(np.float32)           # one stripe every two squares
+    if mow == 'checker':                                             # mown square by square, the official mat's look
+        stripe = ((yy // CELL + xx // CELL) % 2).astype(np.float32)
+    else:
+        stripe = ((yy // (2 * CELL)) % 2).astype(np.float32)       # one stripe every two squares
     fine_s = ndimage.gaussian_filter(fine, 0.6)
     blades_a = ndimage.convolve(fine_s, line_kernel(5, 1.05))
     blades_b = ndimage.convolve(fine_s, line_kernel(5, -1.05))
@@ -85,11 +154,7 @@ def turf(cols, rows, hlines, vlines, scrums, suffix):
     grass = grass + np.clip(tips, 0, 1)[..., None] * np.array([18, 20, 8])
 
     # ── wear: the scrums at both lines of scrimmage and midfield, worst in the middle ──
-    def band(row, sx, sy):
-        return np.exp(-((yy - row * CELL) ** 2) / (2 * (sy * CELL) ** 2)) * np.exp(-((xx - W / 2) ** 2) / (2 * (sx * CELL) ** 2))
-    g = sum(k * band(r, 2.0 if k == 1.0 else 1.5, 0.7 if k == 1.0 else 0.9) for r, k in scrums) \
-        + 0.3 * band(1.3, 1.4, 0.5) + 0.3 * band(rows - 1.3, 1.4, 0.5)
-    wear = g * 1.0 + 0.32 * fbm((H, W), 45, 4, seed=4) + 0.1 * fbm((H, W), 9, 2, seed=5)
+    wear = wear_field(xx, yy, W, rows, scrums)
     dry = smoothstep(wear, 0.25, 0.7)
     bare = smoothstep(wear, 0.72, 0.98)
 
@@ -107,22 +172,18 @@ def turf(cols, rows, hlines, vlines, scrums, suffix):
     img = mix(grass, dry_col, dry * 0.7)
     img = mix(img, soil, bare * (1 - tufts * 0.7))
 
+    # ── end zones: a painted chequer, light and dark; the app tints the light checks with the team colours ──
+    if checks:
+        c = CELL / checks
+        chk = ((xx // c + yy // c) % 2).astype(np.float32)
+        ez = ((yy < CELL) | (yy >= H - CELL)).astype(np.float32)
+        ez_wear = np.clip(0.9 + 0.3 * fbm((H, W), 10, 3, seed=11) - bare * 0.6, 0, 1)
+        tone = mix(np.array([40, 38, 34], np.float32), np.array([150, 146, 136], np.float32), chk)
+        tone = tone * (1 + 0.05 * blades + 0.04 * fine)[..., None]
+        img = mix(img, tone, ez * ez_wear * 0.88)
+
     # ── painted lines: straight, a bit worn, fading where the mud is ──
-    lw = CELL * 0.07
-    alpha = np.zeros((H, W), np.float32)
-    def hline(y, x0=0, x1=W):
-        d = np.abs(yy - y)
-        a = np.clip(lw / 2 - d + 0.5, 0, 1) * ((xx >= x0) & (xx <= x1))
-        return a
-    def vline(x, y0=0, y1=H):
-        d = np.abs(xx - x)
-        return np.clip(lw / 2 - d + 0.5, 0, 1) * ((yy >= y0) & (yy <= y1))
-    m = lw / 2 + 3
-    for r in hlines:
-        alpha = np.maximum(alpha, hline(r * CELL))
-    for c in vlines:
-        alpha = np.maximum(alpha, vline(c * CELL, CELL, (rows - 1) * CELL))
-    alpha = np.maximum.reduce([alpha, hline(m), hline(H - m), vline(m), vline(W - m)])
+    alpha = line_field(xx, yy, W, H, rows, hlines, vlines)
     paint_wear = np.clip(0.95 + 0.35 * fbm((H, W), 12, 3, seed=10) - 0.25 * np.abs(fine) * 0.4 - bare * 0.75 - dry * 0.15, 0, 1)
     alpha *= paint_wear
     paint = mix(np.array([238, 238, 226], np.float32), img, 0.12)
@@ -249,12 +310,17 @@ def main():
     if sys.argv[1:] == ['classic']:
         turf(**CLASSIC)
         return
+    if sys.argv[1:] == ['sevens']:
+        turf(**SEVENS)
+        trapdoor().save(os.path.join(OUT, 'trapdoor.webp'), quality=90)
+        return
     turf(**SEVENS)
     turf(**CLASSIC)
     for i in range(6):
         splat(100 + i * 7, (52, 2, 4), (98, 8, 10), (110, 22, 16)).save(os.path.join(OUT, f'blood-{i}.webp'), quality=90, lossless=False)
     for i in range(3):
         splat(300 + i * 11, (104, 110, 34), (142, 146, 52), (150, 150, 64), gloss=0.25, droplets=30, size=0.15).save(os.path.join(OUT, f'goo-{i}.webp'), quality=90)
+    trapdoor().save(os.path.join(OUT, 'trapdoor.webp'), quality=90)
     for i in range(4):
         divot(500 + i * 13).save(os.path.join(OUT, f'divot-{i}.webp'), quality=90)
     for f in sorted(os.listdir(OUT)):

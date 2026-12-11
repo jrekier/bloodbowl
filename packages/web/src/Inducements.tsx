@@ -2,17 +2,19 @@
 // Classic, Spike! Journal 22 for Sevens), with a stepper each, Mercenaries by position, and the money against the
 // petty cash. The budget is shown, never enforced: the coaches' business.
 
-import { TRAINING_SKILLS, type RulesetId } from '@bb/rules';
+import { MEASURES, PRAYERS_D16, PRAYERS_D8, TRAINING_SKILLS, type Measure, type Prayer, type RulesetId } from '@bb/rules';
 import { gp, MERC_FEE, MERC_SKILL, mercCost, mercenaryPositions, NOT_YET, picksCost, type InducementDef, type Picks, type Profile } from '@bb/shared';
 import { useState } from 'react';
 
-export function InducementPicker({ name, race, profiles, list, picks, onChange, budget, treasury, auto, ruleset }: {
+export function InducementPicker({ name, race, profiles, list, picks, onChange, budget, treasury, auto, ruleset, debug }: {
     name: string; race: string; profiles?: Record<string, Profile>; list: InducementDef[]; picks: Picks; onChange: (p: Picks) => void;
     /** What this side may spend (petty cash and treasury), if known. */
     budget: number | null; treasury?: number;
     /** The computer bought these for its team. */
     auto?: boolean;
     ruleset: RulesetId;
+    /** ?debug: pick the Prayers and Desperate Measures instead of rolling for them. */
+    debug?: boolean;
 }) {
     const spent = picksCost(list, picks, race, profiles);
     const count = Object.values(picks.n).reduce((a, b) => a + (b ?? 0), 0) + picks.mercs.length;
@@ -40,6 +42,14 @@ export function InducementPicker({ name, race, profiles, list, picks, onChange, 
                             <button className="btn sec small step" disabled={n <= 0} onClick={() => set(d.key, n - 1)} aria-label={`One fewer ${d.name}`}>−</button>
                             <b className="staff-n">{n}</b>
                             <button className="btn sec small step" disabled={n >= d.max} onClick={() => set(d.key, n + 1)} aria-label={`One more ${d.name}`}>+</button>
+                            {debug && (d.key === 'prayers' || d.key === 'desperateMeasures') && <DebugPick
+                                table={d.key === 'prayers' ? (ruleset === 'bb11' ? PRAYERS_D16 : PRAYERS_D8) : MEASURES}
+                                chosen={(d.key === 'prayers' ? picks.debug?.prayers : picks.debug?.measures) ?? []}
+                                onChange={xs => {
+                                    const field = d.key === 'prayers' ? 'prayers' : 'measures';
+                                    // the count follows the choice (so the price does); none chosen: rolled as usual
+                                    onChange({ ...picks, n: { ...picks.n, [d.key]: xs.length || (picks.n[d.key] ?? 0) }, debug: field === 'prayers' ? { ...picks.debug, prayers: xs as Prayer[] } : { ...picks.debug, measures: xs as Measure[] } });
+                                }} />}
                         </div>
                     );
                 })}
@@ -72,5 +82,18 @@ export function InducementPicker({ name, race, profiles, list, picks, onChange, 
                 {NOT_YET[ruleset] && <div className="sub">{NOT_YET[ruleset]}</div>}
             </div>
         </details>
+    );
+}
+
+/** Debug: tick the results wanted, in the order ticked. */
+function DebugPick({ table, chosen, onChange }: { table: readonly string[]; chosen: string[]; onChange: (xs: string[]) => void }) {
+    const toggle = (x: string) => onChange((chosen.includes(x) ? chosen.filter(c => c !== x) : [...chosen, x]));
+    return (
+        <div className="debug-pick">
+            <span className="debug-tag">debug</span>{chosen.length ? ` instead of rolling: ${chosen.length} chosen` : ' pick results instead of rolling:'}
+            <div className="debug-chips">
+                {table.map(x => <button key={x} className={`chip ${chosen.includes(x) ? 'on' : ''}`} aria-pressed={chosen.includes(x)} onClick={() => toggle(x)}>{x}</button>)}
+            </div>
+        </div>
     );
 }
