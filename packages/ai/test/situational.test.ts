@@ -45,6 +45,47 @@ describe('the cage', () => {
     });
 });
 
+describe('who makes the cage', () => {
+    // our thrower holds the ball at (5,10), done for the turn; three of theirs up and to his right, so (6,9) is the corner
+    // that matters
+    const cage = (at2: Record<string, Sq>, patch: (s: MatchState) => void) => scene({
+        h5: { x: 5, y: 10 }, a3: { x: 8, y: 7 }, a4: { x: 9, y: 8 }, a6: { x: 8, y: 6 }, ...at2,
+    }, 'h5', st => { st.players.h5!.acted = true; patch(st); });
+    const deathroller = (st: MatchState, id: string) => {
+        Object.assign(st.players[id]!, { position: 'Deathroller', ma: 5, st: 7, av: 11, skills: ['Break Tackle', 'Dirty Player', 'Juggernaut', 'Loner', 'Mighty Blow', 'No Ball', 'Secret Weapon', 'Stand Firm'] });
+    };
+
+    it('keeps the deathroller off the corner when a lineman can take it', () => {
+        // the deathroller is a step from the corner, the lineman three
+        const { s } = playTurn(cage({ h3: { x: 7, y: 11 }, h1: { x: 4, y: 12 } }, st => { deathroller(st, 'h3'); st.players.h1!.ma = 5; }));
+        expect(at(s, { x: 6, y: 9 })?.id).toBe('h1');
+    });
+
+    it('puts the man who holds a corner best on the most dangerous one', () => {
+        // two linemen (MA 5, not sent long): the plain one a step from the corner that matters, the one with Guard and
+        // Block a step from the quiet corner behind it
+        const { s } = playTurn(cage({ h1: { x: 7, y: 12 }, h3: { x: 6, y: 8 } }, st => {
+            st.players.h1!.ma = 5; st.players.h3!.ma = 5; st.players.h1!.skills = ['Guard', 'Block'];
+        }));
+        expect(at(s, { x: 6, y: 9 })?.id).toBe('h1');
+    });
+});
+
+describe('moves before blocks', () => {
+    it('walks a team-mate in to assist, turning a one-die block into a safe two-dice one, then blocks', () => {
+        // our blitzer (Block) faces one of theirs alone: one die. A free lineman can walk next to him without a roll.
+        const s0 = scene({ h5: { x: 5, y: 15 }, h2: { x: 5, y: 6 }, a1: { x: 5, y: 5 }, h1: { x: 2, y: 7 } }, 'h5', st => {
+            st.players.h5!.acted = true; st.players.h1!.ma = 5;
+        });
+        const bot = new Bot('home', 1);
+        const first = bot.decide(s0);
+        expect(first).toMatchObject({ t: 'activate', player: 'h1', as: 'move' });
+        const { why } = playTurn(s0);
+        expect(why.h1).toBe('assist');
+        expect(why.h2).toBe('block');
+    });
+});
+
 describe('the clock and the score', () => {
     // the carrier three rows out, unmarked, three team-mates round him, theirs far away
     const stall = (patch: (s: MatchState) => void) => scene({
