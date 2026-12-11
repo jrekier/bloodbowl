@@ -125,8 +125,8 @@ Feet, Sure Hands, Tackle, Thick Skull, Throw Team-Mate, Wrestle.
 
 Simplified for now: weather is shown but has no effect; the apothecary sends
 the player to the reserves; Bodyguard, Taunt, Unsteady and Defensive do
-nothing yet. Not yet: team special rules, inducements (other than the Bribes
-from Get the Ref), Prayers to Nuffle, Pro on block dice, leagues, push notifications.
+nothing yet. Not yet: team special rules (other than Bribery and
+Corruption), Star Players, Pro on block dice, leagues, push notifications.
 
 ### Classic (11-a-side)
 
@@ -154,6 +154,11 @@ arguing), so stored action logs stay valid. The kernel reads the pitch from it
 | Apothecary | the player goes to the reserves | KO: Stunned where he fell; casualty: a second roll, the better kept, Badly Hurt to the reserves |
 | Argue the Call | 5+ he stays (turnover anyway) | 6 he stays; a 1 bans arguing for the game |
 | Bribe (after arguing) | 2+: he stays, no turnover; a 1 loses it | (same) |
+
+Inducements: every one in the BB2025 list (Classic) and the Spike! Journal 22 list
+(Sevens) can be bought on the Practice screen, with the petty cash shown; see
+`rules/src/inducements.ts` for what each does in play and `shared/src/inducements.ts`
+for prices and limits. Not yet: Star Players, and inducements for lobby challenges.
 
 Practice offers Sevens or Classic with five 11-a-side practice teams
 (`shared/src/teams/classic/`, 11–12 players, about 1,000,000 gp; the re-roll

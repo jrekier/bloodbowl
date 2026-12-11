@@ -8,8 +8,11 @@
 
 import {
     rulesOf, DIRS, adjacent, assists, blizzardPasses, canSecureTheBall, dodgeMod, weatherMod, endZoneRow, has, hasRule, isStanding, kickTargetOk, markers, maxRush,
-    neighbours, onPitch, playerAt, sqEq,
+    neighbours, onPitch, playerAt, rushMod, sqEq, teamRerollReady,
 } from './board.js';
+import {
+    apothecariesLeft, bananaFor, handleTurnStart, hasMeasure, prayer, spendApothecary, spendMeasure, startHalf, trapdoors, turnStartActions,
+} from './inducements.js';
 import { roll, type Ctx } from './rng.js';
 import { MAX_PASS, MAX_TTM, blockDice, interceptChance, interceptors, passDistance, passTarget } from './planner.js';
 import { startDrive } from './kickoff.js';
@@ -17,7 +20,7 @@ import {
     other, type Action, type ActivationFrame, type ApothecaryFrame, type BlockFace, type BlockFrame, type BounceFrame,
     type Coach, type FollowUpFrame, type Frame, type KnockDownFrame, type MatchState, type OncePerTurn,
     type PassFrame, type Player, type PossessionFrame, type PushFrame, type RollFrame, type RollTest,
-    type Sq, type StepFrame, type TtmFrame, type TurnFrame, type Casualty, type SentOffFrame,
+    type Sq, type StepFrame, type TtmFrame, type TurnFrame, type Casualty, type SentOffFrame, type Measure,
 } from './types.js';
 
 export type StepResult = 'await' | 'go';
@@ -62,13 +65,26 @@ function newRoll(test: RollTest, p: Player, target: number, mod: number, noSkill
     return { kind: 'roll', test, playerId: p.id, target, mod, phase: 'roll', rolls: [], noSkillReroll, rerolled: false, rerollSource: null };
 }
 
-const teamRerollAvailable = (s: MatchState, team: Coach) =>
-    team === s.active && s.rerolls[team] > 0 && !s.rerollUsed[team];
+const teamRerollAvailable = teamRerollReady;
 
-/** Spend a team reroll for this player. Loner (4+) may waste it: returns whether the reroll happens. */
+/**
+ * Spend a team reroll for this player. Loner (4+) may waste it: returns whether the reroll happens.
+ * A Team Mascot's re-roll goes first: a D6, 4+ it works; on 1–3 it is lost and one of the team's own is used instead.
+ */
 function spendTeamReroll(s: MatchState, ctx: Ctx, p: Player): boolean {
-    s.rerolls[p.team] -= 1;
-    if (s.driveRerolls?.[p.team]) s.driveRerolls[p.team] -= 1;     // the drive's Brilliant Coaching re-roll goes first
+    const X = s.extras?.[p.team];
+    let mascot = false;
+    if (X?.mascotLeft) {
+        X.mascotLeft = false;
+        const d = roll(s, ctx);
+        mascot = d >= 4;
+        ctx.events.push({ e: 'inducement', coach: p.team, what: 'Team Mascot', detail: `${d}: ${mascot ? "the mascot's re-roll" : s.rerolls[p.team] > 0 ? 'the mascot fumbles it, a team re-roll instead' : 'the mascot fumbles it'}.`, good: mascot });
+        if (!mascot && s.rerolls[p.team] <= 0) return false;
+    }
+    if (!mascot) {
+        s.rerolls[p.team] -= 1;
+        if (s.driveRerolls?.[p.team]) s.driveRerolls[p.team] -= 1;     // the drive's Brilliant Coaching re-roll goes first
+    }
     s.rerollUsed[p.team] = true;
     ctx.events.push({ e: 'teamReroll', coach: p.team });
     if (!has(p, 'Loner')) return true;
@@ -148,6 +164,7 @@ function endTurn(s: MatchState, ctx: Ctx, f: TurnFrame) {
         s.rerolls = { home: s.teams.home.rerolls, away: s.teams.away.rerolls };
         delete s.driveRerolls;
         ctx.events.push({ e: 'halfTime' });
+        startHalf(s, ctx);
         startDrive(s, ctx, s.receivingFirst);   // whoever received first kicks the second half
         return;
     }
@@ -160,6 +177,12 @@ function endTurn(s: MatchState, ctx: Ctx, f: TurnFrame) {
 const Turn: Proc<TurnFrame> = {
     step(s, f, ctx) {
         checkTouchdown(s, ctx);
+        // Sports Espionage: after a turnover, two more re-rolls (offered once per turnover)
+        if (s.turnover && !s.scoredBy && !f.espionage && f.charge === undefined && hasMeasure(s, f.coach, 'Sports Espionage')) {
+            f.espionage = true;
+            pushFrame(s, { kind: 'offer', coach: f.coach, what: 'Sports Espionage' });
+            return 'go';
+        }
         if (f.ended || s.turnover || s.scoredBy || (f.charge !== undefined && f.charge <= 0)) { endTurn(s, ctx, f); return 'go'; }
         return 'await';
     },
@@ -188,11 +211,13 @@ const Turn: Proc<TurnFrame> = {
             if (canSecureTheBall(s, p))
                 actions.push({ t: 'activate', player: p.id, as: 'secure' });
         }
+        if (!charge) actions.push(...measureActivations(s, f), ...turnStartActions(s, f));
         actions.push({ t: 'endTurn' });
         return { coach: f.coach, actions };
     },
     handle(s, f, a, ctx) {
         if (a.t === 'endTurn') { f.ended = true; return; }
+        if (handleTurnStart(s, f, a, ctx)) return;
         if (a.t !== 'activate') return;
         const p = P(s, a.player);
         p.acted = true;
@@ -201,9 +226,43 @@ const Turn: Proc<TurnFrame> = {
         if (f.charge !== undefined) f.charge -= 1;
         if (a.as !== 'move' && a.as !== 'block') s.used[a.as as OncePerTurn] = true;
         ctx.events.push({ e: 'activate', player: p.id, as: a.as });
-        pushFrame(s, { kind: 'activation', playerId: p.id, as: a.as, phase: 'start', blockDone: false, done: false });
+        if (a.dm) spendMeasure(s, ctx, f.coach, a.dm, MEASURE_USE[a.dm] ?? '', p.id);
+        f.last = a.dm === 'Razzle-dazzle' ? undefined : { player: p.id, as: a.as };
+        pushFrame(s, { kind: 'activation', playerId: p.id, as: a.as, phase: 'start', blockDone: false, done: false, ...(a.dm ? { dm: a.dm } : {}) });
     },
 };
+
+const MEASURE_USE: Partial<Record<Measure, string>> = {
+    'Razzle-dazzle': 'a second action!', 'Grudge Match': 'a foul the referee will never see.', 'Set Piece': 'a rehearsed pass: 2+ to throw, 2+ to catch.',
+};
+/** Actions that carry a Move: a Razzle-dazzle pairs one of them with a Block. */
+const MOVING: ActivationFrame['as'][] = ['move', 'blitz', 'pass', 'handoff', 'foul', 'ttm', 'secure'];
+
+/**
+ * Sevens Desperate Measures played as an action is declared: Grudge Match (a Foul, even after the team's one this turn),
+ * Set Piece (a Pass), Razzle-dazzle (the player who just acted takes a second action: a Block after a moving one,
+ * a moving one after a Block).
+ */
+function measureActivations(s: MatchState, f: TurnFrame): Action[] {
+    if (!s.extras?.[f.coach]?.measures.length) return [];
+    const out: Action[] = [];
+    const foulTarget = (p: Player) => Object.values(s.players).some(e => e.team !== f.coach && e.at && (e.state === 'prone' || e.state === 'stunned'));
+    const fresh = Object.values(s.players).filter(p => p.team === f.coach && p.at && !p.acted && (p.state === 'standing' || p.state === 'prone'));
+    if (hasMeasure(s, f.coach, 'Grudge Match')) for (const p of fresh) if (foulTarget(p)) out.push({ t: 'activate', player: p.id, as: 'foul', dm: 'Grudge Match' });
+    if (hasMeasure(s, f.coach, 'Set Piece') && !s.used.pass) for (const p of fresh) if (p.pa !== null) out.push({ t: 'activate', player: p.id, as: 'pass', dm: 'Set Piece' });
+    const last = f.last && s.players[f.last.player];
+    if (hasMeasure(s, f.coach, 'Razzle-dazzle') && last && isStanding(last) && !s.turnover) {
+        const enemies = Object.values(s.players).filter(e => e.team !== f.coach && isStanding(e));
+        const second: ActivationFrame['as'][] = f.last!.as === 'block'
+            ? MOVING.filter(k => (k === 'move' || !s.used[k as OncePerTurn])
+                && (k !== 'pass' || last.pa !== null) && (k !== 'blitz' || enemies.length > 0)
+                && (k !== 'foul' || foulTarget(last)) && (k !== 'secure' || canSecureTheBall(s, last))
+                && (k !== 'ttm' || has(last, 'Throw Team-Mate')))
+            : MOVING.includes(f.last!.as) && enemies.some(e => adjacent(e.at!, last.at!)) ? ['block'] : [];
+        for (const as of second) out.push({ t: 'activate', player: last.id, as, dm: 'Razzle-dazzle' });
+    }
+    return out;
+}
 
 // ── Activation ───────────────────────────────────────────────────────────
 
@@ -390,9 +449,10 @@ const Activation: Proc<ActivationFrame> = {
         if (a.t === 'throw') {
             f.done = true;
             const { target, range } = passTarget(s, p.id, a.to);
+            const setPiece = f.dm === 'Set Piece';
             pushFrame(s, {
-                kind: 'pass', passerId: p.id, to: a.to, target, rangeLabel: range, phase: 'roll', rolls: [], result: null,
-                passSkillUsed: false, teamRerollUsed: false, offer: null, landing: null, interceptors: [],
+                kind: 'pass', passerId: p.id, to: a.to, target: setPiece ? 2 : target, rangeLabel: range, phase: 'roll', rolls: [], result: null,
+                passSkillUsed: false, teamRerollUsed: false, offer: null, landing: null, interceptors: [], ...(setPiece ? { setPiece } : {}),
             });
             return;
         }
@@ -445,6 +505,29 @@ const Activation: Proc<ActivationFrame> = {
     },
 };
 
+/**
+ * Treacherous Trapdoor (a Prayer of either side's): a player who comes onto a trapdoor square falls through on a 1, as
+ * if pushed into the crowd (a turnover if he's on the moving side); a ball he held bounces from the trapdoor.
+ */
+function trapdoor(s: MatchState, ctx: Ctx, p: Player): boolean {
+    if (!p.at || !(prayer(s, 'home', 'Treacherous Trapdoor') || prayer(s, 'away', 'Treacherous Trapdoor'))) return false;
+    if (!trapdoors(s).some(q => sqEq(q, p.at))) return false;
+    const d = roll(s, ctx);
+    const owner: Coach = prayer(s, 'home', 'Treacherous Trapdoor') ? 'home' : 'away';
+    ctx.events.push({ e: 'inducement', coach: owner, what: 'Prayer: Treacherous Trapdoor', detail: `${p.name} steps on the trapdoor (${d})${d === 1 ? ' and falls through!' : ': it holds.'}`, player: p.id, good: d === 1 });
+    if (d !== 1) return false;
+    const at = { ...p.at };
+    const hadBall = s.ball.carrier === p.id;
+    const i1 = roll(s, ctx), i2 = roll(s, ctx);
+    const result = injuryResult(p, i1 + i2);
+    ctx.events.push({ e: 'injury', player: p.id, dice: [i1, i2], mod: 0, result, crowd: true });
+    if (p.team === s.active) turnover(s, ctx, 'fell through a trapdoor');
+    if (hadBall) { s.ball.carrier = null; s.ball.at = at; pushFrame(s, { kind: 'bounce', from: at, phase: 'start', catcherId: null, throwIn: false }); }
+    applyInjury(s, ctx, p, result, true, i1 + i2);
+    p.at = null;
+    return true;
+}
+
 // ── Step (one square of movement) ───────────────────────────────────────
 
 /** Diving Tackle: the diver drops into the square the dodger just left. */
@@ -496,7 +579,7 @@ const Step: Proc<StepFrame> = {
                 f.needDodge = markers(s, f.from, enemy).length > 0;
                 if (p.moveUsed >= p.ma) {
                     f.phase = 'rush';
-                    pushFrame(s, newRoll('rush', p, 2, weatherMod(s, 'rush')));
+                    pushFrame(s, newRoll('rush', p, 2, rushMod(s, p)));
                 } else f.phase = 'preDodge';
                 return 'go';
             }
@@ -525,6 +608,27 @@ const Step: Proc<StepFrame> = {
                 ctx.events.push({ e: 'move', player: p.id, from: f.from, to: f.to });
                 landDiver(s, ctx, f.from);
                 if (f.needDodge) shadow(s, ctx, p, f.from);
+                if (trapdoor(s, ctx, p)) { popFrame(s, f); return 'go'; }
+                // Discarded Banana Skin: the other coach may trip him up as he steps next to one of theirs
+                const banana = bananaFor(s, p, f.from);
+                if (banana) { f.phase = 'banana'; pushFrame(s, { kind: 'offer', coach: banana, what: 'Discarded Banana Skin', playerId: p.id }); return 'go'; }
+                f.phase = 'entered';
+                return 'go';
+            }
+            case 'banana':
+                if (p.state === 'prone') {
+                    // Placed Prone: no armour roll; a turnover only if he had the ball
+                    popFrame(s, f);
+                    if (s.ball.carrier === p.id) {
+                        s.ball.carrier = null;
+                        turnover(s, ctx, 'slipped on a banana skin with the ball');
+                        pushFrame(s, { kind: 'bounce', from: { ...p.at! }, phase: 'start', catcherId: null, throwIn: false });
+                    } else if (looseBallAt(s, p.at!)) pushFrame(s, { kind: 'bounce', from: { ...p.at! }, phase: 'start', catcherId: null, throwIn: false });
+                    return 'go';
+                }
+                f.phase = 'entered';
+                return 'go';
+            case 'entered': {
                 if (looseBallAt(s, f.to)) {
                     if (has(p, 'No Ball')) {            // can't take the ball: it bounces away
                         popFrame(s, f);
@@ -710,9 +814,25 @@ function applyInjury(s: MatchState, ctx: Ctx, p: Player, r: 'stunned' | 'ko' | '
     }
     const at = p.at ? { ...p.at } : null;
     p.at = null; p.state = r;
+    if (r === 'cas' && p.frog) {
+        // a Frog's casualty is always Badly Hurt, and no apothecary will touch him
+        p.casualty = 'bh';
+        ctx.events.push({ e: 'casualty', player: p.id, result: 'bh' });
+        return;
+    }
+    if (p.frog) return;
     if (r === 'cas' && has(p, 'Regeneration')) {
-        const d = roll(s, ctx);
+        let d = roll(s, ctx);
         ctx.events.push({ e: 'regeneration', player: p.id, die: d, ok: d >= 4 });
+        // Mortuary Assistant / Plague Doctor: once a game, a failed Regeneration roll again
+        const X = s.extras?.[p.team];
+        if (d < 4 && X && (X.mortuary || X.plagueDoctor)) {
+            const who = X.mortuary ? 'Mortuary Assistant' : 'Plague Doctor';
+            if (X.mortuary) X.mortuary = false; else X.plagueDoctor = false;
+            ctx.events.push({ e: 'inducement', coach: p.team, what: who, detail: `${p.name}'s Regeneration is tried again.`, player: p.id, good: true });
+            d = roll(s, ctx);
+            ctx.events.push({ e: 'regeneration', player: p.id, die: d, ok: d >= 4 });
+        }
         if (d >= 4) { p.state = 'reserve'; return; }
     }
     if (r === 'cas') {
@@ -720,7 +840,7 @@ function applyInjury(s: MatchState, ctx: Ctx, p: Player, r: 'stunned' | 'ko' | '
         p.casualty = c.result;
         ctx.events.push({ e: 'casualty', player: p.id, result: c.result, ...(c.die ? { die: c.die } : {}) });
     }
-    if (s.teams[p.team].apothecary && !s.apothecaryUsed[p.team])
+    if (apothecariesLeft(s, p.team) > 0)
         pushFrame(s, { kind: 'apothecary', playerId: p.id, result: r, ...(rulesOf(s).apothecary === 'standard' ? { at, crowd } : {}) });
 }
 
@@ -732,7 +852,8 @@ const Apothecary: Proc<ApothecaryFrame> = {
         const p = P(s, f.playerId);
         popFrame(s, f);
         if (!a.use) return;
-        s.apothecaryUsed[p.team] = true;
+        const who = spendApothecary(s, p.team);
+        if (who) ctx.events.push({ e: 'inducement', coach: p.team, what: who[0]!.toUpperCase() + who.slice(1), detail: `sees to ${p.name}.`, player: p.id, good: true });
         if (rulesOf(s).apothecary === 'reserves') {
             // Sevens: patched up, back to the reserves.
             p.state = 'reserve'; delete p.casualty;
@@ -824,7 +945,7 @@ const KnockDown: Proc<KnockDownFrame> = {
         // Sneaky Git: doubles on an armour roll that doesn't break armour don't catch the referee's eye.
         const sneaky = !!by && f.foul && doubles && armourDoubles && !broken && has(by, 'Sneaky Git');
         if (sneaky) ctx.events.push({ e: 'skill', player: by!.id, skill: 'Sneaky Git', detail: 'the referee looks the other way' });
-        if (f.foul && doubles && !sneaky && by && by.at) {
+        if (f.foul && by && by.at && refSees(s, ctx, by, doubles && !sneaky, broken)) {
             // The referee spots it. v1: off he goes. Current rules: he may Argue the Call, then try a Bribe.
             if (rulesOf(s).argue) pushFrame(s, { kind: 'sentOff', playerId: by.id, phase: 'argue' });
             else sendOff(s, ctx, by);
@@ -835,6 +956,31 @@ const KnockDown: Proc<KnockDownFrame> = {
     legal: () => null,
     handle: () => {},
 };
+
+/**
+ * Does the referee send the fouler off? Doubles, as always (unless Sneaky Git); and against a team with the Prayer
+ * "Under Scrutiny", any foul that breaks armour; and with a Biased Referee hired by the other side, a D6 5+ after any
+ * foul (Close Scrutiny). Never on a Grudge Match foul.
+ */
+function refSees(s: MatchState, ctx: Ctx, by: Player, doubles: boolean, broken: boolean): boolean {
+    const act = s.stack.find((x): x is ActivationFrame => x.kind === 'activation' && x.playerId === by.id);
+    if (act?.dm === 'Grudge Match') {
+        if (doubles || broken) ctx.events.push({ e: 'inducement', coach: by.team, what: 'Grudge Match', detail: 'the referee looks the other way.', player: by.id, good: true });
+        return false;
+    }
+    if (doubles) return true;
+    const them = other(by.team);
+    if (broken && prayer(s, them, 'Under Scrutiny')) {
+        ctx.events.push({ e: 'inducement', coach: them, what: 'Prayer: Under Scrutiny', detail: `the referee was watching ${by.name}.`, player: by.id, good: true });
+        return true;
+    }
+    if (s.extras?.[them]?.biasedRef) {
+        const d = roll(s, ctx);
+        ctx.events.push({ e: 'inducement', coach: them, what: 'Biased Referee: Close Scrutiny', detail: `${d}: ${d >= 5 ? `he sends ${by.name} off!` : 'he lets it go.'}`, player: by.id, good: d >= 5 });
+        return d >= 5;
+    }
+    return false;
+}
 
 /** The fouler leaves the pitch and the turn ends (a ball he carried bounces from his square). */
 function sendOff(s: MatchState, ctx: Ctx, by: Player) {
@@ -886,7 +1032,10 @@ const SentOff: Proc<SentOffFrame> = {
                     ctx.events.push({ e: 'skill', player: p.id, skill: 'Bribery and Corruption', detail: 're-rolls the 1' });
                     d = roll(s, ctx);
                 }
-                const ok = d >= A.from, banned = A.banOnOne && d === 1;
+                // Friends with the Ref (a Prayer): 5 or 6 works; a Biased Referee of their own: +1 (a 1 is still a 1)
+                const from = prayer(s, p.team, 'Friends with the Ref') ? Math.min(A.from, 5) : A.from;
+                const mod = s.extras?.[p.team]?.biasedRef ? 1 : 0;
+                const ok = d !== 1 && d + mod >= from, banned = A.banOnOne && d === 1;
                 if (banned) s.noArguing = { home: s.noArguing?.home ?? false, away: s.noArguing?.away ?? false, [p.team]: true };
                 ctx.events.push({ e: 'argue', player: p.id, die: d, ok, banned });
                 if (ok) { popFrame(s, f); turnover(s, ctx, 'the referee spotted the foul'); return; }
@@ -947,7 +1096,9 @@ function arrive(s: MatchState, ctx: Ctx, f: BounceFrame, to: Sq, catchMod = 0): 
         f.phase = 'catch';
         f.catcherId = occ.id;
         f.from = { ...to };
-        pushFrame(s, newRoll('catch', occ, occ.ag, catchMod + weatherMod(s, 'ball') - markers(s, to, other(occ.team)).length));
+        // Set Piece: the receiver ignores his Agility, a 2+ catch
+        pushFrame(s, newRoll('catch', occ, f.setPiece && occ.team === s.active ? 2 : occ.ag, catchMod + weatherMod(s, 'ball') - markers(s, to, other(occ.team)).length));
+        f.setPiece = false;
         return 'go';
     }
     if (occ) { f.from = { ...to }; f.throwIn = false; return 'go'; }   // bounces off a prone player (or a No Ball one)
@@ -1253,6 +1404,7 @@ function finishPush(s: MatchState, ctx: Ctx, f: PushFrame) {
     const ballWasHere = looseBallAt(s, to);
     placeAt(s, target, to);
     ctx.events.push({ e: 'push', player: target.id, from, to: { ...to } });
+    if (trapdoor(s, ctx, target)) { if (ballWasHere) pushFrame(s, { kind: 'bounce', from: { ...to }, phase: 'start', catcherId: null, throwIn: false }); return; }
     // Eye Gouge: no assists from him until he next activates
     const by = f.byId ? s.players[f.byId] : undefined;
     if (by && has(by, 'Eye Gouge')) { target.gouged = true; ctx.events.push({ e: 'skill', player: by.id, skill: 'Eye Gouge', detail: `${target.name} gives no assists until he next acts` }); }
@@ -1313,11 +1465,13 @@ const FollowUp: Proc<FollowUpFrame> = {
     handle(s, f, a, ctx) {
         if (a.t !== 'followUp') return;
         const att = P(s, f.attId);
-        if (a.yes && !playerAt(s, f.to)) {
+        const follow = a.yes && !playerAt(s, f.to);
+        if (follow) {
             placeAt(s, att, f.to);
             ctx.events.push({ e: 'followUp', player: att.id, to: { ...f.to } });
         }
         popFrame(s, f);
+        if (follow) trapdoor(s, ctx, att);
     },
 };
 
@@ -1392,7 +1546,7 @@ const Pass: Proc<PassFrame> = {
                 popFrame(s, f);
                 pushFrame(s, { kind: 'possession', team: p.team });
                 pushFrame(s, { kind: 'bounce', from: { ...f.landing! }, phase: 'land', catcherId: null, throwIn: false, catchMod: f.result === 'accurate' ? 0 : -1,
-                    dc: true, ...(f.result === 'accurate' ? { aimed: true } : {}) });
+                    dc: true, ...(f.result === 'accurate' ? { aimed: true } : {}), ...(f.setPiece ? { setPiece: true } : {}) });
                 return 'go';
         }
     },

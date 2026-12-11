@@ -111,7 +111,8 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
         case 'kick': return { text: `${team(ev.kicker)} kick: the ball scatters ${ev.dist} square${ev.dist === 1 ? '' : 's'}.` };
         case 'kickoffEvent': return { text: `Kick-off: ${ev.event} (${ev.dice[0]}+${ev.dice[1]}). ${ev.detail}`, kind: 'good' };
         case 'touchback': return { text: ev.player ? `Touchback: ${n(ev.player)} gets the ball.` : 'Touchback!' };
-        case 'koRecovery': return { text: `${n(ev.player)} ${ev.ok ? 'comes round' : 'is still out cold'} (${ev.die}).` };
+        case 'koRecovery': return { text: `${n(ev.player)} ${ev.ok ? 'comes round' : 'is still out cold'} (${ev.die}${ev.mod ? `+${ev.mod}` : ''}).` };
+        case 'inducement': return { text: `${team(ev.coach)} · ${ev.what}${ev.detail ? ` — ${ev.detail}` : ''}`, kind: ev.good ? 'good' : undefined, team: ev.coach };
         case 'trait': return { text: `${n(ev.player)}: ${ev.trait} ${ev.target}+ — rolled ${ev.die}${ev.ok ? '' : ', reroll wasted'}.`, kind: ev.ok ? undefined : 'bad' };
         case 'lashOut': return { text: `${n(ev.player)} lashes out at ${n(ev.target)}!`, kind: 'bad' };
         case 'skill': return { text: `${n(ev.player)}: ${ev.skill}${ev.detail ? ` — ${ev.detail}` : ''}.` };

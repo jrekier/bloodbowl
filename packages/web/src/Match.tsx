@@ -4,7 +4,7 @@
 
 import {
     adjacent, awaiting, bestApproach, blockDice, interceptChance, legalActions, moveOptions, passDistance, passPreview, passRange,
-    onPitch, playerAt, rulesOf, sqEq, sqKey, ttmPreview,
+    onPitch, playerAt, prayer, rulesOf, sqEq, sqKey, trapdoors, ttmPreview, MEASURE_TEXT,
     type Action, type ActivationFrame, type GameEvent, type BlockFrame, type Coach, type MatchState,
     type Casualty, type MoveOption, type PassFrame, type Player, type PushFrame, type RollFrame, type Sq, type Weather,
 } from '@bb/rules';
@@ -18,6 +18,7 @@ import { ACT_LABEL, faceLabel, neededLabel, pct, WEATHER_EFFECT, type LogLine } 
 import { inline, LogEntry, nesting } from './LogText';
 import { ICONS, Wheel, type WheelItem } from './Wheel';
 import { prelude } from './Prelude';
+import { markWheelSeen, NuffleWheel, nuffleRolls, wheelKey, wheelSeen } from './NuffleWheel';
 import { DieFace, FACE_FLAVOUR } from './BlockDie';
 import { proclaim, type Proclamation, type Scar } from './decor';
 
@@ -113,6 +114,16 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const [setupSel, setSetupSel] = useState<string | null>(null);
     const [kickTo, setKickTo] = useState<string | null>(null);
     const [strike, setStrike] = useState<'block' | 'stab' | 'vomit'>('block');
+    /** The Sports-Wizard being aimed: which spell, and where (a square for a Fireball, a player's square for Zap!). */
+    const [spell, setSpell] = useState<{ kind: 'fireball' | 'zap'; at: Sq | null } | null>(null);
+    // Nuffle's Wheel: the Prayers and Desperate Measures rolled before the game, spun once at the start (and again on request)
+    const nuffle = useMemo(() => nuffleRolls(s), [s.extras]);   // eslint-disable-line react-hooks/exhaustive-deps
+    const nuffleKey = wheelKey(s, nuffle);
+    const [wheelOpen, setWheelOpen] = useState(false);
+    useEffect(() => {
+        if (nuffle.length && s.kicker === null && !wheelSeen(nuffleKey)) setWheelOpen(true);
+    }, [nuffleKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+    const closeWheel = useCallback(() => { markWheelSeen(nuffleKey); setWheelOpen(false); }, [nuffleKey]);
     const mineC = useCallback((c: Coach) => seat === 'both' || seat === c, [seat]);
 
     const clearPlan = useCallback(() => { setDest(null); setBlitzTarget(null); hs.clearQueue(); }, [hs]);
@@ -120,7 +131,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         if (activation) setSelId(activation.playerId); else { setDest(null); setBlitzTarget(null); }
         setAimMode(true); setThrowTo(null); setMissileId(null);
     }, [activation?.playerId]);
-    useEffect(() => { setSelId(null); setWheelFor(null); clearPlan(); }, [s.active, s.half]);   // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { setSelId(null); setWheelFor(null); setSpell(null); clearPlan(); }, [s.active, s.half]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     const sel = activation?.playerId ?? selId;
     const selP: Player | undefined = sel ? s.players[sel] : undefined;
@@ -282,6 +293,14 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         if (atTurn) {
             for (const a of legal) {
                 if (a.t !== 'activate' || a.player !== pid) continue;
+                if (a.dm) {
+                    // a Sevens Desperate Measure played with the action
+                    const label = a.dm === 'Razzle-dazzle' ? `Razzle:|${ACT_LABEL[a.as]}` : a.dm === 'Grudge Match' ? 'Grudge|foul' : 'Set|piece';
+                    items.push({ key: `dm-${a.dm}-${a.as}`, label, accent: '#E07AD8', fill: '#2A1430', icon: ICONS.special,
+
+                        onPick: () => { setWheelFor(null); clearPlan(); hs.act(a); } });
+                    continue;
+                }
                 // Stand a prone player up and stop there: a Move with no steps.
                 if (a.as === 'move' && s.players[pid]?.state === 'prone') items.push({ key: 'stand', label: 'Stand up', accent: '#CDB27C', icon: ICONS.stand, shortcut: desktop ? 'S' : undefined, onPick: () => { setWheelFor(null); clearPlan(); hs.run([a, { t: 'endActivation' }]); } });
                 if (a.as === 'block') items.push({ key: 'block', label: 'Block', accent: '#F06A4F', icon: ICONS.block, shortcut: desktop ? 'B' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
@@ -322,6 +341,12 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         // Not thy move: a tap just looks at the player.
         if (w && !mineC(w.coach)) { if (who && how === 'tap') setPeek(who.id); return; }
         if (wheelFor) { setWheelFor(null); return; }
+        if (spell && atTurn) {
+            if (how !== 'tap') { setSpell(null); return; }
+            if (spell.kind === 'fireball') setSpell({ ...spell, at: q });
+            else { const o = playerAt(s, q); if (o && legal.some(a => a.t === 'zap' && a.target === o.id)) setSpell({ ...spell, at: q }); }
+            return;
+        }
         if (pushFrame) {
             const opt = pushFrame.options.find(o => sqEq(o, q));
             if (opt && how === 'tap') hs.act({ t: 'pushTo', to: opt });
@@ -494,7 +519,17 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         const d = s.players[bf.defId]?.at;
         if (d) overlays.push({ at: d, kind: 'target' });
     }
+    if (spell && atTurn) {
+        overlays.splice(0); badges.splice(0); dots.splice(0);
+        if (spell.kind === 'zap') for (const a of legal) if (a.t === 'zap') { const at = s.players[a.target]!.at!; overlays.push({ at, kind: spell.at && sqEq(spell.at, at) ? 'target' : 'push' }); }
+        if (spell.kind === 'fireball' && spell.at)
+            for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const q = { x: spell.at.x + dx, y: spell.at.y + dy }; if (onPitch(s, q)) overlays.push({ at: q, kind: 'target' }); }
+        if (spell.at) badges.push({ at: spell.at, text: spell.kind === 'fireball' ? 'Fireball' : 'Zap!', tone: 'red' });
+    }
     if (layer) { overlays.splice(0, overlays.length, ...layer.overlays); badges.splice(0, badges.length, ...layer.badges); dots.splice(0); }
+    // Treacherous Trapdoor: once prayed for, the trapdoors show
+    if (prayer(s, 'home', 'Treacherous Trapdoor') || prayer(s, 'away', 'Treacherous Trapdoor'))
+        for (const q of trapdoors(s)) if (!playerAt(s, q)) badges.push({ at: q, text: 'Trapdoor', tone: 'red' });
     const dimmed = new Set(Object.values(s.players).filter(p => p.team === s.active && p.acted && p.id !== activation?.playerId).map(p => p.id));
 
     // ── sizing ────────────────────────────────────────────────────────────
@@ -621,7 +656,25 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const peekP = shownHover ?? (peek ? s.players[peek] : undefined);
     const peekRight = !!(shownHover?.at && toPx(shownHover.at, orientation, cell).left < size.w / 2);
     const leave = <LeaveLinks hs={hs} over={s.status === 'over'} short={!desktop} />;
-    const panel = layer ? layer.panel : (w && !mineC(w.coach) && s.status !== 'over') ? (
+    const myTurnStart = atTurn && !!w && mineC(w.coach);
+    const induce = myTurnStart ? <InduceBar s={s} legal={legal} onAct={a => hs.act(a)} onSpell={k => { setSelId(null); clearPlan(); setSpell({ kind: k, at: null }); }}
+        onWheel={nuffle.length ? () => setWheelOpen(true) : undefined} /> : null;
+    const spellCard = spell && atTurn ? (
+        <div className="card prompt">
+            <div className="h">Sports-Wizard: {spell.kind === 'fireball' ? 'Fireball!' : 'Zap!'}</div>
+            <div className="sub">{spell.kind === 'fireball'
+                ? 'Tap the square to aim at: every player in it or next to it (thine too) is hit on a 4+ — knocked down, +1 to the armour roll.'
+                : 'Tap a player: a roll of his ST or more (6 always, 1 never) and he is a frog until the end of the drive (MA 5, ST 1, AV 5+, no ball).'}</div>
+            <div className="btns two">
+                <button className="btn sec" onClick={() => setSpell(null)}>Not yet</button>
+                <button className="btn pri" disabled={!spell.at} onClick={() => {
+                    const a: Action = spell.kind === 'fireball' ? { t: 'fireball', at: spell.at! } : { t: 'zap', target: playerAt(s, spell.at!)!.id };
+                    setSpell(null); hs.act(a);
+                }}>{spell.at ? (spell.kind === 'zap' ? `Zap ${playerAt(s, spell.at)?.name ?? ''}` : 'Cast it') : 'Pick a target'}</button>
+            </div>
+        </div>
+    ) : null;
+    const panel = layer ? layer.panel : spellCard ? spellCard : (w && !mineC(w.coach) && s.status !== 'over') ? (
         <>
             <div className="card"><div className="h">{s.teams[w.coach].name}</div><div className="sub">{s.teams[w.coach].name} deliberate, scheme and possibly pray. {hs.online ? 'Thou mayest wait, or return to the lobby: the match will keep.' : 'Thou mayest wait.'}</div></div>
         </>
@@ -630,12 +683,12 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             s={s} w={w} top={top} legal={legal} plan={plan} selP={selP} activation={activation}
             rosters={rosters} colours={colours} desktop={desktop}
             onAct={a => { hs.act(a); }} onGo={() => go(plan)} onClear={clearPlan} onEndTurn={endTurn} endLabel={endLabel} armed={armed !== null}
-            onShowLog={() => setLogOpen(true)} lines={g.lines}
+            onShowLog={() => setLogOpen(true)} lines={g.lines} induce={induce}
         />
     );
 
     return (
-        <div className={`match ${desktop ? 'desktop' : 'phone'}`}>
+        <div className={`match ${desktop ? 'desktop' : 'phone'}${wheelOpen && nuffle.length ? ' nw-open' : ''}`}>
             <ScoreBug s={s} rosters={rosters} colours={colours} desktop={desktop} onEndTurn={endTurn} endLabel={endLabel} armed={armed !== null} canEnd={(atTurn || atActivation) && !!w && mineC(w.coach)} leave={leave} who={w?.coach ?? s.active} />
             <div className="match-body">
                 {!desktop && <button className="btn sec small bench-fab" onClick={() => setBenchOpen(true)} aria-label="The dugouts">Bench</button>}
@@ -678,6 +731,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 </div>
             )}
             <Herald events={g.lastEvents} salt={g.lines.length} />
+            {wheelOpen && nuffle.length > 0 && <NuffleWheel s={s} rolls={nuffle} colours={colours} onClose={closeWheel} />}
             {s.status === 'over' && <GameOver s={s} onNew={hs.quit} online={!!hs.online} />}
         </div>
     );
@@ -775,6 +829,8 @@ function PanelContent(props: {
     plan: Plan | null; selP?: Player; activation?: ActivationFrame;
     rosters: Record<Coach, Roster>; colours: Record<Coach, [number, number, number]>; desktop: boolean;
     onAct: (a: Action) => void; onGo: () => void; onClear: () => void; onEndTurn: () => void; endLabel: string; armed: boolean; onShowLog: () => void; lines: LogLine[];
+    /** Inducements to use at the start of the turn, and what each side has in play. */
+    induce?: ReactNode;
 }) {
     const { s, w, top, legal, plan, selP, activation, rosters, colours, desktop, onAct } = props;
     const teamName = (c: Coach) => s.teams[c].name;
@@ -1015,8 +1071,47 @@ function PanelContent(props: {
                 <div className="legend">
                     <span><i className="sw reach" />Free</span><span><i className="sw marked" />Marked: dodge to leave</span><span><i className="sw rush" />Rush 2+</span>
                 </div>
+                {props.induce}
             </div>
             {recent}
+        </>
+    );
+}
+
+// ── inducements at the start of a turn, and what each side has in play ─────
+
+function InduceBar({ s, legal, onAct, onSpell, onWheel }: { s: MatchState; legal: Action[]; onAct: (a: Action) => void; onSpell: (k: 'fireball' | 'zap') => void; onWheel?: () => void }) {
+    const can = (t: Action['t']) => legal.some(a => a.t === t);
+    const lines = (['home', 'away'] as Coach[]).map(c => {
+        const X = s.extras?.[c];
+        if (!X) return null;
+        const bits = [
+            ...X.prayers.map(p => `Prayer: ${p}`),
+            ...X.measures.map(m => m),
+            X.wizard ? `Sports-Wizard${X.wizard > 1 ? ` ×${X.wizard}` : ''}` : '',
+            X.weatherMage ? 'Weather Mage' : '',
+            X.rock ? 'a rock to throw' : '',
+            X.mascotLeft ? 'Mascot re-roll' : '',
+            X.wandering ? `${X.wandering} wandering apothecar${X.wandering === 1 ? 'y' : 'ies'}` : '',
+            X.plagueDoctor ? 'Plague Doctor' : '', X.mortuary ? 'Mortuary Assistant' : '',
+            X.biasedRef ? 'a Biased Referee' : '', X.kegs ? `+${X.kegs} KO recovery` : '', X.bugman ? "Bugman's Wisdom" : '',
+            s.bribes?.[c] ? `${s.bribes[c]} bribe${s.bribes[c] === 1 ? '' : 's'}` : '',
+        ].filter(Boolean);
+        return bits.length ? <div key={c} className="induce-note" title={X.measures.map(m => `${m}: ${MEASURE_TEXT[m]}`).join('\n')}><b>{s.teams[c].name}:</b> {bits.join(' · ')}</div> : null;
+    }).filter(Boolean);
+    const any = can('weatherMage') || can('throwRock') || can('fireball') || can('zap');
+    if (!any && !lines.length) return null;
+    return (
+        <>
+            {any && <div className="induce-bar">
+                {can('fireball') && <button className="btn sec small" onClick={() => onSpell('fireball')}>Wizard: Fireball</button>}
+                {can('zap') && <button className="btn sec small" onClick={() => onSpell('zap')}>Wizard: Zap!</button>}
+                {can('weatherMage') && <button className="btn sec small" onClick={() => onAct({ t: 'weatherMage' })}>Weather Mage</button>}
+                {can('throwRock') && <button className="btn sec small" onClick={() => onAct({ t: 'throwRock' })}>Throw a Rock</button>}
+            </div>}
+            {any && <div className="induce-note">Before anyone acts this turn (a spell goes off between the turns).</div>}
+            {lines}
+            {onWheel && <button className="link-btn" onClick={onWheel}>Spin Nuffle's Wheel again</button>}
         </>
     );
 }

@@ -4,7 +4,7 @@
 // frame, returns what to draw, what a tap means, and what the panel says.
 
 import {
-    rulesOf, inSetupZone, kickTargetOk, losRow, playerAt, setupErrors, sqEq, sqKey,
+    rulesOf, inSetupZone, kickTargetOk, losRow, playerAt, setupErrors, sqEq, sqKey, weatherFor, MEASURE_TEXT,
     type Action, type ActivationFrame, type Coach, type KickFrame, type MatchState, type Player,
     type Casualty, type RollFrame, type SetupFrame, type Sq,
 } from '@bb/rules';
@@ -323,6 +323,98 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
         };
     }
 
+    // ── before the toss: a Prayer or Desperate Measure to place ──────────
+    if (top.kind === 'pregame') {
+        const q = top.queue[0]!;
+        if (!a.mine(q.coach)) return { overlays, badges, onTap: () => {}, panel: <Waiting s={s} coach={q.coach} what="answer Nuffle" /> };
+        const who = q.player ? s.players[q.player] : undefined;
+        const head = q.what === 'Hangover' ? 'Desperate Measure: Hangover' : `Prayer to Nuffle: ${q.what}`;
+        const sub = q.what === 'Iron Man' ? 'Pick one of thy players: +1 AV for the game.'
+            : q.what === 'Knuckle Dusters' ? 'Pick one of thy players: he gains Mighty Blow for the game.'
+            : q.what === 'Hangover' ? 'Pick one of their players: he is in no state to play the first drive.'
+            : `Nuffle picked ${who?.name ?? 'a player'} (${who?.position ?? ''}): choose the skill he learns for the game (one of his Primary skills, by the book).`;
+        return {
+            overlays, badges, onTap: () => {},
+            panel: (
+                <div className="card prompt">
+                    <div className="h">{head}</div>
+                    <div className="sub">{sub}</div>
+                    <div className="btns wrap">
+                        {legal.map((x, i) => x.t === 'choosePlayer'
+                            ? <button key={i} className="btn sec small" onClick={() => a.act(x)}>{s.players[x.player]!.name} <small>{s.players[x.player]!.position}{q.what === 'Iron Man' ? ` · AV ${s.players[x.player]!.av}+` : ''}</small></button>
+                            : x.t === 'chooseSkill' ? <button key={i} className="btn sec small" onClick={() => a.act(x)}>{x.skill}</button> : null)}
+                    </div>
+                </div>
+            ),
+        };
+    }
+
+    // ── after the set-ups: Josef Bugman, You Dope! ───────────────────────
+    if (top.kind === 'preKick') {
+        const c = top.order[0]!;
+        if (!a.mine(c)) return { overlays, badges, onTap: () => {}, panel: <>{news}<Waiting s={s} coach={c} what="make ready" /></> };
+        const dope = legal.filter((x): x is Extract<Action, { t: 'youDope' }> => x.t === 'youDope');
+        const sel = a.setupSel && dope.some(x => x.player === a.setupSel) ? s.players[a.setupSel] : undefined;
+        for (const x of dope) if (x.stat === 'st') { const p = s.players[x.player]!; overlays.push({ at: p.at!, kind: sel?.id === p.id ? 'target' : 'reach' }); }
+        return {
+            overlays, badges,
+            onTap: q => { const occ = playerAt(s, q); if (occ && dope.some(x => x.player === occ.id)) a.setSetupSel(occ.id); },
+            panel: (
+                <div className="card prompt">
+                    <div className="h">Before the kick</div>
+                    {has(legal, { t: 'bugman' }) && <div className="sub"><b>Josef Bugman</b>, once a game: set D3 of thy players up again.</div>}
+                    {dope.length > 0 && <div className="sub"><b>You Dope!</b> {sel ? <>{sel.name}: +1 ST or +1 AG for the game. At the end of each drive he plays, a 1–2 and he passes out.</> : 'Tap one of thy players on the pitch: +1 ST or AG for the game (a 1–2 at the end of each drive he plays and he passes out).'}</div>}
+                    <div className="btns wrap">
+                        {has(legal, { t: 'bugman' }) && <button className="btn sec" onClick={() => a.act({ t: 'bugman' })}>Bugman: set up again</button>}
+                        {sel && <button className="btn sec" onClick={() => { a.setSetupSel(null); a.act({ t: 'youDope', player: sel.id, stat: 'st' }); }}>{sel.name}: +1 ST</button>}
+                        {sel && dope.some(x => x.player === sel.id && x.stat === 'ag') && <button className="btn sec" onClick={() => { a.setSetupSel(null); a.act({ t: 'youDope', player: sel.id, stat: 'ag' }); }}>{sel.name}: +1 AG</button>}
+                        <button className="btn pri" onClick={() => { a.setSetupSel(null); a.act({ t: 'preKickDone' }); }}>Ready</button>
+                    </div>
+                </div>
+            ),
+        };
+    }
+
+    // ── a Desperate Measure on offer ─────────────────────────────────────
+    if (top.kind === 'offer') {
+        const c = top.coach;
+        const p = top.playerId ? s.players[top.playerId] : undefined;
+        if (p?.at) { overlays.push({ at: p.at, kind: 'target' }); badges.push({ at: p.at, text: 'Banana?', tone: 'gold' }); }
+        if (!a.mine(c)) return { overlays, badges, onTap: () => {}, panel: <Waiting s={s} coach={c} what="think it over" /> };
+        const espionage = top.what === 'Sports Espionage';
+        return {
+            overlays, badges, onTap: () => {},
+            panel: (
+                <div className="card prompt">
+                    <div className="h">{top.what}?</div>
+                    <div className="sub">{espionage ? 'The turn is over. Play Sports Espionage now: two more team re-rolls for the half. Once a game.' : `${p?.name} has just stepped up to one of thy players. Throw the banana skin: he is Placed Prone and his action ends (a turnover only if he has the ball). Once a game.`}</div>
+                    <div className="btns two">
+                        <button className="btn sec" onClick={() => a.act({ t: 'measure', use: false })}>Not now</button>
+                        <button className="btn pri" onClick={() => a.act({ t: 'measure', use: true })}>{espionage ? 'Spy' : 'Throw it'}</button>
+                    </div>
+                </div>
+            ),
+        };
+    }
+
+    // ── the Weather Mage's modifier ──────────────────────────────────────
+    if (top.kind === 'mage') {
+        const c = top.coach, t = top.dice[0] + top.dice[1];
+        if (!a.mine(c)) return { overlays, badges, onTap: () => {}, panel: <Waiting s={s} coach={c} what="consult the Weather Mage" /> };
+        return {
+            overlays, badges, onTap: () => {},
+            panel: (
+                <div className="card prompt">
+                    <div className="h">Weather Mage: {top.dice[0]}+{top.dice[1]} = {t}</div>
+                    <div className="sub">Bend it by up to 2 either way. Now: {s.weather}. It lasts until the next Changing Weather.</div>
+                    <div className="btns wrap">
+                        {[-2, -1, 0, 1, 2].map(mod => <button key={mod} className={`btn ${mod === 0 ? 'sec' : 'sec'} small`} onClick={() => a.act({ t: 'weatherMod', mod })}>{mod > 0 ? `+${mod}` : mod}: {weatherFor(t + mod)}</button>)}
+                    </div>
+                </div>
+            ),
+        };
+    }
+
     // ── Animal Savagery ──────────────────────────────────────────────────
     if (top.kind === 'activation' && (top as ActivationFrame).phase === 'savage') {
         const f = top as ActivationFrame;
@@ -341,6 +433,6 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
             ),
         };
     }
-    void pct;
+    void pct; void MEASURE_TEXT;
     return null;
 }

@@ -1,5 +1,6 @@
 import type { RulesetId, TeamDef } from '@bb/rules';
-import { bribeTerms, gp, leagueRostersFor, raceName, rostersFor, teamDef, teamRoster, type Me, type Roster } from '@bb/shared';
+import { autoPicks, gp, inducementList, leagueRostersFor, NO_PICKS, pettyCash, picksCost, raceName, rostersFor, teamDef, teamRoster, withInducements, type Me, type Picks, type Roster } from '@bb/shared';
+import { InducementPicker } from './Inducements';
 import { useEffect, useMemo, useState } from 'react';
 import { api, useMe } from './api';
 import { useHotseat } from './hotseat';
@@ -83,22 +84,29 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
     const awayName = mirror ? `${a.name} (away)` : a.name;
 
     const [vs, setVs] = useState<'both' | 'computer'>('computer');
-    // Inducements: only Bribes for now. The budget is shown, never enforced (the coaches' business).
-    // null = not set by hand: the computer spends its petty cash on Bribes, a coach starts with none.
-    const [bribes, setBribes] = useState<{ home: number | null; away: number | null }>({ home: null, away: null });
-    const terms = { home: bribeTerms(h.race, h.roster.specialRules), away: bribeTerms(a.race, a.roster.specialRules) };
-    // Petty cash: the team with the lower value may spend the difference (plus its treasury) on inducements.
-    const budget = (mine: Option, theirs: Option) =>
-        mine.tv !== undefined && theirs.tv !== undefined && mine.tv < theirs.tv && !mirror ? theirs.tv - mine.tv + (mine.treasury ?? 0) : 0;
-    const purse = { home: budget(h, a), away: budget(a, h) };
-    const auto = (side: 'home' | 'away') =>
-        vs === 'computer' && side === 'away' ? Math.min(terms.away.max, Math.floor(purse.away / terms.away.cost)) : 0;
-    const nBribes = {
-        home: Math.min(bribes.home ?? auto('home'), terms.home.max),
-        away: Math.min(bribes.away ?? auto('away'), terms.away.max),
+    // Inducements (BB2025 for Classic, Spike! Journal 22 for Sevens). The budget is shown, never enforced (the coaches' business).
+    // null = not set by hand: the computer spends its petty cash, a coach starts with none.
+    const [picks, setPicks] = useState<{ home: Picks | null; away: Picks | null }>({ home: null, away: null });
+    const lists = {
+        home: inducementList(format, { race: h.race, specialRules: h.roster.specialRules }),
+        away: inducementList(format, { race: a.race, specialRules: a.roster.specialRules }),
     };
-    // a different pairing or opponent starts from the defaults again
-    useEffect(() => { setBribes({ home: null, away: null }); }, [h.id, a.id, vs]);
+    const costOf = (side: 'home' | 'away', p: Picks) => picksCost(lists[side], p, (side === 'home' ? h : a).race, (side === 'home' ? h : a).roster.profiles);
+    // Petty cash: the favourite (higher team value) may spend its treasury first; the underdog gets the difference, plus
+    // what the favourite spent, plus up to 50,000 of its own treasury.
+    const tvs = mirror ? {} : { home: h.tv, away: a.tv };
+    const under = pettyCash(tvs, { home: h.treasury, away: a.treasury }).underdog;
+    const fav = under ? (under === 'home' ? 'away' : 'home') : null;
+    const favSpend = fav ? costOf(fav, picks[fav] ?? NO_PICKS) : 0;
+    const cash = pettyCash(tvs, { home: h.treasury, away: a.treasury }, favSpend);
+    const sw = (o: Option) => o.roster.players.some(p => p.skills.includes('Secret Weapon'));
+    const auto = vs === 'computer' && picks.away === null && under === 'away';
+    const P = {
+        home: picks.home ?? NO_PICKS,
+        away: picks.away ?? (auto ? autoPicks(lists.away, cash.away, sw(a)) : NO_PICKS),
+    };
+    // a different pairing, format or opponent starts from the defaults again
+    useEffect(() => { setPicks({ home: null, away: null }); }, [h.id, a.id, vs, format]);
     if (hs.game) return <Match hs={{ ...hs, quit: () => { hs.quit(); } }} seat={hs.game.ai ? (hs.game.ai === 'home' ? 'away' : 'home') : 'both'} />;
 
     const picker = (label: string, side: 'home' | 'away', value: Option, set: (k: string) => void, kit: (o: Option) => [number, number, number]) => (
@@ -130,27 +138,7 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
             {tab[side] && groups.includes(tab[side]!) && tab[side] !== value.group && <p className="fine">Picked: {value.name} ({GROUP_LABEL[value.group]}).</p>}
         </section>
     );
-    const bribeRow = (side: 'home' | 'away', o: Option, name: string) => {
-        const t = terms[side], n = nBribes[side];
-        const set = (k: number) => setBribes(b => ({ ...b, [side]: k }));
-        return (
-            <div className="staff-row">
-                <div className="grow"><b>Bribes · {name}</b>
-                    <div className="sub">{gp(t.cost)} each{t.corrupt ? ' (Bribery and Corruption)' : ''} · up to {t.max}{n ? ` · ${gp(n * t.cost)} in all` : ''}{o.treasury !== undefined ? ` · treasury ${gp(o.treasury)}` : ''}</div>
-                </div>
-                <button className="btn sec small step" disabled={n <= 0} onClick={() => set(n - 1)}>−</button>
-                <b className="staff-n">{n}</b>
-                <button className="btn sec small step" disabled={n >= t.max} onClick={() => set(n + 1)}>+</button>
-            </div>
-        );
-    };
-    const petty = h.tv !== undefined && a.tv !== undefined && h.tv !== a.tv && !mirror ? (() => {
-        const [lo, hi, side] = h.tv! < a.tv! ? [h, a, 'home' as const] : [a, h, 'away' as const];
-        const budget = hi.tv! - lo.tv! + (lo.treasury ?? 0);
-        const spent = nBribes[side] * terms[side].cost;
-        const name = side === 'away' ? awayName : lo.name;
-        return `${name} (${gp(lo.tv!)}) against ${hi.name} (${gp(hi.tv!)}): ${gp(hi.tv! - lo.tv!)} petty cash${lo.treasury ? ` + ${gp(lo.treasury)} treasury` : ''} = ${gp(budget)} to spend.${spent > budget ? ` The bribes cost ${gp(spent)}: over budget.` : ''}`;
-    })() : null;
+    const budgetOf = (side: 'home' | 'away') => (under ? cash[side] : (side === 'home' ? h : a).tv !== undefined && !mirror ? 0 : null);
     return (
         <>
             <TopBar me={me} onSignOut={onSignOut} here="practice" />
@@ -171,15 +159,21 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
                     <section className="pick">
                         <div className="pick-h">Inducements</div>
                         <div className="card parchment form-card">
-                            {bribeRow('home', h, h.name)}
-                            {bribeRow('away', a, awayName)}
-                            <div className="sub">A Bribe keeps a fouler or a Secret Weapon on the pitch on a 2+.{petty ? ` ${petty}` : ''}{vs === 'computer' && bribes.away === null && nBribes.away ? ' The computer spends its petty cash on Bribes.' : ''}</div>
+                            {(['home', 'away'] as const).map(side => {
+                                const o = side === 'home' ? h : a;
+                                return <InducementPicker key={`${side}-${o.id}-${format}`} name={side === 'home' ? h.name : awayName} race={o.race} profiles={o.roster.profiles}
+                                    list={lists[side]} picks={P[side]} onChange={p => setPicks(x => ({ ...x, [side]: p }))}
+                                    budget={budgetOf(side)} treasury={o.treasury} auto={side === 'away' && auto} ruleset={format} />;
+                            })}
+                            <div className="sub">{under
+                                ? `${under === 'home' ? h.name : awayName} (${gp((under === 'home' ? h : a).tv!)}) against ${under === 'home' ? awayName : h.name} (${gp((under === 'home' ? a : h).tv!)}): ${gp(Math.abs(h.tv! - a.tv!))} petty cash${favSpend ? ` + ${gp(favSpend)} the favourite spent` : ''}${(under === 'home' ? h : a).treasury ? ` + up to ${gp(Math.min(50_000, (under === 'home' ? h : a).treasury!))} of its treasury` : ''}.`
+                                : 'Inducements even out a mismatch: the team of lower value gets the difference to spend. Pick freely for a friendly.'}</div>
                         </div>
                     </section>
                     <button className="btn pri wide" onClick={() => hs.start(h.roster, { ...a.roster, name: awayName },
                         {
-                            home: { ...(h.def ?? toTeamDef(h.roster)), bribes: nBribes.home },
-                            away: { ...(a.def ?? toTeamDef(a.roster)), name: awayName, bribes: nBribes.away },
+                            home: withInducements(h.def ?? toTeamDef(h.roster), lists.home, P.home, h.race, h.roster.profiles),
+                            away: withInducements({ ...(a.def ?? toTeamDef(a.roster)), name: awayName }, lists.away, P.away, a.race, a.roster.profiles),
                         }, vs === 'computer' ? 'away' : null, format)}>Kick off</button>
                     {format === 'bb11' && [h, a].some(o => o.roster.players.length < 11) && <p className="fine">A team with fewer than 11 players is made up with free journeymen (Loner 4+).</p>}
                     {!me && <p className="fine">Sign in to play friends online, from the lobby. <a {...link('/')}>Sign in</a></p>}

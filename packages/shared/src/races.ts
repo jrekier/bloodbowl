@@ -45,11 +45,14 @@ export const SKILLS_IN_PLAY = new Set([
 
 /** Team special rules the rules engine acts on. */
 export const SPECIAL_RULES_IN_PLAY = new Set(['Bribery and Corruption']);
+/** Special rules that change what a team may buy as inducements (cheaper Bribes, a Mortuary Assistant…). */
+export const SPECIAL_RULES_FOR_INDUCEMENTS = new Set(['Bribery and Corruption', 'Masters of Undeath', 'Master of Undeath', 'Favoured of Nurgle', 'Low Cost Linemen', 'Halfling Thimble Cup']);
 
-/** Bribes as an inducement: 100k each, up to 3; Bribery and Corruption teams pay 50k and may take up to 6. */
-export function bribeTerms(race: string, specialRules?: string[]): { cost: number; max: number; corrupt: boolean } {
+/** Bribes as an inducement: 100k each, up to 3 (Sevens 2); Bribery and Corruption teams pay 50k and may take up to 6 (Sevens 2). */
+export function bribeTerms(race: string, specialRules?: string[], ruleset: string = 'bb11'): { cost: number; max: number; corrupt: boolean } {
     const corrupt = !!(specialRules ?? RACES[race]?.specialRules)?.includes('Bribery and Corruption');
-    return corrupt ? { cost: 50_000, max: 6, corrupt } : { cost: 100_000, max: 3, corrupt };
+    const sevens = ruleset !== 'bb11';
+    return corrupt ? { cost: 50_000, max: sevens ? 2 : 6, corrupt } : { cost: 100_000, max: sevens ? 2 : 3, corrupt };
 }
 
 export const position = (race: string, pos: string) => RACES[race]?.positions.find(p => p.pos === pos);

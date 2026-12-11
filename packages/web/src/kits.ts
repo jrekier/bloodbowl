@@ -3,7 +3,7 @@
 // (player id "h3" → home roster index 2).
 
 import type { Coach } from '@bb/rules';
-import { ROSTERS, toTeamDef, type RGB, type Roster, type RosterPlayer, type SpriteRef } from '@bb/shared';
+import { EXTRA_SPRITES, position, ROSTERS, toTeamDef, type RGB, type Roster, type RosterPlayer, type SpriteRef } from '@bb/shared';
 
 export { ROSTERS, toTeamDef };
 export type { RGB, Roster, RosterPlayer, SpriteRef };
@@ -27,7 +27,15 @@ export function kitColours(home: Roster, away: Roster): Record<Coach, RGB> {
 export const rosterIndex = (playerId: string) => Number(playerId.slice(1)) - 1;
 /** The roster entry for a match player: by name first (a setup may reorder players), else by position in the list. */
 /** A player's sheet entry (sprite…); a journeyman, not on the sheet, looks like a team-mate of his position. */
-export const rosterPlayer = (r: Roster, p: { id: string; name: string; position?: string; journeyman?: boolean }) =>
-    (p.journeyman ? r.players.find(x => x.pos === p.position) : undefined)
-    ?? r.players.find(x => x.name === p.name) ?? r.players[rosterIndex(p.id)];
+/** A Mercenary or a rookie looks like one of his position, from the sheet or else the race's sprites. */
+export const rosterPlayer = (r: Roster, p: { id: string; name: string; position?: string; journeyman?: boolean; mercenary?: boolean }): RosterPlayer | undefined => {
+    if (p.journeyman || p.mercenary) {
+        const mate = r.players.find(x => x.pos === p.position);
+        if (mate) return mate;
+        const sprite = position(r.race, p.position ?? '')?.sprites[0] ?? EXTRA_SPRITES[r.race]?.[p.position ?? '']?.[0];
+        if (sprite) return { name: p.name, pos: p.position ?? '', ma: 0, st: 0, ag: 0, pa: null, av: 0, skills: [], sprite };
+        if (p.mercenary) return r.players[0];
+    }
+    return r.players.find(x => x.name === p.name) ?? r.players[rosterIndex(p.id)];
+};
 export const css = ([r, g, b]: RGB, a = 1) => `rgba(${r},${g},${b},${a})`;

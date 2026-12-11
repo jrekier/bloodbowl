@@ -15,7 +15,9 @@ import { startToss } from './kickoff.js';
 import { resetDrive, startTurn } from './procedures.js';
 import { procFor, run } from './registry.js';
 import { roll, seedRng, type Ctx } from './rng.js';
-import type { Action, Awaiting, Coach, GameEvent, MatchState, Player, RulesetId, Sq, TeamInfo } from './types.js';
+import type { Action, Awaiting, Coach, GameEvent, Induced, MatchState, Player, RulesetId, Sq, TeamInfo } from './types.js';
+import { startInducements } from './inducements.js';
+import { pushFrame } from './procedures.js';
 
 export interface PlayerDef {
     name: string; position: string;
@@ -25,6 +27,8 @@ export interface PlayerDef {
     loner?: number;
     /** Sevens: the team's Veteran (his MA −1 already in `ma`). */
     veteran?: boolean;
+    /** A Mercenary, hired for this match only (give him Loner 4+). */
+    mercenary?: boolean;
 }
 export interface TeamDef {
     name: string; rerolls: number; apothecary?: boolean; players: PlayerDef[];
@@ -32,6 +36,8 @@ export interface TeamDef {
     cheerleaders?: number; assistantCoaches?: number; fanFactor?: number;
     /** Inducements: Bribes bought before the match. */
     bribes?: number;
+    /** The other inducements bought for this match (Mercenaries come as players with `mercenary`). */
+    inducements?: Induced;
     /** Team special rules, e.g. 'Bribery and Corruption' (the ones the engine knows act; the rest are ignored). */
     specialRules?: string[];
     /** The Lineman a team hires from, free, when it has fewer players than take the pitch (Sevens 7, Classic 11). */
@@ -42,13 +48,18 @@ export interface LoggedAction { coach: Coach; action: Action }
 
 export class IllegalAction extends Error {}
 
-const teamInfo = (d: TeamDef): TeamInfo => ({
-    name: d.name, rerolls: d.rerolls, apothecary: !!d.apothecary,
-    ...(d.cheerleaders ? { cheerleaders: d.cheerleaders } : {}),
-    ...(d.assistantCoaches ? { assistantCoaches: d.assistantCoaches } : {}),
+const teamInfo = (d: TeamDef): TeamInfo => {
+    // Extra Team Training, Temp Agency Cheerleaders and Part-time Assistant Coaches add to the team's own for the game
+    const I = d.inducements ?? {};
+    const cheer = (d.cheerleaders ?? 0) + (I.cheerleaders ?? 0), coaches = (d.assistantCoaches ?? 0) + (I.assistantCoaches ?? 0);
+    return {
+    name: d.name, rerolls: d.rerolls + (I.extraTraining ?? 0), apothecary: !!d.apothecary,
+    ...(cheer ? { cheerleaders: cheer } : {}),
+    ...(coaches ? { assistantCoaches: coaches } : {}),
     ...(d.fanFactor !== undefined ? { fanFactor: d.fanFactor } : {}),
     ...(d.specialRules?.length ? { specialRules: [...d.specialRules] } : {}),
-});
+    };
+};
 
 /** Test shortcut formation (`quickStart`): not a legal BB7 set-up — lines touch at the middle. */
 const FORMATION_HOME: Sq[] = [
@@ -83,6 +94,7 @@ function buildPlayers(team: Coach, def: TeamDef, rows: number, ruleset: RulesetI
             acted: false, moveUsed: 0, stunnedThisTurn: false, usedThisTurn: [],
             distracted: false, usedPro: false, playedThisDrive: false,
             ...(p.loner ? { loner: p.loner } : {}), ...(p.veteran ? { veteran: true } : {}), ...(p.journeyman ? { journeyman: true } : {}),
+            ...(p.mercenary ? { mercenary: true } : {}),
         };
     });
 }
@@ -108,7 +120,7 @@ export function newMatch(setup: MatchSetup, forced: number[] = [], opts: NewMatc
             home: teamInfo(setup.home),
             away: teamInfo(setup.away),
         },
-        rerolls: { home: setup.home.rerolls, away: setup.away.rerolls },
+        rerolls: { home: 0, away: 0 },
         rerollUsed: { home: false, away: false },
         used: { blitz: false, pass: false, handoff: false, foul: false, ttm: false, secure: false }, turnover: false, scoredBy: null,
         players, ball: { at: null, carrier: null },
@@ -116,8 +128,11 @@ export function newMatch(setup: MatchSetup, forced: number[] = [], opts: NewMatc
         kicker: null, weather: null, fansBonus: null, apothecaryUsed: { home: false, away: false }, diver: null,
         ...(setup.home.bribes || setup.away.bribes ? { bribes: { home: setup.home.bribes ?? 0, away: setup.away.bribes ?? 0 } } : {}),
     };
+    state.rerolls = { home: state.teams.home.rerolls, away: state.teams.away.rerolls };
     const ctx: Ctx = { events: [], forced: [...forced] };
     for (const p of Object.values(players)) if (p.journeyman) ctx.events.push({ e: 'journeyman', player: p.id });
+    // Riotous Rookies, Prayers to Nuffle, Desperate Measures: before the toss (choices to make wait on a 'pregame' frame)
+    const choices = startInducements(state, ctx, setup);
     if (opts.quickStart) {
         state.receivingFirst = roll(state, ctx) <= 3 ? 'home' : 'away';
         state.kicker = state.receivingFirst === 'home' ? 'away' : 'home';
@@ -126,7 +141,8 @@ export function newMatch(setup: MatchSetup, forced: number[] = [], opts: NewMatc
         startTurn(state, ctx, state.receivingFirst);
     } else {
         for (const p of Object.values(state.players)) { p.at = null; p.state = 'reserve'; }
-        startToss(state, ctx);
+        if (choices.length) pushFrame(state, { kind: 'pregame', queue: choices });
+        else startToss(state, ctx);
     }
     run(state, ctx);
     return { state, events: ctx.events };

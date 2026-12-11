@@ -132,8 +132,10 @@ export class Bot {
 
     /** The action to take now. Call only when awaiting(state).coach is this bot's side. */
     decide(s: MatchState): Action {
-        const acts = legalActions(s, this.me);
-        if (acts.length === 0) throw new Error('Bot asked to act with nothing legal');
+        // Desperate Measures played with an action (Razzle-dazzle, Grudge Match, Set Piece) are for human coaches
+        const all = legalActions(s, this.me);
+        const acts = all.filter(a => !(a.t === 'activate' && a.dm));
+        if (all.length === 0) throw new Error('Bot asked to act with nothing legal');
         if (acts.length === 1) return acts[0]!;
         const pb = this.playbook(s);
         this.sit = situation(s, this.me);
@@ -176,6 +178,9 @@ export class Bot {
         // the referee: always argue, then bribe if we can
         if (by('argue').length) return { t: 'argue', use: true };
         if (by('bribe').length) return { t: 'bribe', use: true };
+        // inducements: what to do with each
+        const induce = this.inducement(s, top, acts, by);
+        if (induce) return induce;
         if (by('lashOut').length) {
             const carrier = s.ball.carrier;
             return by('lashOut').find(a => a.target !== carrier) ?? by('lashOut')[0]!;
@@ -186,6 +191,47 @@ export class Bot {
         if (by('followUp').length) return this.followUp(s, by('followUp'));
         if (top.kind === 'activation' && top.phase === 'act' && s.players[top.playerId]?.team === me) return this.continueActivation(s, top, acts, by);
         if (by('activate').length || by('endTurn').length) return this.nextActivation(s, acts, by);
+        return null;
+    }
+
+    /** Prayers, Desperate Measures, the Wizard, the Weather Mage: simple, sensible choices. */
+    private inducement(s: MatchState, top: MatchState['stack'][number], acts: Action[], by: <T extends Action['t']>(t: T) => Act<T>[]): Action | null {
+        const me = this.me;
+        const val = (id: string) => { const p = s.players[id]!; return p.st * 3 + (7 - p.ag) * 2 + p.ma + p.skills.length; };
+        if (by('chooseSkill').length) {
+            for (const k of ['Block', 'Dodge', 'Sure Hands', 'Tackle', 'Mighty Blow', 'Guard']) { const a = by('chooseSkill').find(x => x.skill === k); if (a) return a; }
+            return by('chooseSkill')[0]!;
+        }
+        if (by('choosePlayer').length) return by('choosePlayer').reduce((b, a) => (val(a.player) > val(b.player) ? a : b));
+        if (top.kind === 'preKick') {
+            const dope = by('youDope').filter(a => a.stat === 'st');
+            if (dope.length) return dope.reduce((b, a) => (val(a.player) > val(b.player) ? a : b));
+            return { t: 'preKickDone' };
+        }
+        if (top.kind === 'offer') {
+            if (top.what === 'Sports Espionage') return { t: 'measure', use: true };
+            const p = top.playerId ? s.players[top.playerId] : undefined;
+            const act = s.stack.find(f => f.kind === 'activation' && f.playerId === top.playerId);
+            return { t: 'measure', use: !!p && (s.ball.carrier === p.id || (act?.kind === 'activation' && act.as === 'blitz')) };
+        }
+        if (top.kind === 'mage') {
+            const t = top.dice[0] + top.dice[1];
+            return by('weatherMod').find(a => t + a.mod >= 4 && t + a.mod <= 10) ?? { t: 'weatherMod', mod: 0 };
+        }
+        if (top.kind !== 'turn') return null;
+        if (by('throwRock').length) return { t: 'throwRock' };
+        if (by('weatherMage').length && s.weather !== 'Perfect Conditions') return { t: 'weatherMage' };
+        // Fireball where it catches at least three of theirs standing and none of ours
+        if (by('fireball').length) {
+            let best: { a: Act<'fireball'>; v: number } | null = null;
+            for (const a of by('fireball')) {
+                let v = 0;
+                for (const p of Object.values(s.players)) if (p.at && dist(p.at, a.at) <= 1 && p.state === 'standing') v += p.team === me ? -2 : s.ball.carrier === p.id ? 2 : 1;
+                if (!best || v > best.v) best = { a, v };
+            }
+            if (best && best.v >= 3) return best.a;
+        }
+        void acts;
         return null;
     }
 

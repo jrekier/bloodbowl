@@ -2,7 +2,7 @@
 // which rolls and what chance; how many block dice and who picks. Nothing here
 // rolls dice or changes state — the coach still sends one `step` at a time.
 
-import { adjacent, assists, has, rulesOf, markers, maxRush, neighbours, playerAt, sqEq, standCost, weatherMod } from './board.js';
+import { adjacent, assists, has, rulesOf, markers, maxRush, neighbours, playerAt, rushMod, sqEq, standCost, teamRerollReady, weatherMod } from './board.js';
 import { blockOdds } from './odds.js';
 import { other, type Coach, type MatchState, type Player, type Sq } from './types.js';
 
@@ -59,7 +59,7 @@ export function moveOptions(state: MatchState, playerId: string, opts: { secure?
     const enemy = other(p.team);
     const used = p.state === 'prone' ? standCost(p) : p.moveUsed;
     const allowance = p.ma + maxRush(p) - used;
-    const teamReroll = p.team === state.active && state.rerolls[p.team] > 0 && !state.rerollUsed[p.team];
+    const teamReroll = teamRerollReady(state, p.team);
     const loose = state.ball.carrier === null ? state.ball.at : null;
     // Who stands where, and who marks each square, worked out once (the planner visits every square many times).
     const W = rulesOf(state).cols, H = rulesOf(state).rows;
@@ -96,7 +96,7 @@ export function moveOptions(state: MatchState, playerId: string, opts: { secure?
                     }
                     rolls.push({ at: to, test, target, mod, p: chance });
                 };
-                if (used + k - 1 >= p.ma) add('rush', 2, weatherMod(state, 'rush'), 'Sure Feet');
+                if (used + k - 1 >= p.ma) add('rush', 2, rushMod(state, p), 'Sure Feet');
                 if (fromMarkers.length > 0) {
                     // −1 per marker where he lands (Stunty ignores those), −1 per Prehensile Tail on the square he leaves (as dodgeMod)
                     const mod = (has(p, 'Titchy') ? 1 : 0) - (has(p, 'Stunty') ? 0 : markersAt(to).filter(e => !has(e, 'Titchy')).length)
@@ -264,7 +264,7 @@ export function passPreview(state: MatchState, passerId: string, to: Sq): PassPr
     const { dist, range, target } = passTarget(state, passerId, to);
     let acc = 0, fum = 1 / 6;
     for (let d = 2; d <= 6; d++) if (d === 6 || d >= target) acc += 1 / 6;
-    const canReroll = has(p, 'Pass') || (p.team === state.active && state.rerolls[p.team] > 0 && !state.rerollUsed[p.team]);
+    const canReroll = has(p, 'Pass') || teamRerollReady(state, p.team);
     const recv = playerAt(state, to);
     const receiver = recv && recv.state === 'standing' ? recv.id : null;
     let pCatch: number | null = null;

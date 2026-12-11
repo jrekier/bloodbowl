@@ -196,3 +196,13 @@ export function weatherMod(s: MatchState, roll: 'ball' | 'pass' | 'rush'): numbe
 }
 /** Blizzard: only Quick or Short passes. */
 export const blizzardPasses = (s: MatchState) => rulesOf(s).weatherEffects && s.weather === 'Blizzard';
+
+/** May this team use a team re-roll now? (Its turn, none used this turn, one left — the Team Mascot's counts.) */
+export const teamRerollReady = (s: MatchState, team: Coach) =>
+    team === s.active && !s.rerollUsed[team] && (s.rerolls[team] > 0 || !!s.extras?.[team]?.mascotLeft);
+
+/** Rush modifier: the weather, and Moles Under the Pitch (a Prayer of the other side's): −1. */
+export function rushMod(s: MatchState, p: Player): number {
+    const them: Coach = p.team === 'home' ? 'away' : 'home';
+    return weatherMod(s, 'rush') - (s.extras?.[them]?.prayers.includes('Moles Under the Pitch') ? 1 : 0);
+}

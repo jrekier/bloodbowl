@@ -7,6 +7,7 @@ import {
 } from './board.js';
 import { roll, type Ctx } from './rng.js';
 import { popFrame, pushFrame, secretWeaponOff, startTurn, takeRet, type Legal, type Proc } from './procedures.js';
+import { endOfDrive, needsPreKick, startHalf } from './inducements.js';
 import {
     other, type Action, type Coach, type DriveFrame, type KickFrame, type KickoffEvent, type MatchState, type Player,
     type SetupFrame, type Sq, type TossFrame, type Weather,
@@ -14,7 +15,7 @@ import {
 
 // ── helpers ──────────────────────────────────────────────────────────────
 
-const available = (p: Player) => p.state !== 'ko' && p.state !== 'cas' && p.state !== 'sentOff' && !p.heat;
+const available = (p: Player) => p.state !== 'ko' && p.state !== 'cas' && p.state !== 'sentOff' && !p.heat && !p.hangover;
 const teamPlayers = (s: MatchState, c: Coach) => Object.values(s.players).filter(p => p.team === c);
 
 export function rollWeather(s: MatchState, ctx: Ctx): Weather {
@@ -115,7 +116,9 @@ export function autoSetup(s: MatchState, team: Coach) {
  * then set-ups and the kick. The Bribes come before KO recovery: they belong to the drive that just ended.
  */
 export function startDrive(s: MatchState, ctx: Ctx, kicker: Coach) {
+    const first = s.kicker === null;
     s.kicker = kicker;
+    if (s.extras) endOfDrive(s, ctx, first);
     s.ball = { at: null, carrier: null };
     s.fansBonus = null;
     // Brilliant Coaching re-rolls last one drive (they are spent before the team's own).
@@ -171,13 +174,18 @@ function swelteringHeat(s: MatchState, ctx: Ctx) {
 function beginDrive(s: MatchState, ctx: Ctx, kicker: Coach) {
     for (const p of Object.values(s.players)) {
         if (p.state !== 'ko') continue;
+        if (p.passedOut) { delete p.passedOut; continue; }          // You Dope!: no recovery roll this time
+        // Blitzer's Best Kegs and Bugman's XXXX: +1 each
+        const mod = s.extras?.[p.team]?.kegs ?? 0;
         const d = roll(s, ctx);
-        ctx.events.push({ e: 'koRecovery', player: p.id, die: d, ok: d >= 4 });
-        if (d >= 4) p.state = 'reserve';
+        ctx.events.push({ e: 'koRecovery', player: p.id, die: d, ok: d + mod >= 4, ...(mod ? { mod } : {}) });
+        if (d + mod >= 4) p.state = 'reserve';
     }
     ctx.events.push({ e: 'driveStart', kicker, half: s.half });
     s.active = kicker;
     pushFrame(s, { kind: 'kick', kicker, phase: 'aim', aim: null, spot: null, event: null, highKick: false });
+    // Josef Bugman's Dwarven Wisdom, You Dope!: after both set-ups, before the kick
+    if (needsPreKick(s)) pushFrame(s, { kind: 'preKick', order: [kicker, other(kicker)] });
     pushFrame(s, { kind: 'setup', coach: other(kicker), mode: 'setup', moved: [] });
     pushFrame(s, { kind: 'setup', coach: kicker, mode: 'setup', moved: [] });
 }
@@ -201,6 +209,7 @@ export const Toss: Proc<TossFrame> = {
         s.receivingFirst = other(kicker);
         popFrame(s, f);
         if (!s.weather) { s.weather = rollWeather(s, ctx); ctx.events.push({ e: 'weather', weather: s.weather }); }
+        startHalf(s, ctx);
         startDrive(s, ctx, kicker);
     },
 };
@@ -287,8 +296,18 @@ function applyEvent(s: MatchState, ctx: Ctx, f: KickFrame, ev: KickoffEvent, dic
     const staff = (c: Coach, k: 'cheerleaders' | 'assistantCoaches' | 'fanFactor') => (K.staff ? s.teams[c][k] ?? (k === 'fanFactor' ? 1 : 0) : 0);
     let detail = '';
     // Both coaches roll a D6 (plus staff, current rules): high and low sides, both on a tie.
+    // Team Mascot: a natural 1 on the Cheering Fans roll may be re-rolled
+    const die = (c: Coach, k?: string) => {
+        const d = roll(s, ctx);
+        if (d === 1 && k === 'cheerleaders' && s.extras?.[c]?.mascot) {
+            const again = roll(s, ctx);
+            ctx.events.push({ e: 'inducement', coach: c, what: 'Team Mascot', detail: `The mascot whips up the crowd: the 1 is re-rolled (${again}).`, good: true });
+            return again;
+        }
+        return d;
+    };
     const contest = (k?: 'cheerleaders' | 'assistantCoaches' | 'fanFactor') => {
-        const h = roll(s, ctx) + (k ? staff('home', k) : 0), a = roll(s, ctx) + (k ? staff('away', k) : 0);
+        const h = die('home', k) + (k ? staff('home', k) : 0), a = die('away', k) + (k ? staff('away', k) : 0);
         return { h, a, low: h === a ? (['home', 'away'] as Coach[]) : [h < a ? 'home' : 'away'] as Coach[], high: h === a ? (['home', 'away'] as Coach[]) : [h > a ? 'home' : 'away'] as Coach[] };
     };
     const both = (cs: Coach[]) => (cs.length === 2 ? 'both teams' : s.teams[cs[0]!].name);

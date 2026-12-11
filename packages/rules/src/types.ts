@@ -50,6 +50,16 @@ export interface Player {
     playedThisDrive: boolean; // for Secret Weapon
     /** How bad a casualty is: Badly Hurt, Seriously Hurt, Serious Injury, Lasting Injury, Dead. */
     casualty?: Casualty;
+    /** Zapped by a Sports-Wizard: a Frog until the end of the drive; his own profile to restore. */
+    frog?: { ma: number; st: number; ag: number; pa: number | null; av: number; skills: string[] };
+    /** Sevens Desperate Measure "You Dope!": +1 ST or AG for the game; may pass out at the end of each drive he plays. */
+    doped?: boolean;
+    /** Sevens Desperate Measure "Hangover": sits out the first drive. */
+    hangover?: boolean;
+    /** Hired for this match only: a Mercenary (Loner 4+), or a Riotous Rookie. */
+    mercenary?: boolean;
+    /** You Dope!: passed out at the end of the drive, no recovery roll before the next one. */
+    passedOut?: boolean;
 }
 
 export type Casualty = 'bh' | 'sh' | 'si' | 'li' | 'dead';
@@ -70,6 +80,10 @@ export interface TurnFrame {
     kind: 'turn'; coach: Coach; ended: boolean;
     /** Kick-off "Charge!": a free turn of Move / Blitz for this many players; it is not a game turn. */
     charge?: number;
+    /** The last action declared this turn (Razzle-dazzle: that player may take a second one). */
+    last?: { player: string; as: ActivationKind };
+    /** Sports Espionage has been offered for this turn's turnover. */
+    espionage?: boolean;
 }
 export interface ActivationFrame {
     kind: 'activation'; playerId: string; as: ActivationKind;
@@ -82,10 +96,12 @@ export interface ActivationFrame {
     committed?: boolean;
     /** Bone Head / Really Stupid distraction he carried in, restored if the action is cancelled. */
     wasDistracted?: boolean;
+    /** Sevens Desperate Measure played with this action: Grudge Match (a foul he can't be sent off for), Set Piece (a 2+ pass and catch), Razzle-dazzle (his second action). */
+    dm?: Measure;
 }
 export interface StepFrame {
     kind: 'step'; playerId: string; from: Sq; to: Sq;
-    phase: 'start' | 'rush' | 'preDodge' | 'dodge' | 'enter' | 'pickup';
+    phase: 'start' | 'rush' | 'preDodge' | 'dodge' | 'enter' | 'banana' | 'entered' | 'pickup';
     needDodge: boolean;
 }
 export type RollTest = 'rush' | 'dodge' | 'pickup' | 'catch' | 'standUp' | 'landing' | 'trait' | 'pro';
@@ -146,6 +162,8 @@ export interface BounceFrame {
     dc?: boolean;
     /** An accurate pass arriving in its target square: +1 to a Diving Catch player's catch there. */
     aimed?: boolean;
+    /** Set Piece (Sevens Desperate Measure): the receiver catches on a 2+ whatever his Agility. */
+    setPiece?: boolean;
 }
 export type PassResult = 'accurate' | 'inaccurate' | 'fumble';
 export interface PassFrame {
@@ -154,6 +172,7 @@ export interface PassFrame {
     rolls: number[]; result: PassResult | null;
     passSkillUsed: boolean; teamRerollUsed: boolean; offer: 'Pass' | 'Veteran' | 'team' | null;
     vetUsed?: boolean;                   // the Veteran's once-a-game re-roll went on this pass
+    setPiece?: boolean;                  // Set Piece: accurate on a 2+, caught on a 2+
     landing: Sq | null; interceptors: string[];
 }
 /** Pushed below a pass / hand-off / thrown carrier: once the ball settles, a turnover unless `team` holds it. */
@@ -194,11 +213,64 @@ export interface ApothecaryFrame {
 export interface SentOffFrame { kind: 'sentOff'; playerId: string; phase: 'argue' | 'bribe'; secretWeapon?: boolean }
 /** The rest of a drive's start (KO recovery, set-ups, the kick), waiting under Secret Weapon bribe decisions. */
 export interface DriveFrame { kind: 'drive'; kicker: Coach }
+
+// ── Inducements ──────────────────────────────────────────────────────────
+/** Prayers to Nuffle (BB2025: D16; Sevens: a D8 table of eight of them). */
+export type Prayer =
+    | 'Treacherous Trapdoor' | 'Friends with the Ref' | 'Stiletto' | 'Iron Man' | 'Knuckle Dusters' | 'Bad Habits'
+    | 'Greasy Cleats' | 'Blessing of Nuffle' | 'Moles Under the Pitch' | 'Perfect Passing' | 'Dazzling Catching'
+    | 'Fan Interaction' | 'Fouling Frenzy' | 'Throw a Rock' | 'Under Scrutiny' | 'Intensive Training';
+/** Sevens Desperate Measures (D8). */
+export type Measure =
+    | 'You Dope!' | 'Razzle-dazzle' | 'Hangover' | 'Grudge Match' | 'Set Piece' | 'Sports Espionage' | 'Discarded Banana Skin' | 'Magic Scroll';
+/** Inducements bought for a match (TeamDef.inducements): how many of each. Bribes and Mercenaries are given elsewhere. */
+export interface Induced {
+    prayers?: number; cheerleaders?: number; assistantCoaches?: number; mascot?: number; weatherMage?: number; kegs?: number;
+    extraTraining?: number; mortuaryAssistant?: number; plagueDoctor?: number; riotousRookies?: number; wanderingApothecaries?: number;
+    chef?: number; biasedReferee?: number; bugman?: number; wizard?: number; desperateMeasures?: number;
+}
+/** What a team's inducements leave it with during the match. */
+export interface TeamExtras {
+    /** Prayers to Nuffle in force for the game. */
+    prayers: Prayer[];
+    /** Desperate Measures still to use. */
+    measures: Measure[];
+    /** +1 each to KO recovery: Blitzer's Best Kegs, Bugman's XXXX. */
+    kegs: number;
+    /** Team Mascot: owned, and its re-roll still there this half. */
+    mascot: boolean; mascotLeft: boolean;
+    weatherMage: boolean;
+    /** Sports-Wizard spells still to cast (bought, or a Magic Scroll). */
+    wizard: number;
+    wandering: number;
+    mortuary: boolean; plagueDoctor: boolean; chef: boolean; biasedRef: boolean;
+    /** Josef Bugman's Dwarven Wisdom (once per game), still to use. */
+    bugman: boolean;
+    /** Prayer "Throw a Rock", still to use. */
+    rock: boolean;
+    /**
+     * What was rolled before the game, in order, for the screen to show: each roll's results (duplicates that were
+     * re-rolled first, the one that stood last) and what it did.
+     */
+    rolls?: NuffleRoll[];
+}
+export interface NuffleRoll { table: 'prayer' | 'measure'; results: string[]; detail: string }
+/** Before the toss: a Prayer or Desperate Measure that needs the coach to pick. */
+export interface PregameChoice { coach: Coach; what: 'Iron Man' | 'Knuckle Dusters' | 'Intensive Training' | 'Hangover'; player?: string }
+export interface PregameFrame { kind: 'pregame'; queue: PregameChoice[] }
+/** After both set-ups, before the kick: Josef Bugman's Dwarven Wisdom, You Dope!. Coaches still to be asked, kicker first. */
+export interface PreKickFrame { kind: 'preKick'; order: Coach[] }
+/** A Desperate Measure the coach may play now. Banana Skin: on the opponent who just stepped next to his player. */
+export interface OfferFrame { kind: 'offer'; coach: Coach; what: 'Sports Espionage' | 'Discarded Banana Skin'; playerId?: string }
+/** Weather Mage: the weather roll made, the coach picks a modifier (−2…+2). */
+export interface MageFrame { kind: 'mage'; coach: Coach; dice: [number, number] }
+
 export type Frame =
     | TurnFrame | ActivationFrame | StepFrame | RollFrame | BlockFrame
     | PushFrame | FollowUpFrame | KnockDownFrame | BounceFrame
     | PassFrame | PossessionFrame | TtmFrame
-    | TossFrame | SetupFrame | KickFrame | ApothecaryFrame | SentOffFrame | DriveFrame;
+    | TossFrame | SetupFrame | KickFrame | ApothecaryFrame | SentOffFrame | DriveFrame
+    | PregameFrame | PreKickFrame | OfferFrame | MageFrame;
 
 export interface TeamInfo {
     name: string; rerolls: number; apothecary: boolean; cheerleaders?: number; assistantCoaches?: number; fanFactor?: number;
@@ -247,11 +319,13 @@ export interface MatchState {
     /** Classic: a team that rolled a 1 when arguing the call may not argue again this game. */
     noArguing?: Record<Coach, boolean>;
     diver: string | null;              // Diving Tackle: lands in the vacated square once the dodger moves
+    /** Inducements in play (none when neither team bought any). */
+    extras?: Record<Coach, TeamExtras>;
 }
 
 // ── Actions (what a coach sends) ─────────────────────────────────────────
 export type Action =
-    | { t: 'activate'; player: string; as: ActivationKind }
+    | { t: 'activate'; player: string; as: ActivationKind; dm?: Measure }
     | { t: 'endTurn' }
     | { t: 'step'; to: Sq }
     | { t: 'block'; target: string }
@@ -283,6 +357,26 @@ export type Action =
     | { t: 'bribe'; use: boolean }
     | { t: 'stab'; target: string }
     | { t: 'vomit'; target: string }
+    // ── inducements ──
+    /** Before the toss: the player a Prayer or Desperate Measure goes to (Iron Man, Knuckle Dusters, Hangover). */
+    | { t: 'choosePlayer'; player: string }
+    /** Intensive Training: the skill. */
+    | { t: 'chooseSkill'; skill: string }
+    /** Before the kick: Josef Bugman's Dwarven Wisdom (set D3 players up again). */
+    | { t: 'bugman' }
+    /** Before the kick: You Dope! on one of his players. */
+    | { t: 'youDope'; player: string; stat: 'st' | 'ag' }
+    | { t: 'preKickDone' }
+    /** Play the Desperate Measure on offer (Sports Espionage, Discarded Banana Skin), or not. */
+    | { t: 'measure'; use: boolean }
+    /** At the start of his turn: the Weather Mage's roll, then its modifier. */
+    | { t: 'weatherMage' }
+    | { t: 'weatherMod'; mod: number }
+    /** At the start of his turn: the Prayer "Throw a Rock". */
+    | { t: 'throwRock' }
+    /** At the start of his turn (that is, between turns): the Sports-Wizard's spell. */
+    | { t: 'fireball'; at: Sq }
+    | { t: 'zap'; target: string }
     /** Either coach, at any moment before full time: the match ends and the other side wins. */
     | { t: 'concede' };
 
@@ -328,7 +422,7 @@ export type GameEvent =
     | { e: 'weather'; weather: Weather }
     | { e: 'heat'; die: number; players: string[] }
     | { e: 'touchback'; player?: string }
-    | { e: 'koRecovery'; player: string; die: number; ok: boolean }
+    | { e: 'koRecovery'; player: string; die: number; ok: boolean; mod?: number }
     | { e: 'trait'; player: string; trait: string; die: number; target: number; ok: boolean }
     | { e: 'lashOut'; player: string; target: string }
     | { e: 'skill'; player: string; skill: string; detail?: string }
@@ -338,6 +432,8 @@ export type GameEvent =
     | { e: 'vomit'; player: string; target: string; die: number; ok: boolean }
     | { e: 'driveStart'; kicker: Coach; half: number }
     | { e: 'journeyman'; player: string }
+    /** Anything an inducement does: a Prayer rolled, the Chef's pinch, a spell… */
+    | { e: 'inducement'; coach: Coach; what: string; detail: string; player?: string; good?: boolean }
     | { e: 'halfTime' }
     | { e: 'conceded'; coach: Coach }
     | { e: 'gameOver'; score: Record<Coach, number> };
