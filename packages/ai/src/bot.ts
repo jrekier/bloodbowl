@@ -367,6 +367,9 @@ export class Bot {
             this.cur = { ...this.cur, blitzMin: this.cur.blitzMin - 0.3, riskyMargin: this.cur.riskyMargin - 0.05, foulAppetite: Math.min(1, this.cur.foulAppetite + 0.3) };
         }
 
+        // our carrier is marked: the cage is broken already, so its players are free to hit the markers off him
+        const carrierMarked = myBall && !!carrier?.at && markers(s, carrier.at, other(me)).length > 0;
+
         // the players the cage needs (round where the carrier will end up) are kept back from blocks and blitzes
         const plan = myBall && carrier?.at && !stalling && ready.includes(carrier) ? this.ballPlan(s, carrier, standing.filter(p => can(p.id, 'move')), can) : null;
         const keep = plan ? new Set(plan.kind === 'run' ? (plan.escort ? [plan.escort.id] : []) : [plan.to])
@@ -411,7 +414,10 @@ export class Bot {
 
         // 4. blitz: their carrier above all
         if (!s.used.blitz) {
-            const bl = this.blitzOptions(s, standing.filter(p => p.id !== carrier?.id && can(p.id, 'blitz') && !keep.has(p.id) && !(myBall && this.inCage(p, carrier) && !lastTurn && !this.hitter(p))), carrier);
+            // a corner may step out to blitz when his corner is quiet or someone free can take it over (players rotate)
+            const spare = standing.filter(q => q.id !== carrier?.id && !keep.has(q.id) && can(q.id, 'move') && markers(s, q.at!, other(me)).length === 0 && !(myBall && this.inCage(q, carrier)));
+            const mayLeave = (p: Player) => !(myBall && this.inCage(p, carrier) && !lastTurn && !this.hitter(p) && !carrierMarked) || this.cornerCovered(s, p, spare);
+            const bl = this.blitzOptions(s, standing.filter(p => p.id !== carrier?.id && can(p.id, 'blitz') && !keep.has(p.id) && mayLeave(p)), carrier);
             if (bl && bl.score >= this.st.blitzMin) return go(bl.att, 'blitz', { kind: 'blitz', target: bl.def, via: bl.via });
         }
 
@@ -475,7 +481,7 @@ export class Bot {
 
         // 7. risky blocks, now that nothing else depends on this turn
         const risky = blocks.filter(b => b.odds.pDefDown > b.odds.pAttDown + this.st.riskyMargin && b.score > 0
-            && !(myBall && !lastTurn && this.inCage(s.players[b.att]!, carrier))).sort((a, b) => b.score - a.score)[0];
+            && !(myBall && !lastTurn && this.inCage(s.players[b.att]!, carrier) && !(carrierMarked && b.freesCarrier))).sort((a, b) => b.score - a.score)[0];
         if (risky) return go(risky.att, 'block', { kind: 'block', target: risky.def });
 
         // 8. a foul, if it's worth the risk of the referee seeing it
@@ -694,8 +700,10 @@ export class Bot {
         const now = score(here);
         let best: { to: Sq; v: number } | null = null;
         const stall = this.shouldStall(s, c);
+        // marked, he isn't safe where he stands either: a likely dodge out (with the re-roll) beats waiting to be hit
+        const marked = markers(s, here, other(this.me)).length > 0;
         for (const o of Object.values(this.opts(s, c.id))) {
-            if (o.p < this.st.carrierSafe || (stall && o.to.y === goalRow)) continue;
+            if ((marked ? o.pReroll < this.st.carrierSafe - 0.1 : o.p < this.st.carrierSafe) || (stall && o.to.y === goalRow)) continue;
             const v = score(o.to);
             if (!best || v > best.v) best = { to: o.to, v };
         }
@@ -1077,6 +1085,14 @@ export class Bot {
     private cornerQuality(p: Player): number {
         return (has(p, 'Guard') ? 1.5 : 0) + (has(p, 'Block') ? 0.5 : 0) + (has(p, 'Stand Firm') ? 0.5 : 0)
             + Math.min(1, Math.max(0, p.st - 3) * 0.3) + Math.max(-0.5, Math.min(0.6, (p.av - 8) * 0.15));
+    }
+
+    /** A cage corner who could leave it: his corner is quiet, or a spare team-mate can step into it safely. */
+    private cornerCovered(s: MatchState, p: Player, spare: Player[]): boolean {
+        if (!p.at || this.threat(s, p.at) < 0.5) return true;
+        // he stands on it now, so no route reaches it yet: a spare man next to it, or who can walk next to it with a step to spare
+        return spare.some(q => adjacent(q.at!, p.at!) || Object.values(this.opts(s, q.id)).some(r =>
+            adjacent(r.to, p.at!) && r.p >= this.st.supportSafe && !r.rush && r.path.length < q.ma && markers(s, p.at!, other(this.me)).length === 0));
     }
 
     /** A hitter: never held back for the cage, free to leave it to blitz. */

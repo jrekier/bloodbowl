@@ -71,6 +71,18 @@ describe('who makes the cage', () => {
     });
 });
 
+describe('a broken cage', () => {
+    it('blitzes the man marking our carrier with a cage player, rather than everyone standing still', () => {
+        // our carrier (not moved yet) with two corners on his left; one of theirs marks him from the open right side,
+        // next to none of our corners, so only a blitz can reach him
+        const s0 = scene({ h5: { x: 5, y: 10 }, h1: { x: 4, y: 9 }, h3: { x: 4, y: 11 }, a1: { x: 6, y: 10 } }, 'h5', st => {
+            st.players.h1!.skills = ['Block']; st.players.h1!.ma = 5; st.players.h3!.ma = 5;
+        });
+        const { why } = playTurn(s0);
+        expect(Object.values(why)).toContain('blitz');
+    });
+});
+
 describe('moves before blocks', () => {
     it('walks a team-mate in to assist, turning a one-die block into a safe two-dice one, then blocks', () => {
         // our blitzer (Block) faces one of theirs alone: one die. A free lineman can walk next to him without a roll.
