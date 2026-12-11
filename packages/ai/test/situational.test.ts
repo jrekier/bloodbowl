@@ -83,6 +83,19 @@ describe('a broken cage', () => {
     });
 });
 
+describe('the ball before the blitz', () => {
+    it('moves the carrier and sets the cage first, and blitzes after, so a fallen blitzer does not strand the ball', () => {
+        // a lineman with the ball, free to walk up (theirs wait up the pitch, so no breakaway); our blitzer (Block) within
+        // reach of one of theirs
+        const s0 = scene({ h7: { x: 5, y: 14 }, h2: { x: 2, y: 11 }, a1: { x: 2, y: 8 }, a2: { x: 5, y: 4 }, a4: { x: 8, y: 5 } }, 'h7', st => { st.turn.home = 1; st.players.h2!.st = 4; });
+        const bot = new Bot('home', 1);
+        expect(bot.decide(s0)).not.toMatchObject({ as: 'blitz' });
+        const { why } = playTurn(s0);
+        expect(['blitz', 'cage']).toContain(why.h2);                        // blitzed (then stepped into the cage)
+        expect(why.h7).toBe('advance');
+    });
+});
+
 describe('moves before blocks', () => {
     it('walks a team-mate in to assist, turning a one-die block into a safe two-dice one, then blocks', () => {
         // our blitzer (Block) faces one of theirs alone: one die. A free lineman can walk next to him without a roll.

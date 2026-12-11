@@ -412,14 +412,24 @@ export class Bot {
                 return go(best.id, best.as, { kind: 'move', to: s.ball.at, why: best.as === 'secure' ? 'secure' : 'pickup' });
         }
 
-        // 4. blitz: their carrier above all
-        if (!s.used.blitz) {
+        // 4. blitz: their carrier above all. With the ball, the ball goes first and the blitz after the cage is set — a
+        //    blitzer who falls ends the turn, and the carrier would be left where he stood, uncaged — unless the blitz is
+        //    what frees him (he's marked, or has nowhere safe to go and no other way to get the ball clear)
+        const blitzBest = () => {
+            if (s.used.blitz) return null;
             // a corner may step out to blitz when his corner is quiet or someone free can take it over (players rotate)
             const spare = standing.filter(q => q.id !== carrier?.id && !keep.has(q.id) && can(q.id, 'move') && markers(s, q.at!, other(me)).length === 0 && !(myBall && this.inCage(q, carrier)));
             const mayLeave = (p: Player) => !(myBall && this.inCage(p, carrier) && !lastTurn && !this.hitter(p) && !carrierMarked) || this.cornerCovered(s, p, spare);
             const bl = this.blitzOptions(s, standing.filter(p => p.id !== carrier?.id && can(p.id, 'blitz') && !keep.has(p.id) && mayLeave(p)), carrier);
-            if (bl && bl.score >= this.st.blitzMin) return go(bl.att, 'blitz', { kind: 'blitz', target: bl.def, via: bl.via });
-        }
+            return bl && bl.score >= this.st.blitzMin ? bl : null;
+        };
+        const blitz = (): Action | null => { const bl = blitzBest(); return bl ? go(bl.att, 'blitz', { kind: 'blitz', target: bl.def, via: bl.via }) : null; };
+        const carrierToMove = myBall && !!carrier && ready.includes(carrier) && !stalling && can(carrier.id, 'move');
+        const deferBlitz = myBall && !carrierMarked && !lastTurn
+            && (!carrierToMove || !!plan || this.carrierAdvance(s, carrier!) !== null);
+        if (!deferBlitz) { const b = blitz(); if (b) return b; }
+        // the man who'll blitz later is kept for it (not sent long, not used to fill a corner or to support)
+        const blitzer = deferBlitz ? blitzBest()?.att ?? null : null;
 
         // 5. with the ball: a breakaway if they can't catch him; else receivers run into space first, then the carrier passes to one or walks it up
         if (myBall && carrier && ready.includes(carrier) && !stalling) {
@@ -435,26 +445,31 @@ export class Bot {
         }
         if (myBall && carrier && !stalling) {
             for (const r of this.receivers(s, carrier)) {
-                if (!ready.includes(r) || !can(r.id, 'move') || markers(s, r.at!, other(me)).length) continue;
+                if (!ready.includes(r) || !can(r.id, 'move') || markers(s, r.at!, other(me)).length || r.id === blitzer) continue;
                 const to = this.receiverSquare(s, r, carrier);
                 if (to) return go(r.id, 'move', { kind: 'move', to, why: 'receiver' });
             }
         }
         if (myBall && carrier && ready.includes(carrier) && !stalling) {
-            const fwd = this.passForward(s, carrier, acts);
+            // walk it up when he can; the pass forward is for when he's boxed in (marked, or nowhere safe to go): a failed
+            // throw hands them the ball, which a safe step never does
+            const to = can(carrier.id, 'move') ? this.carrierAdvance(s, carrier) : null;
+            const boxed = !to || markers(s, carrier.at!, other(me)).length > 0;
+            const fwd = boxed ? this.passForward(s, carrier, acts) : null;
             if (fwd) return go(carrier.id, 'pass', { kind: 'pass', to: fwd });
-            if (can(carrier.id, 'move')) {
-                const to = this.carrierAdvance(s, carrier);
-                if (to) return go(carrier.id, 'move', { kind: 'move', to, why: 'advance' });
-            }
+            if (to) return go(carrier.id, 'move', { kind: 'move', to, why: 'advance' });
         }
 
         // 6. support: cage the carrier, mark theirs, or swarm a loose ball (no dodging about)
         const runners = myBall && carrier && !stalling ? new Set(this.receivers(s, carrier).map(r => r.id)) : new Set<string>();
         if (myBall && carrier?.at) {
-            const free = standing.filter(p => p.id !== carrier.id && !runners.has(p.id) && can(p.id, 'move') && markers(s, p.at!, other(me)).length === 0);
+            const free = standing.filter(p => p.id !== carrier.id && !runners.has(p.id) && p.id !== blitzer && can(p.id, 'move') && markers(s, p.at!, other(me)).length === 0);
             const fill = this.cageFill(s, carrier, free);
             if (fill) return go(fill.player, 'move', { kind: 'move', to: fill.to, why: 'cage' });
+        }
+        // 6a. the ball has moved and the cage is set: now the blitz
+        if (deferBlitz && !(carrier && ready.includes(carrier) && can(carrier.id, 'move') && !stalling && (plan || this.carrierAdvance(s, carrier)))) {
+            const b = blitz(); if (b) return b;
         }
         const supporters = this.supportOrder(s, standing, carrier)
             .filter(p => p.id !== carrier?.id && !runners.has(p.id) && can(p.id, 'move') && markers(s, p.at!, other(me)).length === 0);   // marked: he blocks or stays
@@ -1156,7 +1171,7 @@ export class Bot {
             return r && r.p >= this.st.supportSafe ? r.path.length : -1;
         }));
         // who he is: the right players on the corners, the best of them where the danger is
-        const fit = free.map(p => ({ cost: this.cageCost(p), quality: this.cornerQuality(p) }));
+        const fit = free.map(p => ({ cost: this.cageCost(p), quality: this.hitter(p) ? 0 : this.cornerQuality(p) }));
         let best: { v: number; pick: number[] } = { v: 0, pick: [] };
         const pick: number[] = [];
         const used = new Set<number>();
@@ -1171,7 +1186,8 @@ export class Bot {
                 // theirs stands next to it (he'll push our man off); the player's quality counts more where the danger is,
                 // what he'd be worth elsewhere counts against; shorter runs win ties
                 const o = open[i]!, f = fit[j]!;
-                go(i + 1, v + (1 + o.threat) * 10 * (o.contact ? 0.6 : 1) + f.quality * Math.min(3, o.threat) * 1.5 - f.cost * 3 - c * 0.05);
+                // (a player we'd rather not have there goes to the quietest corner, if he must stand on one)
+                go(i + 1, v + (1 + o.threat) * 10 * (o.contact ? 0.6 : 1) + f.quality * Math.min(3, o.threat) * 1.5 - f.cost * 3 * (1 + Math.min(3, o.threat) * 0.3) - c * 0.05);
                 used.delete(j);
             }
             pick[i] = -1;
