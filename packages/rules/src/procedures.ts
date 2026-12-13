@@ -608,7 +608,9 @@ const Step: Proc<StepFrame> = {
                 ctx.events.push({ e: 'move', player: p.id, from: f.from, to: f.to });
                 landDiver(s, ctx, f.from);
                 if (f.needDodge) shadow(s, ctx, p, f.from);
-                if (trapdoor(s, ctx, p)) { popFrame(s, f); return 'go'; }
+                // fell through: the step is over, but the trapdoor may have put prompts on top of it (the ball's bounce, an
+                // apothecary), which play out next — take the step out from under them
+                if (trapdoor(s, ctx, p)) { s.stack.splice(s.stack.indexOf(f), 1); return 'go'; }
                 // Discarded Banana Skin: the other coach may trip him up as he steps next to one of theirs
                 const banana = bananaFor(s, p, f.from);
                 if (banana) { f.phase = 'banana'; pushFrame(s, { kind: 'offer', coach: banana, what: 'Discarded Banana Skin', playerId: p.id }); return 'go'; }

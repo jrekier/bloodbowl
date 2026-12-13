@@ -40,6 +40,8 @@ export interface Style {
      * when the run, getting through their one blitz, getting out of any marks and walking in all come off this often.
      */
     runMin: number;
+    /** What losing the ball on their turn is worth, in rows of ground: the carrier's square and cage trade ground against it. */
+    ballRisk: number;
 }
 
 export interface Playbook { name: 'Bash' | 'Agile' | 'Balanced'; style: Style }
@@ -47,7 +49,7 @@ export interface Playbook { name: 'Bash' | 'Agile' | 'Balanced'; style: Style }
 const BALANCED: Style = {
     scoreMin: 0.7, handoffMin: 0.5, passScoreMin: 0.45, passForwardMin: 0.55, safeAttDown: 0.06, safeDefDown: 0.3,
     pickupMin: 0.33, blitzMin: 1.25, riskyMargin: 0.05, carrierSafe: 0.92, supportSafe: 0.97, contactAvoid: 0,
-    receivers: 2, cageWeight: 1, foulAppetite: 0.2, stallTurns: 2, runMin: 0.7,
+    receivers: 2, cageWeight: 1, foulAppetite: 0.2, stallTurns: 2, runMin: 0.7, ballRisk: 6,
 };
 
 export const PLAYBOOKS: Record<Playbook['name'], Playbook> = {

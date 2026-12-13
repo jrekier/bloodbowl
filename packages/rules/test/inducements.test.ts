@@ -134,6 +134,21 @@ describe('Prayers to Nuffle', () => {
         expect(r.state.players.h2!).toMatchObject({ at: null, state: 'reserve' });
         expect(ev(r, 'turnover')).toMatchObject({ reason: 'fell through a trapdoor' });
     });
+    it('Treacherous Trapdoor: falling through with the ball, or hurt with an apothecary at hand, carries on (the step ends under the new prompts)', () => {
+        // with the ball: it bounces from the trapdoor
+        let s = pitch('bb7', { h2: [1, 6] }, { home: { prayers: ['Treacherous Trapdoor'] } });
+        s.ball = { at: { x: 1, y: 6 }, carrier: 'h2' };
+        s = act(s, 'home', { t: 'activate', player: 'h2', as: 'move' }).state;
+        const r = act(s, 'home', { t: 'step', to: { x: 1, y: 5 } }, [1, 3, 3, 4, 4]);
+        expect(r.state.players.h2!.at).toBeNull();
+        expect(r.state.stack.some(f => f.kind === 'step')).toBe(false);
+        // a casualty with an apothecary at hand: the apothecary is offered, and the step is gone
+        let s2 = pitch('bb7', { h2: [1, 6] }, { home: { prayers: ['Treacherous Trapdoor'] } });
+        s2.teams.home.apothecary = true;
+        s2 = act(s2, 'home', { t: 'activate', player: 'h2', as: 'move' }).state;
+        const r2 = act(s2, 'home', { t: 'step', to: { x: 1, y: 5 } }, [1, 6, 6, 1, 1, 1]);
+        expect(r2.state.stack.some(f => f.kind === 'step')).toBe(false);
+    });
 });
 
 describe('debug: chosen instead of rolled', () => {

@@ -18,8 +18,11 @@ import {
     type Action, type ActivationFrame, type BlockFrame, type Coach, type MatchState, type MoveOption, type Player, type PushFrame,
     type RollFrame, type Sq,
 } from '@bb/rules';
-import { blockOdds, faceValue } from './odds.js';
+import { ballExposure, freshFor, theirRoutes, type Routes } from './exposure.js';
+import { blockOdds, faceOutcome, faceValue } from './odds.js';
 import { playbookFor, type Playbook, type Style } from './playbook.js';
+import { passOdds } from './ev.js';
+import { costOf, replyChance, roleOf, scoreWorth, worths, type Worth } from './strategy.js';
 
 type Goal =
     | { kind: 'move'; to: Sq; why: string }
@@ -89,6 +92,24 @@ type BallPlan =
     | { kind: 'pass'; p: number; to: string; at: Sq };
 
 export class Bot {
+    /** Why the last decision was taken: the rule that picked it and the numbers behind it (read with explain()). */
+    private trace: string[] = [];
+    /** The reasons behind the action decide() just returned. */
+    explain(): string[] { return [...this.trace]; }
+    private note(msg: string) { this.trace.push(msg); }
+    private nm(id: string | undefined | null, s?: MatchState): string {
+        if (!id) return '?';
+        const p = (s ?? this.lastState)?.players[id];
+        return p ? `${p.name} (${p.position}, ${id})` : id;
+    }
+    private lastState: MatchState | null = null;
+
+    /** For measurements: told about each pass the coach decides on (its predicted odds and value). */
+    /** For measurements: parts of the expected-value coaching switched off (env BB_OFF=score,plan,forward). */
+    static off = new Set(((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BB_OFF ?? '').split(',').filter(Boolean));
+    /** For measurements: experiments switched on (env BB_ON=contact). */
+    static on = new Set(((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BB_ON ?? '').split(',').filter(Boolean));
+    static onPass: ((info: { p: number; ev: number; alt: number; why: string }) => void) | null = null;
     private plans = new Map<string, Goal>();
     /** Routes for this decision only (the state doesn't change while we think). */
     private routes = new Map<string, Record<string, MoveOption>>();
@@ -121,8 +142,14 @@ export class Bot {
     /** Who was handed or passed the ball this turn to take it on, and the bar the plan cleared. */
     private takeOn: { id: string; turn: string; min: number } | null = null;
     private cur!: Style;
+    private advFor: MatchState | null = null;
+    private advMemo = new Map<string, Sq | null>();
+    private routesBoard: MatchState | null = null;
+    private routesCache: Routes | null = null;
     /** Their players on the pitch at this decision (for checks that don't get the state passed in). */
     private theirsNow: Player[] | null = null;
+    /** What each player is worth and what he's for (strategy.ts), worked out on first sight. */
+    private worthMap: Map<string, Worth> | null = null;
 
     constructor(readonly me: Coach, seed = 1, private overrides: Parameters<typeof playbookFor>[2] = {}) { this.r = (seed >>> 0) || 1; }
 
@@ -134,11 +161,13 @@ export class Bot {
 
     /** The action to take now. Call only when awaiting(state).coach is this bot's side. */
     decide(s: MatchState): Action {
+        this.trace = [];
+        this.lastState = s;
         // Desperate Measures played with an action (Razzle-dazzle, Grudge Match, Set Piece) are for human coaches
         const all = legalActions(s, this.me);
         const acts = all.filter(a => !(a.t === 'activate' && a.dm));
         if (all.length === 0) throw new Error('Bot asked to act with nothing legal');
-        if (acts.length === 1) return acts[0]!;
+        if (acts.length === 1) { this.note('only one legal action'); return acts[0]!; }
         const pb = this.playbook(s);
         this.sit = situation(s, this.me);
         this.theirsNow = this.theirs(s);
@@ -150,11 +179,386 @@ export class Bot {
         const by = <T extends Action['t']>(t: T) => acts.filter((a): a is Act<T> => a.t === t);
         const choice = this.prompt(s, top, acts, by);
         if (choice && acts.some(a => same(a, choice))) return choice;
+        this.note(choice ? 'chosen action was not legal: falling back' : 'nothing chosen: falling back');
         return this.fallback(acts, by);
     }
 
     private fallback(acts: Action[], by: <T extends Action['t']>(t: T) => Act<T>[]): Action {
         return by('endActivation')[0] ?? by('endTurn')[0] ?? acts[0]!;
+    }
+
+
+    // ── worth and expected value (strategy.ts, ev.ts): everything in touchdowns ─────────────────
+
+    private worth(s: MatchState, p: Player): Worth {
+        if (!this.worthMap?.has(p.id)) this.worthMap = worths(s);
+        return this.worthMap.get(p.id) ?? { cost: costOf(p), role: roleOf(p), rel: 1, td: 0.3 };
+    }
+
+    /**
+     * What risking him in a block costs, next to an average player: his worth, except that hitting is what hitters and big
+     * guys are for, so they're never held back for their price (a ball handler's or a runner's is).
+     */
+    private riskRel(s: MatchState, p: Player): number {
+        if (!this.worthInBlocks(s)) return 1;
+        const w = this.worth(s, p);
+        return w.role === 'hitter' || w.role === 'big' ? Math.min(1, w.rel) : w.rel;
+    }
+
+    /**
+     * Worth in blocks, blitzes and fouls (who risks whom, who's worth hitting): Sevens only for now. Measured in Classic
+     * it was behind the plain odds on every run (about −8 wins and −15 touchdowns per 32 games); in Sevens it was level
+     * or better. BB_ON=worth11 turns it on in Classic to try again.
+     */
+    private worthInBlocks(s: MatchState): boolean {
+        if (Bot.off.has('worth')) return false;
+        return rulesOf(s).onPitch <= 7 || Bot.on.has('worth11');
+    }
+
+    /** What knocking him down is worth to us, next to an average player (1 when worth isn't used in blocks). */
+    private targetRel(s: MatchState, d: Player): number { return this.worthInBlocks(s) ? this.worth(s, d).rel : 1; }
+
+    /** Cheap players may end in contact more freely (they're the ones to tie people up): Sevens only, see supportOrder. */
+    private linemenInContact(s: MatchState): boolean {
+        if (Bot.off.has('worth') || Bot.off.has('contact')) return false;
+        return Bot.on.has('contact') || rulesOf(s).onPitch <= 7;
+    }
+
+    /** Share of the match still to play (a player lost now costs us for that long). */
+    private gameShare(s: MatchState): number { return this.sit.gameTurnsLeft / (2 * rulesOf(s).turnsPerHalf); }
+
+    /** A touchdown scored this turn (k = 0) or k turns from now: 1, less their chance to answer in the turns that leaves them. */
+    private tdValue(s: MatchState, k = 0): number {
+        return this.worthTD(s, true) - this.worthTD(s, false) * replyChance(s, this.sit.turnsLeft - 1 - k);
+    }
+
+    /** A touchdown for us (or for them), weighed by the score and the clock (strategy.ts: scoreWorth). */
+    private worthTD(s: MatchState, ours: boolean): number {
+        const played = 1 - this.sit.gameTurnsLeft / (2 * rulesOf(s).turnsPerHalf);
+        return scoreWorth(ours ? this.sit.lead : -this.sit.lead, played);
+    }
+
+    /**
+     * The ball lost round `at` on our turnover: their chance of picking it up and scoring from there with the turns they
+     * have (a loose ball near our end zone is the worst), against ours of getting it back.
+     */
+    private lossAt(s: MatchState, at: Sq): number {
+        const rowsThem = Math.max(1, Math.abs(at.y - endZoneRow(s, other(this.me))));
+        const pThem = 0.36 * Math.min(1, (this.sit.turnsLeft * 4) / rowsThem);
+        return -pThem * this.worthTD(s, false) + (this.sit.turnsLeft >= 2 ? 0.08 * this.worthTD(s, true) : 0);
+    }
+
+    /**
+     * Who can form the carrier's cage this turn: free (not acted, standing, unmarked), and not sent long as a receiver
+     * or kept as a hitter — the same players cageReserve holds back. The carrier's square is judged with the cage these
+     * players can make there, so it's the cage that will actually stand (user's game, 13 Dec: a square was judged with a
+     * blitzer on a front corner, he went blitzing, and the carrier was left open in front).
+     */
+    private cageCandidates(s: MatchState, c: Player, exclude: string[] = []): Player[] {
+        const runners = Bot.off.has('honestcage') ? new Set<string>() : new Set(this.receivers(s, c).map(r => r.id));
+        return this.mine(s).filter(p => p.id !== c.id && !exclude.includes(p.id) && p.state === 'standing' && !p.acted && p.at
+            && markers(s, p.at, other(this.me)).length === 0 && !runners.has(p.id) && (Bot.off.has('honestcage') || !this.hitter(p)));
+    }
+
+    /** Their chance of knocking him over on their turn if he ends ours on q, with free team-mates forming his cage there. */
+    private exposureAt(s: MatchState, c: Player, q: Sq, exclude: string[] = []): number {
+        const free = this.cageCandidates(s, c, exclude);
+        const players = { ...s.players, [c.id]: { ...c, at: q } };
+        for (const a of this.cageAssign(s, c, free, q)) players[a.player] = { ...players[a.player]!, at: a.to };
+        return ballExposure({ ...s, players }, c.id, this.theirRoutesFor(s)).p;
+    }
+
+    /**
+     * Holding the ball with him on q at the end of our turn: the chance of scoring before the half ends from there —
+     * the turns he needs (a walk in, or a cage at two to four rows a turn) against the turns left, each extra turn a
+     * little riskier — times what the touchdown is worth on this score and clock; and this coming turn of theirs at
+     * the exposure the cage leaves, a lost ball weighed by what their touchdown would be worth. So a row given back
+     * costs a lot when it puts the score out of reach in time, little when there's time to spare; and a lead makes the
+     * ball's safety count for more than ground, a deficit the other way round. Worth nothing when the half ends now.
+     */
+    private holdEV(s: MatchState, c: Player, q: Sq, exclude: string[] = []): number { return this.hold(s, c, q, exclude).v; }
+
+    /** holdEV, with the exposure it found (x: their chance of knocking him over on their turn). */
+    private hold(s: MatchState, c: Player, q: Sq, exclude: string[] = []): { v: number; x: number } {
+        const k = this.sit.turnsLeft - 1;
+        if (k <= 0) return { v: 0, x: 0 };
+        const rows = Math.abs(q.y - endZoneRow(s, this.me));
+        if (rows === 0) return { v: this.tdValue(s), x: 0 };
+        // each turn he holds the ball after this one carries about the risk this one does (the exposure of his cage
+        // here, at least 10%): a safe cage can take its time, an exposed one wants to get there quickly
+        const x = this.exposureAt(s, c, q, exclude);
+        const keep = 1 - Math.max(0.1, x);
+        // from turn t on, he can score then or hold it and score later (less time for them to answer, another turn of
+        // risk): getting there sooner is never worse than getting there later
+        const from = (t0: number, p: number) => {
+            let b = 0;
+            for (let t = t0; t <= k; t++) b = Math.max(b, p * keep ** (t - 1) * this.tdValue(s, t));
+            return b;
+        };
+        // within a walk and two rushes he can go for it next turn; or he takes a safe extra turn (a cage at two to four
+        // rows a turn) — whichever is worth more
+        const rush = rows <= c.ma ? 1 : rows === c.ma + 1 ? 5 / 6 : rows === c.ma + 2 ? 25 / 36 : 0;
+        let score = 0;
+        for (const pace of [2, 3, 4]) {
+            const needed = rows <= c.ma ? 1 : 1 + Math.ceil((rows - c.ma) / pace);
+            score += Math.max(rush ? from(1, rush) : 0, from(needed, 0.97)) / 3;
+        }
+        return { v: (1 - x) * score + x * this.lossAt(s, q) * 0.8 * (this.st.ballRisk / 6), x };
+    }
+
+    /** The carrier's best quiet option: walk on to where carrierAdvance would take him (or stay) and cage up. */
+    private advanceEV(s: MatchState, c: Player): number {
+        const to = this.carrierAdvance(s, c) ?? c.at!;
+        return this.holdEV(s, c, to);
+    }
+
+    /**
+     * A pass from where the carrier stands to team-mate t, by expected value: caught, he scores if he can (he hasn't
+     * acted), runs clear, or holds it where he is with whoever's free round him; intercepted or on the ground, it's a
+     * turnover with the ball near the target (or the thrower's feet, on a fumble), and the rest of our turn is lost.
+     */
+    private passEV(s: MatchState, c: Player, t: Player): { ev: number; p: number } | null {
+        if (!t.at || !c.at || t.state !== 'standing' || t.distracted) return null;
+        const o = passOdds(s, c.id, t.at);
+        if (!o || o.complete <= 0.05) return null;
+        const v = this.recvValue(s, c, t);
+        const idle = this.mine(s).filter(m => m.id !== c.id && !m.acted && m.state === 'standing').length;
+        const turnover = 0.03 * idle;
+        const lost = o.intercepted * (this.lossAt(s, t.at) - 0.05) + o.loose * this.lossAt(s, o.fumbleShare > 0.5 ? c.at : t.at);
+        return { ev: o.complete * v + lost - (1 - o.complete) * turnover, p: o.complete };
+    }
+
+    /** What team-mate t is worth with the ball in his hands where he stands: he scores if he can, runs clear, or holds it. */
+    private recvValue(s: MatchState, c: Player, t: Player): number {
+        const goalRow = endZoneRow(s, this.me);
+        let v = t.at!.y === goalRow ? this.tdValue(s) : this.holdEV(s, t, t.at!, [c.id]);
+        if (!t.acted && t.at!.y !== goalRow) {
+            const td = Object.values(this.opts(s, t.id)).filter(r => r.to.y === goalRow).reduce<MoveOption | null>((b, r) => (!b || r.pReroll > b.pReroll ? r : b), null);
+            if (td) v = Math.max(v, td.pReroll * this.tdValue(s) + (1 - td.pReroll) * this.lossAt(s, td.to));
+            const free = this.mine(s).filter(f => f.id !== t.id && f.id !== c.id && f.state === 'standing' && !f.acted);
+            const run = this.runOption(s, t, free, { stay: true, raw: true });
+            if (run) v = Math.max(v, run.p * this.tdValue(s, 1) + (1 - run.p) * this.lossAt(s, run.to) * 0.8);
+        }
+        return v;
+    }
+
+    /**
+     * A hand-off to a team-mate further on, by expected value: the carrier walks next to him safely, he catches it (no
+     * throw to fail, nobody to intercept), then what he's worth with it; dropped, the ball is loose by him.
+     */
+    private bestHandoff(s: MatchState, c: Player, acts: Action[], only: (t: Player) => boolean): { to: string; via: Sq; ev: number } | null {
+        if (s.used.handoff || !this.canActivate(acts, c.id, 'handoff') || !c.at) return null;
+        const here: MoveOption = { to: c.at, path: [], rolls: [], p: 1, pReroll: 1, rush: false, marked: false };
+        const routes = [here, ...Object.values(this.opts(s, c.id)).filter(o => o.p >= this.st.carrierSafe)];
+        const idle = this.mine(s).filter(m => m.id !== c.id && !m.acted && m.state === 'standing').length;
+        let best: { to: string; via: Sq; ev: number } | null = null;
+        for (const t of this.mine(s)) {
+            if (t.id === c.id || !t.at || t.state !== 'standing' || t.distracted || !only(t)) continue;
+            let via: MoveOption | null = null;
+            for (const o of routes) if (adjacent(o.to, t.at) && (!via || o.pReroll > via.pReroll)) via = o;
+            if (!via) continue;
+            const cc = rollChance(t.ag, -markers(s, t.at, other(this.me)).length);
+            const pCatch = has(t, 'Catch') || s.rerolls[this.me] > 0 ? cc + (1 - cc) * cc : cc;
+            const p = via.pReroll * pCatch;
+            const ev = p * this.recvValue(s, c, t) + (1 - p) * (this.lossAt(s, t.at) - 0.03 * idle);
+            if (!best || ev > best.ev) best = { to: t.id, via: via.to, ev };
+        }
+        return best;
+    }
+
+    /** The best pass from where the carrier stands, to anyone, by expected value. */
+    private bestPass(s: MatchState, c: Player, acts: Action[], only?: (t: Player) => boolean): { to: Sq; ev: number; p: number } | null {
+        if (s.used.pass || c.pa === null || !this.canActivate(acts, c.id, 'pass') || !c.at) return null;
+        let best: { to: Sq; ev: number; p: number } | null = null;
+        for (const t of this.mine(s)) {
+            if (t.id === c.id || !t.at || (only && !only(t))) continue;
+            const e = this.passEV(s, c, t);
+            if (e && (!best || e.ev > best.ev)) best = { to: t.at, ...e };
+        }
+        return best;
+    }
+
+
+    // ── defence: their carrier ────────────────────────────────────────────
+
+    /**
+     * Their carrier's threat on his next turn, on board b (our players where they'd stand): the best rows the ball gains
+     * towards our end zone times the chance it comes off, and the best chance of it being walked into our end zone —
+     * by the carrier himself, or by a team-mate he hands it to (walking next to him first) or passes it to (from where he
+     * stands; our players in the corridor can intercept) who then runs with it. A free path (no dodge, no rush) comes off
+     * for sure; one of ours next to a runner makes every route of his start with a dodge (basing); ours across his
+     * paths make him dodge or rush round. Their two most dangerous team-mates are counted (nearest our end zone).
+     */
+    private carrierThreat(b: MatchState, carrierId: string): { gain: number; td: number } {
+        const c = b.players[carrierId];
+        if (!c?.at || (c.state !== 'standing' && c.state !== 'prone')) return { gain: 0, td: 0 };
+        const f = freshFor(b, c.team);
+        const goal = endZoneRow(b, c.team);
+        const rowsC = Math.abs(c.at.y - goal);
+        const mine = moveOptions(f, carrierId);
+        let gain = 0, td = 0;
+        for (const o of Object.values(mine)) {
+            if (o.to.y === goal) td = Math.max(td, o.pReroll);
+            gain = Math.max(gain, (rowsC - Math.abs(o.to.y - goal)) * o.pReroll);
+        }
+        if (Bot.off.has('relay')) return { gain, td };
+        const here: MoveOption = { to: c.at, path: [], rolls: [], p: 1, pReroll: 1, rush: false, marked: false };
+        const mates = Object.values(f.players)
+            .filter(m => m.team === c.team && m.id !== c.id && m.at && m.state === 'standing' && !m.distracted)
+            .sort((x, y) => Math.abs(x.at!.y - goal) - Math.abs(y.at!.y - goal)).slice(0, 2);
+        for (const m of mates) {
+            // what he does with it: his own routes from where he stands
+            const mr = Object.values(moveOptions(f, m.id));
+            const runOn = (p: number) => {
+                if (p <= 0) return;
+                if (m.at!.y === goal) td = Math.max(td, p);
+                for (const o of mr) {
+                    if (o.to.y === goal) td = Math.max(td, p * o.pReroll);
+                    gain = Math.max(gain, (rowsC - Math.abs(o.to.y - goal)) * p * o.pReroll);
+                }
+            };
+            // hand-off: the carrier walks next to him, he catches it
+            let via = 0;
+            for (const o of [here, ...Object.values(mine)]) if (adjacent(o.to, m.at!)) via = Math.max(via, o.pReroll);
+            if (via > 0) {
+                const cc = rollChance(m.ag, -markers(f, m.at!, other(m.team)).length);
+                runOn(via * (has(m, 'Catch') ? cc + (1 - cc) * cc : cc));
+            }
+            // pass from where the carrier stands
+            if (c.pa !== null && c.state === 'standing') runOn(passOdds(f, c.id, m.at!)?.complete ?? 0);
+        }
+        return { gain, td };
+    }
+
+    /**
+     * A screen for the turn when no single defender can cut their carrier's options (open field): players two squares
+     * apart across the width on one row between the ball and our end zone — nobody walks between them without a dodge
+     * — and one safety three rows behind. A few rows are tried; each whole screen is judged by their carrier's threat
+     * with it in place (his own run, hand-offs and passes on), less 0.02 for each screen man one of theirs could walk up
+     * to and hit. Players go to the nearest spot they reach safely. Kept for the turn once chosen.
+     */
+    private screenFor: { turn: string; at: Map<string, Sq> } | null = null;
+    private screen(s: MatchState, players: Player[], c: Player, real: MatchState): Map<string, Sq> | null {
+        if (this.screenFor?.turn === this.planTurn) return this.screenFor.at;
+        const R = rulesOf(s);
+        const ourRow = endZoneRow(s, c.team);                       // where they score: our end zone
+        const dir = ourRow === 0 ? -1 : 1;                           // from the ball towards our end zone
+        const before = this.carrierThreat(s, c.id);
+        const worthTd = this.worthTD(s, false);
+        const score = (th: { gain: number; td: number }) => th.td * worthTd + th.gain * 0.1 * worthTd;
+        const xs: number[] = [];
+        for (let x = 1; x < R.cols - 1 && xs.length < Math.max(1, players.length - 1); x += 2) xs.push(x);
+        const theirs = this.theirs(s).filter(e => e.state === 'standing');
+        // in front of their most advanced man (a pass to him beats any screen behind him), a few rows on
+        const front = theirs.filter(e => e.at).reduce((b, e) => (Math.abs(e.at!.y - ourRow) < Math.abs(b - ourRow) ? e.at!.y : b), c.at!.y);
+        let best: { at: Map<string, Sq>; v: number; y: number } | null = null;
+        for (let d = 1; d <= 5; d++) {
+            const y = front + dir * d;
+            if ((dir < 0 && y < 1) || (dir > 0 && y > R.rows - 2)) continue;
+            const spots = [...xs.map(x => ({ x, y })), { x: Math.floor(R.cols / 2), y: Math.max(0, Math.min(R.rows - 1, y + dir * 3)) }];
+            // assign the nearest man who gets there safely, spot by spot (the middle first)
+            const order = [...spots].sort((a, b) => Math.abs(a.x - R.cols / 2) - Math.abs(b.x - R.cols / 2));
+            const at = new Map<string, Sq>(), used = new Set<string>();
+            for (const spot of order) {
+                // the spot itself, or the nearest square behind it in its column (the line bends back rather than breaks)
+                let pick: { id: string; len: number; q: Sq; back: number } | null = null;
+                for (let back = 0; back <= 8 && !pick; back++) {
+                    const q = { x: spot.x, y: spot.y + dir * back };
+                    if (q.y < 0 || q.y >= R.rows || playerAt(real, q) || playerAt(s, q) || [...at.values()].some(o => sqEq(o, q))) continue;
+                    for (const p of players) {
+                        if (used.has(p.id)) continue;
+                        const o = sqEq(p.at, q) ? { p: 1, path: [] } : this.opts(real, p.id)[sqKey(q)];
+                        if (o && o.p >= this.st.supportSafe && (!pick || o.path.length < pick.len)) pick = { id: p.id, len: o.path.length, q, back };
+                    }
+                }
+                if (pick) { used.add(pick.id); at.set(pick.id, pick.q); }
+            }
+            if (at.size < 2) continue;
+            const board: MatchState = { ...s, players: { ...s.players } };
+            for (const [id, q] of at) board.players[id] = { ...board.players[id]!, at: q };
+            const exposed = [...at.values()].filter(q => theirs.some(e => e.at && Math.max(Math.abs(e.at.x - q.x), Math.abs(e.at.y - q.y)) <= e.ma)).length;
+            // the lanes it closes: columns where getting past means a dodge (each man's tackle zone covers three)
+            const covered = new Set<number>();
+            for (const q of at.values()) for (const x of [q.x - 1, q.x, q.x + 1]) if (x >= 0 && x < R.cols) covered.add(x);
+            const v = score(before) - score(this.carrierThreat(board, c.id)) + (covered.size / R.cols) * 0.3 * worthTd - exposed * 0.02;
+            if (!best || v > best.v) best = { at, v, y };
+        }
+        const chosen = best && best.v > 0.03 ? best.at : null;
+        if (best) this.note(`screen: their carrier's threat ${before.gain.toFixed(1)} rows, walk-in ${(before.td * 100).toFixed(0)}%; best line row ${best.y} with ${best.at.size} men, worth ${best.v.toFixed(2)} TD${chosen ? '' : ' (not enough: no screen)'}`);
+        this.screenFor = { turn: this.planTurn, at: chosen ?? new Map() };
+        return chosen;
+    }
+
+    /** Who of theirs is likeliest to pick up the loose ball on their turn (their best route onto it). */
+    private likelyPicker(s: MatchState): Player | null {
+        if (!s.ball.at) return null;
+        const f = freshFor(s, other(this.me));
+        let best: { p: Player; v: number } | null = null;
+        for (const e of this.theirs(s)) {
+            if (e.state !== 'standing' && e.state !== 'prone') continue;
+            if (has(e, 'No Hands') || has(e, 'No Ball')) continue;
+            const o = sqEq(e.at, s.ball.at) ? { pReroll: 1 } : moveOptions(f, e.id)[sqKey(s.ball.at)];
+            if (!o) continue;
+            const v = o.pReroll * rollChance(e.ag, 0);
+            if (!best || v > best.v) best = { p: e, v };
+        }
+        return best?.p ?? null;
+    }
+
+    private threatMemo: { s: MatchState; id: string; v: { gain: number; td: number } } | null = null;
+    private threatNow(s: MatchState, carrierId: string) {
+        if (this.threatMemo?.s !== s || this.threatMemo.id !== carrierId) this.threatMemo = { s, id: carrierId, v: this.carrierThreat(s, carrierId) };
+        return this.threatMemo.v;
+    }
+
+    /**
+     * Where one of our free players does most against their carrier: the square (reached safely) that cuts his threat
+     * the most — next to him (every route then starts with a dodge), or across a path he'd walk without rolling a die.
+     * A touchdown he can no longer walk in is worth what their touchdown is worth; each row he can no longer gain
+     * freely, a tenth of that. Standing next to their players costs a little (free blocks on him), less for a lineman.
+     */
+    private defendSquare(s: MatchState, players: Player[], c: Player, real: MatchState = s): { player: string; to: Sq } | null {
+        if (!c.at || !players.length) return null;
+        const before = this.threatNow(s, c.id);
+        if (before.td < 0.05 && before.gain < 2) return null;            // nothing to cut
+        const goal = endZoneRow(s, c.team);
+        // squares worth trying: round him, and on or beside the paths of his most dangerous routes
+        const routes = Object.values(moveOptions(freshFor(s, c.team), c.id))
+            .map(o => ({ o, v: (Math.abs(c.at!.y - goal) - Math.abs(o.to.y - goal)) * o.pReroll + (o.to.y === goal ? 5 * o.pReroll : 0) }))
+            .sort((a, b) => b.v - a.v).slice(0, 4);
+        const cand = new Map<string, Sq>();
+        const add = (q: Sq) => { if (onPitch(s, q) && !playerAt(s, q) && !playerAt(real, q)) cand.set(sqKey(q), q); };
+        for (const [dx, dy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const) add({ x: c.at.x + dx, y: c.at.y + dy });
+        for (const { o } of routes) for (const q of o.path) add(q);
+        if (!Bot.off.has('relay')) {
+            // his likeliest takers: next to them (they must dodge to run on), and the lane a pass to them would take
+            const mates = this.theirs(s).filter(m => m.id !== c.id && m.state === 'standing' && m.at)
+                .sort((x, y) => Math.abs(x.at!.y - goal) - Math.abs(y.at!.y - goal)).slice(0, 2);
+            for (const m of mates) {
+                for (const [dx, dy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const) add({ x: m.at!.x + dx, y: m.at!.y + dy });
+                const n = Math.max(Math.abs(m.at!.x - c.at.x), Math.abs(m.at!.y - c.at.y));
+                for (let i = 1; i < n; i++) add({ x: Math.round(c.at.x + ((m.at!.x - c.at.x) * i) / n), y: Math.round(c.at.y + ((m.at!.y - c.at.y) * i) / n) });
+            }
+        }
+        // (at most 16 squares, nearest the carrier first: each costs a look at their routes)
+        const tries = [...cand.values()].sort((x, y) => Math.max(Math.abs(x.x - c.at!.x), Math.abs(x.y - c.at!.y)) - Math.max(Math.abs(y.x - c.at!.x), Math.abs(y.y - c.at!.y))).slice(0, 16);
+        // who can get where safely
+        const reach = players.map(p => ({ p, opts: this.opts(real, p.id) }));
+        const worthTd = this.worthTD(s, false);
+        let best: { player: string; to: Sq; v: number; after: { gain: number; td: number } } | null = null;
+        for (const q of tries) {
+            const movers = reach.filter(r => (r.opts[sqKey(q)]?.p ?? 0) >= this.st.supportSafe);
+            if (!movers.length) continue;
+            // the cheapest man who can get there goes (linemen are the ones to tie people up)
+            const m = movers.reduce((a, b) => (this.worth(s, a.p).rel <= this.worth(s, b.p).rel ? a : b));
+            const board: MatchState = { ...s, players: { ...s.players, [m.p.id]: { ...m.p, at: q } } };
+            const after = this.carrierThreat(board, c.id);
+            const foes = this.theirs(s).filter(e => e.state === 'standing' && e.id !== c.id && adjacent(e.at!, q)).length;
+            const v = (before.td - after.td) * worthTd + (before.gain - after.gain) * 0.1 * worthTd - foes * 0.03 * this.riskRel(s, m.p);
+            if (v > 0.02 && (!best || v > best.v)) best = { player: m.p.id, to: q, v, after };
+        }
+        if (best) this.note(`${real !== s ? `(the loose ball as if ${this.nm(c.id, s)} had picked it up) ` : ''}their carrier's threat next turn: walk-in ${(before.td * 100).toFixed(0)}%, ${before.gain.toFixed(1)} rows; ${this.nm(best.player, s)} on (${best.to.x},${best.to.y}) cuts it to ${(best.after.td * 100).toFixed(0)}%, ${best.after.gain.toFixed(1)} rows (worth ${best.v.toFixed(2)} TD)`);
+        return best;
     }
 
     // ── prompts that aren't "what next this turn" ──────────────────────────
@@ -255,17 +659,42 @@ export class Bot {
         return opts.reduce((b, a) => ((attacking ? val(a.i) > val(b.i) : val(a.i) < val(b.i)) ? a : b));
     }
 
+    /**
+     * Whether a turnover now matters enough to spend a team re-roll on it ("only re-roll the ones that matter"): always
+     * late in the half or with more re-rolls than turns to spend them in; when their carrier could walk in after it
+     * (a turnover hands them a likely touchdown); while the ball is ours (the cage is half built) or loose (who gets
+     * it next matters); otherwise when two or more of ours still have something to do this turn, or we hold 2+.
+     */
+    private rerollMatters(s: MatchState): boolean {
+        const me = this.me;
+        if (Bot.off.has('reroll')) return this.sit.turnsLeft <= 2 || s.rerolls[me] >= this.sit.turnsLeft || s.rerolls[me] >= 2;
+        if (this.sit.turnsLeft <= 2 || s.rerolls[me] >= this.sit.turnsLeft || s.rerolls[me] >= 2) return true;
+        const c = s.ball.carrier ? s.players[s.ball.carrier] : null;
+        if (!c || c.team === me) return true;
+        if (this.threatNow(s, c.id).td >= 0.25) return true;
+        const top = s.stack[s.stack.length - 1];
+        const acting = top && 'playerId' in top ? (top as { playerId: string }).playerId : null;
+        return this.mine(s).filter(p => p.id !== acting && !p.acted && p.state === 'standing').length >= 2;
+    }
+
     private reroll(s: MatchState, top: MatchState['stack'][number]): Action {
         const me = this.me;
-        // late in the half, or more re-rolls than turns to spend them in
-        const lateInHalf = this.sit.turnsLeft <= 2 || s.rerolls[me] >= this.sit.turnsLeft;
         if (top.kind === 'block') {
-            // re-roll the block dice when the face we'd end up with is a disaster
             const att = s.players[top.attId]!, def = s.players[top.defId]!;
+            if (att.team !== me) return { t: 'reroll', use: false };
             const vals = top.dice.map(d => faceValue(d, att, def, s.ball.carrier));
             const got = top.chooser === att.team ? Math.max(...vals) : Math.min(...vals);
-            return { t: 'reroll', use: att.team === me && got < 0 };
+            // a disaster (we go down: a turnover) when it matters; or their carrier still standing with a walk-in on —
+            // knocking him down is worth the re-roll even without a turnover
+            const face = top.dice[vals.indexOf(got)];
+            const carrierUp = s.ball.carrier === def.id && !!face && !faceOutcome(face, att, def).defDown;
+            const urgent = carrierUp && !Bot.off.has('reroll') && this.threatNow(s, def.id).td >= 0.5;
+            const use = (got < 0 && this.rerollMatters(s)) || urgent;
+            this.note(`block dice re-roll? best face for us ${face} (${got.toFixed(1)}); ${use ? (urgent ? 'yes: their carrier still up with a walk-in on' : 'yes: a turnover that matters') : got < 0 ? 'no: the turnover doesn\'t matter enough' : 'no: the result is fine'}`);
+            return { t: 'reroll', use };
         }
+        // our own pass: it was chosen counting on the re-roll (ev.ts), so a wide or fumbled throw gets one
+        if (top.kind === 'pass') return { t: 'reroll', use: s.players[top.passerId]?.team === me };
         if (top.kind === 'roll') {
             const f = top as RollFrame;
             if (f.offer === 'Pro') return { t: 'reroll', use: true };
@@ -273,9 +702,11 @@ export class Bot {
             const carrier = !!p && s.ball.carrier === p.id;
             if (f.test === 'standUp') return { t: 'reroll', use: false };
             if (f.test === 'trait') return { t: 'reroll', use: carrier || s.rerolls[me] >= 2 };
-            // a failure here ends the turn: worth a re-roll if it matters or we have plenty
+            // a failure here ends the turn: worth a re-roll if it matters
             const ballRoll = f.test === 'pickup' || f.test === 'catch';
-            return { t: 'reroll', use: carrier || ballRoll || lateInHalf || s.rerolls[me] >= 2 };
+            const use = carrier || ballRoll || this.rerollMatters(s);
+            this.note(`failed ${f.test} by ${this.nm(f.playerId, s)}: re-roll ${use ? 'yes' : 'no'} (${carrier ? 'the carrier' : ballRoll ? 'a ball roll' : use ? 'the turnover matters' : 'nothing hangs on it'}; ${s.rerolls[me]} left, ${this.sit.turnsLeft} turns left)`);
+            return { t: 'reroll', use };
         }
         return { t: 'reroll', use: false };
     }
@@ -301,11 +732,21 @@ export class Bot {
         const yes = opts.find(a => a.yes), no = opts.find(a => !a.yes);
         if (!att || !yes || !no) return yes ?? no ?? opts[0]!;
         if (s.ball.carrier === att.id) return no;                // the carrier stays put
+        // the man we pushed: their ball carrier, or one who could score next turn, gets followed whatever the tackle zones
+        // there. Staying back leaves him free to walk off (no dodge) through the gap he was pushed out of; following up
+        // keeps him in our tackle zone, so he must dodge, and plugs the gap.
+        const blk = [...s.stack].reverse().find((f): f is BlockFrame => f.kind === 'block' && f.attId === att.id);
+        const def = blk ? s.players[blk.defId] : undefined;
+        if (def?.at && def.team !== this.me && !blk!.knockDef) {
+            const rows = Math.abs(def.at.y - endZoneRow(s, def.team));
+            if (s.ball.carrier === def.id || (s.ball.carrier && s.players[s.ball.carrier]?.team === def.team && rows <= def.ma + 2)) { this.note('follow up: stay on their carrier / a runner in range'); return yes; }
+        }
         // a cage player doesn't follow up out of the cage
         const c = s.ball.carrier ? s.players[s.ball.carrier] : null;
         if (top?.kind === 'followUp' && c?.at && c.team === this.me && att.at && adjacent(att.at, c.at) && !adjacent(top.to, c.at) && !this.hitter(att)) return no;
         if (top?.kind === 'followUp' && att.at) {
             const here = markers(s, att.at, other(this.me)).length, there = markers(s, top.to, other(this.me), att.id).length;
+            this.note(`follow up? tackle zones here ${here}, there ${there}: ${there > here + 1 ? 'no' : 'yes'}`);
             return there > here + 1 ? no : yes;
         }
         return yes;
@@ -323,7 +764,14 @@ export class Bot {
         const me = this.me, goalRow = endZoneRow(s, me);
         const lastTurn = this.sit.lastTurn;
         const can = (id: string, as: Act<'activate'>['as']) => this.canActivate(acts, id, as);
-        const go = (id: string, as: Act<'activate'>['as'], goal: Goal): Action => { this.plans.set(id, goal); return { t: 'activate', player: id, as }; };
+        const go = (id: string, as: Act<'activate'>['as'], goal: Goal): Action => {
+            this.plans.set(id, goal);
+            const where = 'to' in goal && typeof goal.to === 'object' ? ` to (${goal.to.x},${goal.to.y})` : 'via' in goal ? ` via (${goal.via.x},${goal.via.y})` : '';
+            const tgt = 'target' in goal ? ` on ${this.nm(goal.target, s)}` : goal.kind === 'handoff' ? ` to ${this.nm(goal.to, s)}` : '';
+            this.note(`→ ${this.nm(id, s)}: ${as}, ${goal.kind}${'why' in goal ? ` (${goal.why})` : ''}${tgt}${where}`);
+            return { t: 'activate', player: id, as };
+        };
+        this.note(`turn ${this.sit.half}:${s.turn[me]}, ${this.sit.turnsLeft} left in the half, score ${s.score[me]}-${s.score[other(me)]}, re-rolls ${s.rerolls[me]}; ball ${carrierLabel(s, me)}`);
         const ready = this.mine(s).filter(p => by('activate').some(a => a.player === p.id));
         const standing = ready.filter(p => p.state === 'standing');
         const carrier = s.ball.carrier ? s.players[s.ball.carrier]! : null;
@@ -343,8 +791,10 @@ export class Bot {
             const opts = this.opts(s, carrier.id);
             const tds = Object.values(opts).filter(o => o.to.y === goalRow);
             const bestTd = tds.reduce<MoveOption | null>((b, o) => (!b || o.pReroll > b.pReroll ? o : b), null);
+            if (bestTd) this.note(`carrier can score: route ${(bestTd.pReroll * 100).toFixed(0)}% (needs ${(this.st.scoreMin * 100).toFixed(0)}%${lastTurn ? ', or anything on the last turn' : ''})`);
             if (bestTd && (bestTd.pReroll >= this.st.scoreMin || (lastTurn && bestTd.pReroll > 0))) {
                 if (!this.shouldStall(s, carrier)) return go(carrier.id, 'move', { kind: 'move', to: bestTd.to, why: 'score' });
+                this.note('holding the ball to score later (shouldStall: safe enough, turns to burn)');
                 // run the clock down: a safe square from which he still walks in next turn, then cage him
                 const hold = this.stallSquare(s, carrier);
                 if (hold) return go(carrier.id, 'move', { kind: 'move', to: hold, why: 'stall' });
@@ -355,10 +805,21 @@ export class Bot {
         if (!stalling && myBall && carrier && ready.includes(carrier) && can(carrier.id, 'move')) {
             const opts = this.opts(s, carrier.id);
             const bestTd = Object.values(opts).filter(o => o.to.y === goalRow).reduce<MoveOption | null>((b, o) => (!b || o.pReroll > b.pReroll ? o : b), null);
+            // a score this turn by someone else: a hand-off or a pass, each weighed by expected value against the
+            // carrier's quiet option (walk on, cage up) and against each other
+            const quiet = this.advanceEV(s, carrier);
             const ho = this.handoffToScore(s, carrier, opts, acts);
-            if (ho && (ho.p >= this.st.handoffMin || (lastTurn && ho.p > (bestTd?.pReroll ?? 0)))) return go(carrier.id, 'handoff', { kind: 'handoff', to: ho.to, via: ho.via });
-            const pa = this.passToScore(s, carrier, acts);
-            if (pa && (pa.p >= this.st.passScoreMin || (lastTurn && pa.p > Math.max(bestTd?.pReroll ?? 0, ho?.p ?? 0)))) return go(carrier.id, 'pass', { kind: 'pass', to: pa.to });
+            const evHo = ho ? ho.p * this.tdValue(s) + (1 - ho.p) * this.lossAt(s, carrier.at!) : -Infinity;
+            const pa = this.bestPass(s, carrier, acts, t => (!t.acted || t.at!.y === goalRow) && dist(t.at!, carrier.at!) >= 2);
+            const evPa = pa ? pa.ev : -Infinity;
+            const scorePass = pa && (pa.to.y === goalRow || evPa > quiet);
+            // a sure hand-off first (it can't be intercepted or thrown wide); a pass to score only on the last turn of the half
+            if (ho && ho.p >= this.st.handoffMin) return go(carrier.id, 'handoff', { kind: 'handoff', to: ho.to, via: ho.via });
+            // (measured: passing to score before the blocks cost more than it gained except on the last turn, when holding is worth nothing)
+            const passIt = !Bot.off.has('score') && !!pa && scorePass && lastTurn && evPa > Math.max(quiet, evHo) + 0.03;
+            if (ho || pa) this.note(`score this turn by someone else? walk on and cage: ${quiet.toFixed(2)} TD; hand-off: ${ho ? `${(ho.p * 100).toFixed(0)}%, ${evHo.toFixed(2)} TD` : 'none'}; pass: ${pa ? `${(pa.p * 100).toFixed(0)}%, ${evPa.toFixed(2)} TD${lastTurn ? '' : ' (only on the last turn)'}` : 'none'}`);
+            if (pa && passIt) { Bot.onPass?.({ p: pa.p, ev: pa.ev, alt: quiet, why: 'score' }); return go(carrier.id, 'pass', { kind: 'pass', to: pa.to }); }
+            if (ho && evHo > quiet + 0.03 + 0.3 * (1 - ho.p)) return go(carrier.id, 'handoff', { kind: 'handoff', to: ho.to, via: ho.via });
             if (lastTurn && bestTd) return go(carrier.id, 'move', { kind: 'move', to: bestTd.to, why: 'hail mary' });
         }
 
@@ -375,23 +836,16 @@ export class Bot {
         const keep = plan ? new Set(plan.kind === 'run' ? (plan.escort ? [plan.escort.id] : []) : [plan.to])
             : myBall && carrier?.at && !lastTurn ? this.cageReserve(s, carrier, standing, ready.includes(carrier) && !stalling, can) : new Set<string>();
 
-        // 1b. moves first: a free team-mate who can step in without a roll and give an assist turns a coin-flip block
-        //     into a safe one, so he goes before the block (not cage players, not the carrier)
-        const movers = standing.filter(p => p.id !== carrier?.id && !keep.has(p.id) && can(p.id, 'move') && markers(s, p.at!, other(me)).length === 0
-            && !(myBall && this.inCage(p, carrier)));
-        const assist = this.assistMove(s, standing.filter(p => p.id !== carrier?.id && !keep.has(p.id) && can(p.id, 'block')), movers);
-        if (assist) return go(assist.player, 'move', { kind: 'move', to: assist.to, why: 'assist' });
-
         // 2. safe blocks (by anyone but the carrier): we stay up, they might not
         const blocks = this.blockOptions(s, standing.filter(p => p.id !== carrier?.id && !keep.has(p.id) && can(p.id, 'block')));
         const safe = blocks.filter(b => b.odds.pAttDown <= this.st.safeAttDown && b.odds.pDefDown > this.st.safeDefDown).sort((a, b) => b.score - a.score)[0];
-        if (safe) return go(safe.att, 'block', { kind: 'block', target: safe.def });
+        if (safe) { this.note(`safe block: attacker down ${(safe.odds.pAttDown * 100).toFixed(0)}% (≤ ${(this.st.safeAttDown * 100).toFixed(0)}%), defender down ${(safe.odds.pDefDown * 100).toFixed(0)}%, score ${safe.score.toFixed(2)}`); return go(safe.att, 'block', { kind: 'block', target: safe.def }); }
 
         // 2b. our carrier is marked and hasn't moved: block his markers off him when the dice favour us, so he can go on
         if (myBall && carrier && ready.includes(carrier) && !stalling && !lastTurn) {
             // a turnover here strands him uncaged, so only blocks we're unlikely to fall on
             const free = blocks.filter(b => b.freesCarrier && b.odds.pAttDown <= Math.max(0.12, this.st.safeAttDown) && b.odds.pDefDown > 0.25).sort((a, b) => b.score - a.score)[0];
-            if (free) return go(free.att, 'block', { kind: 'block', target: free.def });
+            if (free) { this.note(`block a marker off our carrier: defender down ${(free.odds.pDefDown * 100).toFixed(0)}%, attacker down ${(free.odds.pAttDown * 100).toFixed(0)}%`); return go(free.att, 'block', { kind: 'block', target: free.def }); }
         }
 
         // 3. a loose ball: the surest pair of hands goes for it. Secure the Ball (a flat 2+, but he stops on the ball)
@@ -408,6 +862,7 @@ export class Bot {
                     if (o && (!best || pr > best.p)) best = { id: p.id, p: pr, as };
                 }
             }
+            if (best) this.note(`loose ball: best pick-up ${this.nm(best.id, s)} ${(best.p * 100).toFixed(0)}% (needs ${(this.st.pickupMin * 100).toFixed(0)}%)`);
             if (best && best.p >= this.st.pickupMin)
                 return go(best.id, best.as, { kind: 'move', to: s.ball.at, why: best.as === 'secure' ? 'secure' : 'pickup' });
         }
@@ -423,7 +878,18 @@ export class Bot {
             const bl = this.blitzOptions(s, standing.filter(p => p.id !== carrier?.id && can(p.id, 'blitz') && !keep.has(p.id) && mayLeave(p)), carrier);
             return bl && bl.score >= this.st.blitzMin ? bl : null;
         };
-        const blitz = (): Action | null => { const bl = blitzBest(); return bl ? go(bl.att, 'blitz', { kind: 'blitz', target: bl.def, via: bl.via }) : null; };
+        const blitz = (): Action | null => {
+            const bl = blitzBest();
+            if (!bl) return null;
+            // set it up first: a free team-mate walks in to give the hit an assist (the blitz is chosen again next decision,
+            // with the assist counted)
+            const helpers = standing.filter(q => q.id !== bl.att && q.id !== carrier?.id && !keep.has(q.id) && can(q.id, 'move')
+                && markers(s, q.at!, other(me)).length === 0 && !(myBall && this.inCage(q, carrier)));
+            const as = Bot.off.has('assist') ? null : this.blitzAssist(s, bl, helpers);
+            this.note(`blitz: ${this.nm(bl.att, s)} on ${this.nm(bl.def, s)}, score ${bl.score.toFixed(2)} (needs ${this.st.blitzMin.toFixed(2)})${as ? `; an assist walks in first` : ''}`);
+            if (as) return go(as.player, 'move', { kind: 'move', to: as.to, why: 'assist' });
+            return go(bl.att, 'blitz', { kind: 'blitz', target: bl.def, via: bl.via });
+        };
         const carrierToMove = myBall && !!carrier && ready.includes(carrier) && !stalling && can(carrier.id, 'move');
         const deferBlitz = myBall && !carrierMarked && !lastTurn
             && (!carrierToMove || !!plan || this.carrierAdvance(s, carrier!) !== null);
@@ -434,6 +900,7 @@ export class Bot {
         // 5. with the ball: a breakaway if they can't catch him; else receivers run into space first, then the carrier passes to one or walks it up
         if (myBall && carrier && ready.includes(carrier) && !stalling) {
             const r = this.ballPlan(s, carrier, standing.filter(p => can(p.id, 'move')), can);
+            if (r) this.note(`get the ball clear this turn (${r.kind}): ${(r.p * 100).toFixed(0)}% it comes off and he walks in next turn`);
             if (r?.kind === 'run') {
                 this.escort = r.escort ? { ...r.escort, turn: this.planTurn } : null;
                 return go(carrier.id, 'move', { kind: 'move', to: r.to, why: 'run' });
@@ -441,6 +908,7 @@ export class Bot {
             // he takes it on from there (his own run, worked out again once he has it)
             if (r) this.takeOn = { id: r.to, turn: this.planTurn, min: this.runThreshold(Math.abs(carrier.at!.y - goalRow)) };
             if (r?.kind === 'handoff') return go(carrier.id, 'handoff', { kind: 'handoff', to: r.to, via: r.via });
+            if (r?.kind === 'pass') Bot.onPass?.({ p: r.p, ev: 0, alt: 0, why: 'plan' });
             if (r?.kind === 'pass') return go(carrier.id, 'pass', { kind: 'pass', to: r.at });
         }
         if (myBall && carrier && !stalling) {
@@ -454,9 +922,18 @@ export class Bot {
             // walk it up when he can; the pass forward is for when he's boxed in (marked, or nowhere safe to go): a failed
             // throw hands them the ball, which a safe step never does
             const to = can(carrier.id, 'move') ? this.carrierAdvance(s, carrier) : null;
-            const boxed = !to || markers(s, carrier.at!, other(me)).length > 0;
-            const fwd = boxed ? this.passForward(s, carrier, acts) : null;
-            if (fwd) return go(carrier.id, 'pass', { kind: 'pass', to: fwd });
+            // a pass up the pitch when it's worth more than walking on and caging: the chance it's caught times what
+            // he does with it, against the turnover and the ball near them when it isn't (expected value)
+            // a hand-off weighed alongside it: no throw to fail, nobody to intercept. A pass only goes beyond hand-off reach
+            // (two squares or more) to someone at least two rows further on: never to the man beside him
+            const rowsC = Math.abs(carrier.at!.y - goalRow);
+            const fwd = Bot.off.has('forward') ? null : this.bestPass(s, carrier, acts, t => t.id !== blitzer && dist(t.at!, carrier.at!) >= 2 && rowsC - Math.abs(t.at!.y - goalRow) >= 2);
+            const hof = Bot.off.has('forward') ? null : this.bestHandoff(s, carrier, acts, t => t.id !== blitzer && rowsC - Math.abs(t.at!.y - goalRow) >= 1);
+            const hold = fwd || hof ? this.holdEV(s, carrier, to ?? carrier.at!) : 0;
+            if (fwd || hof) this.note(`move the ball on? walk on and cage: ${hold.toFixed(2)} TD; hand-off forward: ${hof ? `${hof.ev.toFixed(2)} TD to ${this.nm(hof.to, s)}` : 'none'}; pass forward: ${fwd ? `${fwd.ev.toFixed(2)} TD, ${(fwd.p * 100).toFixed(0)}% caught` : 'none'} (needs +0.03 over walking on)`);
+            if (hof && hof.ev > hold + 0.03 && hof.ev >= (fwd?.ev ?? -Infinity)) return go(carrier.id, 'handoff', { kind: 'handoff', to: hof.to, via: hof.via });
+            if (fwd && fwd.ev > hold + 0.03) Bot.onPass?.({ p: fwd.p, ev: fwd.ev, alt: hold, why: 'forward' });
+            if (fwd && fwd.ev > hold + 0.03) return go(carrier.id, 'pass', { kind: 'pass', to: fwd.to });
             if (to) return go(carrier.id, 'move', { kind: 'move', to, why: 'advance' });
         }
 
@@ -473,14 +950,37 @@ export class Bot {
         }
         const supporters = this.supportOrder(s, standing, carrier)
             .filter(p => p.id !== carrier?.id && !runners.has(p.id) && can(p.id, 'move') && markers(s, p.at!, other(me)).length === 0);   // marked: he blocks or stays
+        // (Sevens only: measured in Classic, where eleven of theirs swarm a lone defender in their path, it cost 9 games and
+        // 28 more casualties in 64; in Sevens it won 11 more in 240 and conceded 33 fewer touchdowns)
+        if (carrier?.at && !myBall && !Bot.off.has('defend') && (rulesOf(s).onPitch <= 7 || Bot.on.has('defend11'))) {
+            // their carrier: cut what he can do next turn — base him, or stand across the paths he'd walk freely
+            const d = this.defendSquare(s, supporters, carrier);
+            if (d) return go(d.player, 'move', { kind: 'move', to: d.to, why: 'defend' });
+            // (their carrier held: measured, a screen here instead of marking him cost 11 games in 128 — loose ball only)
+            const sc = Bot.off.has('screen') || !Bot.on.has('screencarrier') ? null : this.screen(s, supporters, carrier, s);
+            const mine = sc && supporters.find(p => sc.has(p.id) && !sqEq(p.at, sc.get(p.id)!));
+            if (mine) return go(mine.id, 'move', { kind: 'move', to: sc.get(mine.id)!, why: 'screen' });
+        }
+        // a loose ball we couldn't get to (the pick-up step above found nobody): defend it as if the man of theirs likeliest
+        // to pick it up already had it — base him and his takers, cut his paths and passing lanes — instead of everyone
+        // running at a ball they can't reach (user's game, 13 Dec: seven players in a heap by a ball in their corner)
+        if (!carrier && s.ball.at && !Bot.off.has('loose') && (rulesOf(s).onPitch <= 7 || Bot.on.has('defend11'))) {
+            const picker = this.likelyPicker(s);
+            if (picker) {
+                const hypo: MatchState = { ...s, ball: { at: { ...s.ball.at }, carrier: picker.id }, players: { ...s.players, [picker.id]: { ...picker, at: { ...s.ball.at } } } };
+                const d = this.defendSquare(hypo, supporters, hypo.players[picker.id]!, s);
+                if (d) return go(d.player, 'move', { kind: 'move', to: d.to, why: 'defend' });
+                const sc = Bot.off.has('screen') ? null : this.screen(hypo, supporters, hypo.players[picker.id]!, s);
+                const mine = sc && supporters.find(p => sc.has(p.id) && !sqEq(p.at, sc.get(p.id)!));
+                if (mine) return go(mine.id, 'move', { kind: 'move', to: sc.get(mine.id)!, why: 'screen' });
+            }
+        }
         if (carrier?.at && !myBall) {
-            // their carrier: mark him first, then a safety deep enough to catch a breakaway, then the rest
+            // their carrier: mark him first, then the rest
             for (const p of supporters) {
                 const to = this.supportSquare(s, p, carrier);
                 if (to && adjacent(to, carrier.at)) return go(p.id, 'move', { kind: 'move', to, why: 'support' });
             }
-            const sf = this.screenMove(s, carrier, supporters) ?? this.safetyMove(s, carrier, supporters);
-            if (sf) return go(sf.player, 'move', { kind: 'move', to: sf.to, why: 'safety' });
         }
         // 6b. a dirty team, or one with a Bribe in hand, puts the boot in before the rest of the support moves
         //     (otherwise everybody has moved by step 8): never with a player the cage needs
@@ -489,15 +989,20 @@ export class Bot {
                 && !(myBall && this.inCage(p, carrier))));
             if (f) return go(f.att, 'foul', { kind: 'foul', target: f.def, via: f.via });
         }
-        for (const p of supporters) {
+        // (with a screen set this turn and the ball loose or theirs, the rest hold their ground: no running at a ball
+        // they can't reach)
+        const screened = !myBall && !!this.screenFor && this.screenFor.turn === this.planTurn && this.screenFor.at.size > 0 && !Bot.off.has('screen');
+        for (const p of screened ? [] : supporters) {
             const to = this.supportSquare(s, p, carrier);
             if (to) return go(p.id, 'move', { kind: 'move', to, why: 'support' });
         }
 
         // 7. risky blocks, now that nothing else depends on this turn
-        const risky = blocks.filter(b => b.odds.pDefDown > b.odds.pAttDown + this.st.riskyMargin && b.score > 0
+        // (their carrier about to walk in: even an even-odds block on him is worth the turnover)
+        const desperate = (b: { def: string; odds: { pDefDown: number } }) => s.ball.carrier === b.def && !Bot.off.has('defend') && !Bot.off.has('desperate') && b.odds.pDefDown >= 0.25 && this.threatNow(s, b.def).td >= 0.3;
+        const risky = blocks.filter(b => (b.odds.pDefDown * b.rel[1] > b.odds.pAttDown * b.rel[0] + this.st.riskyMargin || desperate(b)) && b.score > 0
             && !(myBall && !lastTurn && this.inCage(s.players[b.att]!, carrier) && !(carrierMarked && b.freesCarrier))).sort((a, b) => b.score - a.score)[0];
-        if (risky) return go(risky.att, 'block', { kind: 'block', target: risky.def });
+        if (risky) { this.note(`risky block now that nothing else depends on the turn: defender down ${(risky.odds.pDefDown * 100).toFixed(0)}%, attacker down ${(risky.odds.pAttDown * 100).toFixed(0)}%${desperate(risky) ? ' (their carrier about to walk in)' : ''}`); return go(risky.att, 'block', { kind: 'block', target: risky.def }); }
 
         // 8. a foul, if it's worth the risk of the referee seeing it
         if (!s.used.foul) {
@@ -509,6 +1014,7 @@ export class Bot {
         const prone = ready.find(p => p.state === 'prone' && can(p.id, 'move'));
         if (prone) return go(prone.id, 'move', { kind: 'stand' });
 
+        this.note('nothing left worth doing: end the turn');
         return by('endTurn')[0] ?? this.fallback(acts, by);
     }
 
@@ -535,9 +1041,10 @@ export class Bot {
         const pArgue = A ? ((7 - A.from) / 6) * (corrupt ? 7 / 6 : 1) : 0;
         const pBribe = (s.bribes?.[this.me] ?? 0) > 0 ? 5 / 6 : 0;
         // caught: a won argument keeps him but ends the turn; else a Bribe saves both; else he and the turn are gone
-        const caughtCost = pArgue * 0.3 + (1 - pArgue) * (1 - pBribe) * 0.9;
+        // (the turn costs the same whoever fouled; losing him costs what he's worth)
+        const caughtCost = (ra: number) => pArgue * 0.3 + (1 - pArgue) * (1 - pBribe) * (0.3 + 0.6 * ra);
         for (const a of foulers) {
-            const key = a.st >= 5 || has(a, 'Catch') || has(a, 'Sure Hands') || a.ma >= 8;
+            const key = !this.worthInBlocks(s) ? a.st >= 5 || has(a, 'Catch') || has(a, 'Sure Hands') || a.ma >= 8 : this.worth(s, a).rel > 1.1;
             const free = this.sit.lastTurn && this.sit.half === 2;      // a sending-off on the game's last turn costs nothing
             if (key && !has(a, 'Dirty Player') && !free) continue;   // don't risk the stars
             const here: MoveOption = { to: a.at!, path: [], rolls: [], p: 1, pReroll: 1, rush: false, marked: false };
@@ -553,7 +1060,8 @@ export class Bot {
                     // doubles that count: on armour (Sneaky Git: only those that break it), or on injury
                     const armourDoubles = has(a, 'Sneaky Git') ? [1, 2, 3, 4, 5, 6].filter(k => 2 * k >= d.av - mod).length / 36 : 1 / 6;
                     const pCaught = armourDoubles + pBreak / 6;
-                    const ev = pBreak * ko * 1.5 - pCaught * caughtCost;
+                    const rd = this.targetRel(s, d), ra = this.riskRel(s, a);
+                    const ev = pBreak * ko * 1.5 * rd - pCaught * caughtCost(ra);
                     if (!best || ev > best.ev) best = { att: a.id, def: d.id, via: o.to, ev };
                 }
             }
@@ -563,7 +1071,7 @@ export class Bot {
     }
 
     private blockOptions(s: MatchState, attackers: Player[]) {
-        const out: { att: string; def: string; odds: ReturnType<typeof blockOdds>; score: number; freesCarrier: boolean }[] = [];
+        const out: { att: string; def: string; odds: ReturnType<typeof blockOdds>; score: number; freesCarrier: boolean; rel: [number, number] }[] = [];
         for (const a of attackers) {
             for (const d of this.theirs(s)) {
                 if (d.state !== 'standing' || !adjacent(a.at!, d.at!)) continue;
@@ -573,42 +1081,13 @@ export class Bot {
                 const c = s.ball.carrier ? s.players[s.ball.carrier] : null;
                 const freesCarrier = !!c?.at && c.team === this.me && !c.acted && adjacent(c.at, d.at!);
                 const onCage = !!c?.at && c.team === this.me && this.mine(s).some(m => this.inCage(m, c) && adjacent(m.at!, d.at!));
-                out.push({ att: a.id, def: d.id, odds, score: odds.ev + (s.ball.carrier === d.id ? 1 : 0) + (freesCarrier ? 0.8 : 0) + (onCage ? 0.4 : 0), freesCarrier });
+                // worth: knocking down a valuable man counts for more, risking a cheap one of ours for less (linemen block freely)
+                const tilt = odds.pDefDown * (this.targetRel(s, d) - 1) - odds.pAttDown * (this.riskRel(s, a) - 1);
+                const urgency = s.ball.carrier === d.id && !Bot.off.has('defend') && !Bot.off.has('urgency') ? 4 * odds.pDefDown * this.threatNow(s, d.id).td : 0;
+                out.push({ att: a.id, def: d.id, odds, score: odds.ev + tilt + urgency + (s.ball.carrier === d.id ? 1 : 0) + (freesCarrier ? 0.8 : 0) + (onCage ? 0.4 : 0), freesCarrier, rel: [this.riskRel(s, a), this.targetRel(s, d)] as [number, number] });
             }
         }
         return out;
-    }
-
-    /**
-     * A block that isn't safe yet but would be with one more assist, and a team-mate who can walk to a square next to
-     * the defender (no dodge, no rush) where his assist counts. The best such pair; null if none.
-     */
-    private assistMove(s: MatchState, attackers: Player[], movers: Player[]): { player: string; to: Sq } | null {
-        let best: { player: string; to: Sq; v: number } | null = null;
-        const safe = (o: ReturnType<typeof blockOdds>) => o.pAttDown <= this.st.safeAttDown && o.pDefDown > this.st.safeDefDown;
-        for (const a of attackers) {
-            for (const d of this.theirs(s)) {
-                if (d.state !== 'standing' || !adjacent(a.at!, d.at!)) continue;
-                const now = blockDice(s, a.id, d.id);
-                if (safe(blockOdds(a, d, now.n, now.chooser, s.ball.carrier))) continue;      // already safe: no help needed
-                for (const m of movers) {
-                    if (m.id === a.id) continue;
-                    const opts = this.opts(s, m.id);
-                    for (const [dx, dy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const) {
-                        const q = { x: d.at!.x + dx, y: d.at!.y + dy };
-                        const r = opts[sqKey(q)];
-                        if (!r || r.rolls.length || r.rush || playerAt(s, q)) continue;
-                        const hyp: MatchState = { ...s, players: { ...s.players, [m.id]: { ...m, at: q } } };
-                        const dice = blockDice(hyp, a.id, d.id);
-                        const odds = blockOdds(a, d, dice.n, dice.chooser, s.ball.carrier);
-                        if (!safe(odds)) continue;
-                        const v = odds.ev + (s.ball.carrier === d.id ? 1 : 0) - r.path.length * 0.02 - this.crowdRisk(s, q) * 0.3;
-                        if (!best || v > best.v) best = { player: m.id, to: q, v };
-                    }
-                }
-            }
-        }
-        return best;
     }
 
     private blitzOptions(s: MatchState, attackers: Player[], carrier: Player | null) {
@@ -631,7 +1110,10 @@ export class Bot {
                     const isCarrier = carrier?.id === d.id;
                     const ours = s.ball.carrier ? s.players[s.ball.carrier] : null;
                     const freesCarrier = !!ours?.at && ours.team === this.me && !ours.acted && adjacent(ours.at, d.at!);
-                    const score = pGet * ((1 - odds.pAttDown) + odds.pDefDown + (isCarrier ? odds.pDefDown * 1.5 : 0) + (freesCarrier ? odds.pDefDown * 0.6 : 0)) - (1 - pGet) * 0.5;
+                    const ra = this.riskRel(s, a), rd = this.targetRel(s, d);
+                    // their carrier: knocking him down is worth more the likelier he is to walk in next turn
+                    const urgency = isCarrier && !Bot.off.has('defend') && !Bot.off.has('urgency') ? 4 * this.threatNow(s, d.id).td : 0;
+                    const score = pGet * ((1 - odds.pAttDown * ra) + odds.pDefDown * rd + (isCarrier ? odds.pDefDown * (1.5 + urgency) : 0) + (freesCarrier ? odds.pDefDown * 0.6 : 0)) - (1 - pGet) * 0.5 * ra;
                     if (!best || score > best.score) best = { att: a.id, def: d.id, via: o.to, score };
                 }
             }
@@ -661,68 +1143,65 @@ export class Bot {
         return best;
     }
 
-    /** A pass from where the carrier stands to a teammate who hasn't acted and can then run it in. */
-    private passToScore(s: MatchState, carrier: Player, acts: Action[]) {
-        if (s.used.pass || carrier.pa === null || !this.canActivate(acts, carrier.id, 'pass')) return null;
-        const goalRow = endZoneRow(s, this.me);
-        let best: { to: Sq; p: number } | null = null;
-        for (const t of this.mine(s)) {
-            if (t.id === carrier.id || t.state !== 'standing' || t.acted || !t.at) continue;
-            const already = t.at.y === goalRow;
-            const pScore = already ? 1 : Math.max(0, ...Object.values(this.opts(s, t.id)).filter(o => o.to.y === goalRow).map(o => o.p));
-            if (pScore === 0) continue;
-            const pp = passPreview(s, carrier.id, t.at);
-            if (pp.receiver !== t.id || pp.dist > 9) continue;
-            const p = pp.pAccurateReroll * (pp.pCatch ?? 0) * pScore * (pp.interceptors.length ? 0.7 : 1);
-            if (!best || p > best.p) best = { to: t.at, p };
-        }
-        return best;
-    }
-
-    /** When the carrier is boxed in: a pass of up to Short range to an unmarked team-mate at least 4 rows further on, if it's likely to be caught. */
-    private passForward(s: MatchState, c: Player, acts: Action[]): Sq | null {
-        if (s.used.pass || c.pa === null || !this.canActivate(acts, c.id, 'pass')) return null;
-        const goalRow = endZoneRow(s, this.me);
-        const ahead = (q: Sq) => Math.abs(c.at!.y - goalRow) - Math.abs(q.y - goalRow);
-        let best: { to: Sq; v: number } | null = null;
-        for (const t of this.mine(s)) {
-            if (t.id === c.id || t.state !== 'standing' || !t.at || t.distracted) continue;
-            if (ahead(t.at) < 3 || markers(s, t.at, other(this.me)).length > 0) continue;
-            const pp = passPreview(s, c.id, t.at);
-            if (pp.receiver !== t.id || pp.dist > 6) continue;
-            const p = pp.pAccurateReroll * (pp.pCatch ?? 0) * (pp.interceptors.length ? 0.6 : 1);
-            if (p < this.st.passForwardMin) continue;
-            const v = p * (1 + ahead(t.at) / 10);
-            if (!best || v > best.v) best = { to: t.at, v };
-        }
-        return best?.to ?? null;
-    }
-
     /** A safe square further up the pitch, better still next to teammates and away from tackle zones. */
+    /**
+     * Where the carrier walks to this turn. Each candidate square is judged with the cage as it would form round him
+     * there (the free team-mates on the corners they'd take), by what they could then do to him on their turn
+     * (ballExposure: their blocks, their best blitz with assists, on their real routes) against the ground he gains.
+     * A lost ball is worth `ballRisk` rows; the clock makes ground worth more when the cage can't get there in time.
+     */
     private carrierAdvance(s: MatchState, c: Player): Sq | null {
+        if (this.advFor !== s) { this.advFor = s; this.advMemo.clear(); }
+        if (!this.advMemo.has(c.id)) this.advMemo.set(c.id, this.carrierAdvanceCalc(s, c));
+        return this.advMemo.get(c.id)!;
+    }
+
+    private carrierAdvanceCalc(s: MatchState, c: Player): Sq | null {
         const goalRow = endZoneRow(s, this.me);
         const here = c.at!;
-        const score = (q: Sq) => {
-            const progress = Math.abs(here.y - goalRow) - Math.abs(q.y - goalRow);
-            const friends = this.mine(s).filter(p => p.id !== c.id && p.state === 'standing' && adjacent(p.at!, q)).length;
-            const foes = this.theirs(s).filter(p => p.state === 'standing' && dist(p.at!, q) <= 2).length;
-            // corners that would end next to one of theirs: he pushes the corner off and the carrier is open
-            const touching = CORNERS.filter(([dx, dy]) => { const k = { x: q.x + dx, y: q.y + dy }; return onPitch(s, k) && markers(s, k, other(this.me), c.id).length > 0; }).length;
-            // early in the half the cage keeps to the middle, so they must guard both flanks
-            const centre = s.turn[this.me] <= 4 ? Math.abs(q.x - (rulesOf(s).cols - 1) / 2) * 0.15 : 0;
-            return progress + friends * 0.4 - foes * 0.6 - touching * 0.4 - centre - markers(s, q, other(this.me), c.id).length * 2 - this.crowdRisk(s, q) * 2;
+        const rowsNow = Math.abs(here.y - goalRow);
+        // the small things, in rows of ground (a row is worth about 0.12 of a touchdown): early in the half the cage
+        // keeps to the middle, so they must guard both flanks; away from the sideline, where a push puts him in the crowd
+        const ROW = 0.12;
+        const minor = (q: Sq) => {
+            const centre = s.turn[this.me] <= rulesOf(s).turnsPerHalf / 2 ? Math.abs(q.x - (rulesOf(s).cols - 1) / 2) * 0.15 : 0;
+            return -(centre + this.crowdRisk(s, q) * 2);
         };
-        const now = score(here);
-        let best: { to: Sq; v: number } | null = null;
         const stall = this.shouldStall(s, c);
         // marked, he isn't safe where he stands either: a likely dodge out (with the re-roll) beats waiting to be hit
         const marked = markers(s, here, other(this.me)).length > 0;
-        for (const o of Object.values(this.opts(s, c.id))) {
-            if ((marked ? o.pReroll < this.st.carrierSafe - 0.1 : o.p < this.st.carrierSafe) || (stall && o.to.y === goalRow)) continue;
-            const v = score(o.to);
-            if (!best || v > best.v) best = { to: o.to, v };
+        const cands = Object.values(this.opts(s, c.id))
+            .filter(o => !((marked ? o.pReroll < this.st.carrierSafe - 0.1 : o.p < this.st.carrierSafe) || (stall && o.to.y === goalRow)))
+            .map(o => ({ q: o.to, v: rowsNow - Math.abs(o.to.y - goalRow) + minor(o.to) - markers(s, o.to, other(this.me), c.id).length * 2 }))
+            .sort((a, b) => b.v - a.v).slice(0, 8);
+        if (!cands.length) return null;
+        // judge each by the chance of scoring before the half ends from there, on this score and clock, against what
+        // they could do to him with the cage formed round him there (holdEV)
+        // plus a little for the ground itself: it buys options the drive model doesn't see (room for a pass or a
+        // breakaway, tempo before their defence sets up), so it still counts early in a half with time to spare
+        // (0.15 a row, measured: with none the coach sat deep and lost 18 more games in 160; 0.06 and 0.15 both level)
+        const option = 0.15;
+        // the ground's options are only worth having if he still has the ball after their turn: scaled by 1 − exposure
+        // (user's game, 13 Dec: three rows at a flat 0.15 outweighed a jump from 26% to 75% exposure)
+        const judged = (q: Sq) => {
+            const h = this.hold(s, c, q);
+            const g = rowsNow - Math.abs(q.y - goalRow);
+            return h.v + minor(q) * ROW + g * option * (Bot.off.has('honestcage') ? 1 : g > 0 ? 1 - h.x : 1);
+        };
+        const now = judged(here);
+        let best: { to: Sq; v: number } | null = null;
+        for (const k of cands) {
+            const v = judged(k.q);
+            if (!best || v > best.v) best = { to: k.q, v };
         }
-        return best && best.v > now + 0.3 ? best.to : null;
+        this.note(`carrier's square: staying is worth ${now.toFixed(2)} TD; best of ${cands.length} squares ${best ? `(${best.to.x},${best.to.y}) ${best.v.toFixed(2)} TD` : 'none'} (scoring chance before half-time on this score, their chance to hit him with the cage formed there, ground)`);
+        return best && best.v > now + 0.3 * ROW ? best.to : null;
+    }
+
+    /** Their players' routes as they'd start their turn on this board (worked out once per board). */
+    private theirRoutesFor(s: MatchState): Routes {
+        if (this.routesBoard !== s) { this.routesBoard = s; this.routesCache = theirRoutes(s, other(this.me)); }
+        return this.routesCache!;
     }
 
     /**
@@ -768,7 +1247,11 @@ export class Bot {
     private supportOrder(s: MatchState, players: Player[], carrier: Player | null) {
         const focus = carrier?.at ?? s.ball.at;
         if (!focus) return players;
-        return [...players].sort((a, b) => dist(a.at!, focus) - dist(b.at!, focus));
+        // the cheap men go first, as linemen are used to tie people up. Sevens only: measured in Classic, where eleven of
+        // theirs are about to punish a man left in contact, it only got them hurt (69 casualties taken against 43 over 32
+        // games, for no better results); in Sevens it helped (+10 wins, +21 touchdowns over 240 games)
+        const w = (p: Player) => (this.linemenInContact(s) ? (this.worth(s, p).rel - 1) * 1.5 : 0);
+        return [...players].sort((a, b) => dist(a.at!, focus) + w(a) - dist(b.at!, focus) - w(b));
     }
 
     /** Where a free player is most useful: by our carrier, on theirs, or by a loose ball. Safe routes only. */
@@ -777,6 +1260,9 @@ export class Bot {
         const opts = Object.values(this.opts(s, p.id)).filter(o => o.p >= this.st.supportSafe && !playerAt(s, o.to));
         if (!opts.length) return null;
         let value: (q: Sq) => number;
+        // (measured: letting cheap players end next to theirs more freely only handed them free blocks, in Classic above all;
+        // the role shows instead in who goes to mark their carrier first, see supportOrder)
+        const contact = this.linemenInContact(s) ? Math.min(1.4, Math.max(0.6, this.worth(s, p).rel)) : 1;
         if (carrier && carrier.team === me && carrier.at) {
             // cage: the four corners round the carrier, then a screen ahead of him. The squares straight beside him add
             // nothing a corner doesn't, and once six are round him (corners + screen) the rest stop crowding in.
@@ -789,7 +1275,7 @@ export class Bot {
                 const ahead = Math.abs(q.y - goalRow) < Math.abs(c.y - goalRow);
                 const cage = corner ? Math.max(0, 4.5 + 1.5 * Math.min(this.threat(s, q), 3) - this.cageCost(p) * 2) : d === 1 ? 0.5 : 0;
                 return want * (cage * this.st.cageWeight + (d === 2 && ahead ? 2 : 0)) - (d >= 2 ? d - (d === 2 && ahead ? 2 : 0) : 0)
-                    - markers(s, q, other(me)).length * (0.8 + this.st.contactAvoid) - this.crowdRisk(s, q);
+                    - markers(s, q, other(me)).length * (0.8 + this.st.contactAvoid) * contact - this.crowdRisk(s, q);
             };
         } else if (carrier && carrier.at) {
             // their carrier: get next to him, or between him and our end zone
@@ -800,7 +1286,7 @@ export class Bot {
             };
         } else if (s.ball.at) {
             const b = s.ball.at;
-            value = q => -dist(q, b) * 1.2 - markers(s, q, other(me)).length * (0.5 + this.st.contactAvoid * 0.5) - this.crowdRisk(s, q) * 0.5;
+            value = q => -dist(q, b) * 1.2 - markers(s, q, other(me)).length * (0.5 + this.st.contactAvoid * 0.5) * contact - this.crowdRisk(s, q) * 0.5;
         } else return null;
         const now = value(p.at!);
         let best: { to: Sq; v: number } | null = null;
@@ -812,6 +1298,65 @@ export class Bot {
     }
 
     // ── the cage, and holding the ball ───────────────────────────────────
+
+    /**
+     * A free assist for a blitz: a team-mate who can walk (no dodge, no rush) to a square next to the target, from which
+     * his assist counts (no other of theirs marks him there, or he has Guard), and which isn't the blitzer's own square.
+     * Worth it when the defender's chance of going down rises clearly (more on their carrier), against the free block
+     * the assister may take standing there (less for a lineman).
+     */
+    private blitzAssist(s: MatchState, bl: { att: string; def: string; via: Sq }, helpers: Player[]): { player: string; to: Sq } | null {
+        const a = s.players[bl.att], d = s.players[bl.def];
+        if (!a || !d?.at) return null;
+        const odds = (b: MatchState) => {
+            const moved: MatchState = { ...b, players: { ...b.players, [a.id]: { ...b.players[a.id]!, at: bl.via } } };
+            const { n, chooser } = blockDice(moved, a.id, d.id);
+            return blockOdds(a, d, n, chooser, s.ball.carrier).pDefDown;
+        };
+        const base = odds(s);
+        const isCarrier = s.ball.carrier === d.id;
+        let best: { player: string; to: Sq; v: number } | null = null;
+        for (const h of helpers) {
+            for (const o of Object.values(this.opts(s, h.id))) {
+                if (o.rolls.length || o.rush || !adjacent(o.to, d.at) || sqEq(o.to, bl.via) || playerAt(s, o.to)) continue;
+                const others = markers(s, o.to, other(this.me)).filter(e => e.id !== d.id).length;
+                if (others && !has(h, 'Guard')) continue;
+                const board: MatchState = { ...s, players: { ...s.players, [h.id]: { ...h, at: o.to } } };
+                const gain = odds(board) - base;
+                const foes = this.theirs(s).filter(e => e.state === 'standing' && adjacent(e.at!, o.to)).length;
+                const v = gain * (isCarrier ? 2 : 1) - foes * 0.03 * this.riskRel(s, h) - o.path.length * 0.002;
+                if (gain >= 0.08 && v > 0.05 && (!best || v > best.v)) best = { player: h.id, to: o.to, v };
+            }
+        }
+        return best;
+    }
+
+    /**
+     * A blitzer with movement left after his block: pick up a loose ball if he's likely to (the blitz may have just
+     * knocked it loose), else cut their carrier's threat (defendSquare), else fill a corner of our cage, else the
+     * square a free player would take (supportSquare). Only safe routes: no dodging away from the man he just hit.
+     */
+    private afterBlitz(s: MatchState, p: Player): { kind: 'move'; to: Sq; why: string } | null {
+        if (Bot.off.has('afterblitz')) {
+            const to = this.cageAfterBlitz(s, p);
+            return to ? { kind: 'move', to, why: 'cage' } : null;
+        }
+        const c = s.ball.carrier ? s.players[s.ball.carrier] : null;
+        if (!c && s.ball.at && !has(p, 'No Ball') && !has(p, 'No Hands')) {
+            const o = this.opts(s, p.id)[sqKey(s.ball.at)];
+            if (o && o.pReroll >= this.st.pickupMin) return { kind: 'move', to: s.ball.at, why: 'pickup' };
+        }
+        if (c?.at && c.team !== this.me && (rulesOf(s).onPitch <= 7 || Bot.on.has('defend11'))) {
+            const d = this.defendSquare(s, [p], c);
+            if (d) return { kind: 'move', to: d.to, why: 'defend' };
+        }
+        if (c?.team === this.me) {
+            const to = this.cageAfterBlitz(s, p);
+            if (to) return { kind: 'move', to, why: 'cage' };
+        }
+        const to = this.supportSquare(s, p, c ?? null);
+        return to ? { kind: 'move', to, why: 'support' } : null;
+    }
 
     /** After a blitz, the most dangerous open corner of our carrier's cage he can still get to safely. */
     private cageAfterBlitz(s: MatchState, p: Player): Sq | null {
@@ -825,96 +1370,6 @@ export class Bot {
             if (r && r.p >= this.st.supportSafe) return o.sq;
         }
         return null;
-    }
-
-    // ── stopping their breakaways ────────────────────────────────────────
-
-    /** Their carrier's best chance of scoring on his next turn, through our tackle zones as they stand in s. */
-    private tdThreat(s: MatchState, c: Player): { p: number; routes: MoveOption[] } {
-        const goal = endZoneRow(s, other(this.me));
-        // as it will be at the start of his turn: a fresh move, and his team's re-roll to hand
-        const them = other(this.me);
-        const fresh: MatchState = { ...s, active: them, rerollUsed: { ...s.rerollUsed, [them]: false }, players: { ...s.players, [c.id]: { ...c, moveUsed: 0, usedThisTurn: [] } } };
-        const routes = Object.values(moveOptions(fresh, c.id)).filter(o => o.to.y === goal).sort((a, b) => b.pReroll - a.pReroll);
-        return { p: routes[0]?.pReroll ?? 0, routes };
-    }
-
-    /**
-     * When their carrier could run it in on his next turn: put a free player across his way (on his best routes or next
-     * to them, so he has to dodge or go round), on the square that cuts his chance the most.
-     */
-    private screenMove(s: MatchState, c: Player, free: Player[]): { player: string; to: Sq } | null {
-        if (!c.at || c.state !== 'standing') return null;
-        const now = this.tdThreat(s, c);
-        if (now.p < 0.25) return null;
-        const path: Sq[] = [];
-        for (const r of now.routes.slice(0, 3)) for (const q of r.path) if (!path.some(x => sqEq(x, q))) path.push(q);
-        // squares we can reach, by how much of his way they sit on or next to
-        const cand = new Map<string, { q: Sq; player: Player; len: number; h: number }>();
-        for (const f of free) {
-            if (adjacent(f.at!, c.at)) continue;                           // marking him already
-            for (const o of Object.values(this.opts(s, f.id))) {
-                if (o.p < this.st.supportSafe || playerAt(s, o.to)) continue;
-                const h = (path.some(x => sqEq(x, o.to)) ? 2 : 0) + path.filter(x => adjacent(x, o.to)).length;
-                if (!h) continue;
-                const k = sqKey(o.to), had = cand.get(k);
-                if (!had || o.path.length < had.len) cand.set(k, { q: o.to, player: f, len: o.path.length, h });
-            }
-        }
-        let best: { player: string; to: Sq; cut: number } | null = null;
-        for (const c2 of [...cand.values()].sort((a, b) => b.h - a.h).slice(0, 10)) {
-            const hyp: MatchState = { ...s, players: { ...s.players, [c2.player.id]: { ...c2.player, at: c2.q } } };
-            const cut = now.p - this.tdThreat(hyp, c).p - c2.len * 0.002;
-            if (!best || cut > best.cut) best = { player: c2.player.id, to: c2.q, cut };
-        }
-        return best && best.cut >= 0.1 ? best : null;
-    }
-
-    /**
-     * The squares their carrier could run to on his turn and walk in from on the next (their breakaway), each weighted
-     * by how easily he gets there, and how well we cover them: a square is covered when one of ours could get next to it
-     * and blitz him there (his MA, the rushes he needs; one we expect to be marked only if he dodges away). Moves one free
-     * player to the square that covers the most of what's open, when enough of it is.
-     */
-    private safetyMove(s: MatchState, c: Player, free: Player[]): { player: string; to: Sq } | null {
-        if (!c.at || (c.state !== 'standing' && c.state !== 'prone')) return null;
-        const R = rulesOf(s), theirGoal = endZoneRow(s, other(this.me));
-        const ma = c.ma - (c.state === 'prone' ? 3 : 0);
-        // getting out of our tackle zones first: a dodge
-        const tied = markers(s, c.at, this.me).length;
-        const out = tied ? (() => { const d = rollChance(c.ag, 0); return has(c, 'Dodge') ? d + (1 - d) * d : d; })() : 1;
-        const land: { q: Sq; w: number }[] = [];
-        for (let x = 0; x < R.cols; x++) for (let y = 0; y < R.rows; y++) {
-            const q = { x, y }, d = dist(c.at, q), rows = Math.abs(y - theirGoal);
-            if (rows === 0 || rows > c.ma || d > ma + 2 || d === 0) continue;
-            if (markers(s, q, this.me).length) continue;                  // ends next to one of ours: he's caught anyway
-            land.push({ q, w: (d <= ma ? 1 : d === ma + 1 ? 5 / 6 : 25 / 36) * out });
-        }
-        const total = land.reduce((a, l) => a + l.w, 0);
-        if (total === 0) return null;
-        const ours = this.mine(s).filter(m => m.state === 'standing' && m.at);
-        const coverBy = (m: Player, at: Sq, q: Sq) => {
-            const need = dist(at, q) - 1;
-            const p = need <= m.ma ? 1 : need <= m.ma + 1 ? 5 / 6 : need <= m.ma + 2 ? 25 / 36 : 0;
-            return p * (markers(s, at, other(this.me)).length ? 0.66 : 1);
-        };
-        const open = (moved: Player | null, to: Sq | null) => land.reduce((a, l) => {
-            let cov = 0;
-            for (const m of ours) cov = Math.max(cov, coverBy(m, m === moved ? to! : m.at!, l.q));
-            return a + l.w * (1 - cov);
-        }, 0);
-        const base = open(null, null);
-        if (base / total < 0.2) return null;                              // already covered well enough
-        let best: { player: string; to: Sq; gain: number } | null = null;
-        for (const f of free) {
-            if (c.at && adjacent(f.at!, c.at)) continue;                   // he's marking their carrier: stay
-            for (const o of Object.values(this.opts(s, f.id))) {
-                if (o.p < this.st.supportSafe || playerAt(s, o.to)) continue;
-                const gain = base - open(f, o.to) - o.path.length * 0.01 - this.crowdRisk(s, o.to) * 0.05 * total;
-                if (!best || gain > best.gain) best = { player: f.id, to: o.to, gain };
-            }
-        }
-        return best && best.gain / total >= 0.15 ? best : null;
     }
 
     // ── breaking away ────────────────────────────────────────────────────
@@ -971,7 +1426,16 @@ export class Bot {
     private ballPlan(s: MatchState, c: Player, free: Player[], can: (id: string, as: Act<'activate'>['as']) => boolean): BallPlan | null {
         const key = `${c.id}:${free.map(f => f.id).join(',')}`;
         if (this.planFor === s && this.planKey === key) return this.planCache;
-        const plan = this.bestBallPlan(s, c, free, can);
+        let plan = this.bestBallPlan(s, c, free, can);
+        // worth it when getting it clear (and walking it in next turn) beats walking on and caging, by expected value
+        if (plan && c.at && Bot.off.has('plan') && plan.p < this.runThreshold(Math.abs(c.at.y - endZoneRow(s, this.me)))) plan = null;
+        else if (plan && c.at) {
+            const ev = plan.p * this.tdValue(s, 1) + (1 - plan.p) * this.lossAt(s, c.at) * 0.85;
+            const floor = this.runThreshold(Math.abs(c.at.y - endZoneRow(s, this.me)));
+            // below the playbook's bar only when it clearly wins: the exposure model runs pessimistic about holding the
+            // ball, which would otherwise tilt the comparison towards gambles
+            if (plan.p < floor && ev <= this.advanceEV(s, c) + 0.2) plan = null;
+        }
         this.planFor = s; this.planKey = key; this.planCache = plan;
         return plan;
     }
@@ -982,8 +1446,8 @@ export class Bot {
         const rowsNow = Math.abs(c.at.y - goalRow);
         // the team-mate we just gave it to, to take it on: the bar the hand-off or pass cleared still holds, and staying put counts
         const given = this.takeOn && this.takeOn.id === c.id && this.takeOn.turn === this.planTurn ? this.takeOn : null;
-        const min = given ? Math.min(given.min, this.runThreshold(rowsNow)) : this.runThreshold(rowsNow);
-        if (min >= 1) return null;
+        // a plan below the playbook's bar can still be worth it by expected value (ballPlan weighs it)
+        const min = Math.min(0.4, given ? Math.min(given.min, this.runThreshold(rowsNow)) : this.runThreshold(rowsNow));
         let best: BallPlan | null = null;
         if (can(c.id, 'move')) {
             const r = this.runOption(s, c, free, { raw: true, stay: !!given, fromRows: given ? rowsNow + 1 : undefined });
@@ -1011,6 +1475,7 @@ export class Bot {
         }
         if (!s.used.pass && c.pa !== null && can(c.id, 'pass')) {
             for (const t of takers) {
+                if (dist(t.at!, c.at) <= 1) continue;                       // the man beside him gets a hand-off, not a pass
                 const pp = passPreview(s, c.id, t.at!);
                 if (pp.receiver !== t.id || pp.dist > 9) continue;
                 const pPass = pp.pAccurateReroll * (pp.pCatch ?? 0) * (pp.interceptors.length ? 0.7 : 1);
@@ -1208,8 +1673,7 @@ export class Bot {
     private cageReserve(s: MatchState, carrier: Player, standing: Player[], carrierMoves: boolean, can: (id: string, as: Act<'activate'>['as']) => boolean): Set<string> {
         let at = carrier.at!;
         if (carrierMoves && can(carrier.id, 'move')) at = this.carrierAdvance(s, carrier) ?? at;
-        const runners = new Set(this.receivers(s, carrier).map(r => r.id));
-        const free = standing.filter(p => p.id !== carrier.id && !runners.has(p.id) && !this.hitter(p) && can(p.id, 'move') && markers(s, p.at!, other(this.me)).length === 0);
+        const free = this.cageCandidates(s, carrier).filter(p => standing.includes(p) && can(p.id, 'move'));
         return new Set(this.cageAssign(s, carrier, free, at).map(a => a.player));
     }
 
@@ -1291,9 +1755,10 @@ export class Bot {
             }
             case 'blitz': {
                 if (f.blockDone) {
-                    // moves left after the hit: into an open corner of our carrier's cage
-                    const to = p.state === 'standing' ? this.cageAfterBlitz(s, p) : null;
-                    if (to) { this.plans.set(p.id, { kind: 'move', to, why: 'cage' }); return stepTo(to) ?? by('endActivation')[0] ?? this.fallback(acts, by); }
+                    // moves left after the hit: use them (a loose ball, their carrier, our cage, a useful square)
+                    const next = p.state === 'standing' ? this.afterBlitz(s, p) : null;
+                    this.note(`blitz done, moves left: ${next ? `${next.why} → (${next.to.x},${next.to.y})` : 'nothing worth it, stop'}`);
+                    if (next) { this.plans.set(p.id, next); return stepTo(next.to) ?? by('endActivation')[0] ?? this.fallback(acts, by); }
                     return by('endActivation')[0] ?? this.fallback(acts, by);
                 }
                 const tgt = s.players[goal.target];
@@ -1353,3 +1818,10 @@ const sorted = (v: unknown): unknown =>
 
 /** The bot's side, if it is the one being waited on. */
 export const botToMove = (s: MatchState, bot: Coach) => s.status === 'play' && awaiting(s)?.coach === bot;
+
+/** Who has the ball, for the coach's notes. */
+function carrierLabel(s: MatchState, me: Coach): string {
+    const c = s.ball.carrier ? s.players[s.ball.carrier] : null;
+    if (c) return `${c.team === me ? 'ours' : 'theirs'} (${c.name} at ${c.at ? `${c.at.x},${c.at.y}` : '?'})`;
+    return s.ball.at ? `loose at ${s.ball.at.x},${s.ball.at.y}` : 'not on the pitch';
+}

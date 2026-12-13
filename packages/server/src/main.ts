@@ -6,7 +6,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -162,6 +162,25 @@ const route = (method: string, path: string, h: Handler) =>
 route('GET', '/api/health', (_q, res) => { res.writeHead(200).end('ok'); });
 
 route('GET', '/api/config', (_q, res) => { json(res, 200, { invite: !!INVITE }); });
+
+// Practice games against the computer, one file each (setup, every action, the computer's reasons), so a reported
+// oddity can be replayed and looked into: test/why.ts in packages/ai reads them. Off when deployed (PRACTICE_LOG=off,
+// or on Railway unless PRACTICE_LOG=on).
+const PRACTICE_DIR = join(here, '../data/practice');
+const practiceOn = process.env.PRACTICE_LOG === 'on' || (process.env.PRACTICE_LOG !== 'off' && !process.env.RAILWAY_ENVIRONMENT);
+route('POST', '/api/practice/:id', async (req, res, [id]) => {
+    if (!practiceOn) { json(res, 404, { error: 'Not found.' }); return; }
+    const body = await new Promise<string>((ok, fail) => {
+        let b = '';
+        req.on('data', c => { b += c; if (b.length > 20_000_000) { req.destroy(); fail(new HttpError(413, 'Too big.')); } });
+        req.on('end', () => ok(b));
+        req.on('error', fail);
+    });
+    try { JSON.parse(body); } catch { throw new HttpError(400, 'Bad JSON.'); }
+    await mkdir(PRACTICE_DIR, { recursive: true });
+    await writeFile(join(PRACTICE_DIR, `${id}.json`), body);
+    json(res, 200, { ok: true });
+});
 
 route('POST', '/api/auth/register', async (req, res) => {
     const { username, password, invite } = await readBody(req);

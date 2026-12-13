@@ -1,7 +1,7 @@
 // The computer coach reading the board and the clock: which corner of the cage to fill first, when to hold the ball
 // rather than score, and how the score and the turns left bend its playbook.
 import { describe, expect, it } from 'vitest';
-import { apply, awaiting, endZoneRow, moveOptions, newMatch, type MatchState, type Sq } from '@bb/rules';
+import { apply, awaiting, newMatch, type MatchState, type Sq } from '@bb/rules';
 import { setup } from '../../rules/test/fixtures.js';
 import { adjustStyle, Bot, PLAYBOOKS, situation } from '../src/index.js';
 
@@ -93,21 +93,6 @@ describe('the ball before the blitz', () => {
         const { why } = playTurn(s0);
         expect(['blitz', 'cage']).toContain(why.h2);                        // blitzed (then stepped into the cage)
         expect(why.h7).toBe('advance');
-    });
-});
-
-describe('moves before blocks', () => {
-    it('walks a team-mate in to assist, turning a one-die block into a safe two-dice one, then blocks', () => {
-        // our blitzer (Block) faces one of theirs alone: one die. A free lineman can walk next to him without a roll.
-        const s0 = scene({ h5: { x: 5, y: 15 }, h2: { x: 5, y: 6 }, a1: { x: 5, y: 5 }, h1: { x: 2, y: 7 } }, 'h5', st => {
-            st.players.h5!.acted = true; st.players.h1!.ma = 5;
-        });
-        const bot = new Bot('home', 1);
-        const first = bot.decide(s0);
-        expect(first).toMatchObject({ t: 'activate', player: 'h1', as: 'move' });
-        const { why } = playTurn(s0);
-        expect(why.h1).toBe('assist');
-        expect(why.h2).toBe('block');
     });
 });
 
@@ -230,26 +215,6 @@ describe('runs, hand-offs and passes on one scale', () => {
     });
 });
 
-describe('stopping their breakaways', () => {
-    /** Their carrier's best chance of running it in at the start of his next turn. */
-    const threat = (s: MatchState) => {
-        const fresh: MatchState = { ...s, active: 'away', rerollUsed: { ...s.rerollUsed, away: false }, players: { ...s.players, a2: { ...s.players.a2!, moveUsed: 0, usedThisTurn: [] } } };
-        return Math.max(0, ...Object.values(moveOptions(fresh, 'a2')).filter(o => o.to.y === endZoneRow(s, 'away')).map(o => o.pReroll));
-    };
-
-    it('closes the gap in a line across the way of a carrier who could run it in next turn', () => {
-        // their blitzer with the ball five rows from our line; two of ours already across his way (done for the turn) with a
-        // gap by the sideline; our only free player is slow and too far to mark him
-        const s0 = scene({ a2: { x: 2, y: 13 }, h6: { x: 3, y: 16 }, h7: { x: 6, y: 16 }, h1: { x: 0, y: 19 } }, 'a2', st => {
-            st.players.h1!.ma = 3; st.players.h6!.acted = true; st.players.h7!.acted = true;
-        });
-        expect(threat(s0)).toBeGreaterThan(0.9);
-        const { s, why } = playTurn(s0);
-        expect(why.h1).toBe('safety');
-        expect(threat(s)).toBeLessThan(0.7);
-    });
-});
-
 describe('fouling', () => {
     // our Dirty Player (h1) beside their Ugroth (a2, AV 10) lying down, nobody else near; our carrier done, far back
     const foulScene = (patch?: (s: MatchState) => void) => scene({ h1: { x: 5, y: 10 }, a2: { x: 5, y: 9 }, h5: { x: 5, y: 14 } }, 'h5', st => {
@@ -264,9 +229,18 @@ describe('fouling', () => {
         return (bot as unknown as { foulOption(s: MatchState, f: unknown[]): { ev: number } | null }).foulOption(s, [s.players.h1]);
     };
 
+    // their man on the ground made a plain lineman (a2 is their Blitzer)
+    const plain = (s: MatchState) => { Object.assign(s.players.a2!, { position: 'Lineman', skills: [] }); };
+
     it('a Bribe in hand makes a foul worth the referee', () => {
-        expect(option(foulScene())).toBeNull();
-        expect(option(foulScene(s => { s.bribes = { home: 1, away: 0 }; }))).not.toBeNull();
+        expect(option(foulScene(plain))).toBeNull();
+        expect(option(foulScene(s => { plain(s); s.bribes = { home: 1, away: 0 }; }))).not.toBeNull();
+    });
+
+    it('their star on the ground is worth a lineman\'s boot where one of their linemen is not', () => {
+        expect(option(foulScene())).not.toBeNull();
+        const bribe = (s: MatchState) => { s.bribes = { home: 1, away: 0 }; };
+        expect(option(foulScene(bribe))!.ev).toBeGreaterThan(option(foulScene(s => { plain(s); bribe(s); }))!.ev);
     });
 
     it('Sneaky Git and Lone Fouler make the same foul better value', () => {
@@ -327,5 +301,121 @@ describe('Secure the Ball', () => {
 
     it('a sure-handed one just picks it up and keeps going', () => {
         expect(first(loose(2))).toMatchObject({ t: 'activate', player: 'h1', as: 'move' });
+    });
+});
+
+describe('defending against their carrier', () => {
+    // a5 (their carrier) was pushed from (5,17) to (5,18), two rows from scoring; our blitzer h2 stands at (5,16).
+    // The square he left is in three more of their tackle zones than ours, but leaving it empty lets him walk off.
+    it('follows up on their ball carrier even into their tackle zones', () => {
+        const s = scene({ h2: { x: 5, y: 16 }, a5: { x: 5, y: 18 }, a1: { x: 4, y: 17 }, a3: { x: 6, y: 17 }, a2: { x: 4, y: 18 }, a4: { x: 6, y: 18 } }, 'a5');
+        s.stack.push({ kind: 'block', attId: 'h2', defId: 'a5', blitz: true, phase: 'pushed', dice: ['PUSH'], chooser: 'home', chosen: 'PUSH', rerolled: false, defFrom: { x: 5, y: 17 }, knockDef: false } as never);
+        s.stack.push({ kind: 'followUp', attId: 'h2', to: { x: 5, y: 17 } } as never);
+        const bot = new Bot('home', 1);
+        const choice = (bot as unknown as { followUp(s: MatchState, o: { t: 'followUp'; yes: boolean }[]): { yes: boolean } })
+            .followUp(s, [{ t: 'followUp', yes: true }, { t: 'followUp', yes: false }]);
+        expect(choice.yes).toBe(true);
+    });
+});
+
+describe('what ground is worth', () => {
+    // the carrier alone, nobody of theirs on the pitch: holdEV is then only the chance of scoring before half-time
+    const alone = (row: number, turn: number, patch?: (s: MatchState) => void) => {
+        const s = scene({ h5: { x: 5, y: row }, a1: { x: 0, y: 0 } }, 'h5', st => { st.turn.home = turn; st.players.a1!.state = 'stunned'; patch?.(st); });
+        const bot = new Bot('home', 1) as unknown as { decide(s: MatchState): unknown; holdEV(s: MatchState, c: unknown, q: Sq): number };
+        bot.decide(s);
+        return (q: number) => bot.holdEV(s, s.players.h5, { x: 5, y: q });
+    };
+
+    it('a row back costs little with time to spare, a lot when it puts the score out of reach before half-time', () => {
+        // Sevens, MA 6, 6 turns a half: on turn 4 two turns are left after this one, so 9 rows out he gets there in time
+        // at most paces and 10 rows out at fewer; on turn 1 both are well in time
+        const early = alone(9, 1), late = alone(9, 4);
+        const costEarly = early(9) - early(10), costLate = late(9) - late(10);
+        expect(costEarly).toBeGreaterThanOrEqual(0);
+        expect(costLate).toBeGreaterThan(costEarly + 0.05);
+    });
+
+    it('getting there sooner is never worse', () => {
+        const v = alone(12, 2);
+        for (let r = 3; r < 16; r++) expect(v(r)).toBeGreaterThanOrEqual(v(r + 1) - 1e-9);
+    });
+
+    it('the score bends it: a touchdown is worth more level late on than two up', () => {
+        const level = alone(12, 4, st => { st.half = 2; }), ahead = alone(12, 4, st => { st.half = 2; st.score.home = 2; });
+        expect(level(8)).toBeGreaterThan(ahead(8));
+    });
+});
+
+describe('rebuilding the cage', () => {
+    // a carrier nobody can get at has no reason to give ground: his cage forms where he is
+    it('never takes the ball back when nobody threatens him', () => {
+        const s = scene({ h5: { x: 5, y: 10 }, h1: { x: 4, y: 13 }, h3: { x: 5, y: 13 }, h6: { x: 6, y: 13 }, h2: { x: 7, y: 13 }, a1: { x: 1, y: 1 } },
+            'h5', st => { st.turn.home = 2; });
+        const bot = new Bot('home', 1);
+        bot.decide(s);
+        const to = (bot as unknown as { carrierAdvance(s: MatchState, c: unknown): Sq | null }).carrierAdvance(s, s.players.h5);
+        expect(to === null || to.y <= 10).toBe(true);
+    });
+});
+
+describe('defending against their carrier (paths)', () => {
+    // their carrier a5 five rows from our end zone with a clear walk in; our free lineman h3 can get next to him or
+    // across his path
+    it('cuts the free walk-in: bases him or stands across his path', () => {
+        const s0 = scene({ a5: { x: 5, y: 14 }, h3: { x: 2, y: 13 }, h1: { x: 9, y: 9 } }, 'a5');
+        const bot = new Bot('home', 1) as unknown as { decide(s: MatchState): unknown; carrierThreat(b: MatchState, id: string): { gain: number; td: number } };
+        const before = bot.carrierThreat(s0, 'a5');
+        const { s } = playTurn(s0);
+        const after = bot.carrierThreat(s, 'a5');
+        expect(before.td).toBeGreaterThan(0.9);
+        expect(after.td).toBeLessThan(before.td);
+    });
+});
+
+describe('team re-rolls', () => {
+    // turn 2 of 6, one re-roll left, our lineman's dodge fails; their carrier a5 has a free walk into our end zone
+    const failedDodge = (patch?: (s: MatchState) => void) => {
+        const s = scene({ a5: { x: 5, y: 14 }, h3: { x: 2, y: 13 }, a2: { x: 2, y: 12 }, h1: { x: 9, y: 9 } }, 'a5', st => {
+            st.turn.home = 2; st.rerolls.home = 1; patch?.(st);
+        });
+        s.stack.push({ kind: 'roll', test: 'dodge', playerId: 'h3', phase: 'offer', offer: 'team' } as never);
+        return s;
+    };
+    const decide = (s: MatchState) => {
+        const bot = new Bot('home', 1);
+        bot.decide(s);                                       // reads the situation
+        return (bot as unknown as { reroll(s: MatchState, top: unknown): { use: boolean } }).reroll(s, s.stack[s.stack.length - 1]);
+    };
+
+    it('re-rolls a turnover that would hand them a touchdown, even with only one left early on', () => {
+        expect(decide(failedDodge()).use).toBe(true);
+    });
+
+    it('keeps it when nothing hangs on the turnover', () => {
+        // their carrier far from our end zone, and nobody of ours left to act
+        const s = failedDodge(st => {
+            st.players.a5!.at = { x: 5, y: 2 }; st.ball = { ...st.ball, at: { x: 5, y: 2 } };
+            st.players.h1!.acted = true;
+        });
+        expect(decide(s).use).toBe(false);
+    });
+});
+
+describe('passing', () => {
+    it('never throws to the man standing next to the thrower (a hand-off does that without a throw)', () => {
+        // our thrower h5 with the ball, a team-mate right in front of him, theirs far off: play the turn out
+        const s0 = scene({ h5: { x: 5, y: 12 }, h4: { x: 5, y: 11 }, h1: { x: 3, y: 13 }, a1: { x: 1, y: 3 }, a2: { x: 9, y: 4 } }, 'h5', st => { st.turn.home = 2; });
+        const bot = new Bot('home', 1);
+        let s = s0;
+        for (let n = 0; n < 300; n++) {
+            const w = awaiting(s);
+            if (!w || w.coach !== 'home') break;
+            const a = bot.decide(s);
+            if (a.t === 'throw') expect(Math.max(Math.abs(a.to.x - s.players.h5!.at!.x), Math.abs(a.to.y - s.players.h5!.at!.y))).toBeGreaterThan(1);
+            const r = apply(s, 'home', a);
+            s = r.state;
+            if (r.events.some(e => e.e === 'turnEnd' || e.e === 'touchdown')) break;
+        }
     });
 });

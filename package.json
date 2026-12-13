@@ -13,7 +13,8 @@
     "packages/web"
   ],
   "scripts": {
-    "dev": "npm run dev -w @bb/web",
+    "dev": "node tools/dev.mjs",
+    "dev:web": "npm run dev -w @bb/web",
     "dev:server": "npm run dev -w @bb/server",
     "build": "npm run build -w @bb/web",
     "prestart": "npm run build",
