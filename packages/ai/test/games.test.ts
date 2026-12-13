@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { apply, newMatch, viewFor, type Action, type Coach, type MatchSetup, type MatchState } from '@bb/rules';
+import { apply, awaiting, newMatch, viewFor, type Action, type Coach, type MatchSetup, type MatchState } from '@bb/rules';
 import { Bot } from '../src/index.js';
 import { ballExposure } from '../src/exposure.js';
 
@@ -58,5 +58,41 @@ describe('play-tested games', () => {
         expect(covered.size).toBeGreaterThanOrEqual(10);                  // the whole width (11 columns) bar one
         const leftHeap = ours.filter(p => p.at!.x <= 3).length;
         expect(leftHeap).toBeLessThanOrEqual(3);
+    });
+
+    it('13 Dec: a kick-off Charge! is used (a screen in front of their line before the ball lands), not thrown away', () => {
+        // Charge! for 4 players with the ball in the air over (2,17); before, it ended the turn at once
+        const g = load('charge-unused.json');
+        let st = before(g, s => { const top = s.stack[s.stack.length - 1]; return top?.kind === 'turn' && top.charge !== undefined && top.coach === 'away'; });
+        const start = structuredClone(st.players);
+        const bot = new Bot('away', 1);
+        for (let n = 0; n < 200; n++) {
+            const top = st.stack[st.stack.length - 1];
+            if (awaiting(st)?.coach !== 'away' || !st.stack.some(f => f.kind === 'turn' && f.charge !== undefined) || (top?.kind !== 'turn' && top?.kind !== 'activation')) break;
+            const a = bot.decide(viewFor(st, 'away') as MatchState);
+            st = apply(st, 'away', a).state;
+            if (a.t === 'endTurn') break;
+        }
+        const moved = Object.values(st.players).filter(p => p.team === 'away' && p.at && start[p.id]!.at && (p.at.x !== start[p.id]!.at!.x || p.at.y !== start[p.id]!.at!.y));
+        expect(moved.length).toBe(4);
+        const covered = new Set<number>();
+        for (const p of moved) for (const x of [p.at!.x - 1, p.at!.x, p.at!.x + 1]) if (x >= 0 && x <= 10) covered.add(x);
+        expect(covered.size).toBe(11);
+    });
+
+    it('13 Dec: with the carrier left exposed, a free man cuts the risk before anyone goes fouling', () => {
+        // Dwarfs v Skaven, its turn 5: the runner (a5) has run to (5,11) alone, 75% to be knocked over by a Gutter Runner
+        // blitz with two helpers; before, the Blitzer (a6) went to foul a man on the ground
+        const g = load('dwarf-carrier-alone.json');
+        let st = before(g, (s, a) => s.turn.away === 5 && a.t === 'activate' && a.player === 'a6');
+        expect(ballExposure(st, 'a5').p).toBeGreaterThan(0.7);
+        const bot = new Bot('away', 1);
+        for (let n = 0; n < 100; n++) {
+            if (awaiting(st)?.coach !== 'away') break;
+            const a = bot.decide(viewFor(st, 'away') as MatchState);
+            st = apply(st, 'away', a).state;
+            if (a.t === 'endTurn') break;
+        }
+        expect(ballExposure(st, 'a5').p).toBeLessThanOrEqual(0.5);
     });
 });
