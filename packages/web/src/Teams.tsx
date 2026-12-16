@@ -3,7 +3,7 @@
 // limits and the budget as warnings and never stops a coach.
 
 import {
-    better, BUDGET, changes, COLOURS, describeEntry, foldTeam, gp, PLAYER_NAMES, position, RACE_KEYS, RACES, raceName, REROLL_COST,
+    better, BUDGET, changes, COLOURS, describeEntry, foldTeam, gp, PLAYER_NAMES, position, RACE_KEYS, RACES, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
     showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, SPECIAL_RULES_OFF_PITCH, STAFF_COSTS, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
     type Changes, type EntryBody, type Me, type RGB, type StatKey, type Team, type TeamEntry,
 } from '@bb/shared';
@@ -95,8 +95,9 @@ export function NewTeam() {
                 </label>
                 <ColourPick label="Home kit" value={colour} onChange={setColour} />
                 <ColourPick label="Away kit (worn on a clash)" value={awayColour} onChange={setAway} withWhite />
+                {sameColour(colour, awayColour) && <div className="warn">The home and away kits must be different colours.</div>}
                 {err && <div className="warn">{err}</div>}
-                <button className="btn pri wide" disabled={busy || !name.trim()} onClick={create}>Found the team</button>
+                <button className="btn pri wide" disabled={busy || !name.trim() || sameColour(colour, awayColour)} onClick={create}>Found the team</button>
             </section>
         </Page>
     );
@@ -119,7 +120,7 @@ function ColourPick({ label, value, onChange, withWhite }: { label: string; valu
 
 // ── the builder ─────────────────────────────────────────────────────────
 
-type Tab = 'roster' | 'hire' | 'staff' | 'kit' | 'history';
+type Tab = 'roster' | 'staff' | 'kit' | 'history';
 
 export function TeamPage({ id, me }: { id: string; me: Me }) {
     const [v, setV] = useState<TeamView | null>(null);
@@ -127,25 +128,44 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
     const [tab, setTab] = useState<Tab>('roster');
     const [err, setErr] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const [pending, setPending] = useState<{ body: EntryBody; reason?: string }[]>([]);
     useEffect(() => { api<TeamView>('GET', `/api/teams/${id}`).then(setV, () => setMissing(true)); }, [id]);
 
     if (missing) return <Page><div className="empty">No such team. Perhaps it was eaten.</div></Page>;
     if (!v) return <Page><div className="empty">Unrolling the roster…</div></Page>;
-    const t = v.team;
-    const mine = t.owner.toLowerCase() === me.username.toLowerCase();
+    const mine = v.team.owner.toLowerCase() === me.username.toLowerCase();
 
-    /** Every change is one ledger entry. */
-    const add = async (body: EntryBody, reason?: string) => {
+    /** Changes are drafted here and go into the ledger together when saved; the page shows the team as it would stand. */
+    const history = v.history ?? [];
+    const hired = history.filter(e => e.body.kind === 'hire').length;
+    const t = pending.length === 0 ? v.team : foldTeam(id, v.team.owner, [...history, ...pending.map(({ body }, i) => ({ id: 0, teamId: id, body, author: me.username, source: 'manual', at: i }))]);
+    const cost = teamCost(t), tv = teamValue(t), warnings = teamWarnings(t);
+
+    const add = (body: EntryBody, reason?: string) => {
         if (!mine || busy) return;
+        setErr(null);
+        if (body.kind === 'colours' && sameColour(body.colour, body.awayColour)) { setErr('The home and away kits must be different colours.'); return; }
+        if (body.kind === 'hire') body = { ...body, pid: `p${hired + pending.filter(p => p.body.kind === 'hire').length + 1}` };   // the server numbers them the same way
+        setPending([...pending, { body, ...(reason ? { reason } : {}) }]);
+    };
+    /** Save the draft (plus `extra`, for retiring or restoring) as one batch: all of it goes in, or none. */
+    const save = async (extra: EntryBody[] = []) => {
+        const bodies = [...pending, ...extra.map(body => ({ body }))];
+        if (!mine || busy || bodies.length === 0) return;
         setBusy(true); setErr(null);
-        try { setV(await api<TeamView>('POST', `/api/teams/${id}/entries`, { body, reason })); }
+        try { setV(await api<TeamView>('POST', `/api/teams/${id}/entries`, { entries: bodies })); setPending([]); }
         catch (x) { setErr(x instanceof ApiError ? x.message : 'Something went wrong.'); }
         finally { setBusy(false); }
     };
+    const destroy = async () => {
+        setBusy(true); setErr(null);
+        try { await api('DELETE', `/api/teams/${id}`); go('/teams'); }
+        catch (x) { setErr(x instanceof ApiError ? x.message : 'Something went wrong.'); setBusy(false); }
+    };
 
     const roster = teamRoster(t);
-    const tabs: [Tab, string][] = [['roster', `Roster (${t.players.length})`], ...(mine ? [['hire', 'Hire'] as [Tab, string]] : []), ['staff', 'Staff & gold'], ['kit', 'Kit'], ['history', 'History']];
-    const pct = Math.min(100, (v.cost / BUDGET) * 100);
+    const tabs: [Tab, string][] = [['roster', `Roster (${t.players.length})`], ['staff', 'Staff & gold'], ['kit', 'Kit'], ['history', 'History']];
+    const pct = Math.min(100, (cost / BUDGET) * 100);
     return (
         <Page>
             <div className="team-head" style={{ ['--kit' as string]: css(t.colour) }}>
@@ -158,29 +178,37 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
 
             <div className="budget card parchment">
                 <div className="budget-row">
-                    <div><small>Spent drafting</small><b className={v.cost > BUDGET ? 'over' : ''}>{gp(v.cost)}</b><small> of {gp(BUDGET)}</small></div>
-                    <div><small>Team value</small><b>{gp(v.tv)}</b></div>
+                    <div><small>Spent drafting</small><b className={cost > BUDGET ? 'over' : ''}>{gp(cost)}</b><small> of {gp(BUDGET)}</small></div>
+                    <div><small>Team value</small><b>{gp(tv)}</b></div>
                     <div><small>Players</small><b>{t.players.length}</b><small> of 7–11</small></div>
                     <div><small>Treasury</small><b>{gp(t.treasury)}</b></div>
                 </div>
-                <div className="budget-bar"><i style={{ width: `${pct}%` }} className={v.cost > BUDGET ? 'over' : ''} /></div>
+                <div className="budget-bar"><i style={{ width: `${pct}%` }} className={cost > BUDGET ? 'over' : ''} /></div>
             </div>
 
-            {v.warnings.length > 0 && (
+            {warnings.length > 0 && (
                 <div className="notes card parchment">
                     <div className="notes-h">Notes from the rulebook <small>(advice only: the coaches decide)</small></div>
-                    <ul>{v.warnings.map(w => <li key={w}>{w}</li>)}</ul>
+                    <ul>{warnings.map(w => <li key={w}>{w}</li>)}</ul>
                 </div>
             )}
             {err && <div className="warn">{err}</div>}
+            {mine && pending.length > 0 && (
+                <div className="save-bar card parchment">
+                    <span className="grow"><b>{pending.length}</b> unsaved change{pending.length === 1 ? '' : 's'}{warnings.length > 0 ? ` · ${warnings.length} note${warnings.length === 1 ? '' : 's'} from the rulebook (advice only)` : ' · all in order'}</span>
+                    <button className="btn sec small" disabled={busy} onClick={() => { setPending([]); setErr(null); }}>Discard</button>
+                    <button className="btn pri small" disabled={busy} onClick={() => save()}>Save changes</button>
+                </div>
+            )}
 
             <div className="tabs">
                 {tabs.map(([k, label]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}
             </div>
 
             {tab === 'roster' && (
+                <>
                 <div className="roster">
-                    {t.players.length === 0 && <div className="empty">Nobody signed yet. {mine && <button className="link" onClick={() => setTab('hire')}>Hire some brutes.</button>}</div>}
+                    {t.players.length === 0 && <div className="empty">Nobody signed yet. {mine && <a href="#hire">Hire some brutes below.</a>}</div>}
                     {t.players.map((p, i) => (
                         <PlayerRow key={p.pid} p={p} race={t.race} sprite={roster.players[i]!.sprite} colour={t.colour} mine={mine} busy={busy}
                                    onRename={name => add({ kind: 'renamePlayer', pid: p.pid, name })}
@@ -192,10 +220,9 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                                    onFire={() => { if (confirm(`Let ${p.name} go?`)) add({ kind: 'fire', pid: p.pid }); }} />
                     ))}
                 </div>
-            )}
-
-            {tab === 'hire' && mine && (
-                <div className="hire">
+            {mine && (
+                <div className="hire" id="hire">
+                    <h2 className="section-h">Hire</h2>
                     {RACES[t.race]!.positions.map(pd => {
                         const n = t.players.filter(p => p.position === pd.pos).length;
                         return (
@@ -214,6 +241,8 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                         );
                     })}
                 </div>
+            )}
+                </>
             )}
 
             {tab === 'staff' && <Staff t={t} mine={mine} busy={busy} add={add} />}
@@ -239,8 +268,11 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
             {mine && (
                 <div className="team-foot">
                     {t.retired
-                        ? <button className="btn sec small" onClick={() => add({ kind: 'restore' })}>Bring the team back</button>
-                        : <button className="link" onClick={() => { if (confirm(`Retire ${t.name}? You can bring it back later.`)) add({ kind: 'retire' }); }}>Retire this team</button>}
+                        ? <>
+                            <button className="btn sec small" disabled={busy} onClick={() => save([{ kind: 'restore' }])}>Bring the team back</button>
+                            <button className="link fire" disabled={busy} onClick={() => { if (confirm(`Delete ${t.name} for good? Its roster and whole history are erased, and this cannot be undone.`)) destroy(); }}>Delete permanently</button>
+                        </>
+                        : <button className="link" disabled={busy} onClick={() => { if (confirm(`Retire ${t.name}? You can bring it back later.${pending.length ? ' Unsaved changes will be saved first.' : ''}`)) save([{ kind: 'retire' }]); }}>Retire this team</button>}
                 </div>
             )}
         </Page>

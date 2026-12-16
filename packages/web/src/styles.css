@@ -710,3 +710,6 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .debug-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .debug-chips .chip { border: 1.5px solid var(--ink2); background: var(--parch); color: var(--ink); border-radius: 12px; padding: 2px 9px; font: 12px var(--ui); cursor: pointer; }
 .debug-chips .chip.on { background: #6B3A8E; border-color: #3E1F52; color: #F6E7C1; }
+.save-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; position: sticky; top: 0; z-index: 5; }
+.team-foot { gap: 16px; align-items: center; }
+.hire { margin-top: 14px; }
