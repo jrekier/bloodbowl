@@ -3,7 +3,7 @@
 // Secret Weapons sent off). Behaviour follows the v1 engine.
 
 import {
-    rulesOf, wideSide, DIRS, adjacent, has, inSetupZone, inWideZone, isStanding, kickTargetOk, losRow, onPitch, playerAt, sqEq,
+    rulesOf, wideSide, DIRS, adjacent, has, hasRule, inSetupZone, inWideZone, isStanding, kickTargetOk, losRow, onPitch, playerAt, sqEq,
 } from './board.js';
 import { roll, type Ctx } from './rng.js';
 import { popFrame, pushFrame, secretWeaponOff, startTurn, takeRet, type Legal, type Proc } from './procedures.js';
@@ -186,6 +186,8 @@ function beginDrive(s: MatchState, ctx: Ctx, kicker: Coach) {
     pushFrame(s, { kind: 'kick', kicker, phase: 'aim', aim: null, spot: null, event: null, highKick: false });
     // Josef Bugman's Dwarven Wisdom, You Dope!: after both set-ups, before the kick
     if (needsPreKick(s)) pushFrame(s, { kind: 'preKick', order: [kicker, other(kicker)] });
+    // Swarming: once both teams have set up, the kicker's then the receiver's extra Linemen
+    for (const c of [other(kicker), kicker]) if (hasRule(s, c, 'Swarming')) pushFrame(s, { kind: 'setup', coach: c, mode: 'swarming', moved: [] });
     pushFrame(s, { kind: 'setup', coach: other(kicker), mode: 'setup', moved: [] });
     pushFrame(s, { kind: 'setup', coach: kicker, mode: 'setup', moved: [] });
 }
@@ -216,6 +218,8 @@ export const Toss: Proc<TossFrame> = {
 
 // ── Set-up (also Solid Defence and Quick Snap) ──────────────────────────
 
+const isLineman = (p: Player) => /Lineman$/.test(p.position);
+
 function setupTargets(s: MatchState, f: SetupFrame, p: Player): (Sq | null)[] {
     const out: (Sq | null)[] = [];
     if (f.mode === 'quickSnap' || f.mode === 'alertDefence') {
@@ -232,7 +236,12 @@ function setupTargets(s: MatchState, f: SetupFrame, p: Player): (Sq | null)[] {
         const q = { x, y };
         if (!inSetupZone(s, f.coach, q) || sqEq(q, p.at)) continue;
         const occ = playerAt(s, q);
-        if (!occ || (occ.team === f.coach && occ.id !== p.id && f.mode === 'setup')) out.push(q);
+        if (f.mode === 'swarming') {
+            // an extra Lineman goes to an empty square, and the wide zones still hold at most `wideMax` of the team
+            const side = wideSide(s, q);
+            if (occ || (side && teamPlayers(s, f.coach).filter(m => m.at && wideSide(s, m.at) === side).length >= rulesOf(s).wideMax)) continue;
+            out.push(q);
+        } else if (!occ || (occ.team === f.coach && occ.id !== p.id && f.mode === 'setup')) out.push(q);
     }
     if (p.at) out.push(null);
     return out;
@@ -240,6 +249,10 @@ function setupTargets(s: MatchState, f: SetupFrame, p: Player): (Sq | null)[] {
 
 function movable(s: MatchState, f: SetupFrame, p: Player): boolean {
     if (p.team !== f.coach || !available(p)) return false;
+    if (f.mode === 'swarming') {      // only the extra Linemen put up now, and they can be taken back
+        if (f.moved.includes(p.id)) return !!p.at;
+        return p.state === 'reserve' && isLineman(p) && f.moved.length < (f.limit ?? 0);
+    }
     if (f.mode === 'setup') return p.state === 'reserve' || p.state === 'standing';
     const fresh = !f.moved.includes(p.id);
     if (fresh && f.moved.length >= (f.limit ?? 0)) return false;
@@ -248,7 +261,19 @@ function movable(s: MatchState, f: SetupFrame, p: Player): boolean {
 }
 
 export const Setup: Proc<SetupFrame> = {
-    step: () => 'await',
+    step(s, f, ctx) {
+        // Swarming: D3 extra Linemen, rolled as the team's turn to add them comes (none to add: nothing to ask)
+        if (f.mode === 'swarming' && f.limit === undefined) {
+            f.limit = d3(s, ctx);
+            const ready = teamPlayers(s, f.coach).filter(p => available(p) && p.state === 'reserve' && isLineman(p)).length;
+            ctx.events.push({
+                e: 'inducement', coach: f.coach, what: 'Swarming', good: true,
+                detail: ready ? `${f.limit} more Lineman${f.limit === 1 ? '' : 's'} may take the pitch.` : `${f.limit}, but no Linemen are left in the reserves.`,
+            });
+            if (!ready) { popFrame(s, f); return 'go'; }
+        }
+        return 'await';
+    },
     legal(s, f): Legal {
         const actions: Action[] = [];
         for (const p of teamPlayers(s, f.coach)) {
@@ -256,7 +281,7 @@ export const Setup: Proc<SetupFrame> = {
             for (const to of setupTargets(s, f, p)) actions.push({ t: 'setupMove', player: p.id, to });
         }
         if (f.mode === 'setup') actions.push({ t: 'setupAuto' });
-        if (f.mode === 'quickSnap' || f.mode === 'alertDefence' || setupErrors(s, f.coach).length === 0) actions.push({ t: 'setupDone' });
+        if (f.mode === 'quickSnap' || f.mode === 'alertDefence' || f.mode === 'swarming' || setupErrors(s, f.coach).length === 0) actions.push({ t: 'setupDone' });
         return { coach: f.coach, actions };
     },
     handle(s, f, a, ctx) {
@@ -268,6 +293,12 @@ export const Setup: Proc<SetupFrame> = {
         }
         if (a.t !== 'setupMove') return;
         const p = s.players[a.player]!;
+        if (f.mode === 'swarming') {
+            if (a.to === null) { p.at = null; p.state = 'reserve'; f.moved = f.moved.filter(id => id !== p.id); return; }
+            if (!f.moved.includes(p.id)) f.moved.push(p.id);
+            p.at = { ...a.to }; p.state = 'standing';
+            return;
+        }
         if (!f.moved.includes(p.id)) f.moved.push(p.id);
         const from = p.at ? { ...p.at } : null;
         if (a.to === null) { p.at = null; p.state = 'reserve'; return; }

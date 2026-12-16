@@ -28,7 +28,7 @@ export const WEATHER_EFFECT: Record<Weather, string> = {
 };
 
 export const ACT_LABEL: Record<ActivationKind, string> = {
-    move: 'Move', block: 'Block', blitz: 'Blitz', pass: 'Pass', handoff: 'Hand-off', foul: 'Foul', ttm: 'Throw team-mate', secure: 'Secure the ball',
+    move: 'Move', block: 'Block', blitz: 'Blitz', pass: 'Pass', handoff: 'Hand-off', foul: 'Foul', ttm: 'Throw team-mate', secure: 'Secure the ball', bomb: 'Throw bomb',
 };
 
 const FACE: Record<BlockFace, string> = {
@@ -75,6 +75,14 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
         case 'ballBounce': return { text: `Ball bounces (${ev.die}).` };
         case 'throwIn': return { text: 'The crowd throws the ball back in.' };
         case 'ballLands': return null;
+        case 'explosion': return ev.crowd
+            ? { text: 'The bomb goes off in the crowd.' }
+            : {
+                text: ev.hit.length || ev.missed.length
+                    ? `BOOM! The bomb goes off${ev.hit.length ? `: ${ev.hit.map(n).join(', ')} caught in the blast` : ''}${ev.missed.length ? `; ${ev.missed.map(n).join(', ')} dive${ev.missed.length === 1 ? 's' : ''} clear` : ''}.`
+                    : 'BOOM! The bomb goes off with no one near.',
+                kind: ev.hit.length ? 'bad' : undefined,
+            };
         case 'pickUp': return { text: `${n(ev.player)} picks up the ball.`, kind: 'good' };
         case 'catch': return { text: `${n(ev.player)} catches the ball.`, kind: 'good' };
         case 'teamReroll': return { text: `${team(ev.coach)} use a team reroll.` };
