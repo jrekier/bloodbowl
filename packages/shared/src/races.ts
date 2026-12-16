@@ -11,12 +11,17 @@ export interface PositionDef {
     /** The Lineman keyword: may be the Sevens Veteran; the 0-16 one is where journeymen come from. */
     lineman?: boolean;
 }
-export interface RaceDef { specialRules: string[]; colour: RGB; min: number; max: number; positions: PositionDef[] }
+export interface RaceDef {
+    specialRules: string[]; colour: RGB; min: number; max: number; positions: PositionDef[];
+    /** The team may not hire an Apothecary (Necromantic Horror). */
+    noApothecary?: boolean;
+}
 
 export const RACES = data.races as unknown as Record<string, RaceDef>;
 export const RACE_KEYS = Object.keys(RACES);
 export const RACE_NAMES: Record<string, string> = {
     humans: 'Humans', orcs: 'Orcs', skaven: 'Skaven', dwarfs: 'Dwarfs', imperialnobility: 'Imperial Nobility',
+    chaosdwarf: 'Chaos Dwarfs', snotling: 'Snotlings', necromantic: 'Necromantic Horror', khorne: 'Khorne',
 };
 export const SKILLS: string[] = data.skills;
 export const COLOURS = data.colours as { name: string; rgb: RGB }[];
@@ -39,12 +44,16 @@ export const SKILLS_IN_PLAY = new Set([
     'Sneaky Git', 'Lone Fouler',
     'Guard', 'Defensive', 'Claws', 'Iron Hard Skin', 'Side Step', 'Titchy', 'Horns', 'Cannoneer', 'Unchannelled Fury',
     'Foul Appearance', 'Arm Bar', 'Jump Up', 'Eye Gouge', 'Multiple Block', 'Diving Catch', 'Shadowing',
+    'Bombardier',
     // Unsteady: may not Secure the Ball. Insignificant is a drafting limit, nothing to do in a match.
     'Unsteady', 'Insignificant',
 ]);
 
 /** Team special rules the rules engine acts on. */
-export const SPECIAL_RULES_IN_PLAY = new Set(['Bribery and Corruption']);
+export const SPECIAL_RULES_IN_PLAY = new Set(['Bribery and Corruption', 'Team Captain', 'Swarming', 'Masters of Undeath', 'Master of Undeath']);
+/** Team special rules with nothing to do on the pitch (league play, Star Player eligibility): nothing missing in a match. */
+export const SPECIAL_RULES_OFF_PITCH = new Set(["Brawlin' Brutes", 'Low Cost Linemen', 'Favoured of Hashut', 'Favoured of Khorne',
+    'Old World Classic', 'Underworld Challenge', 'Badlands Brawl', 'Chaos Clash', 'Sylvanian Spotlight']);
 /** Special rules that change what a team may buy as inducements (cheaper Bribes, a Mortuary Assistant…). */
 export const SPECIAL_RULES_FOR_INDUCEMENTS = new Set(['Bribery and Corruption', 'Masters of Undeath', 'Master of Undeath', 'Favoured of Nurgle', 'Low Cost Linemen', 'Halfling Thimble Cup']);
 

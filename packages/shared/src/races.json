@@ -1592,9 +1592,1771 @@
      ]
     }
    ]
+  },
+  "chaosdwarf": {
+   "specialRules": [
+    "Favoured of Hashut"
+   ],
+   "colour": [
+    120,
+    35,
+    25
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Hobgoblin Lineman",
+     "lineman": true,
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [],
+     "cost": 40000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 2,
+        "y": 0,
+        "w": 21,
+        "h": 25
+       },
+       "armour": {
+        "x": 38,
+        "y": 0,
+        "w": 21,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 4,
+        "y": 27,
+        "w": 19,
+        "h": 27
+       },
+       "armour": {
+        "x": 40,
+        "y": 27,
+        "w": 19,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 2,
+        "y": 56,
+        "w": 21,
+        "h": 26
+       },
+       "armour": {
+        "x": 38,
+        "y": 56,
+        "w": 21,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 4,
+        "y": 84,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 40,
+        "y": 84,
+        "w": 19,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Hobgoblin Sneaky Stabba",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 5,
+     "av": 8,
+     "skills": [
+      "Shadowing",
+      "Stab"
+     ],
+     "cost": 60000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 459,
+        "w": 27,
+        "h": 27
+       },
+       "armour": {
+        "x": 29,
+        "y": 459,
+        "w": 27,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 487,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 29,
+        "y": 487,
+        "w": 25,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Chaos Dwarf Blocker",
+     "ma": 4,
+     "st": 3,
+     "ag": 4,
+     "pa": 6,
+     "av": 10,
+     "skills": [
+      "Block",
+      "Iron Hard Skin",
+      "Thick Skull"
+     ],
+     "cost": 70000,
+     "limit": 4,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 1,
+        "y": 111,
+        "w": 23,
+        "h": 28
+       },
+       "armour": {
+        "x": 37,
+        "y": 111,
+        "w": 23,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 2,
+        "y": 141,
+        "w": 22,
+        "h": 28
+       },
+       "armour": {
+        "x": 38,
+        "y": 141,
+        "w": 22,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 2,
+        "y": 171,
+        "w": 22,
+        "h": 28
+       },
+       "armour": {
+        "x": 38,
+        "y": 171,
+        "w": 22,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 2,
+        "y": 201,
+        "w": 22,
+        "h": 28
+       },
+       "armour": {
+        "x": 38,
+        "y": 201,
+        "w": 22,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 231,
+        "w": 25,
+        "h": 28
+       },
+       "armour": {
+        "x": 36,
+        "y": 231,
+        "w": 25,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 262,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 36,
+        "y": 262,
+        "w": 25,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Chaos Dwarf Flamesmith",
+     "ma": 5,
+     "st": 3,
+     "ag": 4,
+     "pa": 6,
+     "av": 10,
+     "skills": [
+      "Brawler",
+      "Breathe Fire",
+      "Disturbing Presence",
+      "Thick Skull"
+     ],
+     "cost": 80000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 411,
+        "w": 30,
+        "h": 23
+       },
+       "armour": {
+        "x": 29,
+        "y": 411,
+        "w": 30,
+        "h": 23
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 435,
+        "w": 30,
+        "h": 23
+       },
+       "armour": {
+        "x": 29,
+        "y": 435,
+        "w": 30,
+        "h": 23
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Bull Centaur",
+     "ma": 6,
+     "st": 4,
+     "ag": 4,
+     "pa": 6,
+     "av": 10,
+     "skills": [
+      "Sprint",
+      "Sure Feet",
+      "Thick Skull",
+      "Unsteady"
+     ],
+     "cost": 130000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 291,
+        "w": 31,
+        "h": 39
+       },
+       "armour": {
+        "x": 36,
+        "y": 291,
+        "w": 31,
+        "h": 39
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 0,
+        "y": 331,
+        "w": 31,
+        "h": 39
+       },
+       "armour": {
+        "x": 36,
+        "y": 331,
+        "w": 31,
+        "h": 39
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Minotaur",
+     "ma": 5,
+     "st": 5,
+     "ag": 4,
+     "pa": 6,
+     "av": 9,
+     "skills": [
+      "Frenzy",
+      "Horns",
+      "Loner",
+      "Mighty Blow",
+      "Thick Skull",
+      "Unchannelled Fury"
+     ],
+     "cost": 150000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaosdwarf.gif",
+       "base": {
+        "x": 1,
+        "y": 371,
+        "w": 35,
+        "h": 39
+       },
+       "armour": {
+        "x": 37,
+        "y": 371,
+        "w": 33,
+        "h": 39
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "snotling": {
+   "specialRules": [
+    "Bribery and Corruption",
+    "Low Cost Linemen",
+    "Swarming"
+   ],
+   "colour": [
+    70,
+    135,
+    40
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Snotling Lineman",
+     "lineman": true,
+     "ma": 5,
+     "st": 1,
+     "ag": 3,
+     "pa": 4,
+     "av": 6,
+     "skills": [
+      "Dodge",
+      "Insignificant",
+      "Right Stuff",
+      "Side Step",
+      "Stunty",
+      "Titchy"
+     ],
+     "cost": 15000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 3,
+        "y": 0,
+        "w": 12,
+        "h": 16
+       },
+       "armour": {
+        "x": 39,
+        "y": 0,
+        "w": 12,
+        "h": 16
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 3,
+        "y": 19,
+        "w": 15,
+        "h": 17
+       },
+       "armour": {
+        "x": 39,
+        "y": 19,
+        "w": 15,
+        "h": 17
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 1,
+        "y": 37,
+        "w": 16,
+        "h": 19
+       },
+       "armour": {
+        "x": 37,
+        "y": 37,
+        "w": 16,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 2,
+        "y": 60,
+        "w": 14,
+        "h": 16
+       },
+       "armour": {
+        "x": 38,
+        "y": 60,
+        "w": 14,
+        "h": 16
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 0,
+        "y": 79,
+        "w": 18,
+        "h": 17
+       },
+       "armour": {
+        "x": 36,
+        "y": 79,
+        "w": 18,
+        "h": 17
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 2,
+        "y": 100,
+        "w": 16,
+        "h": 16
+       },
+       "armour": {
+        "x": 38,
+        "y": 100,
+        "w": 16,
+        "h": 16
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 1,
+        "y": 117,
+        "w": 17,
+        "h": 19
+       },
+       "armour": {
+        "x": 37,
+        "y": 117,
+        "w": 17,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 0,
+        "y": 140,
+        "w": 19,
+        "h": 16
+       },
+       "armour": {
+        "x": 37,
+        "y": 140,
+        "w": 19,
+        "h": 16
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 1,
+        "y": 157,
+        "w": 16,
+        "h": 19
+       },
+       "armour": {
+        "x": 37,
+        "y": 157,
+        "w": 16,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 1,
+        "y": 179,
+        "w": 17,
+        "h": 17
+       },
+       "armour": {
+        "x": 38,
+        "y": 179,
+        "w": 17,
+        "h": 17
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 1,
+        "y": 197,
+        "w": 15,
+        "h": 19
+       },
+       "armour": {
+        "x": 37,
+        "y": 197,
+        "w": 15,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 1,
+        "y": 217,
+        "w": 16,
+        "h": 19
+       },
+       "armour": {
+        "x": 37,
+        "y": 217,
+        "w": 16,
+        "h": 19
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Fun-hoppa",
+     "ma": 6,
+     "st": 1,
+     "ag": 3,
+     "pa": 4,
+     "av": 6,
+     "skills": [
+      "Dodge",
+      "Pogo",
+      "Right Stuff",
+      "Side Step",
+      "Stunty"
+     ],
+     "cost": 20000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 3,
+        "y": 375,
+        "w": 14,
+        "h": 20
+       },
+       "armour": {
+        "x": 45,
+        "y": 375,
+        "w": 14,
+        "h": 20
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 0,
+        "y": 420,
+        "w": 20,
+        "h": 19
+       },
+       "armour": {
+        "x": 42,
+        "y": 420,
+        "w": 20,
+        "h": 19
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Stilty Runna",
+     "ma": 6,
+     "st": 1,
+     "ag": 3,
+     "pa": 4,
+     "av": 6,
+     "skills": [
+      "Dodge",
+      "Right Stuff",
+      "Side Step",
+      "Sprint",
+      "Stunty"
+     ],
+     "cost": 20000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 0,
+        "y": 237,
+        "w": 19,
+        "h": 23
+       },
+       "armour": {
+        "x": 35,
+        "y": 237,
+        "w": 19,
+        "h": 23
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 0,
+        "y": 396,
+        "w": 21,
+        "h": 23
+       },
+       "armour": {
+        "x": 43,
+        "y": 396,
+        "w": 21,
+        "h": 23
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Fungus Flinga",
+     "ma": 5,
+     "st": 1,
+     "ag": 3,
+     "pa": 4,
+     "av": 6,
+     "skills": [
+      "Bombardier",
+      "Dodge",
+      "Right Stuff",
+      "Secret Weapon",
+      "Side Step",
+      "Stunty",
+      "Titchy"
+     ],
+     "cost": 30000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 2,
+        "y": 261,
+        "w": 17,
+        "h": 20
+       },
+       "armour": {
+        "x": 37,
+        "y": 261,
+        "w": 17,
+        "h": 20
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 0,
+        "y": 282,
+        "w": 19,
+        "h": 18
+       },
+       "armour": {
+        "x": 35,
+        "y": 282,
+        "w": 19,
+        "h": 18
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Pump Wagon",
+     "ma": 5,
+     "st": 5,
+     "ag": 5,
+     "pa": 6,
+     "av": 9,
+     "skills": [
+      "Dirty Player",
+      "Juggernaut",
+      "Mighty Blow",
+      "Really Stupid",
+      "Stand Firm"
+     ],
+     "cost": 100000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 0,
+        "y": 301,
+        "w": 44,
+        "h": 35
+       },
+       "armour": {
+        "x": 33,
+        "y": 301,
+        "w": 44,
+        "h": 35
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 0,
+        "y": 440,
+        "w": 37,
+        "h": 37
+       },
+       "armour": {
+        "x": 42,
+        "y": 440,
+        "w": 37,
+        "h": 37
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Trained Troll",
+     "ma": 4,
+     "st": 5,
+     "ag": 5,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Always Hungry",
+      "Mighty Blow",
+      "Projectile Vomit",
+      "Really Stupid",
+      "Regeneration",
+      "Throw Team-Mate"
+     ],
+     "cost": 115000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 0,
+        "y": 337,
+        "w": 38,
+        "h": 38
+       },
+       "armour": {
+        "x": 39,
+        "y": 337,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 1,
+        "y": 478,
+        "w": 40,
+        "h": 40
+       },
+       "armour": {
+        "x": 43,
+        "y": 478,
+        "w": 39,
+        "h": 40
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 0,
+        "y": 518,
+        "w": 37,
+        "h": 40
+       },
+       "armour": {
+        "x": 42,
+        "y": 518,
+        "w": 37,
+        "h": 40
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "necromantic": {
+   "specialRules": [
+    "Masters of Undeath"
+   ],
+   "colour": [
+    90,
+    60,
+    110
+   ],
+   "noApothecary": true,
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Zombie Lineman",
+     "lineman": true,
+     "ma": 4,
+     "st": 3,
+     "ag": 4,
+     "pa": 6,
+     "av": 9,
+     "skills": [
+      "Eye Gouge",
+      "Regeneration",
+      "Unsteady"
+     ],
+     "cost": 40000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 3,
+        "y": 0,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 33,
+        "y": 0,
+        "w": 20,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 4,
+        "y": 28,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 34,
+        "y": 28,
+        "w": 19,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 4,
+        "y": 55,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 34,
+        "y": 55,
+        "w": 19,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 3,
+        "y": 82,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 33,
+        "y": 82,
+        "w": 20,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 3,
+        "y": 110,
+        "w": 20,
+        "h": 28
+       },
+       "armour": {
+        "x": 33,
+        "y": 110,
+        "w": 20,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 1,
+        "y": 139,
+        "w": 20,
+        "h": 26
+       },
+       "armour": {
+        "x": 31,
+        "y": 139,
+        "w": 20,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 1,
+        "y": 166,
+        "w": 24,
+        "h": 25
+       },
+       "armour": {
+        "x": 31,
+        "y": 166,
+        "w": 24,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 3,
+        "y": 192,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 33,
+        "y": 192,
+        "w": 21,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 4,
+        "y": 220,
+        "w": 23,
+        "h": 25
+       },
+       "armour": {
+        "x": 34,
+        "y": 220,
+        "w": 23,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 3,
+        "y": 246,
+        "w": 21,
+        "h": 28
+       },
+       "armour": {
+        "x": 33,
+        "y": 246,
+        "w": 21,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 275,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 275,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 2,
+        "y": 303,
+        "w": 22,
+        "h": 27
+       },
+       "armour": {
+        "x": 32,
+        "y": 303,
+        "w": 22,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Ghoul Runner",
+     "ma": 7,
+     "st": 3,
+     "ag": 3,
+     "pa": 3,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "Regeneration"
+     ],
+     "cost": 75000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 331,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 331,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 359,
+        "w": 26,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 359,
+        "w": 26,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 387,
+        "w": 26,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 387,
+        "w": 26,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 415,
+        "w": 26,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 415,
+        "w": 26,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Wraith",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": null,
+     "av": 9,
+     "skills": [
+      "Block",
+      "Foul Appearance",
+      "No Ball",
+      "Regeneration",
+      "Side Step"
+     ],
+     "cost": 85000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 616,
+        "w": 22,
+        "h": 28
+       },
+       "armour": {
+        "x": 30,
+        "y": 616,
+        "w": 22,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 644,
+        "w": 22,
+        "h": 28
+       },
+       "armour": {
+        "x": 30,
+        "y": 644,
+        "w": 22,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 672,
+        "w": 22,
+        "h": 28
+       },
+       "armour": {
+        "x": 30,
+        "y": 672,
+        "w": 22,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 700,
+        "w": 24,
+        "h": 28
+       },
+       "armour": {
+        "x": 30,
+        "y": 700,
+        "w": 24,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 729,
+        "w": 24,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 729,
+        "w": 24,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 756,
+        "w": 22,
+        "h": 28
+       },
+       "armour": {
+        "x": 30,
+        "y": 756,
+        "w": 22,
+        "h": 28
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Flesh Golem",
+     "ma": 4,
+     "st": 4,
+     "ag": 4,
+     "pa": 6,
+     "av": 10,
+     "skills": [
+      "Regeneration",
+      "Stand Firm",
+      "Thick Skull",
+      "Unsteady"
+     ],
+     "cost": 110000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 497,
+        "w": 30,
+        "h": 31
+       },
+       "armour": {
+        "x": 30,
+        "y": 497,
+        "w": 29,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 530,
+        "w": 30,
+        "h": 30
+       },
+       "armour": {
+        "x": 30,
+        "y": 530,
+        "w": 29,
+        "h": 30
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Werewolf",
+     "ma": 8,
+     "st": 3,
+     "ag": 3,
+     "pa": 3,
+     "av": 9,
+     "skills": [
+      "Claws",
+      "Frenzy",
+      "Regeneration"
+     ],
+     "cost": 120000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 561,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 561,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 589,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 589,
+        "w": 25,
+        "h": 27
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "khorne": {
+   "specialRules": [
+    "Brawlin' Brutes",
+    "Favoured of Khorne"
+   ],
+   "colour": [
+    150,
+    20,
+    20
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Bloodborn Marauder",
+     "lineman": true,
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Frenzy"
+     ],
+     "cost": 50000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 30
+       },
+       "armour": {
+        "x": 40,
+        "y": 0,
+        "w": 24,
+        "h": 30
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 31,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 40,
+        "y": 31,
+        "w": 23,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 58,
+        "w": 25,
+        "h": 26
+       },
+       "armour": {
+        "x": 40,
+        "y": 58,
+        "w": 25,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 85,
+        "w": 23,
+        "h": 27
+       },
+       "armour": {
+        "x": 40,
+        "y": 85,
+        "w": 23,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 113,
+        "w": 21,
+        "h": 25
+       },
+       "armour": {
+        "x": 40,
+        "y": 113,
+        "w": 21,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 139,
+        "w": 24,
+        "h": 27
+       },
+       "armour": {
+        "x": 40,
+        "y": 139,
+        "w": 24,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 167,
+        "w": 25,
+        "h": 26
+       },
+       "armour": {
+        "x": 40,
+        "y": 167,
+        "w": 25,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Khorngor",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Horns",
+      "Juggernaut",
+      "Jump Up",
+      "Thick Skull"
+     ],
+     "cost": 70000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 194,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 40,
+        "y": 194,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 222,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 40,
+        "y": 222,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 1,
+        "y": 250,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 41,
+        "y": 250,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 1,
+        "y": 278,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 41,
+        "y": 278,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 1,
+        "y": 306,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 41,
+        "y": 306,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 334,
+        "w": 26,
+        "h": 27
+       },
+       "armour": {
+        "x": 40,
+        "y": 334,
+        "w": 26,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 362,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 40,
+        "y": 362,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 1,
+        "y": 390,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 41,
+        "y": 390,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 418,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 40,
+        "y": 418,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 446,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 40,
+        "y": 446,
+        "w": 25,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Bloodseeker",
+     "ma": 5,
+     "st": 4,
+     "ag": 4,
+     "pa": 6,
+     "av": 10,
+     "skills": [
+      "Frenzy"
+     ],
+     "cost": 105000,
+     "limit": 4,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 474,
+        "w": 31,
+        "h": 39
+       },
+       "armour": {
+        "x": 40,
+        "y": 474,
+        "w": 31,
+        "h": 39
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 514,
+        "w": 31,
+        "h": 39
+       },
+       "armour": {
+        "x": 40,
+        "y": 514,
+        "w": 31,
+        "h": 39
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 554,
+        "w": 29,
+        "h": 39
+       },
+       "armour": {
+        "x": 40,
+        "y": 554,
+        "w": 29,
+        "h": 39
+       }
+      },
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 594,
+        "w": 30,
+        "h": 39
+       },
+       "armour": {
+        "x": 40,
+        "y": 594,
+        "w": 30,
+        "h": 39
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Bloodspawn",
+     "ma": 5,
+     "st": 5,
+     "ag": 4,
+     "pa": 6,
+     "av": 9,
+     "skills": [
+      "Claws",
+      "Frenzy",
+      "Loner",
+      "Mighty Blow",
+      "Unchannelled Fury"
+     ],
+     "cost": 160000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/khorne.gif",
+       "base": {
+        "x": 0,
+        "y": 634,
+        "w": 33,
+        "h": 39
+       },
+       "armour": {
+        "x": 40,
+        "y": 634,
+        "w": 32,
+        "h": 39
+       }
+      }
+     ]
+    }
+   ]
   }
  },
  "skills": [
+  "Brawler",
+  "Breathe Fire",
+  "Disturbing Presence",
+  "Pogo",
   "Block",
   "Dodge",
   "Sure Hands",
@@ -1749,6 +3511,94 @@
   }
  ],
  "names": {
+  "chaosdwarf": [
+   "Zhargul",
+   "Drazhkar",
+   "Ghorzul",
+   "Hashkar",
+   "Vulgrim",
+   "Askarn",
+   "Rykarth",
+   "Zhatan",
+   "Gorduz",
+   "Tharg",
+   "Snikrat",
+   "Gritch",
+   "Nazbad",
+   "Krimp",
+   "Ulgrak",
+   "Bazhrak",
+   "Durzog",
+   "Morkar",
+   "Skrag",
+   "Vrask"
+  ],
+  "snotling": [
+   "Snik",
+   "Pip",
+   "Nob",
+   "Grot",
+   "Wiz",
+   "Zog",
+   "Fizz",
+   "Bloop",
+   "Nix",
+   "Skwee",
+   "Gubbin",
+   "Tik",
+   "Dribble",
+   "Mung",
+   "Plip",
+   "Sprog",
+   "Weez",
+   "Bogey",
+   "Squik",
+   "Toot"
+  ],
+  "necromantic": [
+   "Mortis",
+   "Grimwold",
+   "Ashby",
+   "Corvin",
+   "Lazarus",
+   "Hollow Tom",
+   "Silas",
+   "Morwen",
+   "Eben",
+   "Gravelock",
+   "Mold",
+   "Vesper",
+   "Crane",
+   "Barrow",
+   "Wick",
+   "Ichabod",
+   "Sallow",
+   "Knell",
+   "Murk",
+   "Rook"
+  ],
+  "khorne": [
+   "Skarr",
+   "Valkh",
+   "Gorechild",
+   "Brakk",
+   "Ruinax",
+   "Ghorr",
+   "Kharn",
+   "Vrog",
+   "Daemar",
+   "Thrax",
+   "Kul",
+   "Urzak",
+   "Mangler",
+   "Grath",
+   "Hekkar",
+   "Zorm",
+   "Bludd",
+   "Rakh",
+   "Sorg",
+   "Varrus"
+  ],
   "humans": [
    "Aldric",
    "Brennan",
@@ -1945,7 +3795,12 @@
  },
  "specialRules": {
   "Bribery and Corruption": "Once per game, when a team with this special rule rolls a 1 to Argue the Call, they may re-roll the D6. The team also has access to cheaper Bribes as an inducement (0-6 at 50,000 gp).",
-  "Team Captain": "One player is designated as Team Captain at roster creation, gaining the Pro skill for free without increasing their value.",
-  "Brawlin' Brutes": "League play only: the team earns more SPP for causing casualties and less for scoring touchdowns."
+  "Team Captain": "One player who isn't a Big Guy is named Team Captain: he plays with Pro, free, and must take the pitch at each set-up whenever he can.",
+  "Brawlin' Brutes": "League play only: the team earns more SPP for causing casualties and less for scoring touchdowns.",
+  "Swarming": "After both teams have set up, up to D3 more Linemen may come on from the reserves, in your half (wide-zone limits still apply), even beyond the usual number on the pitch.",
+  "Masters of Undeath": "Once per game, when an opponent with ST 4 or less (not Stunty) is killed, he rises as one of your Linemen, in your reserves, for the rest of the match.",
+  "Low Cost Linemen": "League play only: Linemen count as free in Current Team Value (any value they have gained still counts).",
+  "Favoured of Hashut": "The team's Chaos god. It decides which Star Players will play for them; nothing changes on the pitch.",
+  "Favoured of Khorne": "The team's Chaos god. It decides which Star Players will play for them; nothing changes on the pitch."
  }
 }

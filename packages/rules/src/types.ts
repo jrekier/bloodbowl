@@ -42,6 +42,8 @@ export interface Player {
     /** Sevens: the team's Veteran (a Lineman, MA −1 already applied) and whether his once-a-game re-roll is spent. */
     veteran?: boolean;
     veteranUsed?: boolean;
+    /** Team Captain: has Pro, and must be set up whenever he is able to play. */
+    captain?: boolean;
     usedPro: boolean;         // Pro is once per activation
     /** Kick-off "Dodgy Snack": stats to restore when the drive ends. */
     restore?: { ma: number; av: number };
@@ -58,6 +60,8 @@ export interface Player {
     hangover?: boolean;
     /** Hired for this match only: a Mercenary (Loner 4+), or a Riotous Rookie. */
     mercenary?: boolean;
+    /** Masters of Undeath: raised from an opponent killed in this match (`from` is the dead player's id). */
+    raised?: string;
     /** You Dope!: passed out at the end of the drive, no recovery roll before the next one. */
     passedOut?: boolean;
 }
@@ -292,6 +296,8 @@ export interface TeamInfo {
     name: string; rerolls: number; apothecary: boolean; cheerleaders?: number; assistantCoaches?: number; fanFactor?: number;
     /** Team special rules that act in play, e.g. 'Bribery and Corruption'. */
     specialRules?: string[];
+    /** Masters of Undeath: the Lineman a dead opponent comes back as. */
+    raiseAs?: { position: string; ma: number; st: number; ag: number; pa: number | null; av: number; skills: string[] };
 }
 
 /** 'bb7' Sevens, 'bb11' Classic, 'bb7-v1' Sevens as the v1 app played it (matches created before rulesets). */
@@ -332,6 +338,10 @@ export interface MatchState {
     bribes?: Record<Coach, number>;
     /** Bribery and Corruption: the once-per-game re-roll of a 1 when arguing the call has been used. */
     corruptionUsed?: Record<Coach, boolean>;
+    /** Masters of Undeath: the once-a-game Raise the Dead has been used. */
+    undeathUsed?: Partial<Record<Coach, boolean>>;
+    /** The setup's `rules` (which rules the match was started under; none = 1). */
+    rules?: number;
     /** Classic: a team that rolled a 1 when arguing the call may not argue again this game. */
     noArguing?: Record<Coach, boolean>;
     diver: string | null;              // Diving Tackle: lands in the vacated square once the dodger moves
@@ -451,6 +461,8 @@ export type GameEvent =
     | { e: 'vomit'; player: string; target: string; die: number; ok: boolean }
     | { e: 'driveStart'; kicker: Coach; half: number }
     | { e: 'journeyman'; player: string }
+    /** Masters of Undeath: `from` (an opponent just killed) rises as `player`, in the reserves. */
+    | { e: 'raised'; player: string; from: string }
     /** Anything an inducement does: a Prayer rolled, the Chef's pinch, a spell… */
     | { e: 'inducement'; coach: Coach; what: string; detail: string; player?: string; good?: boolean }
     | { e: 'halfTime' }

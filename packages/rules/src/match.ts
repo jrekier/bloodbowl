@@ -29,6 +29,8 @@ export interface PlayerDef {
     veteran?: boolean;
     /** A Mercenary, hired for this match only (give him Loner 4+). */
     mercenary?: boolean;
+    /** Team Captain: plays with Pro, and takes the pitch whenever he can. */
+    captain?: boolean;
 }
 export interface TeamDef {
     name: string; rerolls: number; apothecary?: boolean; players: PlayerDef[];
@@ -43,7 +45,19 @@ export interface TeamDef {
     /** The Lineman a team hires from, free, when it has fewer players than take the pitch (Sevens 7, Classic 11). */
     journeyman?: PlayerDef;
 }
-export interface MatchSetup { seed: string; home: TeamDef; away: TeamDef; /** 'bb7' Sevens, 'bb11' Classic; none = a v1 Sevens match ('bb7-v1'). */ ruleset?: RulesetId }
+export interface MatchSetup {
+    seed: string; home: TeamDef; away: TeamDef;
+    /** 'bb7' Sevens, 'bb11' Classic; none = a v1 Sevens match ('bb7-v1'). */
+    ruleset?: RulesetId;
+    /**
+     * Which rules the match was started under, for rules that change the order of play (none = 1). A stored match
+     * replays from its log, so a new step in the sequence only comes in for matches started after it.
+     * 2: Swarming (an extra set-up after both teams').
+     */
+    rules?: number;
+}
+/** What `rules` new matches get. */
+export const RULES_VERSION = 2;
 export interface LoggedAction { coach: Coach; action: Action }
 
 export class IllegalAction extends Error {}
@@ -58,8 +72,14 @@ const teamInfo = (d: TeamDef): TeamInfo => {
     ...(coaches ? { assistantCoaches: coaches } : {}),
     ...(d.fanFactor !== undefined ? { fanFactor: d.fanFactor } : {}),
     ...(d.specialRules?.length ? { specialRules: [...d.specialRules] } : {}),
+    ...(d.journeyman && d.specialRules?.some(r => UNDEATH.includes(r)) ? { raiseAs: {
+        position: d.journeyman.position, ma: d.journeyman.ma, st: d.journeyman.st, ag: d.journeyman.ag, pa: d.journeyman.pa, av: d.journeyman.av,
+        skills: [...(d.journeyman.skills ?? [])].filter(k => k !== 'Loner'),
+    } } : {}),
     };
 };
+/** The rule's name in the rulebook, and as some team sheets spell it. */
+export const UNDEATH = ['Masters of Undeath', 'Master of Undeath'];
 
 /** Test shortcut formation (`quickStart`): not a legal BB7 set-up — lines touch at the middle. */
 const FORMATION_HOME: Sq[] = [
@@ -89,12 +109,13 @@ function buildPlayers(team: Coach, def: TeamDef, rows: number, ruleset: RulesetI
         const slot = formation[i] ?? null;
         return {
             id: `${team[0]}${i + 1}`, team, name: p.name, position: p.position,
-            ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...(p.skills ?? [])],
+            ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av,
+            skills: [...(p.skills ?? []), ...(p.captain && !p.skills?.includes('Pro') ? ['Pro'] : [])],
             at: slot ? { ...slot } : null, state: slot ? 'standing' : 'reserve', slot,
             acted: false, moveUsed: 0, stunnedThisTurn: false, usedThisTurn: [],
             distracted: false, usedPro: false, playedThisDrive: false,
             ...(p.loner ? { loner: p.loner } : {}), ...(p.veteran ? { veteran: true } : {}), ...(p.journeyman ? { journeyman: true } : {}),
-            ...(p.mercenary ? { mercenary: true } : {}),
+            ...(p.mercenary ? { mercenary: true } : {}), ...(p.captain ? { captain: true } : {}),
         };
     });
 }
@@ -113,7 +134,7 @@ export function newMatch(setup: MatchSetup, forced: number[] = [], opts: NewMatc
     const rs = setup.ruleset ?? 'bb7-v1';
     for (const p of [...buildPlayers('home', setup.home, rulesOf(setup).rows, rs), ...buildPlayers('away', setup.away, rulesOf(setup).rows, rs)]) players[p.id] = p;
     const state: MatchState = {
-        v: 1, ruleset: setup.ruleset ?? 'bb7-v1', rng: seedRng(setup.seed),
+        v: 1, ruleset: setup.ruleset ?? 'bb7-v1', rng: seedRng(setup.seed), ...(setup.rules ? { rules: setup.rules } : {}),
         half: 1, turn: { home: 0, away: 0 }, active: 'home', receivingFirst: 'home',
         score: { home: 0, away: 0 },
         teams: {

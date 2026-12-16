@@ -49,9 +49,9 @@ export interface Stats {
 const zero = (): Stats => ({ passes: 0, completions: 0, handoffs: 0, turnsWithBall: 0, escorted: 0, caged: 0, blocks: 0, cas: 0, fouls: 0, sentOff: 0, crowdSurfed: 0, onSideline: 0, turns: 0, corners: 0, sides: 0, openThreat: 0, badCorner: 0, lostBall: 0 });
 export interface Result { score: Record<Coach, number>; actions: number; finished: boolean; ms: number; stats: Record<Coach, Stats> }
 
-export function playGame(seed: string, home: TeamDef, away: TeamDef, brains: Record<Coach, Brain>, cap = 30000, ruleset: RulesetId = 'bb7'): Result {
+export function playGame(seed: string, home: TeamDef, away: TeamDef, brains: Record<Coach, Brain>, cap = 30000, ruleset: RulesetId = 'bb7', rules?: number): Result {
     const t0 = performance.now();
-    const setup: MatchSetup = { seed, home, away, ruleset };
+    const setup: MatchSetup = { seed, home, away, ruleset, ...(rules ? { rules } : {}) };
     let { state } = newMatch(setup);
     let n = 0;
     const stats: Record<Coach, Stats> = { home: zero(), away: zero() };

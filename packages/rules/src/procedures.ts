@@ -809,6 +809,26 @@ function casualtyFor(s: MatchState, ctx: Ctx, p: Player, total: number): { resul
     const die = roll(s, ctx, 16);
     return { result: casualtyD16(die), die };
 }
+/**
+ * Masters of Undeath: once a game, an opponent with ST 4 or less (not Stunty) who is Dead for good comes back as one
+ * of the team's Linemen, in its Reserves box, for the rest of the match.
+ */
+function raiseTheDead(s: MatchState, ctx: Ctx, victim: Player) {
+    if (victim.casualty !== 'dead' || victim.st > 4 || has(victim, 'Stunty') || victim.raised) return;
+    const c: Coach = victim.team === 'home' ? 'away' : 'home';
+    const as = s.teams[c].raiseAs;
+    if (!as || s.undeathUsed?.[c]) return;
+    (s.undeathUsed ??= {})[c] = true;
+    let n = Object.values(s.players).filter(p => p.team === c).length + 1;
+    while (s.players[`${c[0]}${n}`]) n++;
+    const id = `${c[0]}${n}`;
+    s.players[id] = {
+        id, team: c, name: `${victim.name} (risen)`, position: as.position, ma: as.ma, st: as.st, ag: as.ag, pa: as.pa, av: as.av, skills: [...as.skills],
+        at: null, state: 'reserve', slot: null, acted: false, moveUsed: 0, stunnedThisTurn: false, usedThisTurn: [], distracted: false, usedPro: false,
+        playedThisDrive: false, raised: victim.id,
+    };
+    ctx.events.push({ e: 'raised', player: id, from: victim.id });
+}
 export const casualtyD16 = (d: number): Casualty => (d <= 8 ? 'bh' : d <= 10 ? 'sh' : d <= 12 ? 'si' : d <= 14 ? 'li' : 'dead');
 const CAS_ORDER: Casualty[] = ['bh', 'sh', 'si', 'li', 'dead'];
 
@@ -853,6 +873,7 @@ function applyInjury(s: MatchState, ctx: Ctx, p: Player, r: 'stunned' | 'ko' | '
     }
     if (apothecariesLeft(s, p.team) > 0)
         pushFrame(s, { kind: 'apothecary', playerId: p.id, result: r, ...(rulesOf(s).apothecary === 'standard' ? { at, crowd } : {}) });
+    else raiseTheDead(s, ctx, p);
 }
 
 const Apothecary: Proc<ApothecaryFrame> = {
@@ -862,7 +883,7 @@ const Apothecary: Proc<ApothecaryFrame> = {
         if (a.t !== 'apothecary') return;
         const p = P(s, f.playerId);
         popFrame(s, f);
-        if (!a.use) return;
+        if (!a.use) { raiseTheDead(s, ctx, p); return; }
         const who = spendApothecary(s, p.team);
         if (who) ctx.events.push({ e: 'inducement', coach: p.team, what: who[0]!.toUpperCase() + who.slice(1), detail: `sees to ${p.name}.`, player: p.id, good: true });
         if (rulesOf(s).apothecary === 'reserves') {
@@ -888,6 +909,7 @@ const Apothecary: Proc<ApothecaryFrame> = {
         p.casualty = best;
         if (best === 'bh') { p.state = 'reserve'; delete p.casualty; }
         ctx.events.push({ e: 'apothecary', player: p.id, result: 'cas', ...(die ? { die } : {}), now: best === 'bh' ? 'reserve' : best });
+        raiseTheDead(s, ctx, p);
     },
 };
 

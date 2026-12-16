@@ -28,8 +28,8 @@ export const rosterIndex = (playerId: string) => Number(playerId.slice(1)) - 1;
 /** The roster entry for a match player: by name first (a setup may reorder players), else by position in the list. */
 /** A player's sheet entry (sprite…); a journeyman, not on the sheet, looks like a team-mate of his position. */
 /** A Mercenary or a rookie looks like one of his position, from the sheet or else the race's sprites. */
-export const rosterPlayer = (r: Roster, p: { id: string; name: string; position?: string; journeyman?: boolean; mercenary?: boolean }): RosterPlayer | undefined => {
-    if (p.journeyman || p.mercenary) {
+export const rosterPlayer = (r: Roster, p: { id: string; name: string; position?: string; journeyman?: boolean; mercenary?: boolean; raised?: string }): RosterPlayer | undefined => {
+    if (p.journeyman || p.mercenary || p.raised) {
         const mate = r.players.find(x => x.pos === p.position);
         if (mate) return mate;
         const sprite = position(r.race, p.position ?? '')?.sprites[0] ?? EXTRA_SPRITES[r.race]?.[p.position ?? '']?.[0];
