@@ -1,0 +1,51 @@
+// The log draws a d6 wherever a line says "rolled N" (LogText.tsx). Every event that carries a d6 must say so, and
+// rolls on other dice (D8 bounce, D16 casualty, D3) must not, or they'd be drawn as a d6.
+import { describe, expect, it } from 'vitest';
+import { newMatch, type GameEvent } from '@bb/rules';
+import { describe as line } from '../src/text';
+
+const { state: s } = newMatch({
+    seed: 'log', ruleset: 'bb7',
+    home: { name: 'Home', rerolls: 1, players: [{ name: 'Aldo', position: 'Lineman', ma: 6, st: 3, ag: 3, pa: 4, av: 9 }] },
+    away: { name: 'Away', rerolls: 1, players: [{ name: 'Grukk', position: 'Lineman', ma: 5, st: 3, ag: 3, pa: 4, av: 10 }] },
+}, [1], { quickStart: true });
+const text = (ev: GameEvent) => line(ev, s)?.text ?? '';
+const d6s = (t: string) => [...t.matchAll(/[Rr]olled (\d+)/g)].map(m => +m[1]!);
+
+describe('every d6 in the log is drawn as a die', () => {
+    const cases: [GameEvent, number[]][] = [
+        [{ e: 'roll', test: 'dodge', player: 'h1', die: 4, target: 3, mod: 0, ok: true }, [4]],
+        [{ e: 'pass', player: 'h1', to: { x: 1, y: 1 }, range: 'Quick', die: 5, target: 3, result: 'accurate' }, [5]],
+        [{ e: 'intercept', player: 'a1', die: 2, target: 6, ok: false }, [2]],
+        [{ e: 'throwMate', player: 'h1', missile: 'a1', to: { x: 1, y: 1 }, die: 6, target: 4, result: 'superb' }, [6]],
+        [{ e: 'trait', player: 'h1', trait: 'Loner', die: 3, target: 4, ok: false }, [3]],
+        [{ e: 'argue', player: 'h1', die: 6, ok: true } as GameEvent, [6]],
+        [{ e: 'argue', player: 'h1', die: 1, ok: false } as GameEvent, [1]],
+        [{ e: 'bribe', player: 'h1', die: 4, ok: true } as GameEvent, [4]],
+        [{ e: 'bribe', player: 'h1', die: 1, ok: false } as GameEvent, [1]],
+        [{ e: 'alwaysHungry', player: 'h1', die: 3, missile: 'a1' }, [3]],
+        [{ e: 'alwaysHungry', player: 'h1', die: 1, eatDie: 4, eaten: false, missile: 'a1' }, [1, 4]],
+        [{ e: 'alwaysHungry', player: 'h1', die: 1, eatDie: 1, eaten: true, missile: 'a1' }, [1, 1]],
+        [{ e: 'koRecovery', player: 'h1', die: 3, ok: true, mod: 1 }, [3]],
+        [{ e: 'regeneration', player: 'h1', die: 5, ok: true }, [5]],
+        [{ e: 'breathe', player: 'h1', target: 'a1', die: 4, mod: -1, result: 'none' }, [4]],
+        [{ e: 'vomit', player: 'h1', target: 'a1', die: 2, ok: true }, [2]],
+        [{ e: 'explosion', at: { x: 1, y: 1 }, hit: ['a1'], missed: ['h1'], dice: [5, 2] }, [5, 2]],
+        [{ e: 'explosion', at: { x: 1, y: 1 }, hit: ['a1', 'h1'], missed: [], dice: [4] }, [4]],
+        // skills and inducements put the d6 in their detail
+        [{ e: 'skill', player: 'h1', skill: 'Pro', detail: 'rolled 4 — reroll' }, [4]],
+    ];
+    for (const [ev, dice] of cases)
+        it(`${ev.e}${'die' in ev ? ` (${ev.die})` : ''}`, () => expect(d6s(text(ev))).toEqual(dice));
+
+    it('the explosion names who was hit full on and who rolled what', () => {
+        expect(text({ e: 'explosion', at: { x: 1, y: 1 }, hit: ['a1', 'h1'], missed: [], dice: [4] }))
+            .toBe('BOOM! The bomb goes off: Grukk takes it full on; Aldo rolled 4 (hit).');
+    });
+
+    it('other dice are not written as "rolled", so they are not drawn as a d6', () => {
+        expect(d6s(text({ e: 'ballBounce', die: 7 } as GameEvent))).toEqual([]);
+        expect(d6s(text({ e: 'casualty', player: 'h1', result: 'sh', die: 12 }))).toEqual([]);
+        expect(d6s(text({ e: 'heat', die: 2, players: [] }))).toEqual([]);
+    });
+});

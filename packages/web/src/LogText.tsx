@@ -49,7 +49,7 @@ function words(l: LogLine): ReactNode[] {
     const names = [...(l.names ?? [])].sort((a, b) => b.length - a.length).map(esc);
     const re = new RegExp([
         names.length ? `(${names.join('|')})` : '((?!))',   // keep the group numbering when there are no names
-        'rolled (\\d+)',                          // a single die
+        '[Rr]olled (\\d+)',                       // a single d6 (D8, D16 and D3 rolls are written "D8: n")
         '\\b([1-6])\\+([1-6])\\b',                // two dice: armour, injury, kick-off
         '(made it|INTERCEPTED!)',                 // outcomes
         '(failed|misses)',
@@ -59,7 +59,7 @@ function words(l: LogLine): ReactNode[] {
     while ((m = re.exec(l.text))) {
         if (m.index > at) out.push(l.text.slice(at, m.index));
         if (m[1]) out.push(<b key={k++}>{m[1]}</b>);
-        else if (m[2]) out.push('rolled ', <D6 key={k++} n={+m[2]} />);
+        else if (m[2]) out.push(m[0].slice(0, 7), <D6 key={k++} n={+m[2]} />);
         else if (m[3]) out.push(<D6 key={k++} n={+m[3]} />, <D6 key={k++} n={+m[4]!} />);
         else if (m[5]) out.push(band ? m[5] : <span key={k++} className="log-ok">{m[5]}</span>);
         else if (m[6]) out.push(band ? m[6] : <span key={k++} className="log-fail">{m[6]}</span>);

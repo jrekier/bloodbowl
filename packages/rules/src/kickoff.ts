@@ -333,7 +333,7 @@ function applyEvent(s: MatchState, ctx: Ctx, f: KickFrame, ev: KickoffEvent, dic
         const d = roll(s, ctx);
         if (d === 1 && k === 'cheerleaders' && s.extras?.[c]?.mascot) {
             const again = roll(s, ctx);
-            ctx.events.push({ e: 'inducement', coach: c, what: 'Team Mascot', detail: `The mascot whips up the crowd: the 1 is re-rolled (${again}).`, good: true });
+            ctx.events.push({ e: 'inducement', coach: c, what: 'Team Mascot', detail: `The mascot whips up the crowd: the 1 is re-rolled — rolled ${again}.`, good: true });
             return again;
         }
         return d;

@@ -78,7 +78,7 @@ function spendTeamReroll(s: MatchState, ctx: Ctx, p: Player): boolean {
         X.mascotLeft = false;
         const d = roll(s, ctx);
         mascot = d >= 4;
-        ctx.events.push({ e: 'inducement', coach: p.team, what: 'Team Mascot', detail: `${d}: ${mascot ? "the mascot's re-roll" : s.rerolls[p.team] > 0 ? 'the mascot fumbles it, a team re-roll instead' : 'the mascot fumbles it'}.`, good: mascot });
+        ctx.events.push({ e: 'inducement', coach: p.team, what: 'Team Mascot', detail: `rolled ${d}: ${mascot ? "the mascot's re-roll" : s.rerolls[p.team] > 0 ? 'the mascot fumbles it, a team re-roll instead' : 'the mascot fumbles it'}.`, good: mascot });
         if (!mascot && s.rerolls[p.team] <= 0) return false;
     }
     if (!mascot) {
@@ -538,7 +538,7 @@ function trapdoor(s: MatchState, ctx: Ctx, p: Player): boolean {
     if (!trapdoors(s).some(q => sqEq(q, p.at))) return false;
     const d = roll(s, ctx);
     const owner: Coach = prayer(s, 'home', 'Treacherous Trapdoor') ? 'home' : 'away';
-    ctx.events.push({ e: 'inducement', coach: owner, what: 'Prayer: Treacherous Trapdoor', detail: `${p.name} steps on the trapdoor (${d})${d === 1 ? ' and falls through!' : ': it holds.'}`, player: p.id, good: d === 1 });
+    ctx.events.push({ e: 'inducement', coach: owner, what: 'Prayer: Treacherous Trapdoor', detail: `${p.name} steps on the trapdoor: rolled ${d}${d === 1 ? ' — he falls through!' : ' — it holds.'}`, player: p.id, good: d === 1 });
     if (d !== 1) return false;
     const at = { ...p.at };
     const hadBall = s.ball.carrier === p.id;
@@ -574,7 +574,7 @@ function shadow(s: MatchState, ctx: Ctx, mover: Player, from: Sq) {
     if (!sh) return;
     sh.shadowed = (sh.shadowed ?? 0) + 1;
     const d = roll(s, ctx);
-    ctx.events.push({ e: 'skill', player: sh.id, skill: 'Shadowing', detail: d >= 4 ? `${d}: he follows ${mover.name}` : `${d}: ${mover.name} slips away` });
+    ctx.events.push({ e: 'skill', player: sh.id, skill: 'Shadowing', detail: d >= 4 ? `rolled ${d}: he follows ${mover.name}` : `rolled ${d}: ${mover.name} slips away` });
     if (d < 4) return;
     const was = { ...sh.at! };
     placeAt(s, sh, from);
@@ -805,7 +805,7 @@ const Roll: Proc<RollFrame> = {
         if (f.offer === 'Pro') {
             p.usedPro = true;
             const d = roll(s, ctx);
-            ctx.events.push({ e: 'skill', player: p.id, skill: 'Pro', detail: `${d}${d >= 3 ? ' — reroll' : ' — no luck'}` });
+            ctx.events.push({ e: 'skill', player: p.id, skill: 'Pro', detail: `rolled ${d}${d >= 3 ? ' — reroll' : ' — no luck'}` });
             if (d < 3) { s.ret = 'fail'; popFrame(s, f); return; }
             f.rerollSource = 'Pro';
             return;
@@ -1040,7 +1040,7 @@ function refSees(s: MatchState, ctx: Ctx, by: Player, doubles: boolean, broken: 
     }
     if (s.extras?.[them]?.biasedRef) {
         const d = roll(s, ctx);
-        ctx.events.push({ e: 'inducement', coach: them, what: 'Biased Referee: Close Scrutiny', detail: `${d}: ${d >= 5 ? `he sends ${by.name} off!` : 'he lets it go.'}`, player: by.id, good: d >= 5 });
+        ctx.events.push({ e: 'inducement', coach: them, what: 'Biased Referee: Close Scrutiny', detail: `rolled ${d}: ${d >= 5 ? `he sends ${by.name} off!` : 'he lets it go.'}`, player: by.id, good: d >= 5 });
         return d >= 5;
     }
     return false;
@@ -1274,7 +1274,7 @@ const Block: Proc<BlockFrame> = {
                     // before any dice: a D6, and on a 1 he can't bring himself to do it — the action and his activation end
                     f.faChecked = true;
                     const d = roll(s, ctx);
-                    ctx.events.push({ e: 'skill', player: def.id, skill: 'Foul Appearance', detail: d === 1 ? `${att.name} rolls a 1 and recoils` : `${att.name} rolls ${d} and steels himself` });
+                    ctx.events.push({ e: 'skill', player: def.id, skill: 'Foul Appearance', detail: d === 1 ? `${att.name} rolled 1 and recoils` : `${att.name} rolled ${d} and steels himself` });
                     if (d === 1) {
                         popFrame(s, f);
                         const act = s.stack[s.stack.length - 1];
@@ -1317,7 +1317,7 @@ const Block: Proc<BlockFrame> = {
                 if (has(att, 'Dauntless') && def.st > (attSt ?? att.st)) {
                     const d = roll(s, ctx), st0 = attSt ?? att.st;
                     const ok = d + st0 > def.st;
-                    ctx.events.push({ e: 'skill', player: att.id, skill: 'Dauntless', detail: `${d} + ST ${st0} ${ok ? '— matches his strength' : '— not enough'}` });
+                    ctx.events.push({ e: 'skill', player: att.id, skill: 'Dauntless', detail: `rolled ${d} + ST ${st0} ${ok ? '— matches his strength' : '— not enough'}` });
                     if (ok) attSt = def.st;
                 }
                 const { n, chooser } = blockDice(s, att.id, def.id, attSt);

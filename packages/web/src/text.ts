@@ -74,17 +74,22 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
         case 'knockedDown': return { text: `${n(ev.player)} goes down.`, kind: 'bad' };
         case 'armour': return { text: `Armour ${ev.dice[0]}+${ev.dice[1]}${modText(ev.mod)}: ${ev.broken ? 'broken!' : 'holds.'}` };
         case 'injury': return { text: `Injury ${ev.dice[0]}+${ev.dice[1]}${modText(ev.mod)}: ${ev.result === 'stunned' ? (ev.crowd ? 'stunned — to the reserves' : 'stunned') : ev.result === 'ko' ? "KO'd" : 'casualty!'}`, kind: 'bad' };
-        case 'ballBounce': return { text: `Ball bounces (${ev.die}).` };
+        case 'ballBounce': return { text: `Ball bounces (D8: ${ev.die}).` };
         case 'throwIn': return { text: 'The crowd throws the ball back in.' };
         case 'ballLands': return null;
-        case 'explosion': return ev.crowd
-            ? { text: 'The bomb goes off in the crowd.' }
-            : {
-                text: ev.hit.length || ev.missed.length
-                    ? `BOOM! The bomb goes off${ev.hit.length ? `: ${ev.hit.map(n).join(', ')} caught in the blast` : ''}${ev.missed.length ? `; ${ev.missed.map(n).join(', ')} dive${ev.missed.length === 1 ? 's' : ''} clear` : ''}.`
+        case 'explosion': {
+            if (ev.crowd) return { text: 'The bomb goes off in the crowd.' };
+            // the square's player is hit outright; each one beside it rolled a D6 (`dice`, in order), hit on 4+
+            const centre = ev.hit.length > ev.dice.filter(d => d >= 4).length ? ev.hit[0]! : null;
+            const hits = ev.hit.filter(id => id !== centre), misses = [...ev.missed];
+            const beside = ev.dice.map(d => `${n((d >= 4 ? hits : misses).shift()!)} rolled ${d}${d >= 4 ? ' (hit)' : ''}`);
+            return {
+                text: centre || beside.length
+                    ? `BOOM! The bomb goes off${centre ? `: ${n(centre)} takes it full on` : ''}${beside.length ? `${centre ? '; ' : ': '}${beside.join(', ')}` : ''}.`
                     : 'BOOM! The bomb goes off with no one near.',
                 kind: ev.hit.length ? 'bad' : undefined,
             };
+        }
         case 'pickUp': return { text: `${n(ev.player)} picks up the ball.`, kind: 'good' };
         case 'catch': return { text: `${n(ev.player)} catches the ball.`, kind: 'good' };
         case 'teamReroll': return { text: `${team(ev.coach)} use a team reroll.` };
@@ -99,15 +104,20 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
             ? { text: `The referee has had enough of ${n(ev.player)}'s secret weapon — sent off!`, kind: 'bad' }
             : { text: `The referee saw that — ${n(ev.player)} is sent off!`, kind: 'bad' };
         case 'argue': return ev.ok
-            ? { text: `${n(ev.player)} argues the call (${ev.die}) — the ref relents, he stays. The turn still ends.`, kind: 'good' }
-            : { text: `${n(ev.player)} argues the call (${ev.die}) — the ref won't hear it.${ev.banned ? ' No more arguing this game.' : ''}`, kind: 'bad' };
+            ? { text: `${n(ev.player)} argues the call: rolled ${ev.die} — the ref relents, he stays. The turn still ends.`, kind: 'good' }
+            : { text: `${n(ev.player)} argues the call: rolled ${ev.die} — the ref won't hear it.${ev.banned ? ' No more arguing this game.' : ''}`, kind: 'bad' };
         case 'bribe': return ev.ok && ev.secretWeapon
-            ? { text: `A purse changes hands (${ev.die}): the ref saw nothing. ${n(ev.player)} will be back next drive.`, kind: 'good' }
+            ? { text: `A purse changes hands: rolled ${ev.die} — the ref saw nothing. ${n(ev.player)} will be back next drive.`, kind: 'good' }
             : ev.ok
-            ? { text: `A purse changes hands (${ev.die}): the ref saw nothing. ${n(ev.player)} stays, no turnover.`, kind: 'good' }
-            : { text: `The ref pockets the bribe (${ev.die}) and sends ${n(ev.player)} off anyway.`, kind: 'bad' };
-        case 'casualty': return { text: `${n(ev.player)}: ${CAS[ev.result]}${ev.die ? ` (casualty roll ${ev.die})` : ''}.`, kind: 'bad' };
-        case 'alwaysHungry': return { text: ev.eaten ? `${n(ev.player)} gets hungry… and EATS ${n(ev.missile)}!` : ev.eatDie ? `${n(ev.player)} gets hungry; ${n(ev.missile)} squirms free (fumble).` : `${n(ev.player)} resists a snack (${ev.die}).`, kind: ev.eaten || ev.eatDie ? 'bad' : undefined };
+            ? { text: `A purse changes hands: rolled ${ev.die} — the ref saw nothing. ${n(ev.player)} stays, no turnover.`, kind: 'good' }
+            : { text: `The ref pockets the bribe: rolled ${ev.die} — he sends ${n(ev.player)} off anyway.`, kind: 'bad' };
+        case 'casualty': return { text: `${n(ev.player)}: ${CAS[ev.result]}${ev.die ? ` (casualty roll, D16: ${ev.die})` : ''}.`, kind: 'bad' };
+        case 'alwaysHungry': return {
+            text: ev.eaten ? `${n(ev.player)} gets hungry (rolled ${ev.die})… rolled ${ev.eatDie} — and EATS ${n(ev.missile)}!`
+                : ev.eatDie ? `${n(ev.player)} gets hungry (rolled ${ev.die}); rolled ${ev.eatDie} — ${n(ev.missile)} squirms free (fumble).`
+                : `${n(ev.player)} resists a snack: rolled ${ev.die}.`,
+            kind: ev.eaten || ev.eatDie ? 'bad' : undefined,
+        };
         case 'throwMate': return { text: `${n(ev.player)} throws ${n(ev.missile)} (${ev.target}+): rolled ${ev.die} — ${ev.result}.`, kind: ev.result === 'fumble' ? 'bad' : ev.result === 'superb' ? 'good' : undefined };
         case 'crashLanding': return { text: `${n(ev.missile)} crash-lands on ${n(ev.onto)}!`, kind: 'bad' };
         case 'toss': return ev.kick === undefined ? { text: `${team(ev.winner)} win the toss.` } : { text: `${team(ev.winner)} choose to ${ev.kick ? 'kick' : 'receive'}.` };
@@ -122,24 +132,24 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
         case 'kick': return { text: `${team(ev.kicker)} kick: the ball scatters ${ev.dist} square${ev.dist === 1 ? '' : 's'}.` };
         case 'kickoffEvent': return { text: `Kick-off: ${ev.event} (${ev.dice[0]}+${ev.dice[1]}). ${ev.detail}`, kind: 'good' };
         case 'touchback': return { text: ev.player ? `Touchback: ${n(ev.player)} gets the ball.` : 'Touchback!' };
-        case 'koRecovery': return { text: `${n(ev.player)} ${ev.ok ? 'comes round' : 'is still out cold'} (${ev.die}${ev.mod ? `+${ev.mod}` : ''}).` };
+        case 'koRecovery': return { text: `${n(ev.player)} ${ev.ok ? 'comes round' : 'is still out cold'} (rolled ${ev.die}${ev.mod ? ` +${ev.mod}` : ''}).` };
         case 'inducement': return { text: `${team(ev.coach)} · ${ev.what}${ev.detail ? ` — ${ev.detail}` : ''}`, kind: ev.good ? 'good' : undefined, team: ev.coach };
         case 'trait': return { text: `${n(ev.player)}: ${ev.trait} ${ev.target}+ — rolled ${ev.die}${ev.ok ? '' : ', reroll wasted'}.`, kind: ev.ok ? undefined : 'bad' };
         case 'lashOut': return { text: `${n(ev.player)} lashes out at ${n(ev.target)}!`, kind: 'bad' };
         case 'skill': return { text: `${n(ev.player)}: ${ev.skill}${ev.detail ? ` — ${ev.detail}` : ''}.` };
         case 'apothecary': return {
             text: ev.now === 'stunned' ? `The apothecary patches up ${n(ev.player)}: stunned, but still on the pitch.`
-                : ev.now && ev.now !== 'reserve' ? `The apothecary does what he can${ev.die ? ` (${ev.die})` : ''}: ${n(ev.player)} is still ${CAS[ev.now].toLowerCase()}.`
-                : `The apothecary patches up ${n(ev.player)}${ev.die ? ` (${ev.die})` : ''}: back to the reserves.`,
+                : ev.now && ev.now !== 'reserve' ? `The apothecary does what he can${ev.die ? ` (casualty roll, D16: ${ev.die})` : ''}: ${n(ev.player)} is still ${CAS[ev.now].toLowerCase()}.`
+                : `The apothecary patches up ${n(ev.player)}${ev.die ? ` (casualty roll, D16: ${ev.die})` : ''}: back to the reserves.`,
             kind: 'good',
         };
-        case 'regeneration': return { text: `${n(ev.player)} regenerates? ${ev.die} — ${ev.ok ? 'yes, back to the reserves' : 'no'}.`, kind: ev.ok ? 'good' : undefined };
+        case 'regeneration': return { text: `${n(ev.player)} regenerates? Rolled ${ev.die} — ${ev.ok ? 'yes, back to the reserves' : 'no'}.`, kind: ev.ok ? 'good' : undefined };
         case 'stab': return { text: `${n(ev.player)} stabs ${n(ev.target)}!` };
         case 'breathe': return {
-            text: `${n(ev.player)} breathes fire at ${n(ev.target)} (${ev.die}${ev.mod ? `${ev.mod}` : ''}): ${ev.result === 'self' ? 'it blows back — he goes down himself!' : ev.result === 'none' ? 'a puff of smoke, nothing more.' : ev.result === 'prone' ? `${n(ev.target)} hits the dirt.` : `${n(ev.target)} is knocked flat!`}`,
+            text: `${n(ev.player)} breathes fire at ${n(ev.target)}: rolled ${ev.die}${ev.mod ? ` ${ev.mod}` : ''} — ${ev.result === 'self' ? 'it blows back — he goes down himself!' : ev.result === 'none' ? 'a puff of smoke, nothing more.' : ev.result === 'prone' ? `${n(ev.target)} hits the dirt.` : `${n(ev.target)} is knocked flat!`}`,
             kind: ev.result === 'self' ? 'bad' : ev.result === 'none' ? undefined : 'good',
         };
-        case 'vomit': return { text: `${n(ev.player)} vomits ${ev.ok ? `on ${n(ev.target)}` : 'on himself'} (${ev.die}).` };
+        case 'vomit': return { text: `${n(ev.player)} vomits: rolled ${ev.die} — ${ev.ok ? `all over ${n(ev.target)}` : 'all over himself'}.` };
         case 'halfTime': return { text: 'Half time.', kind: 'turn' };
         case 'conceded': return { text: `${team(ev.coach)} concede the match.`, kind: 'turn' };
         case 'gameOver': return { text: `Full time: ${ev.score.home}–${ev.score.away}.`, kind: 'turn' };
