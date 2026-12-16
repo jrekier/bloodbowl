@@ -1,7 +1,7 @@
 // Snotling rules from the 2025 rulebook: Swarming (extra Linemen after set-up) and the Bombardier's Throw Bomb.
 import { describe, expect, it } from 'vitest';
 import {
-    apply, awaiting, legalActions, newMatch,
+    apply, awaiting, legalActions, newMatch, RULES_VERSION,
     type Action, type Coach, type GameEvent, type MatchSetup, type MatchState,
 } from '../src/index.js';
 import { setup } from './fixtures.js';
@@ -14,7 +14,7 @@ describe('Swarming', () => {
     /** Home (kicking, with Swarming) and away have set up; `d6` is the die for the D3. */
     function swarmed(d6: number, rule = true) {
         let { state } = newMatch(setup('swarm', (m: MatchSetup) => {
-            m.ruleset = 'bb7';
+            m.ruleset = 'bb7'; m.rules = RULES_VERSION;
             m.home.players.push(extra('X1'), extra('X2'), extra('X3'));
             if (rule) m.home.specialRules = ['Swarming'];
         }), [1]);

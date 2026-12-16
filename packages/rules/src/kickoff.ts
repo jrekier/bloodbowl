@@ -37,6 +37,8 @@ export function setupErrors(s: MatchState, team: Coach): string[] {
     if (onLos.length < los) errors.push(`At least ${los} on the line of scrimmage${r.losCentreOnly ? ', between the wide zones' : ''}.`);
     for (const side of ['left', 'right'] as const)
         if (on.filter(p => wideSide(s, p.at!) === side).length > r.wideMax) errors.push(`No more than ${r.wideMax} in the ${side} wide zone.`);
+    const captain = avail.find(p => p.captain && !p.at);
+    if (captain && on.length > 0) errors.push(`${captain.name}, the Team Captain, must take the pitch.`);
     return errors;
 }
 
@@ -108,6 +110,16 @@ export function autoSetup(s: MatchState, team: Coach) {
         for (let i = 1; i < free.length; i++) if (roleScore(free[i]!, slot.role) > roleScore(free[best]!, slot.role)) best = i;
         const p = free.splice(best, 1)[0]!;
         p.at = { x: slot.x, y: row(slot.d) }; p.state = 'standing';
+    }
+    // Team Captain: on the pitch whenever he can be — in place of whoever suits his slot least, off the line if possible
+    const captain = free.find(p => p.captain);
+    if (captain && slots.length) {
+        const placed = avail.filter(p => p.at);
+        const offLine = placed.filter(p => p.at!.y !== losRow(s, team));
+        const pool = offLine.length ? offLine : placed;
+        const out = pool.reduce((a, b) => (roleScore(b, 'mid') < roleScore(a, 'mid') ? b : a));
+        captain.at = out.at; captain.state = 'standing';
+        out.at = null; out.state = 'reserve';
     }
 }
 
@@ -187,7 +199,8 @@ function beginDrive(s: MatchState, ctx: Ctx, kicker: Coach) {
     // Josef Bugman's Dwarven Wisdom, You Dope!: after both set-ups, before the kick
     if (needsPreKick(s)) pushFrame(s, { kind: 'preKick', order: [kicker, other(kicker)] });
     // Swarming: once both teams have set up, the kicker's then the receiver's extra Linemen
-    for (const c of [other(kicker), kicker]) if (hasRule(s, c, 'Swarming')) pushFrame(s, { kind: 'setup', coach: c, mode: 'swarming', moved: [] });
+    // (only in matches started under rules 2 or later: a stored match replays from its log)
+    for (const c of [other(kicker), kicker]) if (hasRule(s, c, 'Swarming') && (s.rules ?? 1) >= 2) pushFrame(s, { kind: 'setup', coach: c, mode: 'swarming', moved: [] });
     pushFrame(s, { kind: 'setup', coach: other(kicker), mode: 'setup', moved: [] });
     pushFrame(s, { kind: 'setup', coach: kicker, mode: 'setup', moved: [] });
 }

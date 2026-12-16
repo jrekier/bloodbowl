@@ -23,6 +23,8 @@ export type EntryBody =
     | { kind: 'value'; pid: string; delta: number }
     /** Sevens: this Lineman is the team's Veteran (MA −1, a re-roll once a game); the previous one, if any, steps down. */
     | { kind: 'veteran'; pid: string }
+    /** Team Captain (Humans, Orcs): this player is the captain (Pro for free); the previous one, if any, steps down. */
+    | { kind: 'captain'; pid: string }
     | { kind: 'staff'; rerolls?: number; apothecary?: boolean; assistantCoaches?: number; cheerleaders?: number; fans?: number }
     | { kind: 'treasury'; delta: number }
     | { kind: 'retire' }
@@ -45,6 +47,7 @@ export interface TeamPlayer {
     extra: string[];         // skills added on top of the position's
     cost: number;            // the position's cost plus any value entries
     veteran?: boolean;       // Sevens: the team's Veteran (his MA −1 is in `ma`)
+    captain?: boolean;       // Team Captain: plays with Pro (not in `skills`, not in value)
 }
 
 export interface Team {
@@ -116,6 +119,13 @@ export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team 
                 p.veteran = true; p.ma = Math.max(1, p.ma - 1);
                 break;
             }
+            case 'captain': {
+                const p = t.players.find(x => x.pid === b.pid);
+                if (!p) break;
+                for (const o of t.players) delete o.captain;   // one captain at a time
+                p.captain = true;
+                break;
+            }
             case 'staff':
                 if (b.rerolls !== undefined) t.rerolls = clampInt(b.rerolls);
                 if (b.apothecary !== undefined) t.apothecary = !!b.apothecary;
@@ -164,6 +174,8 @@ export function teamWarnings(t: Team): string[] {
     if (t.fans > STAFF_LIMITS.fanFactor) w.push(`${t.fans} dedicated fans: at most ${STAFF_LIMITS.fanFactor}.`);
     if (race.positions.some(pd => pd.lineman) && t.players.some(p => position(t.race, p.position)?.lineman) && !t.players.some(p => p.veteran))
         w.push('No Veteran yet: a Sevens team names one Lineman (MA −1, a re-roll once a game).');
+    if (race.specialRules.includes('Team Captain') && t.players.length && !t.players.some(p => p.captain))
+        w.push('No Team Captain yet: name one player who isn’t a Big Guy (he plays with Pro, and must take the pitch when he can).');
     const added = t.players.filter(p => p.extra.length);
     if (added.length) w.push(`Skills added by hand on ${added.length} player${added.length === 1 ? '' : 's'} (not counted in team value).`);
     return w;
@@ -178,7 +190,7 @@ export function teamRoster(t: Team): Roster {
         players: t.players.map(p => {
             const pd = position(t.race, p.position);
             const sprite = pd?.sprites[p.sprite % pd.sprites.length] ?? RACES.humans!.positions[1]!.sprites[0]!;
-            return { name: p.name, pos: p.position, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: p.skills, sprite, ...(p.veteran ? { veteran: true } : {}) };
+            return { name: p.name, pos: p.position, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: p.skills, sprite, ...(p.veteran ? { veteran: true } : {}), ...(p.captain ? { captain: true } : {}) };
         }),
     };
 }
@@ -191,6 +203,7 @@ export function teamDef(t: Team): TeamDef {
         specialRules: [...(RACES[t.race]?.specialRules ?? [])],
         players: t.players.map(p => ({
             name: p.name, position: p.position, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...p.skills], ...(p.veteran ? { veteran: true } : {}),
+            ...(p.captain ? { captain: true } : {}),
         })),
         ...(journeymanDef(t.race) ? { journeyman: journeymanDef(t.race) } : {}),
     };
@@ -216,6 +229,7 @@ export function describeEntry(e: TeamEntry, t?: Team): string {
         }
         case 'value': return `${who(b.pid)}: value ${b.delta >= 0 ? '+' : '−'}${gp(Math.abs(b.delta))}.`;
         case 'veteran': return `Made ${who(b.pid)} the team's Veteran.`;
+        case 'captain': return `Made ${who(b.pid)} the Team Captain.`;
         case 'staff': {
             const parts: string[] = [];
             if (b.rerolls !== undefined) parts.push(`re-rolls ${b.rerolls}`);
@@ -258,6 +272,12 @@ export function validEntry(b: unknown, t: Team | null): string | null {
             const p = t.players.find(x => x.pid === e.pid);
             if (!p) return 'No such player.';
             return position(t.race, p.position)?.lineman ? null : 'Only a Lineman can be the Veteran.';
+        }
+        case 'captain': {
+            const p = t.players.find(x => x.pid === e.pid);
+            if (!p) return 'No such player.';
+            if (!RACES[t.race]?.specialRules.includes('Team Captain')) return 'This team has no Team Captain rule.';
+            return p.skills.some(k => k.startsWith('Loner')) ? 'A Big Guy cannot be the Team Captain.' : null;
         }
         case 'staff': return ['rerolls', 'assistantCoaches', 'cheerleaders', 'fans'].every(k => (e as Record<string, unknown>)[k] === undefined || Number.isInteger((e as Record<string, unknown>)[k]))
             && (e.apothecary === undefined || typeof e.apothecary === 'boolean') ? null : 'Bad staff.';

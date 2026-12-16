@@ -815,7 +815,7 @@ function PlayerCard({ p, roster, colour, compact, acting, phone }: { p: Player; 
             <button className="pcard mini" onClick={() => setOpen(true)} aria-label={`${p.name}: show stats and skills`}>
                 <div className="pcard-sprite" style={{ background: css(colour) }}>{url && <img className="px" src={url} alt="" />}</div>
                 <div className="pcard-name">
-                    <div className="title">{p.name}<span className="sub"> · {p.position}{p.veteran ? ' · ★' : ''}{p.journeyman ? ' · Journeyman' : ''}{st ? ` · ${st}` : ''}{p.acted && !acting ? ' · acted' : ''}</span></div>
+                    <div className="title">{p.name}<span className="sub"> · {p.position}{p.captain ? ' · ©' : ''}{p.veteran ? ' · ★' : ''}{p.journeyman ? ' · Journeyman' : ''}{st ? ` · ${st}` : ''}{p.acted && !acting ? ' · acted' : ''}</span></div>
                     <div className="line">
                         {STAT_KEYS.map((k, i) => (
                             <span key={k}>{i ? ' · ' : ''}<span className={tone(k)}>{STAT_LABEL[k]} {k === 'ma' ? ma : showStat(k, p[k])}{arrow(k)}</span></span>
@@ -833,7 +833,7 @@ function PlayerCard({ p, roster, colour, compact, acting, phone }: { p: Player; 
                 <div className="pcard-sprite" style={{ background: css(colour) }}>{url && <img className="px" src={url} alt="" />}</div>
                 <div className="pcard-name">
                     <div className="title">{p.name}</div>
-                    <div className="sub">{p.position}{p.veteran ? ` · ★ Veteran${p.veteranUsed ? ' (re-roll used)' : ''}` : ''}{p.journeyman ? ' · Journeyman' : ''}{st ? ` · ${st}` : ''}{p.acted && !acting ? ' · has acted' : ''}{compact ? ` · MA ${p.ma - p.moveUsed > 0 ? p.ma - p.moveUsed : 0} left` : ''}</div>
+                    <div className="sub">{p.position}{p.captain ? ' · Team Captain' : ''}{p.veteran ? ` · ★ Veteran${p.veteranUsed ? ' (re-roll used)' : ''}` : ''}{p.journeyman ? ' · Journeyman' : ''}{st ? ` · ${st}` : ''}{p.acted && !acting ? ' · has acted' : ''}{compact ? ` · MA ${p.ma - p.moveUsed > 0 ? p.ma - p.moveUsed : 0} left` : ''}</div>
                 </div>
             </div>
             {!compact && <div className="stats">

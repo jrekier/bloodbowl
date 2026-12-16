@@ -116,6 +116,7 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
             text: `Sweltering Heat (D3: ${ev.die}): ${ev.players.length ? `${ev.players.map(n).join(', ')} collapse${ev.players.length === 1 ? 's' : ''} in the heat and miss${ev.players.length === 1 ? 'es' : ''} the next drive.` : 'nobody collapses.'}`,
             kind: ev.players.length ? 'bad' : undefined,
         };
+        case 'raised': return { text: `Masters of Undeath: ${n(ev.from)} won't stay dead. He rises as ${n(ev.player)} and joins the reserves.` };
         case 'journeyman': return { text: `${n(ev.player)} signs on for the match: a journeyman to make up the numbers (free, Loner).` };
         case 'driveStart': return { text: `New drive — ${team(ev.kicker)} kick.`, kind: 'turn', team: ev.kicker };
         case 'kick': return { text: `${team(ev.kicker)} kick: the ball scatters ${ev.dist} square${ev.dist === 1 ? '' : 's'}.` };

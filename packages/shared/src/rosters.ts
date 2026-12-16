@@ -33,6 +33,8 @@ export interface RosterPlayer {
     name: string; pos: string; ma: number; st: number; ag: number; pa: number | null; av: number; skills: string[]; sprite: SpriteRef;
     /** Sevens: the team's Veteran (his MA −1 already in `ma`). */
     veteran?: boolean;
+    /** Team Captain: plays with Pro. */
+    captain?: boolean;
     /** Loner (N+), when not 4+. */
     loner?: number;
 }
@@ -105,7 +107,7 @@ export function toTeamDef(r: Roster): TeamDef {
         specialRules: [...(r.specialRules ?? RACES[r.race]?.specialRules ?? [])],
         players: r.players.map(p => ({
             name: p.name, position: p.pos, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa ?? null, av: p.av, skills: p.skills,
-            ...(p.veteran ? { veteran: true } : {}), ...(p.loner ? { loner: p.loner } : {}),
+            ...(p.veteran ? { veteran: true } : {}), ...(p.loner ? { loner: p.loner } : {}), ...(p.captain ? { captain: true } : {}),
         })),
         ...(journeyman ? { journeyman } : {}),
     };

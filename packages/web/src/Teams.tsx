@@ -4,7 +4,7 @@
 
 import {
     better, BUDGET, changes, COLOURS, describeEntry, foldTeam, gp, PLAYER_NAMES, position, RACE_KEYS, RACES, raceName, REROLL_COST,
-    showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, STAFF_COSTS, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
+    showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, SPECIAL_RULES_OFF_PITCH, STAFF_COSTS, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
     type Changes, type EntryBody, type Me, type RGB, type StatKey, type Team, type TeamEntry,
 } from '@bb/shared';
 import { useEffect, useMemo, useState } from 'react';
@@ -187,6 +187,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                                    onStat={(stat, delta) => add({ kind: 'stat', pid: p.pid, stat, delta })}
                                    onValue={delta => add({ kind: 'value', pid: p.pid, delta })}
                                    onVeteran={() => add({ kind: 'veteran', pid: p.pid })}
+                                   onCaptain={RACES[t.race]?.specialRules.includes('Team Captain') ? () => add({ kind: 'captain', pid: p.pid }) : undefined}
                                    onSkill={(skill, on) => add({ kind: 'skill', pid: p.pid, skill, add: on })}
                                    onFire={() => { if (confirm(`Let ${p.name} go?`)) add({ kind: 'fire', pid: p.pid }); }} />
                     ))}
@@ -229,7 +230,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                         {roster.players.slice(0, 4).map((p, i) => <Sprite key={i} sprite={p.sprite} colour={t.colour} height={44} />)}
                         {roster.players.slice(0, 4).map((p, i) => <Sprite key={`a${i}`} sprite={p.sprite} colour={t.awayColour} height={44} />)}
                     </div>
-                    {SPECIAL_RULES && RACES[t.race]!.specialRules.map(r => <div key={r} className="note left"><b>{r}.</b> {SPECIAL_RULES[r]}{!SPECIAL_RULES_IN_PLAY.has(r) && <i> (not in play yet)</i>}</div>)}
+                    {SPECIAL_RULES && RACES[t.race]!.specialRules.map(r => <div key={r} className="note left"><b>{r}.</b> {SPECIAL_RULES[r]}{!SPECIAL_RULES_IN_PLAY.has(r) && !SPECIAL_RULES_OFF_PITCH.has(r) && <i> (not in play yet)</i>}</div>)}
                 </div>
             )}
 
@@ -263,10 +264,12 @@ export function Stats({ p, c }: { p: { ma: number; st: number; ag: number; pa: n
     );
 }
 
-function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onStat, onValue, onVeteran, onFire }: {
+function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onStat, onValue, onVeteran, onCaptain, onFire }: {
     p: Team['players'][number]; race: string; sprite: Parameters<typeof Sprite>[0]['sprite']; colour: RGB; mine: boolean; busy: boolean;
     onRename: (n: string) => void; onSkill: (s: string, on: boolean) => void;
     onStat: (stat: StatKey, delta: number) => void; onValue: (delta: number) => void; onVeteran: () => void; onFire: () => void;
+    /** Only for a team with the Team Captain rule. */
+    onCaptain?: () => void;
 }) {
     const lineman = !!position(race, p.position)?.lineman;
     const [picking, setPicking] = useState(false);
@@ -283,6 +286,7 @@ function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onS
             <div className="grow">
                 <div className="pr-top">
                     <EditableName value={p.name} editable={mine} onSave={onRename} className="pr-name" />
+                    {p.captain && <span className="skill extra" title="Team Captain: plays with Pro (free), and must take the pitch whenever he can">© Captain</span>}
                     {p.veteran && <span className="skill extra" title="Sevens: MA −1, and once a game a re-roll of a failed pick-up, catch or pass, or of a block that would floor him">★ Veteran</span>}
                     <span className="sub">{p.position} · {gp(p.cost)}{baseCost !== undefined && p.cost !== baseCost ? ` (${gp(baseCost)} ${p.cost > baseCost ? '+' : '−'} ${gp(Math.abs(p.cost - baseCost))})` : ''}</span>
                 </div>
@@ -299,6 +303,7 @@ function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onS
                     {mine && <button className="skill add" onClick={() => setPicking(!picking)}>{picking ? 'Close' : '+ Skill'}</button>}
                     {mine && <button className="skill add" onClick={() => setAdjusting(!adjusting)}>{adjusting ? 'Done' : 'Stats & value'}</button>}
                     {mine && lineman && !p.veteran && <button className="skill add" disabled={busy} title="One Lineman per Sevens team: MA −1, a re-roll once a game" onClick={onVeteran}>Make Veteran</button>}
+                    {mine && onCaptain && !p.captain && !p.skills.some(k => k.startsWith('Loner')) && <button className="skill add" disabled={busy} title="Pro for free; must take the pitch whenever he can" onClick={onCaptain}>Make Captain</button>}
                 </div>
                 {adjusting && (
                     <div className="adjust">
@@ -359,7 +364,8 @@ function Staff({ t, mine, busy, add }: { t: Team; mine: boolean; busy: boolean; 
             {row('Team re-rolls', `${gp(REROLL_COST)} each`, t.rerolls, STAFF_LIMITS.rerolls, n => ({ kind: 'staff', rerolls: n }))}
             <div className="staff-row">
                 <div className="grow"><b>Apothecary</b><div className="sub">{gp(STAFF_COSTS.apothecary)} · patches up one player a match</div></div>
-                {mine ? <button className={`btn ${t.apothecary ? 'pri' : 'sec'} small`} disabled={busy} onClick={() => add({ kind: 'staff', apothecary: !t.apothecary })}>{t.apothecary ? 'Hired' : 'Hire'}</button> : <b>{t.apothecary ? 'Yes' : 'No'}</b>}
+                {RACES[t.race]?.noApothecary && !t.apothecary ? <span className="sub">Not for {raceName(t.race)}</span>
+                    : mine ? <button className={`btn ${t.apothecary ? 'pri' : 'sec'} small`} disabled={busy} onClick={() => add({ kind: 'staff', apothecary: !t.apothecary })}>{t.apothecary ? 'Hired' : 'Hire'}</button> : <b>{t.apothecary ? 'Yes' : 'No'}</b>}
             </div>
             {row('Assistant coaches', `${gp(STAFF_COSTS.assistantCoach)} each`, t.assistantCoaches, STAFF_LIMITS.assistantCoaches, n => ({ kind: 'staff', assistantCoaches: n }))}
             {row('Cheerleaders', `${gp(STAFF_COSTS.cheerleader)} each`, t.cheerleaders, STAFF_LIMITS.cheerleaders, n => ({ kind: 'staff', cheerleaders: n }))}

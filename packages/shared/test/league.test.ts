@@ -47,6 +47,20 @@ describe('league teams', () => {
         }
     });
 
+    it('the league sheets agree with the race rosters (Chaos Dwarf, Snotling, Necromantic Horror, Khorne)', () => {
+        for (const r of LEAGUE_ROSTERS) {
+            for (const [pos, pr] of Object.entries(r.profiles ?? {})) {
+                const d = RACES[r.race]?.positions.find(x => x.pos === pos);
+                expect(d, `${r.name}: ${pos}`).toBeDefined();
+                expect([d!.ma, d!.st, d!.ag, d!.pa, d!.av], `${r.name}: ${pos}`).toEqual([pr.ma, pr.st, pr.ag, pr.pa, pr.av]);
+                expect(d!.skills.map(k => (k === 'Loner' ? 'Loner' : k)).sort(), `${r.name}: ${pos}`).toEqual([...pr.skills].sort());
+                // Low Cost Linemen: the sheet shows the Snotling Lineman's value as 0
+                if (pr.cost !== undefined && !(pr.lineman && r.specialRules?.includes('Low Cost Linemen'))) expect(d!.cost, `${r.name}: ${pos}`).toBe(pr.cost);
+                expect(!!d!.lineman, `${r.name}: ${pos}`).toBe(!!pr.lineman);
+            }
+        }
+    });
+
     it('a race the app has no roster for still shows injuries and gained skills, and carries its own team rules', () => {
         const snots = rosterByKey('kaboom-kompany')!;
         const jinx = snots.players.find(p => p.name === 'Jinx')!;

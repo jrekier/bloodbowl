@@ -11,7 +11,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
-    apply, awaiting, IllegalAction, newMatch, viewFor,
+    apply, awaiting, IllegalAction, newMatch, RULES_VERSION, viewFor,
     type Coach, type GameEvent, type MatchState,
 } from '@bb/rules';
 import {
@@ -80,7 +80,7 @@ function createLinkMatch(req: CreateMatchRequest) {
     if (!home || !away) throw new Error('unknown team');
     const m: StoredMatch = {
         id: token(6), created: Date.now(), homeKey: home.key, awayKey: away.key, rosters: null, users: { home: null, away: null },
-        setup: { seed: token(12), home: toTeamDef(home), away: toTeamDef(away), ruleset: home.ruleset ?? 'bb7' },
+        setup: { seed: token(12), home: toTeamDef(home), away: toTeamDef(away), ruleset: home.ruleset ?? 'bb7', rules: RULES_VERSION },
         tokens: { home: token(), away: token() },
     };
     store.createMatch(m);
@@ -302,7 +302,7 @@ route('POST', '/api/challenges/:id/accept', async (req, res, [id]) => {
         id: token(6), created: Date.now(), homeKey: home.race, awayKey: away.race,
         rosters: { home: teamRoster(home), away: teamRoster(away) },
         users: { home: home.owner, away: away.owner },
-        setup: { seed: token(12), home: teamDef(home), away: teamDef(away), ruleset: c.ruleset },
+        setup: { seed: token(12), home: teamDef(home), away: teamDef(away), ruleset: c.ruleset, rules: RULES_VERSION },
         tokens: { home: token(), away: token() },
     };
     store.createMatch({ ...m, teams: { home: home.id, away: away.id } });

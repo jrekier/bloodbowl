@@ -3,7 +3,7 @@
 // resumes by replaying it.
 
 import {
-    apply, awaiting, legalActions, newMatch,
+    apply, awaiting, legalActions, newMatch, RULES_VERSION,
     type Action, type GameEvent, type LoggedAction, type MatchSetup, type MatchState,
 } from '@bb/rules';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -151,7 +151,7 @@ export function useHotseat() {
 
     /** Start a match on this device between two teams (demo rosters or the coach's own). */
     const start = useCallback((home: Roster, away: Roster, defs?: { home: MatchSetup['home']; away: MatchSetup['away'] }, ai: Coach | null = null, ruleset: RulesetId = 'bb7') => {
-        const setup: MatchSetup = { seed: randomSeed(), home: defs?.home ?? toTeamDef(home), away: defs?.away ?? toTeamDef(away), ruleset };
+        const setup: MatchSetup = { seed: randomSeed(), home: defs?.home ?? toTeamDef(home), away: defs?.away ?? toTeamDef(away), ruleset, rules: RULES_VERSION };
         const s = newMatch(setup);
         const g: Game = { setup, rosters: { home, away }, state: s.state, log: [], lines: lines(s.events, s.state), queue: [], lastEvents: s.events, news: null, scars: [], ai };
         save(g);
