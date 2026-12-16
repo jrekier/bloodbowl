@@ -144,6 +144,25 @@ describe('blocking', () => {
         expect(awaiting(r.state)).toEqual({ coach: 'home', prompt: 'turn' });
     });
 
+    it('pushed onto the ball: the follow-up comes first, then the ball bounces (and the follower must catch it)', () => {
+        const s = setup('block', m => { m.home.players[1]!.st = 4; });
+        let { state } = newMatch(s, HOME_FIRST, { quickStart: true });
+        state.ball = { at: { x: 5, y: 8 }, carrier: null };          // loose, right behind the target
+        state = act(state, 'home', { t: 'activate', player: 'h2', as: 'block' }).state;
+        let r = act(state, 'home', { t: 'block', target: 'a2' }, [6, 3]);
+        r = act(r.state, 'home', { t: 'chooseDie', i: 0 });
+        r = act(r.state, 'home', { t: 'pushTo', to: { x: 5, y: 8 } });
+        expect(kinds(r.events)).not.toContain('ballBounce');           // no dice before the follow-up
+        expect(awaiting(r.state)).toEqual({ coach: 'home', prompt: 'followUp' });
+        // bounce d8=7 (straight back, into the square Jorgen now stands in): he catches on a 6; then armour 1+1
+        r = act(r.state, 'home', { t: 'followUp', yes: true }, [7, 6, 1, 1]);
+        const k = kinds(r.events);
+        expect(k.indexOf('followUp')).toBeLessThan(k.indexOf('ballBounce'));
+        expect(k.indexOf('ballBounce')).toBeLessThan(k.indexOf('armour'));
+        expect(r.state.players.h2!.at).toEqual({ x: 5, y: 9 });
+        expect(r.state.ball).toEqual({ at: { x: 5, y: 9 }, carrier: 'h2' });
+    });
+
     it('the weaker side lets the defender choose', () => {
         const s = setup('weak', m => { m.away.players[1]!.st = 4; });
         let { state } = newMatch(s, HOME_FIRST, { quickStart: true });

@@ -1381,10 +1381,11 @@ const Block: Proc<BlockFrame> = {
             }
             case 'pushed': {
                 f.phase = 'followed';
+                // Strip Ball: the ball comes loose now, but bounces only after the follow-up
                 if (!f.knockDef && def.at && s.ball.carrier === def.id && has(att, 'Strip Ball') && !has(def, 'Sure Hands')) {
                     ctx.events.push({ e: 'skill', player: att.id, skill: 'Strip Ball' });
                     s.ball = { at: { ...def.at }, carrier: null };
-                    pushFrame(s, { kind: 'bounce', from: { ...def.at }, phase: 'start', catcherId: null, throwIn: false });
+                    f.pendingBounce = { ...def.at };
                 }
                 if (f.multi || !f.defFrom || playerAt(s, f.defFrom) || !att.at || !isStanding(att)) return 'go';   // Multiple Block: no follow-up
                 if (has(def, 'Fend') && !juggernaut) { ctx.events.push({ e: 'skill', player: def.id, skill: 'Fend' }); return 'go'; }
@@ -1399,7 +1400,15 @@ const Block: Proc<BlockFrame> = {
                 return 'go';
             }
             case 'followed':
-            case 'done':
+            case 'done': {
+                // the follow-up is settled: a loose ball the push landed on (or Strip Ball knocked free) bounces now,
+                // before the defender goes down; then this block carries on
+                if (f.pendingBounce) {
+                    const from = f.pendingBounce;
+                    delete f.pendingBounce;
+                    pushFrame(s, { kind: 'bounce', from, phase: 'start', catcherId: null, throwIn: false });
+                    return 'go';
+                }
                 popFrame(s, f);
                 if (f.knockDef && def.at !== null && def.state === 'standing') {
                     pushFrame(s, { kind: 'knockDown', playerId: def.id, byId: att.id, phase: 'start' });
@@ -1415,6 +1424,7 @@ const Block: Proc<BlockFrame> = {
                     });
                 }
                 return 'go';
+            }
         }
     },
     legal(s, f) {
@@ -1519,11 +1529,18 @@ function finishPush(s: MatchState, ctx: Ctx, f: PushFrame) {
     const ballWasHere = looseBallAt(s, to);
     placeAt(s, target, to);
     ctx.events.push({ e: 'push', player: target.id, from, to: { ...to } });
-    if (trapdoor(s, ctx, target)) { if (ballWasHere) pushFrame(s, { kind: 'bounce', from: { ...to }, phase: 'start', catcherId: null, throwIn: false }); return; }
+    if (trapdoor(s, ctx, target)) { if (ballWasHere) bounceAfterFollowUp(s, to); return; }
     // Eye Gouge: no assists from him until he next activates
     const by = f.byId ? s.players[f.byId] : undefined;
     if (by && has(by, 'Eye Gouge')) { target.gouged = true; ctx.events.push({ e: 'skill', player: by.id, skill: 'Eye Gouge', detail: `${target.name} gives no assists until he next acts` }); }
-    if (ballWasHere) pushFrame(s, { kind: 'bounce', from: { ...to }, phase: 'start', catcherId: null, throwIn: false });
+    if (ballWasHere) bounceAfterFollowUp(s, to);
+}
+
+/** Pushed into the ball: it bounces, but only once the blocker's follow-up has been decided (no dice before that). */
+function bounceAfterFollowUp(s: MatchState, from: Sq) {
+    const block = [...s.stack].reverse().find((x): x is BlockFrame => x.kind === 'block');
+    if (block) block.pendingBounce = { ...from };
+    else pushFrame(s, { kind: 'bounce', from: { ...from }, phase: 'start', catcherId: null, throwIn: false });
 }
 
 const Push: Proc<PushFrame> = {

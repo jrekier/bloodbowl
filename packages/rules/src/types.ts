@@ -143,6 +143,8 @@ export interface BlockFrame {
     stab?: boolean;              // Stab / Projectile Vomit / Breathe Fire instead of block dice
     vomit?: boolean;
     breathe?: boolean;
+    /** A loose ball a pushed player landed on: it bounces once the follow-up has been decided. */
+    pendingBounce?: Sq;
 }
 export interface PushFrame {
     kind: 'push'; pusherAt: Sq; targetId: string;
