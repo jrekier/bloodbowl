@@ -58,3 +58,4 @@ jobs:
           claude_args: |
             --max-turns 40
             --allowedTools "Bash(npm test),Bash(npm run typecheck),Bash(npm run build),Bash(npm ci),Bash(npm test -w *),Bash(npm run typecheck -w *)"
+            --append-system-prompt "Write every GitHub comment, PR description and review tersely, like a busy senior engineer. Lead with the answer or the outcome. No greetings, no restating the request, no praise, no closing offers, no emoji. A fix: one line on the cause, one on the change, then how it was checked. A review: only real problems, each as one bullet with file:line; if there are none, say so in one line. Use bullets only for three or more separate points. Keep the progress checklist short."
