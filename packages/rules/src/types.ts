@@ -42,7 +42,7 @@ export interface Player {
     /** Sevens: the team's Veteran (a Lineman, MA −1 already applied) and whether his once-a-game re-roll is spent. */
     veteran?: boolean;
     veteranUsed?: boolean;
-    /** Team Captain: has Pro, and must be set up whenever he is able to play. */
+    /** Team Captain: plays with Pro (given free). */
     captain?: boolean;
     usedPro: boolean;         // Pro is once per activation
     /** Kick-off "Dodgy Snack": stats to restore when the drive ends. */
@@ -102,13 +102,19 @@ export interface ActivationFrame {
     wasDistracted?: boolean;
     /** Sevens Desperate Measure played with this action: Grudge Match (a foul he can't be sent off for), Set Piece (a 2+ pass and catch), Razzle-dazzle (his second action). */
     dm?: Measure;
+    /** Pogo: used this activation. */
+    pogoed?: boolean;
 }
 export interface StepFrame {
     kind: 'step'; playerId: string; from: Sq; to: Sq;
-    phase: 'start' | 'rush' | 'preDodge' | 'dodge' | 'enter' | 'banana' | 'entered' | 'pickup';
+    phase: 'start' | 'rush' | 'preDodge' | 'dodge' | 'leap' | 'leapt' | 'enter' | 'banana' | 'entered' | 'pickup';
     needDodge: boolean;
+    /** Pogo: a jump over the square between, two squares in one go (an Agility test, no dodge, no negative modifiers). */
+    pogo?: boolean;
+    /** Pogo: rushes still to roll for it. */
+    rushLeft?: number;
 }
-export type RollTest = 'rush' | 'dodge' | 'pickup' | 'catch' | 'standUp' | 'landing' | 'trait' | 'pro';
+export type RollTest = 'rush' | 'dodge' | 'pickup' | 'catch' | 'standUp' | 'landing' | 'trait' | 'pro' | 'jump';
 export interface RollFrame {
     kind: 'roll'; test: RollTest; playerId: string;
     target: number; mod: number;         // success: d6 !== 1 && (d6 === 6 || d6 + mod >= target)
@@ -134,8 +140,9 @@ export interface BlockFrame {
     second?: boolean;            // Frenzy's second block
     faChecked?: boolean;         // Foul Appearance: the D6 before the dice has been rolled
     multi?: boolean;             // Multiple Block: one of two blocks at ST −2, no follow-up
-    stab?: boolean;              // Stab / Projectile Vomit instead of block dice
+    stab?: boolean;              // Stab / Projectile Vomit / Breathe Fire instead of block dice
     vomit?: boolean;
+    breathe?: boolean;
 }
 export interface PushFrame {
     kind: 'push'; pusherAt: Sq; targetId: string;
@@ -146,7 +153,11 @@ export interface PushFrame {
     /** Side Step: the pushed player's coach picks any free square next to him. */
     sideStep?: boolean;
 }
-export interface FollowUpFrame { kind: 'followUp'; attId: string; to: Sq }
+export interface FollowUpFrame {
+    kind: 'followUp'; attId: string; to: Sq;
+    /** Taunt: the pushed player's coach decides first whether the blocker must follow up. */
+    taunt?: string;
+}
 export interface KnockDownFrame {
     kind: 'knockDown'; playerId: string; byId: string | null; phase: 'start' | 'bounce';
     quiet?: boolean;                     // never a turnover (e.g. a thrown team-mate without the ball)
@@ -383,6 +394,14 @@ export type Action =
     | { t: 'argue'; use: boolean }
     | { t: 'bribe'; use: boolean }
     | { t: 'stab'; target: string }
+    /** Breathe Fire, in place of a Block (or a Blitz's Block). */
+    | { t: 'breathe'; target: string }
+    /** Brawler (one Both Down) or Hatred (one Player Down against its keyword): re-roll that one block die. */
+    | { t: 'rerollDie'; skill: 'Brawler' | 'Hatred'; i: number }
+    /** Pogo: jump to a square two away, over whatever is between. */
+    | { t: 'pogo'; to: Sq }
+    /** Taunt: the pushed player's coach makes the blocker follow up (yes), or leaves it to him (no). */
+    | { t: 'taunt'; yes: boolean }
     | { t: 'vomit'; target: string }
     // ── inducements ──
     /** Before the toss: the player a Prayer or Desperate Measure goes to (Iron Man, Knuckle Dusters, Hangover). */
@@ -459,6 +478,8 @@ export type GameEvent =
     | { e: 'regeneration'; player: string; die: number; ok: boolean }
     | { e: 'stab'; player: string; target: string }
     | { e: 'vomit'; player: string; target: string; die: number; ok: boolean }
+    /** Breathe Fire: the D6 (and −1 against ST 5+): `self` he's Knocked Down, `none`, `prone` the target is Placed Prone, `down` Knocked Down (a natural 6). */
+    | { e: 'breathe'; player: string; target: string; die: number; mod: number; result: 'self' | 'none' | 'prone' | 'down' }
     | { e: 'driveStart'; kicker: Coach; half: number }
     | { e: 'journeyman'; player: string }
     /** Masters of Undeath: `from` (an opponent just killed) rises as `player`, in the reserves. */

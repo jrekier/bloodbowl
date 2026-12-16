@@ -206,3 +206,18 @@ export function rushMod(s: MatchState, p: Player): number {
     const them: Coach = p.team === 'home' ? 'away' : 'home';
     return weatherMod(s, 'rush') - (s.extras?.[them]?.prayers.includes('Moles Under the Pitch') ? 1 : 0);
 }
+
+/**
+ * Disturbing Presence: −1 to an opponent's pass, team-mate throw, bomb, interception or catch for each player of the
+ * other side with the skill within 3 squares of him (any on the pitch).
+ */
+export function disturbance(state: MatchState, p: Player): number {
+    if (!p.at) return 0;
+    let n = 0;
+    for (const e of Object.values(state.players))
+        if (e.team !== p.team && e.at && Math.max(Math.abs(e.at.x - p.at.x), Math.abs(e.at.y - p.at.y)) <= 3 && has(e, 'Disturbing Presence')) n++;
+    return n;
+}
+
+/** Player keywords the app doesn't keep yet, read off the position: Troll (not a Troll Slayer). */
+export const isTroll = (p: Player) => /\bTroll\b/.test(p.position) && !/Slayer/.test(p.position);

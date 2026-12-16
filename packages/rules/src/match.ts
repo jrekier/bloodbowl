@@ -29,7 +29,7 @@ export interface PlayerDef {
     veteran?: boolean;
     /** A Mercenary, hired for this match only (give him Loner 4+). */
     mercenary?: boolean;
-    /** Team Captain: plays with Pro, and takes the pitch whenever he can. */
+    /** Team Captain: plays with Pro (given free, not on his sheet). */
     captain?: boolean;
 }
 export interface TeamDef {

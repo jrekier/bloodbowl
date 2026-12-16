@@ -1248,7 +1248,7 @@
       "Secret Weapon",
       "Stand Firm"
      ],
-     "cost": 170000,
+     "cost": 120000,
      "limit": 1,
      "sprites": [
       {
@@ -3795,7 +3795,7 @@
  },
  "specialRules": {
   "Bribery and Corruption": "Once per game, when a team with this special rule rolls a 1 to Argue the Call, they may re-roll the D6. The team also has access to cheaper Bribes as an inducement (0-6 at 50,000 gp).",
-  "Team Captain": "One player who isn't a Big Guy is named Team Captain: he plays with Pro, free, and must take the pitch at each set-up whenever he can.",
+  "Team Captain": "One player who isn't a Big Guy is named Team Captain and plays with Pro, free (it doesn't add to his value). A captain who leaves the roster is replaced before the next league game.",
   "Brawlin' Brutes": "League play only: the team earns more SPP for causing casualties and less for scoring touchdowns.",
   "Swarming": "After both teams have set up, up to D3 more Linemen may come on from the reserves, in your half (wide-zone limits still apply), even beyond the usual number on the pitch.",
   "Masters of Undeath": "Once per game, when an opponent with ST 4 or less (not Stunty) is killed, he rises as one of your Linemen, in your reserves, for the rest of the match.",

@@ -286,7 +286,7 @@ function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onS
             <div className="grow">
                 <div className="pr-top">
                     <EditableName value={p.name} editable={mine} onSave={onRename} className="pr-name" />
-                    {p.captain && <span className="skill extra" title="Team Captain: plays with Pro (free), and must take the pitch whenever he can">© Captain</span>}
+                    {p.captain && <span className="skill extra" title="Team Captain: plays with Pro (free)">© Captain</span>}
                     {p.veteran && <span className="skill extra" title="Sevens: MA −1, and once a game a re-roll of a failed pick-up, catch or pass, or of a block that would floor him">★ Veteran</span>}
                     <span className="sub">{p.position} · {gp(p.cost)}{baseCost !== undefined && p.cost !== baseCost ? ` (${gp(baseCost)} ${p.cost > baseCost ? '+' : '−'} ${gp(Math.abs(p.cost - baseCost))})` : ''}</span>
                 </div>
@@ -303,7 +303,7 @@ function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onS
                     {mine && <button className="skill add" onClick={() => setPicking(!picking)}>{picking ? 'Close' : '+ Skill'}</button>}
                     {mine && <button className="skill add" onClick={() => setAdjusting(!adjusting)}>{adjusting ? 'Done' : 'Stats & value'}</button>}
                     {mine && lineman && !p.veteran && <button className="skill add" disabled={busy} title="One Lineman per Sevens team: MA −1, a re-roll once a game" onClick={onVeteran}>Make Veteran</button>}
-                    {mine && onCaptain && !p.captain && !p.skills.some(k => k.startsWith('Loner')) && <button className="skill add" disabled={busy} title="Pro for free; must take the pitch whenever he can" onClick={onCaptain}>Make Captain</button>}
+                    {mine && onCaptain && !p.captain && !p.skills.some(k => k.startsWith('Loner')) && <button className="skill add" disabled={busy} title="Pro for free" onClick={onCaptain}>Make Captain</button>}
                 </div>
                 {adjusting && (
                     <div className="adjust">

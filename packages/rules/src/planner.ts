@@ -2,7 +2,7 @@
 // which rolls and what chance; how many block dice and who picks. Nothing here
 // rolls dice or changes state — the coach still sends one `step` at a time.
 
-import { adjacent, assists, has, rulesOf, markers, maxRush, neighbours, playerAt, rushMod, sqEq, standCost, teamRerollReady, weatherMod } from './board.js';
+import { adjacent, assists, disturbance, has, rulesOf, markers, maxRush, neighbours, playerAt, rushMod, sqEq, standCost, teamRerollReady, weatherMod } from './board.js';
 import { blockOdds } from './odds.js';
 import { other, type Coach, type MatchState, type Player, type Sq } from './types.js';
 
@@ -245,7 +245,8 @@ export function passTarget(state: MatchState, passerId: string, to: Sq) {
     const tz = markers(state, p.at!, other(p.team)).length;
     // Cannoneer: +1 on a Long Pass or a Long Bomb
     const cannon = has(p, 'Cannoneer') && (range.label === 'Long' || range.label === 'Long Bomb') ? 1 : 0;
-    return { dist, range: range.label, target: Math.max(2, Math.min((p.pa ?? 6) + range.mod + tz - cannon - weatherMod(state, 'pass'), 6)), tz };
+    const dp = disturbance(state, p);
+    return { dist, range: range.label, target: Math.max(2, Math.min((p.pa ?? 6) + range.mod + tz + dp - cannon - weatherMod(state, 'pass'), 6)), tz };
 }
 
 export interface PassPreview {
@@ -269,7 +270,7 @@ export function passPreview(state: MatchState, passerId: string, to: Sq): PassPr
     const receiver = recv && recv.state === 'standing' ? recv.id : null;
     let pCatch: number | null = null;
     if (recv && receiver) {
-        const c = rollChance(recv.ag, weatherMod(state, 'ball') - markers(state, to, other(recv.team)).length);
+        const c = rollChance(recv.ag, weatherMod(state, 'ball') - markers(state, to, other(recv.team)).length - disturbance(state, recv));
         pCatch = has(recv, 'Catch') ? c + (1 - c) * c : c;
     }
     return {
@@ -284,7 +285,7 @@ export interface TtmPreview { dist: number; range: 'Quick' | 'Short'; target: nu
 export function ttmPreview(state: MatchState, throwerId: string, to: Sq): TtmPreview {
     const p = state.players[throwerId] as Player;
     const dist = passDistance(p.at!, to);
-    const mods = (dist <= 3 ? 0 : 1) + markers(state, p.at!, other(p.team)).length - weatherMod(state, 'pass');
+    const mods = (dist <= 3 ? 0 : 1) + markers(state, p.at!, other(p.team)).length + disturbance(state, p) - weatherMod(state, 'pass');
     let sup = 0, fum = 0;
     for (let d = 1; d <= 6; d++) {
         const fumble = d === 1 || d - mods <= 1;
@@ -297,6 +298,6 @@ export function ttmPreview(state: MatchState, throwerId: string, to: Sq): TtmPre
 /** Chance an opponent intercepts: AG + 3 (accurate) or + 2 (inaccurate), +1 per marker, +1 Stunty, natural 6 always. */
 export function interceptChance(state: MatchState, playerId: string, accurate: boolean): { target: number; p: number } {
     const i = state.players[playerId] as Player;
-    const target = Math.min(i.ag + (accurate ? 3 : 2) + markers(state, i.at!, other(i.team)).length + (has(i, 'Stunty') ? 1 : 0) - weatherMod(state, 'ball'), 6);
+    const target = Math.min(i.ag + (accurate ? 3 : 2) + markers(state, i.at!, other(i.team)).length + disturbance(state, i) + (has(i, 'Stunty') ? 1 : 0) - weatherMod(state, 'ball'), 6);
     return { target, p: (7 - target) / 6 };
 }

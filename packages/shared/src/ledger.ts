@@ -175,7 +175,7 @@ export function teamWarnings(t: Team): string[] {
     if (race.positions.some(pd => pd.lineman) && t.players.some(p => position(t.race, p.position)?.lineman) && !t.players.some(p => p.veteran))
         w.push('No Veteran yet: a Sevens team names one Lineman (MA −1, a re-roll once a game).');
     if (race.specialRules.includes('Team Captain') && t.players.length && !t.players.some(p => p.captain))
-        w.push('No Team Captain yet: name one player who isn’t a Big Guy (he plays with Pro, and must take the pitch when he can).');
+        w.push('No Team Captain yet: name one player who isn’t a Big Guy (he plays with Pro, free).');
     const added = t.players.filter(p => p.extra.length);
     if (added.length) w.push(`Skills added by hand on ${added.length} player${added.length === 1 ? '' : 's'} (not counted in team value).`);
     return w;
