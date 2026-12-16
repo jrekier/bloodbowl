@@ -10,6 +10,7 @@ import { Sky } from './Sky';
 import { spriteUrl, useSpritesReady } from './sprites';
 import { css, rosterPlayer, type RGB, type Roster } from './kits';
 import { changes, skillAbbr, skillCategory } from '@bb/shared';
+import { contextFromTouch } from './touch';
 
 export type Orientation = 'v' | 'h';
 
@@ -219,7 +220,8 @@ export function Pitch(p: Props) {
                 if (press.current) { const q = sqAt(e); if (!q || q.x !== press.current.q.x || q.y !== press.current.q.y) { clearTimeout(press.current.t); press.current = null; } }
                 if (e.pointerType === 'mouse') p.onHover?.(sqAt(e));
             }}
-            onContextMenu={e => { e.preventDefault(); const q = sqAt(e); if (q) p.onSquare(q, 'context'); }}
+            onPointerCancel={() => { if (press.current && !press.current.fired) clearTimeout(press.current.t); press.current = null; }}
+            onContextMenu={e => { e.preventDefault(); if (contextFromTouch(e)) return; const q = sqAt(e); if (q) p.onSquare(q, 'context'); }}
         >
             <Turf cell={cell} o={o} home={css(p.colours.home)} away={css(p.colours.away)} W={rulesOf(state).cols} H={rulesOf(state).rows} classic={rulesOf(state).id === 'bb11'} weather={p.weather ?? state.weather} />
             {(prayer(state, 'home', 'Treacherous Trapdoor') || prayer(state, 'away', 'Treacherous Trapdoor')) && <Trapdoors at={trapdoors(state)} cell={cell} o={o} />}
