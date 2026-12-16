@@ -154,6 +154,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const aiming = (acting && aimMode && throwTargets.size > 0) || (bombMine && throwTargets.size > 0);
     const handoffTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'handoff' ? [[a.to, a] as const] : []))), [legal]);
     const foulOn = useMemo(() => new Map(legal.flatMap(a => (a.t === 'foul' ? [[a.target, a] as const] : []))), [legal]);
+    const runTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'hitAndRun' ? [[sqKey(a.to), a] as const] : []))), [legal]);
     const pogoTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'pogo' ? [[sqKey(a.to), a] as const] : []))), [legal]);
     const pogoing = acting && pogoMode && pogoTo.size > 0;
     const missiles = useMemo(() => [...new Set(legal.flatMap(a => (a.t === 'throwMate' ? [a.missile] : [])))], [legal]);
@@ -364,6 +365,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             if (occI && (top as PassFrame).interceptors.includes(occI.id)) hs.act({ t: 'intercept', player: occI.id });
             return;
         }
+        if (acting && how === 'tap' && runTo.has(sqKey(q))) { hs.act(runTo.get(sqKey(q))!); clearPlan(); return; }
         if (pogoing && how === 'tap') {
             const a = pogoTo.get(sqKey(q));
             if (a) { hs.act(a); setPogoMode(false); clearPlan(); }
@@ -515,6 +517,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         for (const id of foulOn.keys()) { const at = s.players[id]!.at!; overlays.push({ at, kind: 'target' }); badges.push({ at, text: 'Foul', tone: 'red' }); }
         if (!missileId) for (const id of missiles) { const at = s.players[id]!.at!; overlays.push({ at, kind: 'push' }); badges.push({ at, text: 'Throw him', tone: 'gold' }); }
         if (missileId) { const at = s.players[missileId]?.at; if (at) overlays.push({ at, kind: 'sel' }); }
+        for (const a of runTo.values()) if (a.t === 'hitAndRun') { overlays.push({ at: a.to, kind: 'push' }); badges.push({ at: a.to, text: 'Run', tone: 'gold' }); }
         if (pogoing) for (const a of pogoTo.values()) if (a.t === 'pogo') { overlays.push({ at: a.to, kind: 'push' }); badges.push({ at: a.to, text: 'Pogo', tone: 'gold' }); }
     }
     if (top?.kind === 'pass' && (top as PassFrame).phase === 'intercept') {
@@ -707,6 +710,9 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             </div>
         </div>
     ) : null;
+    if (acting && selP && runTo.size > 0) {
+        extra = <>{extra}<div className="sub">Hit and Run: tap a gold square for a free step clear of them (no dodge, no movement used) — or end the action.</div></>;
+    }
     if (acting && selP && pogoTo.size > 0) {
         extra = (
             <>
@@ -951,6 +957,7 @@ function PanelContent(props: {
         })() : [];
         const failMeans = savage.length
             ? `${n(rf.playerId)} lashes out at ${savage.length === 1 ? n(savage[0]!.id) : 'a team-mate next to him (you pick who)'}: knocked down, a turnover only if he holds the ball. Then ${n(rf.playerId)} carries on with his action`
+            : rf.trait === 'Steady Footing' ? `${n(rf.playerId)} goes down after all`
             : rf.trait === 'Unchannelled Fury' ? `${n(rf.playerId)} does nothing this turn`
             : rf.trait ? `${n(rf.playerId)} does nothing this turn and loses his tackle zone`
             : rf.test === 'pickup' ? 'the ball bounces and your turn ends'

@@ -14,7 +14,7 @@ import {
     apothecariesLeft, bananaFor, handleTurnStart, hasMeasure, prayer, spendApothecary, spendMeasure, startHalf, trapdoors, turnStartActions,
 } from './inducements.js';
 import { roll, type Ctx } from './rng.js';
-import { MAX_PASS, MAX_TTM, blockDice, interceptChance, interceptors, passDistance, passTarget } from './planner.js';
+import { MAX_PASS, MAX_TTM, blockDice, interceptChance, interceptors, markedMod, passDistance, passTarget } from './planner.js';
 import { startDrive } from './kickoff.js';
 import {
     other, type Action, type ActivationFrame, type ApothecaryFrame, type BlockFace, type BlockFrame, type BounceFrame,
@@ -372,7 +372,7 @@ const Activation: Proc<ActivationFrame> = {
             ctx.events.push({ e: 'standUp', player: p.id });
             return 'go';
         }
-        if (p.state !== 'standing' || (f.as === 'block' && f.blockDone) || f.done) { popFrame(s, f); return 'go'; }
+        if (p.state !== 'standing' || (f.as === 'block' && f.blockDone && !hitAndRunSquares(s, f, p).length) || f.done) { popFrame(s, f); return 'go'; }
         if (f.as === 'secure' && s.ball.carrier === p.id) { popFrame(s, f); return 'go'; }   // secured: his activation ends
         return 'await';
     },
@@ -384,8 +384,8 @@ const Activation: Proc<ActivationFrame> = {
         const canStillMove = p.moveUsed < p.ma + maxRush(p);
         if (f.as !== 'block' && f.as !== 'bomb' && canStillMove) {
             for (const n of neighbours(s, p.at!)) if (!playerAt(s, n)) actions.push({ t: 'step', to: n });
-            // Pogo: once an activation, over the square between to an empty square two away (two squares of movement)
-            if (has(p, 'Pogo') && !f.pogoed && p.moveUsed + 2 <= p.ma + maxRush(p))
+            // Pogo: over the square between to an empty square two away (two squares of movement), as often as he likes
+            if (has(p, 'Pogo') && p.moveUsed + 2 <= p.ma + maxRush(p))
                 for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
                     if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
                     const q = { x: p.at!.x + dx, y: p.at!.y + dy };
@@ -425,6 +425,7 @@ const Activation: Proc<ActivationFrame> = {
                 }
             }
         }
+        for (const q of hitAndRunSquares(s, f, p)) actions.push({ t: 'hitAndRun', to: q });
         if (cancellable(s, f)) actions.push({ t: 'cancelActivation' });
         actions.push({ t: 'endActivation' });
         return { coach: p.team, actions };
@@ -460,6 +461,12 @@ const Activation: Proc<ActivationFrame> = {
         }
         if (a.t === 'step') {
             pushFrame(s, { kind: 'step', playerId: p.id, from: { ...p.at! }, to: a.to, phase: 'start', needDodge: false });
+            return;
+        }
+        if (a.t === 'hitAndRun') {
+            f.hitAndRun = true;
+            ctx.events.push({ e: 'skill', player: p.id, skill: 'Hit and Run', detail: 'a free step clear' });
+            pushFrame(s, { kind: 'step', playerId: p.id, from: { ...p.at! }, to: a.to, phase: 'start', needDodge: false, free: true });
             return;
         }
         if (a.t === 'pogo') {
@@ -589,9 +596,10 @@ function fall(s: MatchState, ctx: Ctx, f: StepFrame, p: Player, reason: string) 
     landDiver(s, ctx, f.from);
     if (reason === 'failed dodge') shadow(s, ctx, p, f.from);
     popFrame(s, f);
-    turnover(s, ctx, reason);
+    // the turnover comes now, unless Steady Footing may yet keep him up (then the knock-down calls it)
+    if (!has(p, 'Steady Footing')) turnover(s, ctx, reason);
     if (looseBallAt(s, f.to)) pushFrame(s, { kind: 'bounce', from: { ...f.to }, phase: 'start', catcherId: null, throwIn: false });
-    pushFrame(s, { kind: 'knockDown', playerId: p.id, byId: null, phase: 'start', ...(armBar ? { armBar } : {}) });
+    pushFrame(s, { kind: 'knockDown', playerId: p.id, byId: null, phase: 'start', fell: { reason, squares: f.pogo ? 2 : 1 }, ...(armBar ? { armBar } : {}) });
 }
 
 const Step: Proc<StepFrame> = {
@@ -600,6 +608,7 @@ const Step: Proc<StepFrame> = {
         const enemy = other(p.team);
         switch (f.phase) {
             case 'start': {
+                if (f.free) { f.phase = 'enter'; return 'go'; }      // Hit and Run: no rush, no dodge
                 if (f.pogo) {
                     // two squares of movement: a rush for each beyond his MA, then the jump (no dodge for leaving)
                     if (f.rushLeft === undefined) f.rushLeft = Math.max(0, p.moveUsed + 2 - p.ma);
@@ -644,7 +653,7 @@ const Step: Proc<StepFrame> = {
                 return 'go';
             case 'enter': {
                 placeAt(s, p, f.to);
-                p.moveUsed += f.pogo ? 2 : 1;
+                p.moveUsed += f.free ? 0 : f.pogo ? 2 : 1;
                 ctx.events.push({ e: 'move', player: p.id, from: f.from, to: f.to });
                 landDiver(s, ctx, f.from);
                 if (f.needDodge) shadow(s, ctx, p, f.from);
@@ -992,6 +1001,24 @@ function armourAndInjury(
 const KnockDown: Proc<KnockDownFrame> = {
     step(s, f, ctx) {
         const p = P(s, f.playerId);
+        // Steady Footing: knocked down or falling over in his own activation, a 6 keeps him on his feet (no turnover)
+        if (f.phase === 'start' && !f.steady && !f.foul && !f.blast && has(p, 'Steady Footing')
+            && s.stack.some(x => x.kind === 'activation' && x.playerId === p.id)) {
+            f.steady = true; f.phase = 'steadyRoll';
+            const r = newRoll('trait', p, 6, 0);
+            r.trait = 'Steady Footing';
+            pushFrame(s, r);
+            return 'go';
+        }
+        if (f.phase === 'steadyRoll') {
+            if (takeRet(s) === 'pass') {
+                popFrame(s, f);
+                if (f.fell) p.moveUsed += f.fell.squares;
+                ctx.events.push({ e: 'skill', player: p.id, skill: 'Steady Footing', detail: 'he keeps his feet' });
+                return 'go';
+            }
+            f.phase = 'start';
+        }
         const by = f.byId ? P(s, f.byId) : null;
         const square = { ...p.at! };
         const hadBall = s.ball.carrier === p.id;
@@ -1008,7 +1035,7 @@ const KnockDown: Proc<KnockDownFrame> = {
         const claws = !f.foul && by && by.team === s.active && has(by, 'Claws') ? by.id : undefined;
         const { doubles, armourDoubles, broken, result, total } = armourAndInjury(s, ctx, p, { bonus, base: f.armourMod ?? 0, reroll, claws });
         popFrame(s, f);
-        if (p.team === s.active && !f.quiet && !f.foul && !f.blast) turnover(s, ctx, 'player knocked down');
+        if (p.team === s.active && !f.quiet && !f.foul && !f.blast) turnover(s, ctx, f.fell?.reason ?? 'player knocked down');
         if (hadBall) pushFrame(s, { kind: 'bounce', from: square, phase: 'start', catcherId: null, throwIn: false });
         // Sneaky Git: doubles on an armour roll that doesn't break armour don't catch the referee's eye.
         const sneaky = !!by && f.foul && doubles && armourDoubles && !broken && has(by, 'Sneaky Git');
@@ -1165,7 +1192,7 @@ function arrive(s: MatchState, ctx: Ctx, f: BounceFrame, to: Sq, catchMod = 0): 
         f.catcherId = occ.id;
         f.from = { ...to };
         // Set Piece: the receiver ignores his Agility, a 2+ catch
-        pushFrame(s, newRoll('catch', occ, f.setPiece && occ.team === s.active ? 2 : occ.ag, catchMod + weatherMod(s, 'ball') - markers(s, to, other(occ.team)).length - disturbance(s, occ)));
+        pushFrame(s, newRoll('catch', occ, f.setPiece && occ.team === s.active ? 2 : occ.ag, catchMod + weatherMod(s, 'ball') - markedMod(s, occ, to) - disturbance(s, occ)));
         f.setPiece = false;
         return 'go';
     }
@@ -1183,7 +1210,7 @@ function divingCatch(s: MatchState, ctx: Ctx, f: BounceFrame, at: Sq): boolean {
     ctx.events.push({ e: 'skill', player: dc.id, skill: 'Diving Catch' });
     s.ball = { at: { ...dc.at! }, carrier: null };
     f.phase = 'catch'; f.catcherId = dc.id; f.from = { ...dc.at! }; f.throwIn = false;
-    pushFrame(s, newRoll('catch', dc, dc.ag, weatherMod(s, 'ball') - markers(s, dc.at!, other(dc.team)).length - disturbance(s, dc)));
+    pushFrame(s, newRoll('catch', dc, dc.ag, weatherMod(s, 'ball') - markedMod(s, dc, dc.at!) - disturbance(s, dc)));
     return true;
 }
 function throwIn(s: MatchState, ctx: Ctx, f: BounceFrame, exit: Sq): StepResult {
@@ -1457,6 +1484,7 @@ const Block: Proc<BlockFrame> = {
         if (a.t === 'rerollDie') {
             // Brawler / Hatred: that one die again; no other re-roll for this pool after it
             const was = f.dice[a.i]!;
+            if (a.skill === 'Brawler') att.usedThisTurn.push('Brawler');      // once an activation
             f.dice[a.i] = FACES[roll(s, ctx) - 1]!;
             f.rerolled = true;
             ctx.events.push({ e: 'skill', player: att.id, skill: a.skill, detail: `${FACE_NAME[was]} re-rolled: ${FACE_NAME[f.dice[a.i]!]}` });
@@ -1478,6 +1506,17 @@ const Block: Proc<BlockFrame> = {
 };
 
 /**
+ * Hit and Run: after his Block or Stab (a Blitz's too), still on his feet, one free square that leaves him away from
+ * every opponent (neither marking nor marked), once.
+ */
+function hitAndRunSquares(s: MatchState, f: ActivationFrame, p: Player): Sq[] {
+    if (!has(p, 'Hit and Run') || f.hitAndRun || !f.blockDone || f.done || (f.as !== 'block' && f.as !== 'blitz') || p.state !== 'standing' || !p.at) return [];
+    if (s.stack[s.stack.length - 1] !== f) return [];
+    return neighbours(s, p.at).filter(q => !playerAt(s, q)
+        && !Object.values(s.players).some(e => e.team !== p.team && e.at && adjacent(e.at, q)));
+}
+
+/**
  * The one-die re-rolls the blocker may still use on this pool: Brawler on a Both Down (a Block, not a Blitz), Hatred
  * (X) on a Player Down against a player with that keyword.
  */
@@ -1485,7 +1524,7 @@ const FACE_NAME: Record<BlockFace, string> = { ATT_DOWN: 'Player Down', BOTH_DOW
 function dieRerolls(s: MatchState, f: BlockFrame): Action[] {
     if (f.rerolled) return [];
     const att = P(s, f.attId), def = P(s, f.defId);
-    const brawler = has(att, 'Brawler') && !f.blitz;
+    const brawler = has(att, 'Brawler') && !f.blitz && !att.usedThisTurn.includes('Brawler');
     const hatred = att.skills.some(k => k === 'Hatred (Troll)') && isTroll(def);
     const out: Action[] = [];
     f.dice.forEach((face, i) => {

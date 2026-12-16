@@ -21,6 +21,6 @@
         {"name": "Ironfist", "pos": "Orc Lineman", "ma": 5, "st": 3, "ag": 3, "pa": 4, "av": 10, "skills": [], "sprite": {"sheet": "assets/sprites/orc.gif", "base": {"x": 0, "y": 0, "w": 26, "h": 26}, "armour": {"x": 32, "y": 0, "w": 26, "h": 26}}},
         {"name": "Jagg", "pos": "Orc Lineman", "ma": 5, "st": 3, "ag": 3, "pa": 4, "av": 10, "skills": [], "sprite": {"sheet": "assets/sprites/orc.gif", "base": {"x": 0, "y": 27, "w": 26, "h": 27}, "armour": {"x": 32, "y": 27, "w": 25, "h": 27}}},
         {"name": "Krumpa", "pos": "Orc Lineman", "ma": 5, "st": 3, "ag": 3, "pa": 4, "av": 10, "skills": [], "sprite": {"sheet": "assets/sprites/orc.gif", "base": {"x": 0, "y": 55, "w": 26, "h": 26}, "armour": {"x": 32, "y": 55, "w": 26, "h": 26}}},
-        {"name": "Snikt", "pos": "Goblin Lineman", "ma": 6, "st": 2, "ag": 3, "pa": 3, "av": 8, "skills": ["Dodge", "Right Stuff", "Stunty"], "sprite": {"sheet": "assets/sprites/goblin.gif", "base": {"x": 0, "y": 0, "w": 19, "h": 24}, "armour": {"x": 39, "y": 0, "w": 19, "h": 22}}}
+        {"name": "Snikt", "pos": "Goblin Lineman", "ma": 6, "st": 2, "ag": 3, "pa": 4, "av": 8, "skills": ["Dodge", "Right Stuff", "Stunty"], "sprite": {"sheet": "assets/sprites/goblin.gif", "base": {"x": 0, "y": 0, "w": 19, "h": 24}, "armour": {"x": 39, "y": 0, "w": 19, "h": 22}}}
     ]
 }

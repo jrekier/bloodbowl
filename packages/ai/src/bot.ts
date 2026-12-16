@@ -788,6 +788,8 @@ export class Bot {
             const p = s.players[f.playerId];
             const carrier = !!p && s.ball.carrier === p.id;
             if (f.test === 'standUp') return { t: 'reroll', use: false };
+            // Steady Footing: a 6 again keeps him up and the turn going — worth it when the turn matters
+            if (f.trait === 'Steady Footing') return { t: 'reroll', use: carrier || this.rerollMatters(s) };
             if (f.test === 'trait') return { t: 'reroll', use: carrier || s.rerolls[me] >= 2 };
             // a failure here ends the turn: worth a re-roll if it matters
             const ballRoll = f.test === 'pickup' || f.test === 'catch';
@@ -1829,6 +1831,13 @@ export class Bot {
 
     // ── carrying on with an activation ─────────────────────────────────────
 
+    /** Hit and Run: the free square clear of them, as far from the nearest one as it gets. */
+    private hitAndRun(s: MatchState, opts: Act<'hitAndRun'>[]): Action | null {
+        if (!opts.length) return null;
+        const far = (q: Sq) => Math.min(99, ...this.theirs(s).filter(e => e.state === 'standing').map(e => dist(e.at!, q)));
+        return opts.reduce((b, a) => (far(a.to) > far(b.to) ? a : b));
+    }
+
     private continueActivation(s: MatchState, f: ActivationFrame, acts: Action[], by: <T extends Action['t']>(t: T) => Act<T>[]): Action {
         const p = s.players[f.playerId]!;
         let goal = this.plans.get(p.id);
@@ -1852,10 +1861,11 @@ export class Bot {
             case 'move':
                 return stepTo(goal.to) ?? by('endActivation')[0] ?? this.fallback(acts, by);
             case 'block': {
-                if (f.blockDone) return by('endActivation')[0] ?? this.fallback(acts, by);
+                if (f.blockDone) return this.hitAndRun(s, by('hitAndRun')) ?? by('endActivation')[0] ?? this.fallback(acts, by);
                 return this.strike(s, p, goal.target, acts) ?? by('endActivation')[0] ?? this.fallback(acts, by);
             }
             case 'blitz': {
+                if (f.blockDone && by('hitAndRun').length) return this.hitAndRun(s, by('hitAndRun'))!;
                 if (f.blockDone) {
                     // moves left after the hit: use them (a loose ball, their carrier, our cage, a useful square)
                     const next = p.state === 'standing' ? this.afterBlitz(s, p) : null;

@@ -145,8 +145,9 @@ describe('Pogo', () => {
         expect(evs(r, 'roll')).toEqual([expect.objectContaining({ test: 'jump', target: 3, mod: 0, ok: true })]);
         expect(r.state.players.h4!.at).toEqual({ x: 6, y: 10 });
         expect(r.state.players.h4!.moveUsed).toBe(2);
-        expect(legalActions(r.state, 'home').some(a => a.t === 'pogo')).toBe(false);        // once an action
-        expect(legalActions(r.state, 'home').some(a => a.t === 'step')).toBe(true);         // and he moves on
+        // he may jump again (Designer's Commentary, Nov 2026: multiple Jumps, yes) and moves on
+        expect(legalActions(r.state, 'home').some(a => a.t === 'pogo')).toBe(true);
+        expect(legalActions(r.state, 'home').some(a => a.t === 'step')).toBe(true);
     });
 
     it('over an occupied square, onto an empty one only', () => {

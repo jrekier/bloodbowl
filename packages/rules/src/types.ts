@@ -104,6 +104,8 @@ export interface ActivationFrame {
     dm?: Measure;
     /** Pogo: used this activation. */
     pogoed?: boolean;
+    /** Hit and Run: his free square after the block has been taken. */
+    hitAndRun?: boolean;
 }
 export interface StepFrame {
     kind: 'step'; playerId: string; from: Sq; to: Sq;
@@ -113,6 +115,8 @@ export interface StepFrame {
     pogo?: boolean;
     /** Pogo: rushes still to roll for it. */
     rushLeft?: number;
+    /** Hit and Run: a free square (no Move Allowance, no rush, no dodge). */
+    free?: boolean;
 }
 export type RollTest = 'rush' | 'dodge' | 'pickup' | 'catch' | 'standUp' | 'landing' | 'trait' | 'pro' | 'jump';
 export interface RollFrame {
@@ -128,7 +132,7 @@ export interface RollFrame {
     divers?: string[];                   // dodge: opponents who may Diving Tackle
     dived?: boolean;
     breakTackle?: boolean;               // Break Tackle bonus already folded in
-    trait?: 'Bone Head' | 'Really Stupid' | 'Animal Savagery' | 'Unchannelled Fury' | 'Loner';
+    trait?: 'Bone Head' | 'Really Stupid' | 'Animal Savagery' | 'Unchannelled Fury' | 'Loner' | 'Steady Footing';
     secure?: boolean;                    // pickup: the Secure the Ball roll (2+, no Sure Hands)
 }
 export type BlockFace = 'ATT_DOWN' | 'BOTH_DOWN' | 'PUSH' | 'STUMBLE' | 'POW';
@@ -161,7 +165,7 @@ export interface FollowUpFrame {
     taunt?: string;
 }
 export interface KnockDownFrame {
-    kind: 'knockDown'; playerId: string; byId: string | null; phase: 'start' | 'bounce';
+    kind: 'knockDown'; playerId: string; byId: string | null; phase: 'start' | 'bounce' | 'steadyRoll';
     quiet?: boolean;                     // never a turnover (e.g. a thrown team-mate without the ball)
     armourMod?: number;                  // fouls: assists and Dirty Player
     foul?: boolean;
@@ -171,6 +175,10 @@ export interface KnockDownFrame {
     armBar?: string;
     /** Hit by an exploding bomb while already down: an armour roll only (no fall, no turnover). */
     blast?: boolean;
+    /** He fell over (failed rush, dodge or jump): the turnover's reason, and the squares the step would have used. */
+    fell?: { reason: string; squares: number };
+    /** Steady Footing has been rolled for this knock-down. */
+    steady?: boolean;
 }
 export interface BounceFrame {
     kind: 'bounce'; from: Sq; phase: 'start' | 'catch' | 'land'; catcherId: string | null;
@@ -402,6 +410,8 @@ export type Action =
     | { t: 'rerollDie'; skill: 'Brawler' | 'Hatred'; i: number }
     /** Pogo: jump to a square two away, over whatever is between. */
     | { t: 'pogo'; to: Sq }
+    /** Hit and Run: the free square after a Block or Stab, ending away from every opponent. */
+    | { t: 'hitAndRun'; to: Sq }
     /** Taunt: the pushed player's coach makes the blocker follow up (yes), or leaves it to him (no). */
     | { t: 'taunt'; yes: boolean }
     | { t: 'vomit'; target: string }

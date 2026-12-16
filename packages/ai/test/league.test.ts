@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { RULES_VERSION } from '@bb/rules';
 import { rosterByKey, toTeamDef } from '../../shared/src/rosters.js';
+import { RACES } from '../../shared/src/races.js';
 import { botBrain, playGame } from './harness.js';
 
 describe('league teams, bot v bot', () => {
@@ -10,6 +11,17 @@ describe('league teams, bot v bot', () => {
         const k = toTeamDef(rosterByKey('kaboom-kompany')!), j = toTeamDef(rosterByKey('jackson-seven')!), e = toTeamDef(rosterByKey('emirettes')!);
         for (const [i, [h, a]] of ([[k, j], [j, k], [k, e], [e, j]] as const).entries()) {
             const r = playGame(`league-${i}`, h, a, { home: botBrain('home', i), away: botBrain('away', i + 9) }, 30000, 'bb7', RULES_VERSION);
+            expect(r.finished, `${h.name} v ${a.name}`).toBe(true);
+        }
+    }, 120_000);
+
+    it('a Bretonnian team (Steady Footing, Hit and Run, Nerves of Steel) plays whole games', () => {
+        const pos = (n: string) => RACES.bretonnian!.positions.find(p => p.pos === n)!;
+        const pick = ['Grail Knight', 'Grail Knight', 'Bretonnian Knight Catcher', 'Bretonnian Knight Thrower', 'Bretonnian Squire', 'Bretonnian Squire', 'Bretonnian Squire'];
+        const brets = { name: 'Brionne Barons', rerolls: 1, players: pick.map((n, i) => { const p = pos(n); return { name: `B${i + 1}`, position: p.pos, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...p.skills] }; }) };
+        const k = toTeamDef(rosterByKey('khorne-ychons')!);
+        for (const [i, [h, a]] of ([[brets, k], [k, brets]] as const).entries()) {
+            const r = playGame(`brets-${i}`, h, a, { home: botBrain('home', i), away: botBrain('away', i + 3) }, 30000, 'bb7', RULES_VERSION);
             expect(r.finished, `${h.name} v ${a.name}`).toBe(true);
         }
     }, 120_000);

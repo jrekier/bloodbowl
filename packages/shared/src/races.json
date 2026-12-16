@@ -310,7 +310,7 @@
      "ma": 6,
      "st": 2,
      "ag": 3,
-     "pa": 3,
+     "pa": 4,
      "av": 8,
      "skills": [
       "Dodge",
@@ -3350,9 +3350,421 @@
      ]
     }
    ]
+  },
+  "bretonnian": {
+   "specialRules": [],
+   "colour": [
+    40,
+    70,
+    160
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Bretonnian Squire",
+     "lineman": true,
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Wrestle"
+     ],
+     "cost": 50000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 413,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 41,
+        "y": 413,
+        "w": 19,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 440,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 41,
+        "y": 440,
+        "w": 19,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 467,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 41,
+        "y": 467,
+        "w": 19,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 494,
+        "w": 19,
+        "h": 28
+       },
+       "armour": {
+        "x": 41,
+        "y": 494,
+        "w": 19,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 523,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 41,
+        "y": 523,
+        "w": 19,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 550,
+        "w": 19,
+        "h": 28
+       },
+       "armour": {
+        "x": 41,
+        "y": 550,
+        "w": 19,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 579,
+        "w": 19,
+        "h": 28
+       },
+       "armour": {
+        "x": 41,
+        "y": 579,
+        "w": 19,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 608,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 41,
+        "y": 608,
+        "w": 19,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Bretonnian Knight Thrower",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 3,
+     "av": 9,
+     "skills": [
+      "Dauntless",
+      "Nerves of Steel",
+      "Pass"
+     ],
+     "cost": 80000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 20,
+        "h": 26
+       },
+       "armour": {
+        "x": 41,
+        "y": 0,
+        "w": 20,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 27,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 41,
+        "y": 27,
+        "w": 20,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 55,
+        "w": 20,
+        "h": 25
+       },
+       "armour": {
+        "x": 41,
+        "y": 55,
+        "w": 20,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 81,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 41,
+        "y": 81,
+        "w": 23,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 108,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 41,
+        "y": 108,
+        "w": 23,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Bretonnian Knight Catcher",
+     "ma": 7,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Catch",
+      "Dauntless",
+      "Hit and Run",
+      "Nerves of Steel"
+     ],
+     "cost": 90000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 329,
+        "w": 27,
+        "h": 27
+       },
+       "armour": {
+        "x": 41,
+        "y": 329,
+        "w": 27,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 357,
+        "w": 27,
+        "h": 27
+       },
+       "armour": {
+        "x": 41,
+        "y": 357,
+        "w": 27,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 385,
+        "w": 27,
+        "h": 27
+       },
+       "armour": {
+        "x": 41,
+        "y": 385,
+        "w": 27,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 135,
+        "w": 25,
+        "h": 26
+       },
+       "armour": {
+        "x": 41,
+        "y": 135,
+        "w": 25,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 162,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 41,
+        "y": 162,
+        "w": 23,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Grail Knight",
+     "ma": 7,
+     "st": 4,
+     "ag": 3,
+     "pa": 4,
+     "av": 10,
+     "skills": [
+      "Block",
+      "Dauntless",
+      "Steady Footing"
+     ],
+     "cost": 100000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 189,
+        "w": 24,
+        "h": 34
+       },
+       "armour": {
+        "x": 41,
+        "y": 189,
+        "w": 24,
+        "h": 34
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 224,
+        "w": 23,
+        "h": 34
+       },
+       "armour": {
+        "x": 41,
+        "y": 224,
+        "w": 23,
+        "h": 34
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 259,
+        "w": 23,
+        "h": 34
+       },
+       "armour": {
+        "x": 41,
+        "y": 259,
+        "w": 23,
+        "h": 34
+       }
+      },
+      {
+       "sheet": "/assets/sprites/bretonnian.png",
+       "base": {
+        "x": 0,
+        "y": 294,
+        "w": 23,
+        "h": 34
+       },
+       "armour": {
+        "x": 41,
+        "y": 294,
+        "w": 23,
+        "h": 34
+       }
+      }
+     ]
+    }
+   ]
   }
  },
  "skills": [
+  "Hit and Run",
+  "Steady Footing",
   "Brawler",
   "Breathe Fire",
   "Disturbing Presence",
@@ -3511,6 +3923,28 @@
   }
  ],
  "names": {
+  "bretonnian": [
+   "Bertrand",
+   "Gilles",
+   "Aymeric",
+   "Thibaut",
+   "Roland",
+   "Gauvain",
+   "Perceval",
+   "Enguerrand",
+   "Baudouin",
+   "Clovis",
+   "Tancrède",
+   "Josselin",
+   "Lancelin",
+   "Guérin",
+   "Amaury",
+   "Raoul",
+   "Hugues",
+   "Odon",
+   "Fulbert",
+   "Anselme"
+  ],
   "chaosdwarf": [
    "Zhargul",
    "Drazhkar",

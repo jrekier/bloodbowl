@@ -242,7 +242,8 @@ export function passTarget(state: MatchState, passerId: string, to: Sq) {
     const p = state.players[passerId] as Player;
     const dist = passDistance(p.at!, to);
     const range = passRange(dist);
-    const tz = markers(state, p.at!, other(p.team)).length;
+    // Nerves of Steel: no modifier for being marked (passes; a bomb is a Throw Bomb, not a pass)
+    const tz = has(p, 'Nerves of Steel') && !isBombThrow(state, p) ? 0 : markers(state, p.at!, other(p.team)).length;
     // Cannoneer: +1 on a Long Pass or a Long Bomb
     const cannon = has(p, 'Cannoneer') && (range.label === 'Long' || range.label === 'Long Bomb') ? 1 : 0;
     const dp = disturbance(state, p);
@@ -270,7 +271,7 @@ export function passPreview(state: MatchState, passerId: string, to: Sq): PassPr
     const receiver = recv && recv.state === 'standing' ? recv.id : null;
     let pCatch: number | null = null;
     if (recv && receiver) {
-        const c = rollChance(recv.ag, weatherMod(state, 'ball') - markers(state, to, other(recv.team)).length - disturbance(state, recv));
+        const c = rollChance(recv.ag, weatherMod(state, 'ball') - markedMod(state, recv, to) - disturbance(state, recv));
         pCatch = has(recv, 'Catch') ? c + (1 - c) * c : c;
     }
     return {
@@ -300,4 +301,13 @@ export function interceptChance(state: MatchState, playerId: string, accurate: b
     const i = state.players[playerId] as Player;
     const target = Math.min(i.ag + (accurate ? 3 : 2) + markers(state, i.at!, other(i.team)).length + disturbance(state, i) + (has(i, 'Stunty') ? 1 : 0) - weatherMod(state, 'ball'), 6);
     return { target, p: (7 - target) / 6 };
+}
+
+/** Catching the ball: −1 per player marking him, unless he has Nerves of Steel. */
+export function markedMod(state: MatchState, p: Player, at: Sq): number {
+    return has(p, 'Nerves of Steel') ? 0 : markers(state, at, other(p.team)).length;
+}
+/** Is this player throwing a bomb right now (declared Throw Bomb, or throwing one on)? */
+function isBombThrow(state: MatchState, p: Player): boolean {
+    return state.stack.some(f => (f.kind === 'activation' && f.playerId === p.id && f.as === 'bomb') || (f.kind === 'pass' && f.passerId === p.id && !!f.bomb));
 }

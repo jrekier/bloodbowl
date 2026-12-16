@@ -22,6 +22,7 @@ export const RACE_KEYS = Object.keys(RACES);
 export const RACE_NAMES: Record<string, string> = {
     humans: 'Humans', orcs: 'Orcs', skaven: 'Skaven', dwarfs: 'Dwarfs', imperialnobility: 'Imperial Nobility',
     chaosdwarf: 'Chaos Dwarfs', snotling: 'Snotlings', necromantic: 'Necromantic Horror', khorne: 'Khorne',
+    bretonnian: 'Bretonnians',
 };
 export const SKILLS: string[] = data.skills;
 export const COLOURS = data.colours as { name: string; rgb: RGB }[];
@@ -46,6 +47,7 @@ export const SKILLS_IN_PLAY = new Set([
     'Foul Appearance', 'Arm Bar', 'Jump Up', 'Eye Gouge', 'Multiple Block', 'Diving Catch', 'Shadowing',
     'Bombardier',
     'Taunt', 'Hatred (Troll)', 'Brawler', 'Breathe Fire', 'Disturbing Presence', 'Pogo',
+    'Nerves of Steel', 'Steady Footing', 'Hit and Run',
     // Unsteady: may not Secure the Ball. Insignificant is a drafting limit, nothing to do in a match.
     'Unsteady', 'Insignificant',
 ]);

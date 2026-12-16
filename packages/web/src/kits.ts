@@ -15,6 +15,7 @@ export const LOGOS: Record<string, string> = {
     // races met only in league teams so far (no roster in races.json)
     chaosdwarf: '/assets/logos/ChaosDwarf_BB2025.svg', snotling: '/assets/logos/Snotling_BB2025.svg',
     necromantic: '/assets/logos/Necromantic_BB2025.svg', khorne: '/assets/logos/Khorne_BB2025.svg',
+    bretonnian: '/assets/logos/Bretonnian_BB2025.svg',
 };
 
 
