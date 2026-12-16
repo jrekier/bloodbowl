@@ -748,19 +748,23 @@ const Roll: Proc<RollFrame> = {
         const d = roll(s, ctx);
         let ok = success(d, f.target, f.mod);
         f.rolls.push(d);
-        if (!ok && f.test === 'dodge' && d !== 1 && has(p, 'Break Tackle') && !p.usedThisTurn.includes('Break Tackle')
-            && d + f.mod + (p.st >= 5 ? 2 : 1) >= f.target) {
-            p.usedThisTurn.push('Break Tackle');
-            ok = true;
-            ctx.events.push({ e: 'skill', player: p.id, skill: 'Break Tackle' });
+        // Break Tackle is only spent when it turns the dodge into a success; otherwise it's kept for a later dodge
+        // this turn. Either way the roll's log line shows it was weighed.
+        let bonus: { skill: string; amount: number; used: boolean } | undefined;
+        if (!ok && f.test === 'dodge' && d !== 1 && has(p, 'Break Tackle') && !p.usedThisTurn.includes('Break Tackle')) {
+            const amount = p.st >= 5 ? 2 : 1;
+            bonus = { skill: 'Break Tackle', amount, used: d + f.mod + amount >= f.target };
+            if (bonus.used) { p.usedThisTurn.push('Break Tackle'); ok = true; }
         }
         ctx.events.push({
             e: 'roll', test: f.test, player: p.id, die: d, target: f.target, mod: f.mod, ok,
             ...(f.rerollSource ? { reroll: f.rerollSource } : {}),
             ...(f.trait ? { trait: f.trait } : {}),
             ...(f.secure ? { secure: true as const } : {}),
+            ...(bonus ? { bonus } : {}),
         });
-        if (ok && f.test === 'dodge' && !f.dived && d !== 6 && f.divers?.length && !success(d, f.target, f.mod - 2)) {
+        if (ok && f.test === 'dodge' && !f.dived && d !== 6 && f.divers?.length
+            && !success(d, f.target, f.mod - 2 + (bonus?.used ? bonus.amount : 0))) {
             (f as { phase: string }).phase = 'diving';
             return 'await';
         }

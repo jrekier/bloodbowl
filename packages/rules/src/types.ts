@@ -434,7 +434,9 @@ export type GameEvent =
     | { e: 'cancelActivation'; player: string; as: ActivationKind }
     | { e: 'standUp'; player: string }
     | { e: 'move'; player: string; from: Sq; to: Sq }
-    | { e: 'roll'; test: RollTest; player: string; die: number; target: number; mod: number; ok: boolean; reroll?: 'team' | string; trait?: string; secure?: true }
+    | { e: 'roll'; test: RollTest; player: string; die: number; target: number; mod: number; ok: boolean; reroll?: 'team' | string; trait?: string; secure?: true;
+        /** A skill bonus weighed on a failed roll (Break Tackle): `used` if it turned the roll into a success, else kept for later. */
+        bonus?: { skill: string; amount: number; used: boolean } }
     | { e: 'blockDice'; att: string; def: string; dice: BlockFace[]; chooser: Coach }
     | { e: 'blockChoice'; face: BlockFace }
     | { e: 'push'; player: string; from: Sq; to: Sq | null }

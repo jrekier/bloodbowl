@@ -220,6 +220,29 @@ describe('skills', () => {
         expect(r.state.active).toBe('away');
     });
 
+    it('Break Tackle: +1 at ST 4 or less turns a failed dodge into a success, once per turn', () => {
+        const s = quick(m => { give(m, 'home', 0, 'Break Tackle'); m.home.rerolls = 0; });
+        const r = act(act(s, 'home', { t: 'activate', player: 'h1', as: 'move' }).state, 'home', { t: 'step', to: { x: 3, y: 11 } }, [2]);
+        expect(r.events.find(e => e.e === 'roll')).toMatchObject({ test: 'dodge', die: 2, ok: true, bonus: { skill: 'Break Tackle', amount: 1, used: true } });
+        expect(r.state.players.h1!).toMatchObject({ at: { x: 3, y: 11 }, state: 'standing' });
+        expect(r.state.players.h1!.usedThisTurn).toContain('Break Tackle');
+    });
+
+    it('Break Tackle: +2 at ST 5+; when even that falls short it is logged and kept', () => {
+        const s = quick(m => { give(m, 'home', 0, 'Break Tackle'); m.home.players[0]!.st = 7; m.home.players[0]!.ag = 6; m.home.rerolls = 0; });
+        const r = act(act(s, 'home', { t: 'activate', player: 'h1', as: 'move' }).state, 'home', { t: 'step', to: { x: 3, y: 11 } }, [2]);
+        const ev = r.events.find(e => e.e === 'roll');
+        expect(ev).toMatchObject({ test: 'dodge', die: 2, ok: false, bonus: { skill: 'Break Tackle', amount: 2, used: false } });
+        expect(r.state.players.h1!.usedThisTurn).not.toContain('Break Tackle');
+    });
+
+    it('Break Tackle and Diving Tackle: the diver is only offered when −2 would still beat the bonus', () => {
+        const s = quick(m => { give(m, 'away', 0, 'Diving Tackle'); give(m, 'home', 0, 'Break Tackle'); m.home.players[0]!.st = 5; m.home.rerolls = 0; });
+        const r = act(act(s, 'home', { t: 'activate', player: 'h1', as: 'move' }).state, 'home', { t: 'step', to: { x: 3, y: 11 } }, [2]);
+        // 2 + 2 = 4 makes 3+; at −2 it's 2, short: the dive is worth offering
+        expect(awaiting(r.state)).toEqual({ coach: 'away', prompt: 'roll' });
+    });
+
     it('Sprint allows a third rush', () => {
         const s = quick(m => give(m, 'home', 6, 'Sprint'));
         let st = act(s, 'home', { t: 'activate', player: 'h7', as: 'move' }).state;

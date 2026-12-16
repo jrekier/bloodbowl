@@ -61,7 +61,7 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
         case 'standUp': return { text: `${n(ev.player)} stands up.` };
         case 'move': return null;
         case 'roll': return {
-            text: `${ev.trait ?? (ev.secure ? 'Secure the ball' : TEST[ev.test])} ${needed(ev.target, ev.mod)}: rolled ${ev.die}${ev.reroll ? ` (${ev.reroll === 'team' ? 'team reroll' : ev.reroll})` : ''} — ${ev.ok ? 'made it' : 'failed'}.`,
+            text: `${ev.trait ?? (ev.secure ? 'Secure the ball' : TEST[ev.test])} ${needed(ev.target, ev.mod)}: rolled ${ev.die}${ev.reroll ? ` (${ev.reroll === 'team' ? 'team reroll' : ev.reroll})` : ''}${bonusText(ev.bonus, ev.die + ev.mod)} — ${ev.ok ? 'made it' : 'failed'}.`,
             kind: ev.ok ? undefined : 'bad',
         };
         case 'blockDice': {
@@ -159,3 +159,9 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
 export const sqName = (q: Sq) => `${String.fromCharCode(65 + q.x)}${q.y + 1}`;
 export const pct = (p: number) => `${Math.round(p * 100)}%`;
 export const neededLabel = needed;
+
+/** "+2 Break Tackle", or why it wasn't spent: the coach should see the bonus was counted either way. */
+function bonusText(b: { skill: string; amount: number; used: boolean } | undefined, base: number): string {
+    if (!b) return '';
+    return b.used ? `, +${b.amount} ${b.skill}` : ` (${b.skill} +${b.amount} makes ${base + b.amount}, not enough, so kept for later)`;
+}

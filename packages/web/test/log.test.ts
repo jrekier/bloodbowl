@@ -32,6 +32,8 @@ describe('every d6 in the log is drawn as a die', () => {
         [{ e: 'vomit', player: 'h1', target: 'a1', die: 2, ok: true }, [2]],
         [{ e: 'explosion', at: { x: 1, y: 1 }, hit: ['a1'], missed: ['h1'], dice: [5, 2] }, [5, 2]],
         [{ e: 'explosion', at: { x: 1, y: 1 }, hit: ['a1', 'h1'], missed: [], dice: [4] }, [4]],
+        [{ e: 'roll', test: 'dodge', player: 'h1', die: 2, target: 5, mod: 0, ok: false, bonus: { skill: 'Break Tackle', amount: 2, used: false } }, [2]],
+        [{ e: 'roll', test: 'dodge', player: 'h1', die: 3, target: 5, mod: 0, ok: true, bonus: { skill: 'Break Tackle', amount: 2, used: true } }, [3]],
         // skills and inducements put the d6 in their detail
         [{ e: 'skill', player: 'h1', skill: 'Pro', detail: 'rolled 4 — reroll' }, [4]],
     ];
