@@ -662,8 +662,25 @@ export class Bot {
             const carrier = s.ball.carrier;
             return by('lashOut').find(a => a.target !== carrier) ?? by('lashOut')[0]!;
         }
+        // Taunt: drag their blocker forward, unless that puts him next to our carrier
+        if (by('taunt').length && top.kind === 'followUp') {
+            const c = s.ball.carrier ? s.players[s.ball.carrier] : undefined;
+            const nearOurBall = !!c?.at && c.team === me && adjacent(c.at, top.to);
+            return { t: 'taunt', yes: !nearOurBall };
+        }
+        // Brawler / Hatred: re-roll the one die we'd otherwise have to take, when it's bad for us
+        if (by('rerollDie').length && top.kind === 'block' && s.players[top.attId]?.team === me) {
+            const att = s.players[top.attId]!, def = s.players[top.defId]!;
+            const vals = top.dice.map(d => faceValue(d, att, def, s.ball.carrier));
+            const got = top.chooser === att.team ? Math.max(...vals) : Math.min(...vals);
+            const pick = by('rerollDie').find(a => vals[a.i] === got && got < 0);
+            if (pick) { this.note(`${pick.skill}: re-roll the ${top.dice[pick.i]} (${got.toFixed(1)})`); return pick; }
+        }
         if (by('chooseDie').length && top.kind === 'block') return this.chooseDie(s, top, by('chooseDie'));
-        if (by('reroll').length) return this.reroll(s, top);
+        if (by('reroll').length) {
+            const r = this.reroll(s, top);
+            return acts.some(a => a.t === 'reroll' && a.use === (r as { use?: boolean }).use) ? r : { t: 'reroll', use: false };
+        }
         if (by('pushTo').length && top.kind === 'push') return this.push(s, top, by('pushTo'));
         if (by('followUp').length) return this.followUp(s, by('followUp'));
         if (top.kind === 'activation' && top.phase === 'act' && s.players[top.playerId]?.team === me) return this.continueActivation(s, top, acts, by);

@@ -28,25 +28,12 @@ describe('Team Captain', () => {
         expect(s.players.h1!.skills).not.toContain('Pro');
     });
 
-    it('must take the pitch: a set-up without him is not legal', () => {
+    it('since the 9 Dec 2026 update he need not take the pitch: the team may leave him out', () => {
         let s = toSetup(weakCaptain);
         s = act(s, { t: 'setupAuto' }).state;
-        expect(s.players.h8!.at).not.toBeNull();
+        expect(s.players.h8!.at).toBeNull();            // the formation leaves the weakest man out, captain or not
         expect(setupErrors(s, 'home')).toEqual([]);
-        // put him back in the reserves and a team-mate in his square: seven on the pitch, but not legal
-        const sq = s.players.h8!.at!;
-        const out = Object.values(s.players).find(p => p.team === 'home' && !p.at)!;
-        s = act(s, { t: 'setupMove', player: 'h8', to: null }).state;
-        s = act(s, { t: 'setupMove', player: out.id, to: sq }).state;
-        expect(setupErrors(s, 'home')).toEqual(['Ulf, the Team Captain, must take the pitch.']);
-        expect(legalActions(s, 'home')).not.toContainEqual({ t: 'setupDone' });
-    });
-
-    it('a KO’d captain doesn’t stop the team setting up', () => {
-        let s = toSetup(weakCaptain);
-        s.players.h8!.state = 'ko';
-        s = act(s, { t: 'setupAuto' }).state;
-        expect(setupErrors(s, 'home')).toEqual([]);
+        expect(legalActions(s, 'home')).toContainEqual({ t: 'setupDone' });
     });
 });
 

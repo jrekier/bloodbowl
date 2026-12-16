@@ -6,7 +6,7 @@ import {
     adjacent, awaiting, bestApproach, blockDice, interceptChance, legalActions, moveOptions, passDistance, passPreview, passRange,
     onPitch, playerAt, rulesOf, sqEq, sqKey, ttmPreview, MEASURE_TEXT,
     type Action, type ActivationFrame, type GameEvent, type BlockFrame, type Coach, type MatchState,
-    type Casualty, type MoveOption, type PassFrame, type Player, type PushFrame, type RollFrame, type Sq, type Weather,
+    type Casualty, type MoveOption, type PassFrame, type Player, type PushFrame, type RollFrame, type FollowUpFrame, type Sq, type Weather,
 } from '@bb/rules';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LogLine as LL } from './text';
@@ -77,7 +77,7 @@ function useBox<T extends HTMLElement>() {
     return [ref, box] as const;
 }
 
-const ROLL_NAME: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing' };
+const ROLL_NAME: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing', jump: 'Pogo jump' };
 const BAND = { Quick: 'band0', Short: 'band1', Long: 'band2', 'Long Bomb': 'band3' } as const;
 
 /** Debug (?debug in the address): try each weather's look on the pitch. Display only: the rules keep the weather rolled. */
@@ -109,11 +109,12 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const [logOpen, setLogOpen] = useState(false);
     const [benchOpen, setBenchOpen] = useState(false);
     const [aimMode, setAimMode] = useState(true);          // pass / TTM: aiming (true) or moving first (false)
+    const [pogoMode, setPogoMode] = useState(false);       // Pogo: the gold squares are jumps
     const [throwTo, setThrowTo] = useState<string | null>(null);
     const [missileId, setMissileId] = useState<string | null>(null);
     const [setupSel, setSetupSel] = useState<string | null>(null);
     const [kickTo, setKickTo] = useState<string | null>(null);
-    const [strike, setStrike] = useState<'block' | 'stab' | 'vomit'>('block');
+    const [strike, setStrike] = useState<'block' | 'stab' | 'vomit' | 'breathe'>('block');
     /** The Sports-Wizard being aimed: which spell, and where (a square for a Fireball, a player's square for Zap!). */
     const [spell, setSpell] = useState<{ kind: 'fireball' | 'zap'; at: Sq | null } | null>(null);
     // The pennants: the Prayers and Desperate Measures rolled before the game, hung up once at the start (and again on request)
@@ -129,7 +130,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const clearPlan = useCallback(() => { setDest(null); setBlitzTarget(null); hs.clearQueue(); }, [hs]);
     useEffect(() => {
         if (activation) setSelId(activation.playerId); else { setDest(null); setBlitzTarget(null); }
-        setAimMode(true); setThrowTo(null); setMissileId(null);
+        setAimMode(true); setThrowTo(null); setMissileId(null); setPogoMode(false);
     }, [activation?.playerId]);
     useEffect(() => { setSelId(null); setWheelFor(null); setSpell(null); clearPlan(); }, [s.active, s.half]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -153,6 +154,8 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const aiming = (acting && aimMode && throwTargets.size > 0) || (bombMine && throwTargets.size > 0);
     const handoffTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'handoff' ? [[a.to, a] as const] : []))), [legal]);
     const foulOn = useMemo(() => new Map(legal.flatMap(a => (a.t === 'foul' ? [[a.target, a] as const] : []))), [legal]);
+    const pogoTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'pogo' ? [[sqKey(a.to), a] as const] : []))), [legal]);
+    const pogoing = acting && pogoMode && pogoTo.size > 0;
     const missiles = useMemo(() => [...new Set(legal.flatMap(a => (a.t === 'throwMate' ? [a.missile] : [])))], [legal]);
 
     const canPlanMove = mine && !aiming && (atTurn ? activations.some(a => a.as === 'move') : !!activation && activation.playerId === sel && legal.some(a => a.t === 'step'));
@@ -361,6 +364,11 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             if (occI && (top as PassFrame).interceptors.includes(occI.id)) hs.act({ t: 'intercept', player: occI.id });
             return;
         }
+        if (pogoing && how === 'tap') {
+            const a = pogoTo.get(sqKey(q));
+            if (a) { hs.act(a); setPogoMode(false); clearPlan(); }
+            return;
+        }
         if (aiming && how === 'tap') {
             const key = sqKey(q);
             const a = throwTargets.get(key);
@@ -507,6 +515,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         for (const id of foulOn.keys()) { const at = s.players[id]!.at!; overlays.push({ at, kind: 'target' }); badges.push({ at, text: 'Foul', tone: 'red' }); }
         if (!missileId) for (const id of missiles) { const at = s.players[id]!.at!; overlays.push({ at, kind: 'push' }); badges.push({ at, text: 'Throw him', tone: 'gold' }); }
         if (missileId) { const at = s.players[missileId]?.at; if (at) overlays.push({ at, kind: 'sel' }); }
+        if (pogoing) for (const a of pogoTo.values()) if (a.t === 'pogo') { overlays.push({ at: a.to, kind: 'push' }); badges.push({ at: a.to, text: 'Pogo', tone: 'gold' }); }
     }
     if (top?.kind === 'pass' && (top as PassFrame).phase === 'intercept') {
         const pf = top as PassFrame;
@@ -653,12 +662,13 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                     ) : <div className="sub">{aimMode ? <>Tap where to throw {m.name} (up to 6 squares).{selP.moveUsed < selP.ma + 2 && <> Want to reposition first? Switch to <b>Move first</b>.</>}</> : <>Tap a square to move him, then switch back to <b>Aim</b> to throw.</>}</div>}
                 </>
             );
-        } else if ((activation.as === 'block' || activation.as === 'blitz') && legal.some(a => a.t === 'stab' || a.t === 'vomit')) {
+        } else if ((activation.as === 'block' || activation.as === 'blitz') && legal.some(a => a.t === 'stab' || a.t === 'vomit' || a.t === 'breathe')) {
             extra = (
                 <div className="seg three">
                     <button className={strike === 'block' ? 'on' : ''} onClick={() => setStrike('block')}>Block</button>
                     {legal.some(a => a.t === 'stab') && <button className={strike === 'stab' ? 'on' : ''} onClick={() => setStrike('stab')}>Stab</button>}
                     {legal.some(a => a.t === 'vomit') && <button className={strike === 'vomit' ? 'on' : ''} onClick={() => setStrike('vomit')}>Vomit</button>}
+                    {legal.some(a => a.t === 'breathe') && <button className={strike === 'breathe' ? 'on' : ''} onClick={() => setStrike('breathe')}>Breathe fire</button>}
                 </div>
             );
         } else if (activation.as === 'handoff') {
@@ -697,6 +707,18 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             </div>
         </div>
     ) : null;
+    if (acting && selP && pogoTo.size > 0) {
+        extra = (
+            <>
+                {extra}
+                <div className="seg">
+                    <button className={!pogoMode ? 'on' : ''} onClick={() => setPogoMode(false)}>Step</button>
+                    <button className={pogoMode ? 'on' : ''} onClick={() => { setPogoMode(true); clearPlan(); }}>Pogo jump</button>
+                </div>
+                {pogoMode && <div className="sub">Pogo: bound over the square between to a gold square two away. An Agility roll ({selP.ag}+, nothing taken off for markers), no dodge; once this action, two squares of his move.</div>}
+            </>
+        );
+    }
     const panel = layer ? layer.panel : spellCard ? spellCard : (w && !mineC(w.coach) && s.status !== 'over') ? (
         <>
             <div className="card"><div className="h">{s.teams[w.coach].name}</div><div className="sub">{s.teams[w.coach].name} deliberate, scheme and possibly pray. {hs.online ? 'Thou mayest wait, or return to the lobby: the match will keep.' : 'Thou mayest wait.'}</div></div>
@@ -933,6 +955,7 @@ function PanelContent(props: {
             : rf.trait ? `${n(rf.playerId)} does nothing this turn and loses his tackle zone`
             : rf.test === 'pickup' ? 'the ball bounces and your turn ends'
             : rf.test === 'catch' ? 'the ball bounces'
+            : rf.test === 'jump' ? `${n(rf.playerId)} lands in a heap: knocked down, and your turn ends`
             : rf.test === 'landing' ? `${n(rf.playerId)} crashes to the ground${s.ball.carrier === rf.playerId ? ', drops the ball and your turn ends' : ''}`
             : `${n(rf.playerId)} falls and your turn ends`;
         return (
@@ -986,8 +1009,11 @@ function PanelContent(props: {
                 </div>
                 {offer && <div className="btns two">
                     <button className="btn sec" onClick={() => onAct({ t: 'reroll', use: false })}>Keep dice</button>
-                    <button className="btn pri" onClick={() => onAct({ t: 'reroll', use: true })}>Team reroll · {s.rerolls[s.players[bf.attId]!.team]} left</button>
+                    {has(a => a.t === 'reroll' && a.use) && <button className="btn pri" onClick={() => onAct({ t: 'reroll', use: true })}>Team reroll · {s.rerolls[s.players[bf.attId]!.team]} left</button>}
                 </div>}
+                {legal.filter((a): a is Extract<Action, { t: 'rerollDie' }> => a.t === 'rerollDie').map(a => (
+                    <button key={a.skill} className="btn sec" onClick={() => onAct(a)}>{a.skill}: re-roll the {faceLabel(bf.dice[a.i]!)}</button>
+                ))}
                 {!offer && has(a => a.t === 'reroll' && a.use) && <button className="btn sec" onClick={() => onAct({ t: 'reroll', use: true })}>Team reroll · {s.rerolls[s.players[bf.attId]!.team]} left{desktop && <kbd>R</kbd>}</button>}
             </div>
         );
@@ -1002,6 +1028,19 @@ function PanelContent(props: {
                     <div className="btns">{pf.options.filter(o => o.x < 0 || o.x > 10 || o.y < 0 || o.y > 19).slice(0, 1).map((o, i) =>
                         <button key={i} className="btn pri" onClick={() => onAct({ t: 'pushTo', to: o })}>Into the crowd</button>)}</div>
                 )}
+            </div>
+        );
+    }
+    if (top?.kind === 'followUp' && (top as FollowUpFrame).taunt) {
+        const ff = top as FollowUpFrame;
+        return (
+            <div className="card prompt">
+                <div className="h">Taunt?</div>
+                <div className="sub">{n(ff.taunt!)} was pushed back. With Taunt, his coach may make {n(ff.attId)} follow him into the square he left.</div>
+                <div className="btns two">
+                    <button className="btn sec" onClick={() => onAct({ t: 'taunt', yes: false })}>Leave it to him</button>
+                    <button className="btn pri" onClick={() => onAct({ t: 'taunt', yes: true })}>Make him follow</button>
+                </div>
             </div>
         );
     }

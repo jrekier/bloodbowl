@@ -38,7 +38,7 @@ export const faceLabel = (f: BlockFace) => FACE[f];
 /** Net modifier on an armour or injury roll (assists, Mighty Blow, Dirty Player, Arm Bar…), signed. */
 const modText = (mod: number) => (mod > 0 ? `+${mod}` : mod < 0 ? `−${-mod}` : '');
 const needed =(target: number, mod: number) => `${Math.min(6, Math.max(2, target - mod))}+`;
-const TEST: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing', trait: 'Trait', pro: 'Pro' };
+const TEST: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing', trait: 'Trait', pro: 'Pro', jump: 'Pogo jump' };
 
 const CAS: Record<Casualty, string> = { bh: 'Badly Hurt', sh: 'Seriously Hurt', si: 'Serious Injury', li: 'Lasting Injury', dead: 'Dead' };
 
@@ -135,6 +135,10 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
         };
         case 'regeneration': return { text: `${n(ev.player)} regenerates? ${ev.die} — ${ev.ok ? 'yes, back to the reserves' : 'no'}.`, kind: ev.ok ? 'good' : undefined };
         case 'stab': return { text: `${n(ev.player)} stabs ${n(ev.target)}!` };
+        case 'breathe': return {
+            text: `${n(ev.player)} breathes fire at ${n(ev.target)} (${ev.die}${ev.mod ? `${ev.mod}` : ''}): ${ev.result === 'self' ? 'it blows back — he goes down himself!' : ev.result === 'none' ? 'a puff of smoke, nothing more.' : ev.result === 'prone' ? `${n(ev.target)} hits the dirt.` : `${n(ev.target)} is knocked flat!`}`,
+            kind: ev.result === 'self' ? 'bad' : ev.result === 'none' ? undefined : 'good',
+        };
         case 'vomit': return { text: `${n(ev.player)} vomits ${ev.ok ? `on ${n(ev.target)}` : 'on himself'} (${ev.die}).` };
         case 'halfTime': return { text: 'Half time.', kind: 'turn' };
         case 'conceded': return { text: `${team(ev.coach)} concede the match.`, kind: 'turn' };

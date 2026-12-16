@@ -45,6 +45,7 @@ export const SKILLS_IN_PLAY = new Set([
     'Guard', 'Defensive', 'Claws', 'Iron Hard Skin', 'Side Step', 'Titchy', 'Horns', 'Cannoneer', 'Unchannelled Fury',
     'Foul Appearance', 'Arm Bar', 'Jump Up', 'Eye Gouge', 'Multiple Block', 'Diving Catch', 'Shadowing',
     'Bombardier',
+    'Taunt', 'Hatred (Troll)', 'Brawler', 'Breathe Fire', 'Disturbing Presence', 'Pogo',
     // Unsteady: may not Secure the Ball. Insignificant is a drafting limit, nothing to do in a match.
     'Unsteady', 'Insignificant',
 ]);
