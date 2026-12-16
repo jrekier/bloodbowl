@@ -3,7 +3,7 @@
 import { Drive, Kick, Setup, Toss } from './kickoff.js';
 import { Mage, Offer, Pregame, PreKick } from './inducements.js';
 import {
-    Activation, Apothecary, SentOff, Block, Bounce, FollowUp, KnockDown, Pass, Possession, Push, Roll, Step, Ttm, Turn,
+    Activation, Apothecary, SentOff, Block, Bomb, Bounce, FollowUp, KnockDown, Pass, Possession, Push, Roll, Step, Ttm, Turn,
     type Proc,
 } from './procedures.js';
 import type { Ctx } from './rng.js';
@@ -12,7 +12,7 @@ import type { Frame, MatchState } from './types.js';
 export const PROCS: { [K in Frame['kind']]: Proc<Extract<Frame, { kind: K }>> } = {
     turn: Turn, activation: Activation, step: Step, roll: Roll, block: Block,
     push: Push, followUp: FollowUp, knockDown: KnockDown, bounce: Bounce,
-    pass: Pass, possession: Possession, ttm: Ttm,
+    pass: Pass, bomb: Bomb, possession: Possession, ttm: Ttm,
     toss: Toss, setup: Setup, kick: Kick, apothecary: Apothecary, sentOff: SentOff, drive: Drive,
     pregame: Pregame, preKick: PreKick, offer: Offer, mage: Mage,
 };

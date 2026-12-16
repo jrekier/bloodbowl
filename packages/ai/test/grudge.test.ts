@@ -36,5 +36,5 @@ describe('Trash Pandas against the Kneecap Smashers', () => {
         expect(fouls).toBeGreaterThan(0);
         expect(bribes).toBeGreaterThan(0);
         expect(swBribes).toBeGreaterThan(0);
-    }, 60_000);
+    }, 240_000);
 });

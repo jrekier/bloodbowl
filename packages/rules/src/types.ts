@@ -71,10 +71,10 @@ export interface Ball { at: Sq | null; carrier: string | null }
 // dodge → reroll offer…). Each frame is a small serialisable record; the
 // engine in procedures.ts advances the top frame until one needs a coach.
 
-export type ActivationKind = 'move' | 'block' | 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'secure';
+export type ActivationKind = 'move' | 'block' | 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'secure' | 'bomb';
 export type Weather = 'Sweltering Heat' | 'Very Sunny' | 'Perfect Conditions' | 'Pouring Rain' | 'Blizzard';
 /** Actions a team may declare only once per turn. */
-export type OncePerTurn = 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'secure';
+export type OncePerTurn = 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'secure' | 'bomb';
 
 export interface TurnFrame {
     kind: 'turn'; coach: Coach; ended: boolean;
@@ -152,6 +152,8 @@ export interface KnockDownFrame {
     loneFouler?: boolean;
     /** Arm Bar: he fell dodging away from an Arm Bar player: +1 on armour or injury. */
     armBar?: string;
+    /** Hit by an exploding bomb while already down: an armour roll only (no fall, no turnover). */
+    blast?: boolean;
 }
 export interface BounceFrame {
     kind: 'bounce'; from: Sq; phase: 'start' | 'catch' | 'land'; catcherId: string | null;
@@ -168,12 +170,21 @@ export interface BounceFrame {
 export type PassResult = 'accurate' | 'inaccurate' | 'fumble';
 export interface PassFrame {
     kind: 'pass'; passerId: string; to: Sq; target: number; rangeLabel: string;
-    phase: 'roll' | 'offer' | 'flight' | 'intercept' | 'land' | 'done';
+    /** 'aim': a bomb just caught, its catcher must throw it again (pick a target). */
+    phase: 'aim' | 'roll' | 'offer' | 'flight' | 'intercept' | 'land' | 'done';
     rolls: number[]; result: PassResult | null;
+    /** A Bombardier's bomb is thrown, not the ball. */
+    bomb?: boolean;
     passSkillUsed: boolean; teamRerollUsed: boolean; offer: 'Pass' | 'Veteran' | 'team' | null;
     vetUsed?: boolean;                   // the Veteran's once-a-game re-roll went on this pass
     setPiece?: boolean;                  // Set Piece: accurate on a 2+, caught on a 2+
     landing: Sq | null; interceptors: string[];
+}
+/** A bomb at rest or caught: whoever stands where it lands tries to catch it, else it explodes there. */
+export interface BombFrame {
+    kind: 'bomb'; at: Sq; phase: 'land' | 'catch' | 'explode'; catcherId: string | null;
+    /** -1 for an inaccurate throw. */
+    catchMod: number;
 }
 /** Pushed below a pass / hand-off / thrown carrier: once the ball settles, a turnover unless `team` holds it. */
 export interface PossessionFrame { kind: 'possession'; team: Coach; always?: boolean }
@@ -185,8 +196,11 @@ export interface TtmFrame {
 }
 
 export interface TossFrame { kind: 'toss'; winner: Coach }
-/** 'quickSnap' and 'alertDefence' move chosen players one square each; 'solidDefence' sets some up again. */
-export type SetupMode = 'setup' | 'solidDefence' | 'quickSnap' | 'alertDefence';
+/**
+ * 'quickSnap' and 'alertDefence' move chosen players one square each; 'solidDefence' sets some up again; 'swarming'
+ * (after both set-ups) puts up to D3 more Linemen from the reserves on the pitch (`limit` is rolled when it starts).
+ */
+export type SetupMode = 'setup' | 'solidDefence' | 'quickSnap' | 'alertDefence' | 'swarming';
 export interface SetupFrame {
     kind: 'setup'; coach: Coach; mode: SetupMode;
     limit?: number;                      // solid defence / quick snap: how many players may move
@@ -270,7 +284,7 @@ export interface MageFrame { kind: 'mage'; coach: Coach; dice: [number, number] 
 export type Frame =
     | TurnFrame | ActivationFrame | StepFrame | RollFrame | BlockFrame
     | PushFrame | FollowUpFrame | KnockDownFrame | BounceFrame
-    | PassFrame | PossessionFrame | TtmFrame
+    | PassFrame | BombFrame | PossessionFrame | TtmFrame
     | TossFrame | SetupFrame | KickFrame | ApothecaryFrame | SentOffFrame | DriveFrame
     | PregameFrame | PreKickFrame | OfferFrame | MageFrame;
 
@@ -340,6 +354,7 @@ export type Action =
     | { t: 'chooseDie'; i: number }
     | { t: 'pushTo'; to: Sq }
     | { t: 'followUp'; yes: boolean }
+    /** A pass; a bomb thrown with the Throw Bomb action; or the bomb just caught, thrown on at once. */
     | { t: 'throw'; to: Sq }
     | { t: 'intercept'; player: string | null }
     | { t: 'handoff'; to: string }
@@ -401,6 +416,8 @@ export type GameEvent =
     | { e: 'ballBounce'; from: Sq; to: Sq; die: number }
     | { e: 'throwIn'; from: Sq; to: Sq }
     | { e: 'ballLands'; at: Sq }
+    /** A bomb went off: who stood in the square, and who beside it was hit (4+) or missed. `crowd`: it left the pitch. */
+    | { e: 'explosion'; at: Sq; hit: string[]; missed: string[]; dice: number[]; crowd?: boolean }
     | { e: 'pickUp'; player: string }
     | { e: 'catch'; player: string }
     | { e: 'teamReroll'; coach: Coach }

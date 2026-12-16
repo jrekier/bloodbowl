@@ -147,7 +147,10 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         }
         return m;
     }, [legal, missileId]);
-    const aiming = acting && aimMode && throwTargets.size > 0;
+    // A bomb just caught: its catcher must throw it on, wherever he stands (no action is declared).
+    const bombAim = top?.kind === 'pass' && (top as PassFrame).phase === 'aim' ? (top as PassFrame) : null;
+    const bombMine = !!bombAim && mineC(s.players[bombAim.passerId]!.team);
+    const aiming = (acting && aimMode && throwTargets.size > 0) || (bombMine && throwTargets.size > 0);
     const handoffTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'handoff' ? [[a.to, a] as const] : []))), [legal]);
     const foulOn = useMemo(() => new Map(legal.flatMap(a => (a.t === 'foul' ? [[a.target, a] as const] : []))), [legal]);
     const missiles = useMemo(() => [...new Set(legal.flatMap(a => (a.t === 'throwMate' ? [a.missile] : [])))], [legal]);
@@ -248,7 +251,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
 
     const aimKey = aiming ? (throwTo ?? (desktop ? hover : null)) : null;
     const aimAction = aimKey ? throwTargets.get(aimKey) : undefined;
-    const passPrev = aimAction?.t === 'throw' && selP ? passPreview(s, selP.id, aimAction.to) : null;
+    const passPrev = aimAction?.t === 'throw' && (bombAim || selP) ? passPreview(s, bombAim ? bombAim.passerId : selP!.id, aimAction.to) : null;
     const ttmPrev = aimAction?.t === 'throwMate' && selP ? ttmPreview(s, selP.id, aimAction.to) : null;
     const throwNow = useCallback(() => { if (aimAction) { hs.act(aimAction); setThrowTo(null); setHover(null); } }, [aimAction, hs]);
 
@@ -308,6 +311,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 if (a.as === 'foul') items.push({ key: 'foul', label: 'Foul', accent: '#D2281E', fill: '#2E1512', icon: ICONS.foul, shortcut: desktop ? 'F' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
                 if (a.as === 'handoff') items.push({ key: 'handoff', label: 'Hand-off', accent: '#E0AC3A', icon: ICONS.handoff, shortcut: desktop ? 'H' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
                 if (a.as === 'pass') items.push({ key: 'pass', label: 'Pass', accent: '#E0AC3A', icon: ICONS.pass, shortcut: desktop ? 'P' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
+                if (a.as === 'bomb') items.push({ key: 'bomb', label: 'Throw|bomb', accent: '#E86A2A', fill: '#2E1A10', icon: ICONS.pass, shortcut: desktop ? 'O' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
                 if (a.as === 'secure') items.push({
                     key: 'secure', label: 'Secure|the ball', accent: '#E0AC3A', icon: ICONS.secure, shortcut: desktop ? 'G' : undefined,
                     onPick: () => { setWheelFor(null); clearPlan(); hs.run(secureActions(a)); },
@@ -442,7 +446,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             if (choose && /^[1-3]$/.test(k)) { const i = Number(k) - 1; if (legal.some(a => a.t === 'chooseDie' && a.i === i)) hs.act({ t: 'chooseDie', i }); return; }
             if (k === 'r' && legal.some(a => a.t === 'reroll' && a.use)) { hs.act({ t: 'reroll', use: true }); return; }
             if (k === 'a' && legal.some(a => a.t === 'reroll' && !a.use)) { hs.act({ t: 'reroll', use: false }); return; }
-            const KEYS: Record<string, string> = { b: 'block', z: 'blitz', p: 'pass', h: 'handoff', f: 'foul', t: 'ttm', g: 'secure' };
+            const KEYS: Record<string, string> = { b: 'block', z: 'blitz', p: 'pass', h: 'handoff', f: 'foul', t: 'ttm', g: 'secure', o: 'bomb' };
             if (k === 's' && sel && atTurn && s.players[sel]?.state === 'prone') {
                 const a = activations.find(x => x.as === 'move');
                 if (a) { clearPlan(); hs.run([a, { t: 'endActivation' }]); }
@@ -570,6 +574,12 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     })() : null;
 
     let extra: ReactNode = null;
+    if (bombMine) extra = passPrev ? (
+        <div className="aim">
+            <div className="row spread"><b>{passPrev.range} bomb</b><span className="sub">{passPrev.target}+ to land true</span></div>
+            <div className="btns plan"><button className="btn sec" onClick={() => setThrowTo(null)}>Clear</button><button className="btn pri" onClick={throwNow}>Throw</button></div>
+        </div>
+    ) : <div className="sub">Tap a square to throw it to.</div>;
     if (acting && selP && activation) {
         const toggle = (
             <div className="seg">
@@ -608,6 +618,21 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                             <div className="btns plan"><button className="btn sec" onClick={() => setThrowTo(null)}>Clear{desktop && <kbd>Esc</kbd>}</button><button className="btn pri" onClick={throwNow}>Throw{desktop && <kbd>Enter</kbd>}</button></div>
                         </div>
                     ) : <div className="sub">{aimMode ? <>Tap where to throw. Rings: quick · short · long · long bomb.{selP.moveUsed < selP.ma + 2 && <> Want to reposition first? Switch to <b>Move first</b>.</>}</> : <>Tap a square to move him, then switch back to <b>Aim</b> to throw.</>}</div>}
+                </>
+            );
+        } else if (activation.as === 'bomb') {
+            extra = (
+                <>
+                    {passPrev ? (
+                        <div className="aim">
+                            <div className="row spread"><b>{passPrev.range} bomb</b><span className="sub">{passPrev.target}+ to land true</span></div>
+                            <div className="odds">
+                                <div><b>{pct(passPrev.pAccurate)}</b><small>accurate</small></div>
+                                <div className="grow sub">{pct(passPrev.pFumble)} fumble: it goes off in thy hands.{passPrev.receiver ? ` ${s.players[passPrev.receiver]!.name} must try to catch it (${pct(passPrev.pCatch ?? 0)}) and throw it back.` : ' It goes off where it lands.'}{passPrev.interceptors.length ? ` ${passPrev.interceptors.length} can intercept.` : ''}</div>
+                            </div>
+                            <div className="btns plan"><button className="btn sec" onClick={() => setThrowTo(null)}>Clear{desktop && <kbd>Esc</kbd>}</button><button className="btn pri" onClick={throwNow}>Throw{desktop && <kbd>Enter</kbd>}</button></div>
+                        </div>
+                    ) : <div className="sub">Tap where to throw the bomb. It cannot be preceded by a move. Whoever stands where it lands, and everyone next to him (4+), is blown over.</div>}
                 </>
             );
         } else if (activation.as === 'ttm') {
@@ -846,6 +871,16 @@ function PanelContent(props: {
     if (s.status === 'over') return <div className="card"><div className="h">Full time!</div></div>;
 
     // Prompts first: they block everything else.
+    if (top?.kind === 'pass' && (top as PassFrame).phase === 'aim') {
+        const catcher = s.players[(top as PassFrame).passerId]!;
+        return (
+            <div className="card prompt">
+                <div className="h">{catcher.name} has caught the bomb!</div>
+                <div className="sub">{props.extra ? 'Throw it on at once: tap a square on the pitch. If it goes off here, he goes with it.' : `${teamName(catcher.team)} are choosing where to throw it.`}</div>
+                {props.extra}
+            </div>
+        );
+    }
     if (top?.kind === 'pass' && (top as PassFrame).phase === 'offer') {
         const pf = top as PassFrame;
         const die = pf.rolls[pf.rolls.length - 1] ?? 0;

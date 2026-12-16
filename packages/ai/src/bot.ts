@@ -626,6 +626,19 @@ export class Bot {
         if (by('tossChoice').length) return by('tossChoice').find(a => !a.kick) ?? null;
         // set-up: the playbook's formation, then done
         if (top.kind === 'setup') return this.setup(s, top, acts, by);
+        // a bomb we caught must be thrown on: where it hurts them most and us least
+        if (top.kind === 'pass' && top.phase === 'aim') {
+            const blast = (sq: Sq) => Object.values(s.players).reduce((n, p) => {
+                if (!p.at || Math.max(Math.abs(p.at.x - sq.x), Math.abs(p.at.y - sq.y)) > 1) return n;
+                const w = p.state === 'standing' ? 1 : 0.5;
+                const centre = p.at.x === sq.x && p.at.y === sq.y ? 2 : 1;
+                return n + (p.team === me ? -3 : 1) * w * centre;
+            }, 0);
+            const from = s.players[top.passerId]!.at!;
+            const far = (sq: Sq) => Math.hypot(sq.x - from.x, sq.y - from.y) >= 2.5 ? 0 : -5;       // not at our own feet
+            const throws = by('throw');
+            return throws.reduce((b, a) => (blast(a.to) + far(a.to) > blast(b.to) + far(b.to) ? a : b), throws[0]!);
+        }
         // kick deep, down the middle of their half
         if (by('kick').length) {
             const ks = by('kick');

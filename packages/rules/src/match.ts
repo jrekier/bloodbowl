@@ -122,7 +122,7 @@ export function newMatch(setup: MatchSetup, forced: number[] = [], opts: NewMatc
         },
         rerolls: { home: 0, away: 0 },
         rerollUsed: { home: false, away: false },
-        used: { blitz: false, pass: false, handoff: false, foul: false, ttm: false, secure: false }, turnover: false, scoredBy: null,
+        used: { blitz: false, pass: false, handoff: false, foul: false, ttm: false, secure: false, bomb: false }, turnover: false, scoredBy: null,
         players, ball: { at: null, carrier: null },
         stack: [], ret: null, status: 'play', seq: 0,
         kicker: null, weather: null, fansBonus: null, apothecaryUsed: { home: false, away: false }, diver: null,

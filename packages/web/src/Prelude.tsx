@@ -107,6 +107,7 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
         const moves = legal.filter((x): x is Extract<Action, { t: 'setupMove' }> => x.t === 'setupMove');
         const sel = a.setupSel ? s.players[a.setupSel] : undefined;
         const oneStep = f.mode === 'quickSnap' || f.mode === 'alertDefence';
+        const swarm = f.mode === 'swarming';
         if (!oneStep)
             for (let x = 0; x < rulesOf(s).cols; x++) for (let y = 0; y < rulesOf(s).rows; y++)
                 if (inSetupZone(s, c, { x, y })) overlays.push({ at: { x, y }, kind: y === losRow(s, c) ? 'band1' : 'band3' });
@@ -147,8 +148,10 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
                 startDrag(e, id, { onDrop: dropTo, onActive: () => a.setSetupSel(id), onTap: at ? () => onTap(at) : undefined });
             },
         };
-        const title = f.mode === 'setup' ? 'Set up' : f.mode === 'solidDefence' ? 'Solid Defence' : f.mode === 'alertDefence' ? 'Alert Defence' : 'Quick Snap!';
-        const hint = oneStep
+        const title = swarm ? 'Swarming' : f.mode === 'setup' ? 'Set up' : f.mode === 'solidDefence' ? 'Solid Defence' : f.mode === 'alertDefence' ? 'Alert Defence' : 'Quick Snap!';
+        const hint = swarm
+            ? `Swarming: put up to ${left} more Lineman${left === 1 ? '' : 's'} from the reserves on the pitch, over the usual limit. Same set-up rules; the others stay where they are.`
+            : oneStep
             ? `Move up to ${left} more player${left === 1 ? '' : 's'} one square each: drag a player, or tap him then a gold square.`
             : f.mode === 'solidDefence'
                 ? `Set up to ${left} more player${left === 1 ? '' : 's'} again — same rules as set-up.`
@@ -173,7 +176,7 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
                         {sel?.at && !oneStep && has(legal, { t: 'setupMove', player: sel.id, to: null }) && (
                             <button className="btn sec small" onClick={() => { a.act({ t: 'setupMove', player: sel.id, to: null }); a.setSetupSel(null); }}>Back to the bench: {sel.name}</button>
                         )}
-                        {!oneStep && errors.length > 0 && <div className="warn">{errors.join(' ')}</div>}
+                        {!oneStep && !swarm && errors.length > 0 && <div className="warn">{errors.join(' ')}</div>}
                         <button className="btn pri" disabled={!has(legal, { t: 'setupDone' })} onClick={() => { a.act({ t: 'setupDone' }); a.setSetupSel(null); }}>Done</button>
                     </div>
                 </>
