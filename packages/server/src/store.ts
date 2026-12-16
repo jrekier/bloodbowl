@@ -169,6 +169,13 @@ export class Store {
             .run(teamId, JSON.stringify(body), author, reason ?? null, source, Date.now());
     }
 
+    /** Permanently remove a team and its whole ledger (the caller checks it is retired and the author owns it). */
+    deleteTeam(teamId: string) {
+        this.db.prepare('DELETE FROM team_entries WHERE team_id = ?').run(teamId);
+        this.db.prepare('DELETE FROM challenges WHERE team_id = ?').run(teamId);
+        this.db.prepare('DELETE FROM teams WHERE id = ?').run(teamId);
+    }
+
     // ── challenges & chat ────────────────────────────────────────────────
 
     addChallenge(id: string, username: string, teamId: string, ruleset: 'bb7' | 'bb11' = 'bb7') {

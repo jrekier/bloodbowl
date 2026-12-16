@@ -132,4 +132,11 @@ describe('the Veteran and journeymen in a built team', () => {
         const d = teamDef(foldTeam('t1', 'jorgen', ledger(dwarfs, ...hires, runner)));
         expect(d.journeyman).toMatchObject({ position: 'Dwarf Lineman', ma: 4 });
     });
+
+    it('the home and away kits must differ', () => {
+        const t = foldTeam('t1', 'jorgen', ledger(create));
+        expect(validEntry({ ...create, awayColour: create.colour }, null)).toMatch(/different/);
+        expect(validEntry({ kind: 'colours', colour: [1, 2, 3], awayColour: [1, 2, 3] }, t)).toMatch(/different/);
+        expect(validEntry({ kind: 'colours', colour: [1, 2, 3], awayColour: [3, 2, 1] }, t)).toBeNull();
+    });
 });

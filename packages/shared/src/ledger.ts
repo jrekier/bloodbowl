@@ -245,18 +245,26 @@ export function describeEntry(e: TeamEntry, t?: Team): string {
     }
 }
 
+/** Two kit colours the same (the home and away kits must differ). */
+export const sameColour = (a: RGB, b: RGB) => a.every((v, i) => v === b[i]);
+
 /** Check an entry from a client before it goes in the ledger: shape and data only, never the rules. */
 export function validEntry(b: unknown, t: Team | null): string | null {
     const e = b as EntryBody;
     if (!e || typeof e !== 'object' || typeof e.kind !== 'string') return 'Malformed entry.';
     const name = (s: unknown) => typeof s === 'string' && s.trim().length > 0 && s.length <= 40;
     const rgb = (c: unknown) => Array.isArray(c) && c.length === 3 && c.every(n => Number.isInteger(n) && n >= 0 && n <= 255);
-    if (e.kind === 'create') return !t && RACES[e.race] && name(e.name) && rgb(e.colour) && rgb(e.awayColour) ? null : 'Bad team.';
+    if (e.kind === 'create') {
+        if (!(!t && RACES[e.race] && name(e.name) && rgb(e.colour) && rgb(e.awayColour))) return 'Bad team.';
+        return sameColour(e.colour, e.awayColour) ? 'The home and away kits must be different colours.' : null;
+    }
     if (!t) return 'No such team.';
     const hasP = (pid: unknown) => t.players.some(p => p.pid === pid);
     switch (e.kind) {
         case 'rename': return name(e.name) ? null : 'Bad name.';
-        case 'colours': return rgb(e.colour) && rgb(e.awayColour) ? null : 'Bad colours.';
+        case 'colours':
+            if (!(rgb(e.colour) && rgb(e.awayColour))) return 'Bad colours.';
+            return sameColour(e.colour, e.awayColour) ? 'The home and away kits must be different colours.' : null;
         case 'hire': return position(t.race, e.position) && name(e.name) && Number.isInteger(e.sprite) && e.sprite >= 0 ? null : 'Bad hire.';
         case 'fire': return hasP(e.pid) ? null : 'No such player.';
         case 'renamePlayer': return hasP(e.pid) && name(e.name) ? null : 'Bad name.';

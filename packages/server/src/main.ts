@@ -246,21 +246,43 @@ route('GET', '/api/teams/:id', (req, res, [id]) => {
 
 route('POST', '/api/teams/:id/entries', async (req, res, [id]) => {
     const u = needUser(req);
+    const t0 = team(id!);
+    if (!t0) throw new HttpError(404, 'No such team.');
+    if (t0.owner.toLowerCase() !== u.toLowerCase()) throw new HttpError(403, 'Only the coach of this team can change it.');
+    const b = await readBody(req);
+    // One entry (`body`) or a saved batch (`entries`: body and reason each): a batch goes in whole or not at all.
+    const raw: { body: EntryBody; reason?: unknown }[] = Array.isArray(b.entries) ? b.entries : [{ body: b.body, reason: b.reason }];
+    if (raw.length === 0 || raw.length > 200) throw new HttpError(400, 'Nothing to save.');
+    const past = store.entries(id!);
+    let hires = past.filter(e => e.body.kind === 'hire').length;
+    let t = t0;
+    const bodies: EntryBody[] = [];
+    for (let { body } of raw) {
+        if (body?.kind === 'hire') {                // player ids come from the server: unique within the team, never reused
+            hires += 1;
+            body = { ...body, pid: `p${hires}`, name: String(body.name ?? '').trim() };
+        }
+        if (body?.kind === 'rename' || body?.kind === 'renamePlayer') body = { ...body, name: String(body.name ?? '').trim() };
+        const err = validEntry(body, t);
+        if (err) throw new HttpError(400, err);
+        bodies.push(body);
+        t = foldTeam(id!, t0.owner, [...past, ...bodies.map((x, i) => ({ id: 0, teamId: id!, body: x, author: u, source: 'manual', at: i }))]);
+    }
+    bodies.forEach((body, i) => { const r = raw[i]!.reason; store.appendEntry(id!, body, u, 'manual', typeof r === 'string' ? r.slice(0, 200) : undefined); });
+    if (bodies.some(x => x.kind === 'retire')) { for (const c of store.challenges()) if (c.teamId === id) store.removeChallenge(c.id); lobbyChanged(); }
+    json(res, 200, { ...teamView(team(id!)!), history: store.entries(id!) });
+});
+
+/** Permanently delete a retired team. Retiring first is the safety catch. */
+route('DELETE', '/api/teams/:id', (req, res, [id]) => {
+    const u = needUser(req);
     const t = team(id!);
     if (!t) throw new HttpError(404, 'No such team.');
-    if (t.owner.toLowerCase() !== u.toLowerCase()) throw new HttpError(403, 'Only the coach of this team can change it.');
-    const b = await readBody(req);
-    let body = b.body as EntryBody;
-    if (body?.kind === 'hire') {                // player ids come from the server: unique within the team, never reused
-        const n = store.entries(id!).filter(e => e.body.kind === 'hire').length + 1;
-        body = { ...body, pid: `p${n}`, name: String(body.name ?? '').trim() };
-    }
-    if (body?.kind === 'rename' || body?.kind === 'renamePlayer') body = { ...body, name: String(body.name ?? '').trim() };
-    const err = validEntry(body, t);
-    if (err) throw new HttpError(400, err);
-    store.appendEntry(id!, body, u, 'manual', typeof b.reason === 'string' ? b.reason.slice(0, 200) : undefined);
-    if (body.kind === 'retire') { for (const c of store.challenges()) if (c.teamId === id) store.removeChallenge(c.id); lobbyChanged(); }
-    json(res, 200, { ...teamView(team(id!)!), history: store.entries(id!) });
+    if (t.owner.toLowerCase() !== u.toLowerCase()) throw new HttpError(403, 'Only the coach of this team can delete it.');
+    if (!t.retired) throw new HttpError(400, 'Retire the team first.');
+    store.deleteTeam(id!);
+    lobbyChanged();
+    json(res, 200, { ok: true });
 });
 
 route('POST', '/api/challenges', async (req, res) => {
