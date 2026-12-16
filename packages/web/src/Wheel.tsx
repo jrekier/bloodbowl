@@ -1,6 +1,8 @@
 // The v1 action wheel, forged in iron and trimmed with gold: donut slices sized to the number of legal
 // actions, a centre that closes it, kept inside the pitch.
 
+import { contextFromTouch } from './touch';
+
 export interface WheelItem {
     key: string;
     label: string;
@@ -43,7 +45,7 @@ export function Wheel({ cx, cy, bounds, items, onClose, radius = 108 }: Props) {
 
     return (
         <div className="wheel-layer" onPointerDown={e => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}
-             onPointerUp={e => e.stopPropagation()} onContextMenu={e => { e.preventDefault(); onClose(); }}>
+             onPointerUp={e => e.stopPropagation()} onContextMenu={e => { e.preventDefault(); if (!contextFromTouch(e)) onClose(); }}>
             <div style={{ position: 'absolute', left: x - C, top: y - C, width: W, height: W }}>
                 <svg width={W} height={W} viewBox={`0 0 ${W} ${W}`} aria-hidden="true" style={{ position: 'absolute', inset: 0, filter: 'drop-shadow(0 6px 8px rgba(0,0,0,.6))' }}>
                     {items.map((it, i) => {
