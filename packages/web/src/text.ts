@@ -35,7 +35,9 @@ const FACE: Record<BlockFace, string> = {
     ATT_DOWN: 'Attacker Down', BOTH_DOWN: 'Both Down', PUSH: 'Push', STUMBLE: 'Stumble', POW: 'POW',
 };
 export const faceLabel = (f: BlockFace) => FACE[f];
-const needed = (target: number, mod: number) => `${Math.min(6, Math.max(2, target - mod))}+`;
+/** Net modifier on an armour or injury roll (assists, Mighty Blow, Dirty Player, Arm Bar…), signed. */
+const modText = (mod: number) => (mod > 0 ? `+${mod}` : mod < 0 ? `−${-mod}` : '');
+const needed =(target: number, mod: number) => `${Math.min(6, Math.max(2, target - mod))}+`;
 const TEST: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing', trait: 'Trait', pro: 'Pro' };
 
 const CAS: Record<Casualty, string> = { bh: 'Badly Hurt', sh: 'Seriously Hurt', si: 'Serious Injury', li: 'Lasting Injury', dead: 'Dead' };
@@ -70,8 +72,8 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
         case 'push': return ev.to ? null : { text: `${n(ev.player)} is pushed into the crowd!`, kind: 'bad' };
         case 'followUp': return { text: `${n(ev.player)} follows up.` };
         case 'knockedDown': return { text: `${n(ev.player)} goes down.`, kind: 'bad' };
-        case 'armour': return { text: `Armour ${ev.dice[0]}+${ev.dice[1]}${ev.mod ? '+MB' : ''}: ${ev.broken ? 'broken!' : 'holds.'}` };
-        case 'injury': return { text: `Injury ${ev.dice[0]}+${ev.dice[1]}${ev.mod ? '+MB' : ''}: ${ev.result === 'stunned' ? (ev.crowd ? 'stunned — to the reserves' : 'stunned') : ev.result === 'ko' ? "KO'd" : 'casualty!'}`, kind: 'bad' };
+        case 'armour': return { text: `Armour ${ev.dice[0]}+${ev.dice[1]}${modText(ev.mod)}: ${ev.broken ? 'broken!' : 'holds.'}` };
+        case 'injury': return { text: `Injury ${ev.dice[0]}+${ev.dice[1]}${modText(ev.mod)}: ${ev.result === 'stunned' ? (ev.crowd ? 'stunned — to the reserves' : 'stunned') : ev.result === 'ko' ? "KO'd" : 'casualty!'}`, kind: 'bad' };
         case 'ballBounce': return { text: `Ball bounces (${ev.die}).` };
         case 'throwIn': return { text: 'The crowd throws the ball back in.' };
         case 'ballLands': return null;
