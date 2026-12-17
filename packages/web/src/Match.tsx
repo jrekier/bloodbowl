@@ -12,7 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { LogLine as LL } from './text';
 import { Pitch, pitchSize, toPx, type Badge, type Overlay } from './Pitch';
 import { spriteUrl } from './sprites';
-import { css, kitColours, LOGOS, rosterPlayer, type RGB, type Roster } from './kits';
+import { css, kitColours, light, LOGOS, rosterPlayer, type RGB, type Roster } from './kits';
 import { changes, showStat, STAT_KEYS, STAT_LABEL, type StatKey } from '@bb/shared';
 import { ACT_LABEL, faceLabel, neededLabel, pct, WEATHER_EFFECT, type LogLine } from './text';
 import { inline, LogEntry, nesting } from './LogText';
@@ -795,7 +795,7 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, endLabel, armed, ca
     desktop: boolean; onEndTurn: () => void; endLabel: string; armed: boolean; canEnd: boolean; leave: ReactNode; who: Coach;
 }) {
     const side = (c: Coach) => (
-        <div className={`bug-team ${c}`} style={{ background: css(colours[c]) }}>
+        <div className={`bug-team ${c}${light(colours[c]) ? ' light' : ''}`} style={{ background: css(colours[c]) }}>
             {LOGOS[rosters[c].race] ? <img src={LOGOS[rosters[c].race]} alt="" className="logo" /> : <Initials name={s.teams[c].name} className="logo" />}
             <span className="bug-name">{s.teams[c].name}</span>
             {desktop && <span className="bug-rr">RR {s.rerolls[c]}</span>}

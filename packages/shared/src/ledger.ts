@@ -4,7 +4,7 @@
 // is another entry. Leagues build on this: post-game updates and commissioner
 // fixes are entries too (see docs/design.md, "Leagues & team management").
 
-import type { TeamDef } from '@bb/rules';
+import { rulesOf, setupDepth, type TeamDef } from '@bb/rules';
 import { BUDGET, position, RACE_NAMES, RACES, REROLL_COST, STAFF_COSTS, STAFF_LIMITS } from './races.js';
 import { journeymanDef, type RGB, type Roster } from './rosters.js';
 import { better, clampStat, STAT_KEYS, STAT_LABEL, type StatKey } from './stats.js';
@@ -27,8 +27,20 @@ export type EntryBody =
     | { kind: 'captain'; pid: string }
     | { kind: 'staff'; rerolls?: number; apothecary?: boolean; assistantCoaches?: number; cheerleaders?: number; fans?: number }
     | { kind: 'treasury'; delta: number }
+    /**
+     * The coach's own Kicking or Receiving set-up for a format: who stands where, `d` rows behind the line of scrimmage
+     * (0 = on it). No spots: back to the default formation. The formation button in a match uses it.
+     */
+    | { kind: 'formation'; format: FormatId; role: FormationRole; spots: Spot[] }
     | { kind: 'retire' }
     | { kind: 'restore' };
+
+/** The formats a team keeps formations for: Sevens and Classic. */
+export type FormatId = 'bb7' | 'bb11';
+export type FormationRole = 'kick' | 'receive';
+/** A player's square in a saved formation. */
+export interface Spot { pid: string; x: number; d: number }
+export type Formations = Partial<Record<FormatId, Partial<Record<FormationRole, Spot[]>>>>;
 
 export interface TeamEntry {
     id: number;
@@ -64,6 +76,8 @@ export interface Team {
     cheerleaders: number;
     fans: number;
     treasury: number;
+    /** Saved Kicking and Receiving set-ups, per format. */
+    formations: Formations;
     retired: boolean;
     created: number;
     updated: number;
@@ -75,7 +89,7 @@ const clampInt = (n: unknown, lo = 0, hi = 99) => Math.max(lo, Math.min(hi, Math
 export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team {
     const t: Team = {
         id, owner, race: 'humans', name: 'Unnamed', colour: [200, 30, 30], awayColour: [230, 230, 230], players: [],
-        rerolls: 0, apothecary: false, assistantCoaches: 0, cheerleaders: 0, fans: 1, treasury: 0, retired: false,
+        rerolls: 0, apothecary: false, assistantCoaches: 0, cheerleaders: 0, fans: 1, treasury: 0, formations: {}, retired: false,
         created: entries[0]?.at ?? 0, updated: entries[entries.length - 1]?.at ?? 0,
     };
     for (const { body: b } of entries) {
@@ -90,7 +104,10 @@ export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team 
                     skills: [...pd.skills], extra: [], cost: pd.cost });
                 break;
             }
-            case 'fire': t.players = t.players.filter(p => p.pid !== b.pid); break;
+            case 'fire':
+                t.players = t.players.filter(p => p.pid !== b.pid);
+                for (const f of Object.values(t.formations)) for (const r of ['kick', 'receive'] as const) if (f[r]) f[r] = f[r]!.filter(q => q.pid !== b.pid);
+                break;
             case 'renamePlayer': { const p = t.players.find(x => x.pid === b.pid); if (p) p.name = b.name; break; }
             case 'skill': {
                 const p = t.players.find(x => x.pid === b.pid);
@@ -134,6 +151,12 @@ export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team 
                 if (b.fans !== undefined) t.fans = clampInt(b.fans);
                 break;
             case 'treasury': t.treasury = Math.max(0, t.treasury + Math.floor(Number(b.delta) || 0)); break;
+            case 'formation': {
+                const spots = b.spots.filter(q => t.players.some(p => p.pid === q.pid)).map(q => ({ pid: q.pid, x: q.x, d: q.d }));
+                const f = (t.formations[b.format] ??= {});
+                if (spots.length) f[b.role] = spots; else delete f[b.role];
+                break;
+            }
             case 'retire': t.retired = true; break;
             case 'restore': t.retired = false; break;
         }
@@ -206,8 +229,24 @@ export function teamDef(t: Team): TeamDef {
             ...(p.captain ? { captain: true } : {}),
         })),
         ...(journeymanDef(t.race) ? { journeyman: journeymanDef(t.race) } : {}),
+        ...(Object.keys(t.formations).length ? { formations: formationDefs(t) } : {}),
     };
 }
+
+/** The saved formations with players as indexes into `teamDef(t).players`, as the rules engine takes them. */
+function formationDefs(t: Team): NonNullable<TeamDef['formations']> {
+    const out: NonNullable<TeamDef['formations']> = {};
+    for (const [format, f] of Object.entries(t.formations) as [FormatId, Partial<Record<FormationRole, Spot[]>>][]) {
+        for (const role of ['kick', 'receive'] as const) {
+            const spots = (f[role] ?? []).map(q => ({ player: t.players.findIndex(p => p.pid === q.pid), x: q.x, d: q.d })).filter(q => q.player >= 0);
+            if (spots.length) (out[format] ??= {})[role] = spots;
+        }
+    }
+    return out;
+}
+
+export const FORMAT_NAME: Record<FormatId, string> = { bb7: 'Sevens', bb11: 'Classic' };
+export const ROLE_NAME: Record<FormationRole, string> = { kick: 'kicking', receive: 'receiving' };
 
 export const raceName = (key: string) => RACE_NAMES[key] ?? key;
 
@@ -240,6 +279,9 @@ export function describeEntry(e: TeamEntry, t?: Team): string {
             return `Staff: ${parts.join(', ')}.`;
         }
         case 'treasury': return `${b.delta >= 0 ? '+' : '−'}${gp(Math.abs(b.delta))} to the treasury.`;
+        case 'formation': return b.spots.length
+            ? `Set the ${FORMAT_NAME[b.format]} ${ROLE_NAME[b.role]} formation (${b.spots.length} player${b.spots.length === 1 ? '' : 's'}).`
+            : `Back to the default ${FORMAT_NAME[b.format]} ${ROLE_NAME[b.role]} formation.`;
         case 'retire': return 'Retired the team.';
         case 'restore': return 'Brought the team back.';
     }
@@ -290,6 +332,15 @@ export function validEntry(b: unknown, t: Team | null): string | null {
         case 'staff': return ['rerolls', 'assistantCoaches', 'cheerleaders', 'fans'].every(k => (e as Record<string, unknown>)[k] === undefined || Number.isInteger((e as Record<string, unknown>)[k]))
             && (e.apothecary === undefined || typeof e.apothecary === 'boolean') ? null : 'Bad staff.';
         case 'treasury': return Number.isInteger(e.delta) && Math.abs(e.delta) <= 10_000_000 ? null : 'Bad amount.';
+        case 'formation': {
+            if (!(e.format === 'bb7' || e.format === 'bb11') || !(e.role === 'kick' || e.role === 'receive') || !Array.isArray(e.spots)) return 'Bad formation.';
+            const r = rulesOf({ ruleset: e.format }), depth = setupDepth(e.format);
+            if (e.spots.length > r.onPitch) return `No more than ${r.onPitch} players in a formation.`;
+            const ok = (q: Spot) => q && hasP(q.pid) && Number.isInteger(q.x) && Number.isInteger(q.d) && q.x >= 0 && q.x < r.cols && q.d >= 0 && q.d < depth;
+            if (!e.spots.every(ok)) return 'Bad formation.';
+            if (new Set(e.spots.map(q => q.pid)).size < e.spots.length || new Set(e.spots.map(q => `${q.x},${q.d}`)).size < e.spots.length) return 'Bad formation.';
+            return null;      // the set-up rules (the line, the wide zones) are the coach's business: a match falls back to the default
+        }
         case 'retire': case 'restore': return null;
         default: return 'Unknown entry.';
     }

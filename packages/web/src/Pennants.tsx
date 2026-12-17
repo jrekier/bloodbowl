@@ -4,7 +4,7 @@
 
 import type { Coach, MatchState, NuffleRoll } from '@bb/rules';
 import { emblem } from './emblems';
-import { css, type RGB } from './kits';
+import { css, light, type RGB } from './kits';
 
 export type TeamRoll = NuffleRoll & { coach: Coach };
 
@@ -34,7 +34,6 @@ const SHORT: Record<string, string> = {
 const NAMES_PLAYERS = new Set(['Stiletto', 'Blessing of Nuffle', 'Bad Habits', 'Greasy Cleats']);
 
 /** Light team colours get dark lettering. */
-const light = ([r, g, b]: RGB) => 0.299 * r + 0.587 * g + 0.114 * b > 165;
 
 function Pennant({ roll, colour, i }: { roll: TeamRoll; colour: RGB; i: number }) {
     const name = roll.results[roll.results.length - 1]!;

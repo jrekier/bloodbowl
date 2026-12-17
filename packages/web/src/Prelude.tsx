@@ -163,7 +163,7 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
                     {news}
                     <div className="card prompt">
                         <div className="row spread"><div className="h">{teamName(s, c)} · {title}</div>
-                            {f.mode === 'setup' && <button className="btn sec small" onClick={() => { a.act({ t: 'setupAuto' }); a.setSetupSel(null); }}>{s.kicker === f.coach ? 'Kicking formation' : 'Receiving formation'}</button>}</div>
+                            {f.mode === 'setup' && <button className="btn sec small" onClick={() => { a.act({ t: 'setupAuto' }); a.setSetupSel(null); }}>{s.teams[f.coach].formations?.[s.kicker === f.coach ? 'kick' : 'receive'] ? 'Thy ' : ''}{s.kicker === f.coach ? (s.teams[f.coach].formations?.kick ? 'kicking formation' : 'Kicking formation') : (s.teams[f.coach].formations?.receive ? 'receiving formation' : 'Receiving formation')}</button>}</div>
                         <div className="sub">{hint}</div>
                         {sel && <div className="setup-card">{a.card(sel)}</div>}
                         {!oneStep && (

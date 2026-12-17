@@ -3,15 +3,16 @@
 // limits and the budget as warnings and never stops a coach.
 
 import {
-    better, BUDGET, changes, COLOURS, describeEntry, foldTeam, gp, PLAYER_NAMES, position, RACE_KEYS, RACES, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
+    better, BUDGET, changes, COLOURS, describeEntry, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGlance, raceLeague, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
     showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, SPECIAL_RULES_OFF_PITCH, STAFF_COSTS, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
-    type Changes, type EntryBody, type Me, type RGB, type StatKey, type Team, type TeamEntry,
+    type Changes, type EntryBody, type FormatId, type FormationRole, type Me, type Spot, type RGB, type StatKey, type Team, type TeamEntry,
 } from '@bb/shared';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from './api';
 import { go, link } from './nav';
 import { ago, Logo, Page, Sprite } from './Shell';
-import { css } from './kits';
+import { css, light } from './kits';
+import { Formations, sameSpots } from './Formations';
 
 export interface TeamView { team: Team; cost: number; tv: number; warnings: string[]; history?: TeamEntry[] }
 
@@ -47,7 +48,7 @@ export function TeamsList() {
 function TeamCard({ t }: { t: TeamView }) {
     return (
         <a className={`team-card card parchment ${t.team.retired ? 'retired' : ''}`} {...link(`/teams/${t.team.id}`)}>
-            <span className="tc-banner" style={{ background: css(t.team.colour) }}><Logo race={t.team.race} size={34} /></span>
+            <span className={`tc-banner ${light(t.team.colour) ? 'light' : ''}`} style={{ background: css(t.team.colour) }}><Logo race={t.team.race} size={34} /></span>
             <span className="tc-name">{t.team.name}</span>
             <span className="sub">{raceName(t.team.race)} · {t.team.players.length} player{t.team.players.length === 1 ? '' : 's'} · TV {gp(t.tv)}</span>
             {t.warnings.length > 0 && <span className="tc-warn">{t.warnings.length} note{t.warnings.length === 1 ? '' : 's'} from the rulebook</span>}
@@ -64,7 +65,9 @@ export function NewTeam() {
     const [awayColour, setAway] = useState<RGB>([230, 230, 230]);
     const [err, setErr] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
-    const pickRace = (r: string) => { setRace(r); setColour(RACES[r]!.colour); };
+    // a race brings its own kit colour, until the coach picks one himself
+    const [ownKit, setOwnKit] = useState(false);
+    const pickRace = (r: string) => { setRace(r); if (!ownKit) setColour(RACES[r]!.colour); };
     const create = async () => {
         setBusy(true); setErr(null);
         try {
@@ -75,36 +78,128 @@ export function NewTeam() {
     return (
         <Page>
             <h1 className="page-h">Raise a new team</h1>
-            <section className="section">
-                <h2 className="section-h">Choose thy race</h2>
-                <div className="race-grid">
-                    {RACE_KEYS.map(r => (
-                        <button key={r} className={`race-card card parchment ${race === r ? 'on' : ''}`} onClick={() => pickRace(r)}>
-                            <Logo race={r} size={52} />
-                            <span className="tc-name">{raceName(r)}</span>
-                            <span className="sub">{RACES[r]!.positions.map(p => p.pos).join(', ')}</span>
-                            {RACES[r]!.specialRules.length > 0 && <span className="race-rules">{RACES[r]!.specialRules.join(' · ')}</span>}
-                        </button>
-                    ))}
-                </div>
-            </section>
-            <section className="section card parchment form-card">
+            <section className="section card parchment form-card new-team-form">
                 <label className="field">
                     <span>Name of the team</span>
                     <input value={name} onChange={e => setName(e.target.value)} maxLength={40} placeholder={race === 'orcs' ? 'Da Krumpaz' : race === 'dwarfs' ? 'Karak Grudgebearers' : 'The Altdorf Reavers'} />
                 </label>
-                <ColourPick label="Home kit" value={colour} onChange={setColour} />
-                <ColourPick label="Away kit (worn on a clash)" value={awayColour} onChange={setAway} withWhite />
+                <div className="kit-pair">
+                    <ColourPick label="Home kit" value={colour} onChange={c => { setColour(c); setOwnKit(true); }} />
+                    <ColourPick label="Away kit (worn on a clash)" value={awayColour} onChange={setAway} />
+                </div>
                 {sameColour(colour, awayColour) && <div className="warn">The home and away kits must be different colours.</div>}
                 {err && <div className="warn">{err}</div>}
-                <button className="btn pri wide" disabled={busy || !name.trim() || sameColour(colour, awayColour)} onClick={create}>Found the team</button>
+                <button className="btn pri wide" disabled={busy || !name.trim() || sameColour(colour, awayColour)} onClick={create}>Found the team · {raceName(race)}</button>
+            </section>
+            <section className="section">
+                <h2 className="section-h">Choose thy race</h2>
+                <RaceBrowser value={race} onPick={pickRace} colour={colour} />
             </section>
         </Page>
     );
 }
 
-function ColourPick({ label, value, onChange, withWhite }: { label: string; value: RGB; onChange: (c: RGB) => void; withWhite?: boolean }) {
-    const list = withWhite ? [{ name: 'White', rgb: [230, 230, 230] as RGB }, ...COLOURS] : COLOURS;
+// ── the race browser: search, a league filter, a compact list, and the chosen race's full roster beside it ──
+
+function raceText(r: string) {
+    const d = RACES[r]!;
+    return [raceName(r), raceLeague(r) ?? '', ...d.specialRules, ...d.positions.flatMap(p => [p.pos, ...p.skills])].join(' ').toLowerCase();
+}
+
+function RaceBrowser({ value, onPick, colour }: { value: string; onPick: (r: string) => void; colour: RGB }) {
+    const [q, setQ] = useState('');
+    const [league, setLeague] = useState<string | null>(null);
+    const leagues = useMemo(() => [...LEAGUES.filter(l => RACE_KEYS.some(r => raceLeague(r) === l)), ...(RACE_KEYS.some(r => !raceLeague(r)) ? ['Other'] : [])], []);
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = RACE_KEYS
+        .filter(r => !league || (raceLeague(r) ?? 'Other') === league)
+        .filter(r => { const t = raceText(r); return words.every(w => t.includes(w)); })
+        .sort((a, b) => raceName(a).localeCompare(raceName(b)));
+    // grouped by league when browsing everything; one flat list when filtered or searching
+    const sections = !league && !words.length
+        ? leagues.map(l => ({ h: l, rs: shown.filter(r => (raceLeague(r) ?? 'Other') === l) })).filter(x => x.rs.length)
+        : [{ h: null as string | null, rs: shown }];
+    return (
+        <div className="race-browser">
+            <div className="rb-bar">
+                <input type="search" className="rb-search" value={q} onChange={e => setQ(e.target.value)}
+                       placeholder="Search races, positions, skills…" aria-label="Search races" />
+                <span className="rb-count">{shown.length === RACE_KEYS.length ? `${RACE_KEYS.length} races` : `${shown.length} of ${RACE_KEYS.length}`}</span>
+            </div>
+            <div className="rb-chips" role="group" aria-label="League">
+                <button type="button" className={!league ? 'on' : ''} onClick={() => setLeague(null)}>All leagues</button>
+                {leagues.map(l => <button type="button" key={l} className={league === l ? 'on' : ''} onClick={() => setLeague(league === l ? null : l)}>{l}</button>)}
+            </div>
+            <div className="rb-body">
+                <div className="rb-list">
+                    {shown.length === 0 && <div className="empty">No race answers to that. <button className="link" onClick={() => { setQ(''); setLeague(null); }}>Show all</button></div>}
+                    {sections.map(sec => (
+                        <div key={sec.h ?? 'all'} className="rb-group">
+                            {sec.h && <div className="rb-group-h">{sec.h}</div>}
+                            {sec.rs.map(r => {
+                                const g = raceGlance(r);
+                                return (
+                                    <Fragment key={r}>
+                                    <button type="button" className={`rb-tile ${value === r ? 'on' : ''}`} aria-pressed={value === r} onClick={() => onPick(r)}>
+                                        <Logo race={r} size={36} />
+                                        <span className="grow">
+                                            <span className="rb-name">{raceName(r)}</span>
+                                            <span className="rb-glance">
+                                                <span title="Fastest player">MA {g.maxMa}</span>
+                                                <span title="Strongest player">ST {g.maxSt}</span>
+                                                {g.lineman !== undefined && <span title="Lineman">Lineman {gp(g.lineman)}</span>}
+                                                {g.bigGuys.length > 0 && <span className="rb-big" title="Big Guys (ST 5 or more)">{g.bigGuys.join(', ')}</span>}
+                                            </span>
+                                        </span>
+                                    </button>
+                                    {value === r && <RaceDetail race={r} colour={colour} inline />}
+                                    </Fragment>
+                                );
+                            })}
+                        </div>
+                    ))}
+                </div>
+                <RaceDetail race={value} colour={colour} />
+            </div>
+        </div>
+    );
+}
+
+function RaceDetail({ race, colour, inline }: { race: string; colour: RGB; inline?: boolean }) {
+    const d = RACES[race]!;
+    return (
+        <aside className={`rb-detail card parchment ${inline ? 'inline' : 'side'}`} aria-live={inline ? undefined : 'polite'}>
+            <div className="rb-detail-h">
+                <span className={`tc-banner big ${light(colour) ? 'light' : ''}`} style={{ background: css(colour) }}><Logo race={race} size={44} /></span>
+                <div className="grow">
+                    <div className="tc-name">{raceName(race)}</div>
+                    {raceLeague(race) && <div className="sub">{raceLeague(race)}</div>}
+                    {d.specialRules.filter(r => r !== raceLeague(race)).length > 0 && (
+                        <div className="race-rules">{d.specialRules.filter(r => r !== raceLeague(race)).map(r => <span key={r} title={SPECIAL_RULES[r]}>{r}</span>)}</div>
+                    )}
+                </div>
+            </div>
+            <div className="rb-positions">
+                {d.positions.map(p => (
+                    <div key={p.pos} className="rb-pos">
+                        <Sprite sprite={p.sprites[0]!} colour={colour} height={32} />
+                        <div className="grow">
+                            <div className="rb-pos-top"><b>{p.pos}</b> <span className="count">0–{p.limit}</span> <span className="rb-cost">{gp(p.cost)}</span></div>
+                            <Stats p={p} />
+                            {p.skills.length > 0 && <div className="skills">{p.skills.map(s => <span key={s} className={`skill ${SKILLS_IN_PLAY.has(s) ? '' : 'idle'}`} title={SKILLS_IN_PLAY.has(s) ? undefined : 'Not in play yet'}>{s}</span>)}</div>}
+                        </div>
+                    </div>
+                ))}
+            </div>
+            {d.noApothecary && <div className="note left">May not hire an Apothecary.</div>}
+        </aside>
+    );
+}
+
+// White is offered for both kits: on a light kit the emblem is drawn in dark ink (see light() in kits.ts).
+const KIT_COLOURS = [{ name: 'White', rgb: [230, 230, 230] as RGB }, ...COLOURS];
+function ColourPick({ label, value, onChange }: { label: string; value: RGB; onChange: (c: RGB) => void }) {
+    const list = KIT_COLOURS;
     const same = (a: RGB, b: RGB) => a.every((v, i) => v === b[i]);
     return (
         <div className="field">
@@ -120,7 +215,7 @@ function ColourPick({ label, value, onChange, withWhite }: { label: string; valu
 
 // ── the builder ─────────────────────────────────────────────────────────
 
-type Tab = 'roster' | 'staff' | 'kit' | 'history';
+type Tab = 'roster' | 'formations' | 'staff' | 'kit' | 'history';
 
 export function TeamPage({ id, me }: { id: string; me: Me }) {
     const [v, setV] = useState<TeamView | null>(null);
@@ -148,6 +243,14 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
         if (body.kind === 'hire') body = { ...body, pid: `p${hired + pending.filter(p => p.body.kind === 'hire').length + 1}` };   // the server numbers them the same way
         setPending([...pending, { body, ...(reason ? { reason } : {}) }]);
     };
+    /** A formation being edited is one draft entry (the latest wins); back to what is saved, and there is none. */
+    const setFormation = (format: FormatId, role: FormationRole, spots: Spot[]) => {
+        if (!mine || busy) return;
+        setErr(null);
+        const rest = pending.filter(p => !(p.body.kind === 'formation' && p.body.format === format && p.body.role === role));
+        const saved = v.team.formations?.[format]?.[role] ?? [];
+        setPending(sameSpots(spots, saved) ? rest : [...rest, { body: { kind: 'formation', format, role, spots } }]);
+    };
     /** Save the draft (plus `extra`, for retiring or restoring) as one batch: all of it goes in, or none. */
     const save = async (extra: EntryBody[] = []) => {
         const bodies = [...pending, ...extra.map(body => ({ body }))];
@@ -164,12 +267,21 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
     };
 
     const roster = teamRoster(t);
-    const tabs: [Tab, string][] = [['roster', `Roster (${t.players.length})`], ['staff', 'Staff & gold'], ['kit', 'Kit'], ['history', 'History']];
+    const tabs: [Tab, string][] = [['roster', `Roster (${t.players.length})`], ['formations', 'Formations'], ['staff', 'Staff & gold'], ['kit', 'Kit'], ['history', 'History']];
     const pct = Math.min(100, (cost / BUDGET) * 100);
+    // Drafting (own team, roster tab): the squad on the left and the hires on the right, on a wide page. The rulebook notes
+    // go under the hires and the save bar floats at the bottom, so hiring never pushes the boxes about.
+    const drafting = mine && tab === 'roster';
+    const notes = warnings.length > 0 && (
+        <div className="notes card parchment">
+            <div className="notes-h">Notes from the rulebook <small>(advice only: the coaches decide)</small></div>
+            <ul>{warnings.map(w => <li key={w}>{w}</li>)}</ul>
+        </div>
+    );
     return (
-        <Page>
+        <Page wide={drafting || tab === 'formations'}>
             <div className="team-head" style={{ ['--kit' as string]: css(t.colour) }}>
-                <span className="tc-banner big" style={{ background: css(t.colour) }}><Logo race={t.race} size={48} /></span>
+                <span className={`tc-banner big ${light(t.colour) ? 'light' : ''}`} style={{ background: css(t.colour) }}><Logo race={t.race} size={48} /></span>
                 <div className="grow">
                     <EditableName value={t.name} editable={mine} onSave={name => add({ kind: 'rename', name })} className="page-h" />
                     <div className="sub">{raceName(t.race)} · coached by {mine ? 'thee' : t.owner}{t.retired ? ' · retired' : ''}</div>
@@ -186,29 +298,18 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                 <div className="budget-bar"><i style={{ width: `${pct}%` }} className={cost > BUDGET ? 'over' : ''} /></div>
             </div>
 
-            {warnings.length > 0 && (
-                <div className="notes card parchment">
-                    <div className="notes-h">Notes from the rulebook <small>(advice only: the coaches decide)</small></div>
-                    <ul>{warnings.map(w => <li key={w}>{w}</li>)}</ul>
-                </div>
-            )}
+            {!drafting && notes}
             {err && <div className="warn">{err}</div>}
-            {mine && pending.length > 0 && (
-                <div className="save-bar card parchment">
-                    <span className="grow"><b>{pending.length}</b> unsaved change{pending.length === 1 ? '' : 's'}{warnings.length > 0 ? ` · ${warnings.length} note${warnings.length === 1 ? '' : 's'} from the rulebook (advice only)` : ' · all in order'}</span>
-                    <button className="btn sec small" disabled={busy} onClick={() => { setPending([]); setErr(null); }}>Discard</button>
-                    <button className="btn pri small" disabled={busy} onClick={() => save()}>Save changes</button>
-                </div>
-            )}
 
             <div className="tabs">
                 {tabs.map(([k, label]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}
             </div>
 
             {tab === 'roster' && (
-                <>
+                <div className={drafting ? 'draft' : undefined}>
                 <div className="roster">
-                    {t.players.length === 0 && <div className="empty">Nobody signed yet. {mine && <a href="#hire">Hire some brutes below.</a>}</div>}
+                    {drafting && <h2 className="section-h">Thy squad <small className="count">{t.players.length} of 7–11</small></h2>}
+                    {t.players.length === 0 && <div className="empty">Nobody signed yet. {mine && <a href="#hire">Hire some brutes.</a>}</div>}
                     {t.players.map((p, i) => (
                         <PlayerRow key={p.pid} p={p} race={t.race} sprite={roster.players[i]!.sprite} colour={t.colour} mine={mine} busy={busy}
                                    onRename={name => add({ kind: 'renamePlayer', pid: p.pid, name })}
@@ -240,10 +341,13 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                             </div>
                         );
                     })}
+                    {notes}
                 </div>
             )}
-                </>
+                </div>
             )}
+
+            {tab === 'formations' && <Formations t={t} mine={mine} onChange={setFormation} />}
 
             {tab === 'staff' && <Staff t={t} mine={mine} busy={busy} add={add} />}
 
@@ -252,7 +356,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                     {mine ? (
                         <>
                             <ColourPick label="Home kit" value={t.colour} onChange={c => add({ kind: 'colours', colour: c, awayColour: t.awayColour })} />
-                            <ColourPick label="Away kit (worn on a clash)" value={t.awayColour} onChange={c => add({ kind: 'colours', colour: t.colour, awayColour: c })} withWhite />
+                            <ColourPick label="Away kit (worn on a clash)" value={t.awayColour} onChange={c => add({ kind: 'colours', colour: t.colour, awayColour: c })} />
                         </>
                     ) : <div className="sub">Home kit <span className="swatch on" style={{ background: css(t.colour) }} /> Away kit <span className="swatch on" style={{ background: css(t.awayColour) }} /></div>}
                     <div className="kit-preview">
@@ -273,6 +377,13 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                             <button className="link fire" disabled={busy} onClick={() => { if (confirm(`Delete ${t.name} for good? Its roster and whole history are erased, and this cannot be undone.`)) destroy(); }}>Delete permanently</button>
                         </>
                         : <button className="link" disabled={busy} onClick={() => { if (confirm(`Retire ${t.name}? You can bring it back later.${pending.length ? ' Unsaved changes will be saved first.' : ''}`)) save([{ kind: 'retire' }]); }}>Retire this team</button>}
+                </div>
+            )}
+            {mine && pending.length > 0 && (
+                <div className="save-bar card parchment floating">
+                    <span className="grow"><b>{pending.length}</b> unsaved change{pending.length === 1 ? '' : 's'}{warnings.length > 0 ? ` · ${warnings.length} note${warnings.length === 1 ? '' : 's'} from the rulebook (advice only)` : ' · all in order'}</span>
+                    <button className="btn sec small" disabled={busy} onClick={() => { setPending([]); setErr(null); }}>Discard</button>
+                    <button className="btn pri small" disabled={busy} onClick={() => save()}>Save changes</button>
                 </div>
             )}
         </Page>

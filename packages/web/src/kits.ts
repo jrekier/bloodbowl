@@ -19,6 +19,9 @@ export const LOGOS: Record<string, string> = {
 };
 
 
+/** A light kit (white, gold…): emblems and names on it are drawn in dark ink, not white. */
+export const light = ([r, g, b]: RGB) => 0.299 * r + 0.587 * g + 0.114 * b > 165;
+
 /** Colours for a fixture: home keeps its colour; away switches to its away kit on a clash. */
 export function kitColours(home: Roster, away: Roster): Record<Coach, RGB> {
     const close = (a: RGB, b: RGB) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 120;

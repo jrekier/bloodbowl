@@ -313,8 +313,18 @@ export type Frame =
     | TossFrame | SetupFrame | KickFrame | ApothecaryFrame | SentOffFrame | DriveFrame
     | PregameFrame | PreKickFrame | OfferFrame | MageFrame;
 
+/**
+ * One square of a team's own set-up: `x` across the pitch, `d` rows behind its line of scrimmage (0 = on the line),
+ * so the same formation reads the same for home and away.
+ */
+export interface FormationSpot { x: number; d: number }
+/** A team's own Kicking and Receiving set-ups for this match: which player stands where. */
+export interface TeamFormations { kick?: (FormationSpot & { player: string })[]; receive?: (FormationSpot & { player: string })[] }
+
 export interface TeamInfo {
     name: string; rerolls: number; apothecary: boolean; cheerleaders?: number; assistantCoaches?: number; fanFactor?: number;
+    /** The coach's saved formations (the formation button uses them; gaps are filled from the default). */
+    formations?: TeamFormations;
     /** Team special rules that act in play, e.g. 'Bribery and Corruption'. */
     specialRules?: string[];
     /** Masters of Undeath: the Lineman a dead opponent comes back as. */

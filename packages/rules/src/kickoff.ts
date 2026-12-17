@@ -10,7 +10,7 @@ import { popFrame, pushFrame, secretWeaponOff, startTurn, takeRet, type Legal, t
 import { endOfDrive, needsPreKick, startHalf } from './inducements.js';
 import {
     other, type Action, type Coach, type DriveFrame, type KickFrame, type KickoffEvent, type MatchState, type Player,
-    type SetupFrame, type Sq, type TossFrame, type Weather,
+    type FormationSpot, type RulesetId, type SetupFrame, type Sq, type TossFrame, type Weather,
 } from './types.js';
 
 // ── helpers ──────────────────────────────────────────────────────────────
@@ -94,21 +94,84 @@ function roleScore(p: Player, role: Role): number {
     }
 }
 
-/** A legal default formation: the receiving or kicking shape, each slot taken by whoever suits it best. */
+/**
+ * The formation button: the team's own Kicking or Receiving set-up if its coach saved one (any gap filled from the
+ * default shape), else the default. A saved set-up that can't be made legal today falls back to the default.
+ */
 export function autoSetup(s: MatchState, team: Coach) {
+    const own = s.teams[team].formations?.[s.kicker === team ? 'kick' : 'receive'];
+    if (own?.length) {
+        ownSetup(s, team, own);
+        if (!setupErrors(s, team).length) return;
+    }
+    defaultSetup(s, team);
+}
+
+const shapeFor = (s: MatchState, team: Coach) => {
+    const kicking = s.kicker === team, classic = rulesOf(s).id === 'bb11';
+    return classic ? (kicking ? KICKING_11 : RECEIVING_11) : (kicking ? KICKING : RECEIVING);
+};
+const rowFor = (s: MatchState, team: Coach, d: number) => (team === 'home' ? losRow(s, team) + d : losRow(s, team) - d);
+/** Whoever of `free` suits the role best (taken out of `free`). */
+function pick(free: Player[], role: Role): Player {
+    let best = 0;
+    for (let i = 1; i < free.length; i++) if (roleScore(free[i]!, role) > roleScore(free[best]!, role)) best = i;
+    return free.splice(best, 1)[0]!;
+}
+
+/** A legal default formation: the receiving or kicking shape, each slot taken by whoever suits it best. */
+function defaultSetup(s: MatchState, team: Coach) {
     const avail = teamPlayers(s, team).filter(available);
     for (const p of avail) { p.at = null; p.state = 'reserve'; }
-    const kicking = s.kicker === team, classic = rulesOf(s).id === 'bb11';
-    const shape = classic ? (kicking ? KICKING_11 : RECEIVING_11) : (kicking ? KICKING : RECEIVING);
-    const slots = shape.slice(0, Math.min(avail.length, rulesOf(s).onPitch));
-    const row = (d: number) => (team === 'home' ? losRow(s, team) + d : losRow(s, team) - d);
+    const slots = shapeFor(s, team).slice(0, Math.min(avail.length, rulesOf(s).onPitch));
     const free = [...avail];
     for (const slot of slots) {
-        let best = 0;
-        for (let i = 1; i < free.length; i++) if (roleScore(free[i]!, slot.role) > roleScore(free[best]!, slot.role)) best = i;
-        const p = free.splice(best, 1)[0]!;
-        p.at = { x: slot.x, y: row(slot.d) }; p.state = 'standing';
+        const p = pick(free, slot.role);
+        p.at = { x: slot.x, y: rowFor(s, team, slot.d) }; p.state = 'standing';
     }
+}
+
+/** The coach's saved set-up: each player who can play on his square; then the default shape fills what is missing. */
+function ownSetup(s: MatchState, team: Coach, own: (FormationSpot & { player: string })[]) {
+    const avail = teamPlayers(s, team).filter(available);
+    for (const p of avail) { p.at = null; p.state = 'reserve'; }
+    const must = Math.min(avail.length, rulesOf(s).onPitch);
+    let placed = 0;
+    for (const q of own) {
+        const p = s.players[q.player];
+        const at = { x: q.x, y: rowFor(s, team, q.d) };
+        if (placed >= must || !p || p.team !== team || !available(p) || p.at || !inSetupZone(s, team, at) || playerAt(s, at)) continue;
+        p.at = at; p.state = 'standing'; placed++;
+    }
+    const free = avail.filter(p => !p.at);
+    for (const slot of shapeFor(s, team)) {
+        if (placed >= must || !free.length) break;
+        const at = { x: slot.x, y: rowFor(s, team, slot.d) };
+        if (playerAt(s, at)) continue;
+        const p = pick(free, slot.role);
+        p.at = at; p.state = 'standing'; placed++;
+    }
+}
+
+/** How many rows a team sets up in (its line of scrimmage is row 0): Sevens 7, Classic 13. */
+export const setupDepth = (ruleset: RulesetId) => { const r = rulesOf({ ruleset }); return r.rows - r.los.home; };
+
+/**
+ * What is wrong with a saved formation, for the editor (empty when nothing). A formation with fewer players than take
+ * the pitch is fine: the formation button fills the rest from the default, so the line rule is checked only when full.
+ */
+export function formationErrors(ruleset: RulesetId, spots: FormationSpot[]): string[] {
+    const r = rulesOf({ ruleset }), depth = setupDepth(ruleset);
+    const errors: string[] = [];
+    if (spots.length > r.onPitch) errors.push(`No more than ${r.onPitch} players on the pitch.`);
+    if (spots.some(q => q.x < 0 || q.x >= r.cols || q.d < 0 || q.d >= depth)) errors.push('A player is off thy half of the pitch.');
+    if (new Set(spots.map(q => `${q.x},${q.d}`)).size < spots.length) errors.push('Two players on one square.');
+    const side = (x: number) => (x < r.wide ? 'left' : x >= r.cols - r.wide ? 'right' : null);
+    const onLos = spots.filter(q => q.d === 0 && !(r.losCentreOnly && side(q.x)));
+    if (spots.length >= r.onPitch && onLos.length < 3) errors.push(`At least 3 on the line of scrimmage${r.losCentreOnly ? ', between the wide zones' : ''}.`);
+    for (const w of ['left', 'right'] as const)
+        if (spots.filter(q => side(q.x) === w).length > r.wideMax) errors.push(`No more than ${r.wideMax} in the ${w} wide zone.`);
+    return errors;
 }
 
 /**

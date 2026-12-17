@@ -24,6 +24,33 @@ export const RACE_NAMES: Record<string, string> = {
     chaosdwarf: 'Chaos Dwarfs', snotling: 'Snotlings', necromantic: 'Necromantic Horror', khorne: 'Khorne',
     bretonnian: 'Bretonnians',
 };
+/** The leagues of BB2025: how the rulebook groups the teams. The team browser files each race under its league. */
+export const LEAGUES = ['Old World Classic', 'Badlands Brawl', 'Chaos Clash', 'Elven Kingdoms League', 'Halfling Thimble Cup',
+    'Lustrian Superleague', 'Sylvanian Spotlight', 'Underworld Challenge', 'Woodland League', 'Worlds Edge Superleague'] as const;
+const RACE_LEAGUE: Record<string, string> = {
+    humans: 'Old World Classic', imperialnobility: 'Old World Classic', bretonnian: 'Old World Classic',
+    orcs: 'Badlands Brawl', chaosdwarf: 'Badlands Brawl',
+    skaven: 'Underworld Challenge', snotling: 'Underworld Challenge',
+    dwarfs: 'Worlds Edge Superleague', necromantic: 'Sylvanian Spotlight', khorne: 'Chaos Clash',
+};
+/** A race's league: from the table above, else from a league named among its special rules. */
+export function raceLeague(race: string): string | undefined {
+    return RACE_LEAGUE[race] ?? RACES[race]?.specialRules.find(r => (LEAGUES as readonly string[]).includes(r));
+}
+
+/** A race at a glance, for the team browser: the fastest and strongest it can field, and its cheapest Lineman. */
+export function raceGlance(race: string): { positions: number; maxMa: number; maxSt: number; lineman?: number; bigGuys: string[] } {
+    const ps = RACES[race]?.positions ?? [];
+    const line = ps.filter(p => p.lineman).sort((a, b) => b.limit - a.limit)[0];
+    return {
+        positions: ps.length,
+        maxMa: Math.max(0, ...ps.map(p => p.ma)),
+        maxSt: Math.max(0, ...ps.map(p => p.st)),
+        lineman: line?.cost,
+        bigGuys: ps.filter(p => p.st >= 5).map(p => p.pos),
+    };
+}
+
 export const SKILLS: string[] = data.skills;
 export const COLOURS = data.colours as { name: string; rgb: RGB }[];
 export const PLAYER_NAMES = data.names as Record<string, string[]>;

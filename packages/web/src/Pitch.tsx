@@ -8,7 +8,7 @@ import { LIFT, registerPitch, useDrag } from './drag';
 import { hash, type Scar } from './decor';
 import { Sky } from './Sky';
 import { spriteUrl, useSpritesReady } from './sprites';
-import { css, rosterPlayer, type RGB, type Roster } from './kits';
+import { css, light, rosterPlayer, type RGB, type Roster } from './kits';
 import { changes, skillAbbr, skillCategory } from '@bb/shared';
 import { contextFromTouch } from './touch';
 
@@ -127,7 +127,7 @@ function SkillPips({ skills, cell }: { skills: string[]; cell: number }) {
 }
 
 /** Sprite height in px at this cell size: one scale for everyone, but never much wider than a square. */
-function spriteHeight(sprite: { base: { w: number; h: number }; armour: { w: number; h: number } } | undefined, cell: number) {
+export function spriteHeight(sprite: { base: { w: number; h: number }; armour: { w: number; h: number } } | undefined, cell: number) {
     const nh = sprite ? Math.max(sprite.base.h, sprite.armour.h) : REF_H;
     const nw = sprite ? Math.max(sprite.base.w, sprite.armour.w) : 25;
     return cell * Math.min(SCALE / REF_H, MAX_W / nw) * nh;
@@ -249,7 +249,7 @@ export function Pitch(p: Props) {
                     <div key={pl.id} className="token" style={{ left, top, width: cell, height: cell, opacity: dragOn?.id === pl.id ? 0.28 : p.dimmed.has(pl.id) ? 0.5 : 1 }}>
                         {url
                             ? <img className="px" src={url} alt={pl.name} style={{ height: h, transform: down ? `rotate(${pl.state === 'stunned' ? -90 : 90}deg)` : undefined, filter: pl.state === 'stunned' ? 'saturate(.5) brightness(.85)' : undefined }} />
-                            : <span className="token-fallback" style={{ background: css(p.colours[pl.team]) }}>{pl.name[0]}</span>}
+                            : <span className={`token-fallback ${light(p.colours[pl.team]) ? 'light' : ''}`} style={{ background: css(p.colours[pl.team]) }}>{pl.name[0]}</span>}
                         <SkillPips skills={learned} cell={cell} />
                         {pl.state === 'stunned' && <span className="token-tag">S</span>}
                         {pl.distracted && <span className="token-tag dz">zz</span>}

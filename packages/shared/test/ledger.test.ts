@@ -140,3 +140,34 @@ describe('the Veteran and journeymen in a built team', () => {
         expect(validEntry({ kind: 'colours', colour: [1, 2, 3], awayColour: [3, 2, 1] }, t)).toBeNull();
     });
 });
+
+describe('saved formations', () => {
+    const hires = ['A', 'B', 'C'].map((n, i): EntryBody => ({ kind: 'hire', pid: `p${i + 1}`, position: 'Orc Lineman', name: n, sprite: 0 }));
+    const kick: EntryBody = { kind: 'formation', format: 'bb7', role: 'kick', spots: [{ pid: 'p1', x: 4, d: 0 }, { pid: 'p3', x: 5, d: 2 }] };
+
+    it('are entries: set, replaced, cleared; a player let go leaves them', () => {
+        let t = foldTeam('t1', 'jorgen', ledger(create, ...hires, kick));
+        expect(t.formations.bb7?.kick).toEqual([{ pid: 'p1', x: 4, d: 0 }, { pid: 'p3', x: 5, d: 2 }]);
+        t = foldTeam('t1', 'jorgen', ledger(create, ...hires, kick, { kind: 'fire', pid: 'p1' }));
+        expect(t.formations.bb7?.kick).toEqual([{ pid: 'p3', x: 5, d: 2 }]);
+        t = foldTeam('t1', 'jorgen', ledger(create, ...hires, kick, { kind: 'formation', format: 'bb7', role: 'kick', spots: [] }));
+        expect(t.formations.bb7?.kick).toBeUndefined();
+        expect(describeEntry(ledger(kick)[0]!)).toBe('Set the Sevens kicking formation (2 players).');
+    });
+
+    it('go to the rules engine with players as indexes', () => {
+        const t = foldTeam('t1', 'jorgen', ledger(create, ...hires, kick, { kind: 'fire', pid: 'p2' }));
+        expect(teamDef(t).formations).toEqual({ bb7: { kick: [{ player: 0, x: 4, d: 0 }, { player: 1, x: 5, d: 2 }] } });
+        expect(teamDef(foldTeam('t1', 'jorgen', ledger(create, ...hires))).formations).toBeUndefined();
+    });
+
+    it('are checked for shape, not for the set-up rules', () => {
+        const t = foldTeam('t1', 'jorgen', ledger(create, ...hires));
+        expect(validEntry(kick, t)).toBeNull();
+        expect(validEntry({ ...kick, spots: [{ pid: 'p1', x: 4, d: 3 }] }, t)).toBeNull();          // nobody on the line: the coach's business
+        expect(validEntry({ ...kick, spots: [{ pid: 'p9', x: 4, d: 0 }] }, t)).toBe('Bad formation.');
+        expect(validEntry({ ...kick, spots: [{ pid: 'p1', x: 4, d: 7 }] }, t)).toBe('Bad formation.');   // Sevens: 7 rows
+        expect(validEntry({ ...kick, format: 'bb11', spots: [{ pid: 'p1', x: 14, d: 12 }] }, t)).toBeNull();
+        expect(validEntry({ ...kick, spots: [{ pid: 'p1', x: 4, d: 0 }, { pid: 'p1', x: 5, d: 0 }] }, t)).toBe('Bad formation.');
+    });
+});

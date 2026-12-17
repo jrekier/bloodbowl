@@ -15,7 +15,7 @@ import { startToss } from './kickoff.js';
 import { resetDrive, startTurn } from './procedures.js';
 import { procFor, run } from './registry.js';
 import { roll, seedRng, type Ctx } from './rng.js';
-import type { Action, Awaiting, Coach, GameEvent, Induced, MatchState, Player, RulesetId, Sq, TeamInfo } from './types.js';
+import type { Action, Awaiting, Coach, FormationSpot, GameEvent, Induced, MatchState, Player, RulesetId, Sq, TeamFormations, TeamInfo } from './types.js';
 import { startInducements } from './inducements.js';
 import { pushFrame } from './procedures.js';
 
@@ -44,7 +44,13 @@ export interface TeamDef {
     specialRules?: string[];
     /** The Lineman a team hires from, free, when it has fewer players than take the pitch (Sevens 7, Classic 11). */
     journeyman?: PlayerDef;
+    /**
+     * The coach's own Kicking and Receiving set-ups, per format: `player` is an index into `players`. The formation
+     * button sets up from them, filling any gap (a player hurt or sent off) from the default formation.
+     */
+    formations?: Partial<Record<'bb7' | 'bb11', { kick?: TeamSpot[]; receive?: TeamSpot[] }>>;
 }
+export interface TeamSpot extends FormationSpot { player: number }
 export interface MatchSetup {
     seed: string; home: TeamDef; away: TeamDef;
     /** 'bb7' Sevens, 'bb11' Classic; none = a v1 Sevens match ('bb7-v1'). */
@@ -62,7 +68,7 @@ export interface LoggedAction { coach: Coach; action: Action }
 
 export class IllegalAction extends Error {}
 
-const teamInfo = (d: TeamDef): TeamInfo => {
+const teamInfo = (d: TeamDef, team: Coach, ruleset: RulesetId): TeamInfo => {
     // Extra Team Training, Temp Agency Cheerleaders and Part-time Assistant Coaches add to the team's own for the game
     const I = d.inducements ?? {};
     const cheer = (d.cheerleaders ?? 0) + (I.cheerleaders ?? 0), coaches = (d.assistantCoaches ?? 0) + (I.assistantCoaches ?? 0);
@@ -72,12 +78,24 @@ const teamInfo = (d: TeamDef): TeamInfo => {
     ...(coaches ? { assistantCoaches: coaches } : {}),
     ...(d.fanFactor !== undefined ? { fanFactor: d.fanFactor } : {}),
     ...(d.specialRules?.length ? { specialRules: [...d.specialRules] } : {}),
+    ...(ownFormations(d, team, ruleset) ? { formations: ownFormations(d, team, ruleset)! } : {}),
     ...(d.journeyman && d.specialRules?.some(r => UNDEATH.includes(r)) ? { raiseAs: {
         position: d.journeyman.position, ma: d.journeyman.ma, st: d.journeyman.st, ag: d.journeyman.ag, pa: d.journeyman.pa, av: d.journeyman.av,
         skills: [...(d.journeyman.skills ?? [])].filter(k => k !== 'Loner'),
     } } : {}),
     };
 };
+/** The team's saved formations for this format, with match player ids (players are `h1`, `h2`… in `players` order). */
+function ownFormations(d: TeamDef, team: Coach, ruleset: RulesetId): TeamFormations | null {
+    const f = d.formations?.[ruleset === 'bb11' ? 'bb11' : ruleset === 'bb7' ? 'bb7' : 'none' as 'bb7'];
+    if (!f) return null;
+    const ids = (spots?: TeamSpot[]) => spots?.filter(q => q.player >= 0 && q.player < d.players.length)
+        .map(q => ({ player: `${team[0]}${q.player + 1}`, x: q.x, d: q.d }));
+    const out: TeamFormations = {};
+    if (f.kick?.length) out.kick = ids(f.kick);
+    if (f.receive?.length) out.receive = ids(f.receive);
+    return out.kick || out.receive ? out : null;
+}
 /** The rule's name in the rulebook, and as some team sheets spell it. */
 export const UNDEATH = ['Masters of Undeath', 'Master of Undeath'];
 
@@ -138,8 +156,8 @@ export function newMatch(setup: MatchSetup, forced: number[] = [], opts: NewMatc
         half: 1, turn: { home: 0, away: 0 }, active: 'home', receivingFirst: 'home',
         score: { home: 0, away: 0 },
         teams: {
-            home: teamInfo(setup.home),
-            away: teamInfo(setup.away),
+            home: teamInfo(setup.home, 'home', rs),
+            away: teamInfo(setup.away, 'away', rs),
         },
         rerolls: { home: 0, away: 0 },
         rerollUsed: { home: false, away: false },

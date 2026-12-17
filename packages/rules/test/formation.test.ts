@@ -160,3 +160,84 @@ describe('kicking formations', () => {
         });
     }
 });
+
+// ── a coach's own formations (saved with the team) ─────────────────────
+import { formationErrors, setupDepth, type TeamSpot } from '../src/index.js';
+
+/** Humans (Rex Blade 0, Sam Quick 1, Pip Dart 2, Linemen 3–7): a wall of five Linemen, the Blitzer and the Thrower deep. */
+const WALL: TeamSpot[] = [3, 4, 5, 6, 7].map((player, i) => ({ player, x: 3 + i, d: 0 })).concat([{ player: 0, x: 5, d: 3 }, { player: 1, x: 5, d: 6 }]);
+/** Receiving: only the Catcher's spot is saved (way out wide, on the left touchline, two rows back). */
+const CATCHER_WIDE: TeamSpot[] = [{ player: 2, x: 0, d: 2 }];
+
+function ownAt(homeKicks: boolean, home: TeamDef, away: TeamDef = def(orcs as unknown as Raw)): MatchState {
+    const setup: MatchSetup = { seed: 'own', home, away, ruleset: 'bb7' };
+    const { state } = newMatch(setup, [1]);
+    return apply(state, 'home', { t: 'tossChoice', kick: homeKicks }, [3, 4]).state;
+}
+const withOwn = (t: Raw, f: { kick?: TeamSpot[]; receive?: TeamSpot[] }): TeamDef => ({ ...def(t), formations: { bb7: f } });
+const at = (s: MatchState, id: string) => s.players[id]!.at;
+
+describe("a coach's own formations", () => {
+    it('the formation button sets up the saved kicking formation, square for square', () => {
+        let s = ownAt(true, withOwn(humans as unknown as Raw, { kick: WALL }));
+        s = apply(s, 'home', { t: 'setupAuto' }).state;
+        expect(setupErrors(s, 'home')).toEqual([]);
+        for (const q of WALL) expect(at(s, `h${q.player + 1}`)).toEqual({ x: q.x, y: 13 + q.d });
+        expect(at(s, 'h3')).toBeNull();                                     // Pip Dart was not in it
+    });
+
+    it('away reads the same formation from its own line (rows count back towards its end zone)', () => {
+        let s = ownAt(false, def(orcs as unknown as Raw), withOwn(humans as unknown as Raw, { kick: WALL }));
+        s = apply(s, 'away', { t: 'setupAuto' }).state;
+        expect(setupErrors(s, 'away')).toEqual([]);
+        expect(at(s, 'a2')).toEqual({ x: 5, y: 6 - 6 });                    // Sam Quick, six rows behind away's line (row 6)
+        expect(at(s, 'a4')).toEqual({ x: 3, y: 6 });
+    });
+
+    it('receiving uses the receiving one; a part formation is made up from the default', () => {
+        let s = ownAt(false, withOwn(humans as unknown as Raw, { kick: WALL, receive: CATCHER_WIDE }));
+        s = apply(s, 'away', { t: 'setupAuto' }).state;
+        s = apply(s, 'away', { t: 'setupDone' }).state;
+        s = apply(s, 'home', { t: 'setupAuto' }).state;
+        expect(setupErrors(s, 'home')).toEqual([]);
+        expect(at(s, 'h3')).toEqual({ x: 0, y: 15 });
+        expect(fielded(s, 'home')).toHaveLength(7);
+    });
+
+    it('a player who cannot play is replaced from the default shape, and the set-up stays legal', () => {
+        let s = ownAt(true, withOwn(humans as unknown as Raw, { kick: WALL }));
+        s.players.h4!.state = 'ko';                                         // Aldric, on the line
+        s = apply(s, 'home', { t: 'setupAuto' }).state;
+        expect(setupErrors(s, 'home')).toEqual([]);
+        expect(fielded(s, 'home')).toHaveLength(7);
+        expect(at(s, 'h5')).toEqual({ x: 4, y: 13 });                       // the others keep their squares
+        expect(at(s, 'h4')).toBeNull();
+    });
+
+    it('a saved formation that would be illegal falls back to the default one', () => {
+        const bad: TeamSpot[] = WALL.map(q => (q.d === 0 && q.x !== 5 ? { ...q, d: 1 } : q));   // one man left on the line
+        let s = ownAt(true, withOwn(humans as unknown as Raw, { kick: bad }));
+        s = apply(s, 'home', { t: 'setupAuto' }).state;
+        expect(setupErrors(s, 'home')).toEqual([]);
+        expect(line(s, 'home')).toHaveLength(3);
+    });
+
+    it('a Sevens formation is not used in a Classic match, nor in a v1 match', () => {
+        const home = withOwn(humans as unknown as Raw, { kick: WALL });
+        for (const ruleset of ['bb11', undefined] as const) {
+            const { state } = newMatch({ seed: 'x', home, away: def(orcs as unknown as Raw), ...(ruleset ? { ruleset } : {}) }, [1]);
+            expect(state.teams.home.formations).toBeUndefined();
+        }
+    });
+
+    it('formationErrors: what the editor shows', () => {
+        expect(setupDepth('bb7')).toBe(7);
+        expect(setupDepth('bb11')).toBe(13);
+        expect(formationErrors('bb7', WALL)).toEqual([]);
+        expect(formationErrors('bb7', CATCHER_WIDE)).toEqual([]);                       // part formations are fine
+        expect(formationErrors('bb7', WALL.map(q => ({ ...q, d: q.d + 1 })))).toContain('At least 3 on the line of scrimmage, between the wide zones.');
+        expect(formationErrors('bb7', [{ x: 0, d: 1 }, { x: 1, d: 2 }])).toContain('No more than 1 in the left wide zone.');
+        expect(formationErrors('bb7', [{ x: 5, d: 7 }])).toContain('A player is off thy half of the pitch.');
+        expect(formationErrors('bb7', [{ x: 5, d: 1 }, { x: 5, d: 1 }])).toContain('Two players on one square.');
+    });
+});

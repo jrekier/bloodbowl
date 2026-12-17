@@ -2,6 +2,7 @@
 // and games in progress to watch. Kept live over the lobby WebSocket.
 
 import { gp, raceName, type Me, type MatchSummary } from '@bb/shared';
+import { TeamChooser, type Choice } from './TeamChooser';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import { useLobby } from './lobbyState';
@@ -120,15 +121,12 @@ function MatchCard({ m, me, cta, hot }: { m: MatchSummary; me: string; cta: stri
 }
 
 function TeamSelect({ teams, value, onChange, used }: { teams: TeamView[]; value: string; onChange: (id: string) => void; used?: Set<string> }) {
-    return (
-        <select className="select" value={value} onChange={e => onChange(e.target.value)}>
-            {teams.map(t => (
-                <option key={t.team.id} value={t.team.id} disabled={used?.has(t.team.id) || t.team.players.length === 0}>
-                    {t.team.name} ({raceName(t.team.race)}, TV {gp(t.tv)}){used?.has(t.team.id) ? ' · already challenging' : t.team.players.length === 0 ? ' · no players' : ''}
-                </option>
-            ))}
-        </select>
-    );
+    const choices: Choice[] = teams.map(t => ({
+        id: t.team.id, name: t.team.name, race: t.team.race, raceLabel: raceName(t.team.race), colour: t.team.colour, group: 'own',
+        meta: `TV ${gp(t.tv)}`,
+        disabled: used?.has(t.team.id) ? 'already challenging' : t.team.players.length === 0 ? 'no players' : undefined,
+    }));
+    return <TeamChooser label="Thy team" choices={choices} value={value} onChange={onChange} />;
 }
 
 function ThrowDown({ teams, used, onError }: { teams: TeamView[] | null; used: Set<string>; onError: (x: unknown) => void }) {
