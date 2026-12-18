@@ -2,7 +2,7 @@
 // rolls on other dice (D8 bounce, D16 casualty, D3) must not, or they'd be drawn as a d6.
 import { describe, expect, it } from 'vitest';
 import { newMatch, type GameEvent } from '@bb/rules';
-import { describe as line } from '../src/text';
+import { describe as line, describeAll } from '../src/text';
 
 const { state: s } = newMatch({
     seed: 'log', ruleset: 'bb7',
@@ -43,6 +43,33 @@ describe('every d6 in the log is drawn as a die', () => {
     it('the explosion names who was hit full on and who rolled what', () => {
         expect(text({ e: 'explosion', at: { x: 1, y: 1 }, hit: ['a1', 'h1'], missed: [], dice: [4] }))
             .toBe('BOOM! The bomb goes off: Grukk takes it full on; Aldo rolled 4 (hit).');
+    });
+
+    it('D8s, the kick distance and casualties are drawn tokens, not words', () => {
+        expect(text({ e: 'ballBounce', from: { x: 1, y: 1 }, to: { x: 1, y: 2 }, die: 7 })).toBe('Ball bounces {d8:7}.');
+        // the lower of two d6 counts: the higher is drawn faded (on a tie, the second)
+        expect(text({ e: 'kick', kicker: 'home', aim: { x: 1, y: 1 }, spot: { x: 1, y: 4 }, dir: 8, dist: 3, d6s: [6, 3] }))
+            .toBe('The kick scatters 3 squares {d8:8} {d6:6~}{d6:3}.');
+        expect(text({ e: 'kick', kicker: 'home', aim: { x: 1, y: 1 }, spot: { x: 1, y: 3 }, dir: 8, dist: 2, d6s: [2, 2] })).toContain('{d6:2}{d6:2~}');
+        expect(text({ e: 'casualty', player: 'h1', result: 'dead', die: 16 })).toBe('Aldo: {cas:dead}');
+        // classic apothecary: both rolls, the one not kept faded
+        expect(text({ e: 'apothecary', player: 'h1', result: 'cas', die: 16, first: 'si', second: 'dead', now: 'si' })).toBe('Apothecary: Aldo {cas:si} {cas:dead~}');
+        expect(text({ e: 'apothecary', player: 'h1', result: 'cas', die: 4, first: 'dead', second: 'bh', now: 'reserve' }))
+            .toBe('Apothecary: Aldo {cas:dead~} {cas:bh} — back to the reserves.');
+        expect(text({ e: 'apothecary', player: 'h1', result: 'cas' })).toBe('Apothecary: Aldo back to the reserves.');
+    });
+
+    it('lines that only repeat a neighbour are folded in', () => {
+        const all = describeAll([
+            { e: 'weather', weather: 'Perfect Conditions' },
+            { e: 'kickoffEvent', event: 'Changing Weather', dice: [4, 4], detail: 'It stays Perfect Conditions. The ball drifts further in the air.', drift: [1, 2, 3] },
+            { e: 'ballBounce', from: { x: 1, y: 1 }, to: { x: 0, y: 1 }, die: 4 },
+            { e: 'touchback' },
+        ], s).map(l => l.text);
+        expect(all).toEqual([
+            'Kick-off: Changing Weather (4+4). It stays Perfect Conditions. The ball drifts further in the air. {d8:1}{d8:2}{d8:3}',
+            'Ball bounces {d8:4} — touchback!',
+        ]);
     });
 
     it('other dice are not written as "rolled", so they are not drawn as a d6', () => {

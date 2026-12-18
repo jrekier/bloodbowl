@@ -204,10 +204,11 @@ describe('injuries', () => {
         expect(awaiting(r.state)).toEqual({ coach: 'away', prompt: 'apothecary' });
         r = act(r.state, 'away', { t: 'apothecary', use: true }, [4]);
         expect(r.state.players.a2!.state).toBe('reserve');
-        expect(ev(r, 'apothecary')).toMatchObject({ die: 4, now: 'reserve' });
+        expect(ev(r, 'apothecary')).toMatchObject({ die: 4, first: 'dead', second: 'bh', now: 'reserve' });
         let r2 = stab('bb11', [6, 5, 5, 5, 11]);                   // Serious Injury, second roll 16 is worse: keep the first
         r2 = act(r2.state, 'away', { t: 'apothecary', use: true }, [16]);
         expect(r2.state.players.a2!).toMatchObject({ state: 'cas', casualty: 'si' });
+        expect(ev(r2, 'apothecary')).toMatchObject({ die: 16, first: 'si', second: 'dead', now: 'si' });
     });
 
     it('Classic apothecary on a KO: Stunned where he fell; Sevens: to the reserves', () => {

@@ -51,12 +51,18 @@ describe('toss, set-up, kick-off', () => {
         expect(legalActions(s, 'home')).not.toContainEqual({ t: 'kick', to: { x: 5, y: 15 } });   // not into your own half
         // d8=2 (up), distance min(1,3)=1 → (5,3); event 3+4=7; fans: home 5 away 2; lands empty → bounce 7 (down) → (5,4), caught on 4
         const r = act(s, 'home', { t: 'kick', to: { x: 5, y: 4 } }, [2, 1, 3, 3, 4, 5, 2, 7, 4]);
-        expect(r.events.find(e => e.e === 'kick')).toMatchObject({ spot: { x: 5, y: 3 }, dist: 1 });
+        expect(r.events.find(e => e.e === 'kick')).toMatchObject({ spot: { x: 5, y: 3 }, dir: 2, dist: 1, d6s: [1, 3] });
         expect(r.events.find(e => e.e === 'kickoffEvent')).toMatchObject({ event: 'Brilliant Coaching' });
         expect(r.state.rerolls.home).toBe(3);
         expect(r.events.find(e => e.e === 'catch')).toBeTruthy();
         expect(awaiting(r.state)).toEqual({ coach: 'away', prompt: 'turn' });
         expect(r.state.turn.away).toBe(1);
+    });
+
+    it('Changing Weather to Perfect Conditions: the ball drifts three more D8s, recorded on the event', () => {
+        // d8=2, distance min(1,3)=1; event 4+4 = Changing Weather; weather 3+4 = Perfect Conditions; drift 7, 7, 2
+        const r = act(toKick(), 'home', { t: 'kick', to: { x: 5, y: 5 } }, [2, 1, 3, 4, 4, 3, 4, 7, 7, 2]);
+        expect(r.events.find(e => e.e === 'kickoffEvent')).toMatchObject({ event: 'Changing Weather', drift: [7, 7, 2] });
     });
 
     it('a kick out of play is a touchback: the receivers give the ball to anyone', () => {

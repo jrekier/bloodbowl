@@ -489,8 +489,8 @@ export type GameEvent =
     | { e: 'throwMate'; player: string; missile: string; to: Sq; die: number; target: number; result: 'superb' | 'subpar' | 'fumble' }
     | { e: 'crashLanding'; missile: string; onto: string }
     | { e: 'toss'; winner: Coach; kick?: boolean }
-    | { e: 'kick'; kicker: Coach; aim: Sq; spot: Sq; dir: number; dist: number }
-    | { e: 'kickoffEvent'; event: KickoffEvent; dice: [number, number]; detail: string }
+    | { e: 'kick'; kicker: Coach; aim: Sq; spot: Sq; dir: number; dist: number; d6s?: number[] }   // d6s: the distance dice (one, or two when the lower counts)
+    | { e: 'kickoffEvent'; event: KickoffEvent; dice: [number, number]; detail: string; drift?: number[] }   // drift: the D8s of a ball blown further (Changing Weather)
     | { e: 'weather'; weather: Weather }
     | { e: 'heat'; die: number; players: string[] }
     | { e: 'touchback'; player?: string }
@@ -498,7 +498,7 @@ export type GameEvent =
     | { e: 'trait'; player: string; trait: string; die: number; target: number; ok: boolean }
     | { e: 'lashOut'; player: string; target: string }
     | { e: 'skill'; player: string; skill: string; detail?: string }
-    | { e: 'apothecary'; player: string; result: 'ko' | 'cas'; die?: number; now?: Casualty | 'stunned' | 'reserve' }
+    | { e: 'apothecary'; player: string; result: 'ko' | 'cas'; die?: number; now?: Casualty | 'stunned' | 'reserve'; first?: Casualty; second?: Casualty }   // first, second: the two Casualty Rolls (classic)
     | { e: 'regeneration'; player: string; die: number; ok: boolean }
     | { e: 'stab'; player: string; target: string }
     | { e: 'vomit'; player: string; target: string; die: number; ok: boolean }

@@ -944,15 +944,16 @@ const Apothecary: Proc<ApothecaryFrame> = {
             return;
         }
         // Classic casualty: a second Casualty Roll, the better of the two kept; Badly Hurt goes to the reserves.
-        let best = p.casualty ?? 'bh', die: number | undefined;
+        const first = p.casualty ?? 'bh';
+        let best = first, die: number | undefined, second: Casualty | undefined;
         if (best !== 'bh') {
             die = roll(s, ctx, 16);
-            const second = casualtyD16(die);
+            second = casualtyD16(die);
             if (CAS_ORDER.indexOf(second) < CAS_ORDER.indexOf(best)) best = second;
         }
         p.casualty = best;
         if (best === 'bh') { p.state = 'reserve'; delete p.casualty; }
-        ctx.events.push({ e: 'apothecary', player: p.id, result: 'cas', ...(die ? { die } : {}), now: best === 'bh' ? 'reserve' : best });
+        ctx.events.push({ e: 'apothecary', player: p.id, result: 'cas', ...(die ? { die, first, second } : {}), now: best === 'bh' ? 'reserve' : best });
         raiseTheDead(s, ctx, p);
     },
 };

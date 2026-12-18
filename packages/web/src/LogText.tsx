@@ -6,7 +6,8 @@ import type { Coach } from '@bb/rules';
 import type { ReactNode } from 'react';
 import { css, type RGB } from './kits';
 import { MiniBlockDie } from './BlockDie';
-import { ACT_LABEL, faceLabel, type LogLine } from './text';
+import type { Casualty } from '@bb/rules';
+import { ACT_LABEL, casualtyName, faceLabel, type LogLine } from './text';
 
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -22,16 +23,44 @@ const PIPS: Record<number, [number, number][]> = {
 };
 
 /** A d6 showing this number, drawn small for the log (a plain number if it isn't 1–6). */
-export function D6({ n }: { n: number }) {
+export function D6({ n, dim }: { n: number; dim?: boolean }) {
     const pips = PIPS[n];
-    if (!pips) return <span className="log-die">{n}</span>;
+    if (!pips) return <span className={`log-die${dim ? ' dim' : ''}`}>{n}</span>;
     return (
-        <svg className="log-d6" viewBox="0 0 16 16" role="img" aria-label={`${n}`}>
+        <svg className={`log-d6${dim ? ' dim' : ''}`} viewBox="0 0 16 16" role="img" aria-label={`${n}`}>
             <title>{n}</title>
             <rect x="0.9" y="0.9" width="14.2" height="14.2" rx="3.2" className="log-d6-body" />
             {pips.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={n === 1 ? 2 : 1.45} className="log-d6-pip" />)}
         </svg>
     );
+}
+
+/** A D8 result, drawn for the log as a triangular face with the number on it. */
+export function DTri({ n }: { n: number }) {
+    return (
+        <svg className="log-dtri" viewBox="0 0 24 20" role="img" aria-label={`D8: ${n}`}>
+            <title>{`D8: ${n}`}</title>
+            <path d="M12 1.2 L23 18.8 H1 Z" className="log-d6-body" strokeLinejoin="round" />
+            <text x="12" y="16.4" textAnchor="middle" className="log-dtri-n">{n}</text>
+        </svg>
+    );
+}
+
+const CAS_SHORT: Record<Casualty, string> = { bh: 'BH', sh: 'SH', si: 'SI', li: 'LI', dead: '' };
+/** A casualty as the log shows it: BH, SH, SI, LI on a small tab, a skull for Dead; the full name on hover. */
+export function CasBadge({ c, dim }: { c: Casualty; dim?: boolean }) {
+    const name = casualtyName(c);
+    if (c === 'dead') return (
+        <svg className={`log-skull${dim ? ' dim' : ''}`} viewBox="0 0 16 16" role="img" aria-label={name}>
+            <title>{name}</title>
+            <path d="M8 1.2C4.2 1.2 1.8 3.8 1.8 7.1c0 2 .9 3.4 2.3 4.2V14c0 .5.4.8.8.8h6.2c.4 0 .8-.3.8-.8v-2.7c1.4-.8 2.3-2.2 2.3-4.2 0-3.3-2.4-5.9-6.2-5.9Z" className="log-skull-bone" />
+            <circle cx="5.4" cy="7.4" r="1.7" className="log-skull-hole" />
+            <circle cx="10.6" cy="7.4" r="1.7" className="log-skull-hole" />
+            <path d="M8 9.4 L9 11.2 H7 Z" className="log-skull-hole" />
+            <path d="M6.3 12.6v2M8 12.6v2M9.7 12.6v2" className="log-skull-teeth" />
+        </svg>
+    );
+    return <abbr className={`log-cas ${c}${dim ? ' dim' : ''}`} title={name}>{CAS_SHORT[c]}</abbr>;
 }
 
 /** The line's words with names in bold, dice drawn as dice (block dice too) and the outcome of a roll in colour. */
@@ -53,6 +82,7 @@ function words(l: LogLine): ReactNode[] {
         '\\b([1-6])\\+([1-6])\\b',                // two dice: armour, injury, kick-off
         '(made it|INTERCEPTED!)',                 // outcomes
         '(failed|misses)',
+        '\\{(d8|d6|cas):(\\w+?)(~?)\\}',        // drawn tokens (text.ts): a D8, a d6, a casualty; ~ = faded
     ].join('|'), 'g');
     const out: ReactNode[] = [];
     let at = 0, k = 0, m: RegExpExecArray | null;
@@ -63,6 +93,9 @@ function words(l: LogLine): ReactNode[] {
         else if (m[3]) out.push(<D6 key={k++} n={+m[3]} />, <D6 key={k++} n={+m[4]!} />);
         else if (m[5]) out.push(band ? m[5] : <span key={k++} className="log-ok">{m[5]}</span>);
         else if (m[6]) out.push(band ? m[6] : <span key={k++} className="log-fail">{m[6]}</span>);
+        else if (m[7] === 'd8') out.push(<DTri key={k++} n={+m[8]!} />);
+        else if (m[7] === 'd6') out.push(<D6 key={k++} n={+m[8]!} dim={!!m[9]} />);
+        else if (m[7] === 'cas') out.push(<CasBadge key={k++} c={m[8] as Casualty} dim={!!m[9]} />);
         at = m.index + m[0].length;
     }
     if (at < l.text.length) out.push(l.text.slice(at));

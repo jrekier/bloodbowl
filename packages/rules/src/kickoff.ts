@@ -390,6 +390,7 @@ function applyEvent(s: MatchState, ctx: Ctx, f: KickFrame, ev: KickoffEvent, dic
     const K = rulesOf(s).kickoff;
     const staff = (c: Coach, k: 'cheerleaders' | 'assistantCoaches' | 'fanFactor') => (K.staff ? s.teams[c][k] ?? (k === 'fanFactor' ? 1 : 0) : 0);
     let detail = '';
+    let drift: number[] | undefined;
     // Both coaches roll a D6 (plus staff, current rules): high and low sides, both on a tie.
     // Team Mascot: a natural 1 on the Cheering Fans roll may be re-rolled
     const die = (c: Coach, k?: string) => {
@@ -464,9 +465,10 @@ function applyEvent(s: MatchState, ctx: Ctx, f: KickFrame, ev: KickoffEvent, dic
             const prev = s.weather;
             s.weather = rollWeather(s, ctx);
             ctx.events.push({ e: 'weather', weather: s.weather });
-            detail = `${prev ?? 'The weather'} turns to ${s.weather}.`;
+            detail = prev === s.weather ? `It stays ${s.weather}.` : `${prev ?? 'The weather'} turns to ${s.weather}.`;
             if (s.weather === 'Perfect Conditions' && f.spot) {
-                for (let i = 0; i < 3; i++) { const dir = DIRS[roll(s, ctx, 8) - 1]!; f.spot = { x: f.spot.x + dir.x, y: f.spot.y + dir.y }; }
+                drift = [];
+                for (let i = 0; i < 3; i++) { const d = roll(s, ctx, 8), dir = DIRS[d - 1]!; drift.push(d); f.spot = { x: f.spot.x + dir.x, y: f.spot.y + dir.y }; }
                 detail += ' The ball drifts further in the air.';
             }
             break;
@@ -514,7 +516,7 @@ function applyEvent(s: MatchState, ctx: Ctx, f: KickFrame, ev: KickoffEvent, dic
             break;
         }
     }
-    ctx.events.push({ e: 'kickoffEvent', event: ev, dice, detail });
+    ctx.events.push({ e: 'kickoffEvent', event: ev, dice, detail, ...(drift ? { drift } : {}) });
 }
 
 const EVENTS: Record<number, KickoffEvent> = {
@@ -577,10 +579,12 @@ export const Kick: Proc<KickFrame> = {
     handle(s, f, a, ctx) {
         if (a.t === 'kick') {
             f.aim = a.to;
-            const dir = roll(s, ctx, 8), dist = rulesOf(s).kickDistance === 'd6' ? roll(s, ctx) : Math.min(roll(s, ctx), roll(s, ctx));
+            const dir = roll(s, ctx, 8);
+            const d6s = rulesOf(s).kickDistance === 'd6' ? [roll(s, ctx)] : [roll(s, ctx), roll(s, ctx)];
+            const dist = Math.min(...d6s);
             const v = DIRS[dir - 1]!;
             f.spot = { x: a.to.x + v.x * dist, y: a.to.y + v.y * dist };
-            ctx.events.push({ e: 'kick', kicker: f.kicker, aim: a.to, spot: { ...f.spot }, dir, dist });
+            ctx.events.push({ e: 'kick', kicker: f.kicker, aim: a.to, spot: { ...f.spot }, dir, dist, d6s });
             const d1 = roll(s, ctx), d2 = roll(s, ctx);
             f.event = EVENTS[d1 + d2]!;
             if (f.event === 'Solid Defence') f.event = rulesOf(s).kickoff.four;

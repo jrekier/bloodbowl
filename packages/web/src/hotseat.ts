@@ -16,7 +16,7 @@ let aiModule: Promise<AiModule> | null = null;
 const loadAi = () => (aiModule ??= import('@bb/ai'));
 import { ROSTERS, toTeamDef, type Roster } from './kits';
 import { addScars, type Scar } from './decor';
-import { describe, type LogLine } from './text';
+import { describeAll, type LogLine } from './text';
 
 export interface Game {
     setup: MatchSetup;
@@ -60,7 +60,7 @@ export function isLegal(state: MatchState, action: Action): boolean {
 }
 
 function lines(events: GameEvent[], state: MatchState): LogLine[] {
-    return events.map(e => describe(e, state)).filter((l): l is LogLine => l !== null);
+    return describeAll(events, state);
 }
 
 function step(g: Game, action: Action, why?: string[]): Game {

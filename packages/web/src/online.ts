@@ -8,7 +8,7 @@ import type { ClientMsg, MatchInfo, Roster, Seat, ServerMsg } from '@bb/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addScars, type Scar } from './decor';
 import { newsFrom } from './hotseat';
-import { describe, type LogLine } from './text';
+import { describeAll, type LogLine } from './text';
 
 export interface OnlineGame {
     rosters: Record<'home' | 'away', Roster>;
@@ -32,7 +32,7 @@ function legalFor(state: MatchState, seat: Seat, a: Action) {
     return legalActions(state, w.coach).some(x => canon(x) === k);
 }
 
-const lines = (events: GameEvent[], s: MatchState) => events.map(e => describe(e, s)).filter((l): l is LogLine => l !== null);
+const lines = (events: GameEvent[], s: MatchState) => describeAll(events, s);
 
 export function wsUrl() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';

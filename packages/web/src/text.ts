@@ -41,6 +41,35 @@ const needed =(target: number, mod: number) => `${Math.min(6, Math.max(2, target
 const TEST: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing', trait: 'Trait', pro: 'Pro', jump: 'Pogo jump' };
 
 const CAS: Record<Casualty, string> = { bh: 'Badly Hurt', sh: 'Seriously Hurt', si: 'Serious Injury', li: 'Lasting Injury', dead: 'Dead' };
+export const casualtyName = (c: Casualty) => CAS[c];
+
+// Tokens the log draws as pictures (LogText.tsx): a D8 as a triangle, a d6 as a die, a casualty as a badge.
+// `dim`: a roll that didn't count (the higher kick die, the casualty the apothecary didn't keep).
+const d8 = (n: number) => `{d8:${n}}`;
+const d6 = (n: number, dim = false) => `{d6:${n}${dim ? '~' : ''}}`;
+const cas = (c: Casualty, dim = false) => `{cas:${c}${dim ? '~' : ''}}`;
+
+/** All the lines for a batch of events, with the ones that only repeat a neighbour folded in. */
+export function describeAll(events: GameEvent[], s: MatchState): LogLine[] {
+    const out: LogLine[] = [];
+    events.forEach((ev, i) => {
+        const next = events[i + 1], prev = events[i - 1];
+        // Changing Weather: the kick-off line already names the new weather, so its effect goes there
+        if (ev.e === 'weather' && next?.e === 'kickoffEvent' && next.event === 'Changing Weather') return;
+        const l = describe(ev, s);
+        if (!l) return;
+        if (ev.e === 'kickoffEvent' && prev?.e === 'weather' && ev.event === 'Changing Weather' && WEATHER_EFFECT[prev.weather] && rulesOf(s).weatherEffects)
+            l.text += ` ${WEATHER_EFFECT[prev.weather]}`;
+        // a kicked ball out of play: say so on the kick or bounce line that sent it there
+        const last = out[out.length - 1];
+        if (ev.e === 'touchback' && !ev.player && last && (prev?.e === 'ballBounce' || prev?.e === 'kick')) {
+            last.text = `${last.text.replace(/\.$/, '')} — touchback!`;
+            return;
+        }
+        out.push(l);
+    });
+    return out;
+}
 
 export function describe(ev: GameEvent, s: MatchState): LogLine | null {
     const names: string[] = [];
@@ -74,7 +103,7 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
         case 'knockedDown': return { text: `${n(ev.player)} goes down.`, kind: 'bad' };
         case 'armour': return { text: `Armour ${ev.dice[0]}+${ev.dice[1]}${modText(ev.mod)}: ${ev.broken ? 'broken!' : 'holds.'}` };
         case 'injury': return { text: `Injury ${ev.dice[0]}+${ev.dice[1]}${modText(ev.mod)}: ${ev.result === 'stunned' ? (ev.crowd ? 'stunned — to the reserves' : 'stunned') : ev.result === 'ko' ? "KO'd" : 'casualty!'}`, kind: 'bad' };
-        case 'ballBounce': return { text: `Ball bounces (D8: ${ev.die}).` };
+        case 'ballBounce': return { text: `Ball bounces ${d8(ev.die)}.` };
         case 'throwIn': return { text: 'The crowd throws the ball back in.' };
         case 'ballLands': return null;
         case 'explosion': {
@@ -111,7 +140,7 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
             : ev.ok
             ? { text: `A purse changes hands: rolled ${ev.die} — the ref saw nothing. ${n(ev.player)} stays, no turnover.`, kind: 'good' }
             : { text: `The ref pockets the bribe: rolled ${ev.die} — he sends ${n(ev.player)} off anyway.`, kind: 'bad' };
-        case 'casualty': return { text: `${n(ev.player)}: ${CAS[ev.result]}${ev.die ? ` (casualty roll, D16: ${ev.die})` : ''}.`, kind: 'bad' };
+        case 'casualty': return { text: `${n(ev.player)}: ${cas(ev.result)}`, kind: 'bad' };
         case 'alwaysHungry': return {
             text: ev.eaten ? `${n(ev.player)} gets hungry (rolled ${ev.die})… rolled ${ev.eatDie} — and EATS ${n(ev.missile)}!`
                 : ev.eatDie ? `${n(ev.player)} gets hungry (rolled ${ev.die}); rolled ${ev.eatDie} — ${n(ev.missile)} squirms free (fumble).`
@@ -129,20 +158,30 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
         case 'raised': return { text: `Masters of Undeath: ${n(ev.from)} won't stay dead. He rises as ${n(ev.player)} and joins the reserves.` };
         case 'journeyman': return { text: `${n(ev.player)} signs on for the match: a journeyman to make up the numbers (free, Loner).` };
         case 'driveStart': return { text: `New drive — ${team(ev.kicker)} kick.`, kind: 'turn', team: ev.kicker };
-        case 'kick': return { text: `${team(ev.kicker)} kick: the ball scatters ${ev.dist} square${ev.dist === 1 ? '' : 's'}.` };
-        case 'kickoffEvent': return { text: `Kick-off: ${ev.event} (${ev.dice[0]}+${ev.dice[1]}). ${ev.detail}`, kind: 'good' };
+        case 'kick': {
+            // the distance: one d6, or the lower of two (the higher drawn faded; on a tie, the second)
+            const [a, b] = ev.d6s ?? [];
+            const dice = a === undefined ? '' : b === undefined ? ` ${d6(a)}` : ` ${d6(a, a > b)}${d6(b, b >= a)}`;
+            return { text: `The kick scatters ${ev.dist} square${ev.dist === 1 ? '' : 's'} ${d8(ev.dir)}${dice}.` };
+        }
+        case 'kickoffEvent': return { text: `Kick-off: ${ev.event} (${ev.dice[0]}+${ev.dice[1]}). ${ev.detail}${ev.drift ? ` ${ev.drift.map(d8).join('')}` : ''}`, kind: 'good' };
         case 'touchback': return { text: ev.player ? `Touchback: ${n(ev.player)} gets the ball.` : 'Touchback!' };
         case 'koRecovery': return { text: `${n(ev.player)} ${ev.ok ? 'comes round' : 'is still out cold'} (rolled ${ev.die}${ev.mod ? ` +${ev.mod}` : ''}).` };
         case 'inducement': return { text: `${team(ev.coach)} · ${ev.what}${ev.detail ? ` — ${ev.detail}` : ''}`, kind: ev.good ? 'good' : undefined, team: ev.coach };
         case 'trait': return { text: `${n(ev.player)}: ${ev.trait} ${ev.target}+ — rolled ${ev.die}${ev.ok ? '' : ', reroll wasted'}.`, kind: ev.ok ? undefined : 'bad' };
         case 'lashOut': return { text: `${n(ev.player)} lashes out at ${n(ev.target)}!`, kind: 'bad' };
         case 'skill': return { text: `${n(ev.player)}: ${ev.skill}${ev.detail ? ` — ${ev.detail}` : ''}.` };
-        case 'apothecary': return {
-            text: ev.now === 'stunned' ? `The apothecary patches up ${n(ev.player)}: stunned, but still on the pitch.`
-                : ev.now && ev.now !== 'reserve' ? `The apothecary does what he can${ev.die ? ` (casualty roll, D16: ${ev.die})` : ''}: ${n(ev.player)} is still ${CAS[ev.now].toLowerCase()}.`
-                : `The apothecary patches up ${n(ev.player)}${ev.die ? ` (casualty roll, D16: ${ev.die})` : ''}: back to the reserves.`,
-            kind: 'good',
-        };
+        case 'apothecary': {
+            const now = ev.now ?? 'reserve';                // sevens: always patched up, back to the reserves
+            const kept: Casualty | undefined = now === 'reserve' ? 'bh' : now === 'stunned' ? undefined : now;
+            // classic: both Casualty Rolls, the one not kept faded (a tie keeps the first)
+            const both = ev.first && ev.second ? ` ${cas(ev.first, kept === ev.second && ev.first !== ev.second)} ${cas(ev.second, !(kept === ev.second && ev.first !== ev.second))}` : '';
+            return {
+                text: now === 'stunned' ? `Apothecary: ${n(ev.player)} is stunned but stays on the pitch.`
+                    : `Apothecary: ${n(ev.player)}${both}${now === 'reserve' ? `${both ? ' —' : ''} back to the reserves.` : !both && kept ? ` ${cas(kept)}` : ''}`,
+                kind: 'good',
+            };
+        }
         case 'regeneration': return { text: `${n(ev.player)} regenerates? Rolled ${ev.die} — ${ev.ok ? 'yes, back to the reserves' : 'no'}.`, kind: ev.ok ? 'good' : undefined };
         case 'stab': return { text: `${n(ev.player)} stabs ${n(ev.target)}!` };
         case 'breathe': return {
