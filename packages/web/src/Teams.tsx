@@ -3,7 +3,7 @@
 // limits and the budget as warnings and never stops a coach.
 
 import {
-    better, BUDGET, changes, COLOURS, describeEntry, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGlance, raceLeague, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
+    better, BUDGET, changes, COLOURS, describeEntry, findRule, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGlance, raceLeague, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
     showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, SPECIAL_RULES_OFF_PITCH, STAFF_COSTS, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
     type Changes, type EntryBody, type FormatId, type FormationRole, type Me, type Spot, type RGB, type StatKey, type Team, type TeamEntry,
 } from '@bb/shared';
@@ -13,6 +13,7 @@ import { go, link } from './nav';
 import { ago, Logo, Page, Sprite } from './Shell';
 import { css, light } from './kits';
 import { Formations, sameSpots } from './Formations';
+import { RuleChip } from './Rules';
 
 export interface TeamView { team: Team; cost: number; tv: number; warnings: string[]; history?: TeamEntry[] }
 
@@ -175,7 +176,7 @@ function RaceDetail({ race, colour, inline }: { race: string; colour: RGB; inlin
                     <div className="tc-name">{raceName(race)}</div>
                     {raceLeague(race) && <div className="sub">{raceLeague(race)}</div>}
                     {d.specialRules.filter(r => r !== raceLeague(race)).length > 0 && (
-                        <div className="race-rules">{d.specialRules.filter(r => r !== raceLeague(race)).map(r => <span key={r} title={SPECIAL_RULES[r]}>{r}</span>)}</div>
+                        <div className="race-rules">{d.specialRules.filter(r => r !== raceLeague(race)).map(r => <RuleChip key={r} name={r} />)}</div>
                     )}
                 </div>
             </div>
@@ -186,7 +187,7 @@ function RaceDetail({ race, colour, inline }: { race: string; colour: RGB; inlin
                         <div className="grow">
                             <div className="rb-pos-top"><b>{p.pos}</b> <span className="count">0–{p.limit}</span> <span className="rb-cost">{gp(p.cost)}</span></div>
                             <Stats p={p} />
-                            {p.skills.length > 0 && <div className="skills">{p.skills.map(s => <span key={s} className={`skill ${SKILLS_IN_PLAY.has(s) ? '' : 'idle'}`} title={SKILLS_IN_PLAY.has(s) ? undefined : 'Not in play yet'}>{s}</span>)}</div>}
+                            {p.skills.length > 0 && <div className="skills">{p.skills.map(s => <RuleChip key={s} name={s} className={`skill ${SKILLS_IN_PLAY.has(s) ? '' : 'idle'}`} />)}</div>}
                         </div>
                     </div>
                 ))}
@@ -332,7 +333,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                                 <div className="grow">
                                     <div className="pr-name">{pd.pos} <span className={`count ${n >= pd.limit ? 'full' : ''}`}>{n} / {pd.limit}</span></div>
                                     <Stats p={pd} />
-                                    <div className="skills">{pd.skills.map(s => <span key={s} className="skill">{s}</span>)}</div>
+                                    <div className="skills">{pd.skills.map(s => <RuleChip key={s} name={s} className="skill" />)}</div>
                                 </div>
                                 <div className="hire-buy">
                                     <b>{gp(pd.cost)}</b>
@@ -429,8 +430,8 @@ function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onS
             <div className="grow">
                 <div className="pr-top">
                     <EditableName value={p.name} editable={mine} onSave={onRename} className="pr-name" />
-                    {p.captain && <span className="skill extra" title="Team Captain: plays with Pro (free)">© Captain</span>}
-                    {p.veteran && <span className="skill extra" title="Sevens: MA −1, and once a game a re-roll of a failed pick-up, catch or pass, or of a block that would floor him">★ Veteran</span>}
+                    {p.captain && <RuleChip name="Team Captain" className="skill extra">© Captain</RuleChip>}
+                    {p.veteran && <RuleChip name="Sevens Veteran" className="skill extra">★ Veteran</RuleChip>}
                     <span className="sub">{p.position} · {gp(p.cost)}{baseCost !== undefined && p.cost !== baseCost ? ` (${gp(baseCost)} ${p.cost > baseCost ? '+' : '−'} ${gp(Math.abs(p.cost - baseCost))})` : ''}</span>
                 </div>
                 <Stats p={p} c={c} />
@@ -438,9 +439,9 @@ function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onS
                     {p.skills.map(s => {
                         const extra = p.extra.includes(s);
                         return (
-                            <span key={s} className={`skill ${extra ? 'extra' : ''} ${SKILLS_IN_PLAY.has(s) ? '' : 'idle'}`} title={SKILLS_IN_PLAY.has(s) ? undefined : 'No effect in the game yet'}>
+                            <RuleChip key={s} name={s} className={`skill ${extra ? 'extra' : ''} ${SKILLS_IN_PLAY.has(s) ? '' : 'idle'}`}>
                                 {s}{extra && mine && <button className="x" aria-label={`Remove ${s}`} disabled={busy} onClick={() => onSkill(s, false)}>×</button>}
-                            </span>
+                            </RuleChip>
                         );
                     })}
                     {mine && <button className="skill add" onClick={() => setPicking(!picking)}>{picking ? 'Close' : '+ Skill'}</button>}
@@ -478,7 +479,7 @@ function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onS
                         <div className="picker-list">
                             {options.map(s => (
                                 <button key={s} disabled={busy} onClick={() => { onSkill(s, true); setPicking(false); setQ(''); }}>
-                                    {s}{!SKILLS_IN_PLAY.has(s) && <small> · no effect yet</small>}
+                                    {s}{!SKILLS_IN_PLAY.has(s) && <small> · no effect yet</small>}{findRule(s) && <small className="pk-sum">{findRule(s)!.summary}</small>}
                                 </button>
                             ))}
                         </div>

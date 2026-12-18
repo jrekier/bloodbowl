@@ -6,6 +6,7 @@ import { api, ApiError } from './api';
 import { link } from './nav';
 import { spriteUrl, useSpritesReady } from './sprites';
 import { LOGOS } from './kits';
+import { openRules } from './Rules';
 
 export function TopBar({ me, onSignOut, here }: { me: Me | null; onSignOut: () => void; here: 'lobby' | 'teams' | 'practice' }) {
     return (
@@ -15,6 +16,7 @@ export function TopBar({ me, onSignOut, here }: { me: Me | null; onSignOut: () =
                 {me && <a className={here === 'lobby' ? 'on' : ''} {...link('/')}>Lobby</a>}
                 {me && <a className={here === 'teams' ? 'on' : ''} {...link('/teams')}>Teams</a>}
                 <a className={here === 'practice' ? 'on' : ''} {...link('/practice')}>Practice</a>
+                <button className="tb-rules" onClick={() => openRules()} title="Look up a rule (?)">Rules</button>
             </nav>
             {me && (
                 <div className="tb-me">

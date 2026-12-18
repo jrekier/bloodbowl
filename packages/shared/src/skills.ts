@@ -16,6 +16,9 @@ const BY_CATEGORY: Record<Exclude<SkillCategory, 'trait'>, string[]> = {
 const CATEGORY = new Map<string, SkillCategory>();
 for (const [cat, names] of Object.entries(BY_CATEGORY)) for (const n of names) CATEGORY.set(n, cat as SkillCategory);
 
+/** Every skill in the 2025 skill tables (traits aren't learnable, so they aren't here). */
+export const learnableSkills = (): string[] => [...CATEGORY.keys()];
+
 /** The skill's category; anything not in a skill table (Loner, Stab, Right Stuff…) is a trait. */
 export const skillCategory = (skill: string): SkillCategory => CATEGORY.get(skill) ?? 'trait';
 

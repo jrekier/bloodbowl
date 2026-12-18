@@ -14,12 +14,13 @@ import { Pitch, pitchSize, toPx, type Badge, type Overlay } from './Pitch';
 import { spriteUrl } from './sprites';
 import { css, kitColours, light, LOGOS, rosterPlayer, type RGB, type Roster } from './kits';
 import { changes, showStat, STAT_KEYS, STAT_LABEL, type StatKey } from '@bb/shared';
-import { ACT_LABEL, faceLabel, neededLabel, pct, WEATHER_EFFECT, type LogLine } from './text';
+import { ACT_LABEL, faceLabel, neededLabel, pct, type LogLine } from './text';
 import { inline, LogEntry, nesting } from './LogText';
 import { ICONS, Wheel, type WheelItem } from './Wheel';
 import { prelude } from './Prelude';
 import { markPennantsSeen, Pennants, pennantsKey, pennantsSeen, pregameRolls } from './Pennants';
 import { DieFace, FACE_FLAVOUR } from './BlockDie';
+import { openRules, RuleChip } from './Rules';
 import { proclaim, type Proclamation, type Scar } from './decor';
 
 /** What the match screen needs from a runner: hot-seat (local) or online (server). */
@@ -827,10 +828,11 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, endLabel, armed, ca
                 {s.status === 'over'
                     ? <span className="to-play">Full time</span>
                     : <span className="to-play"><span className="dot-team" style={{ background: css(colours[who]) }} />{s.teams[who].name}{desktop ? ' to play' : ''}</span>}
-                {s.weather && desktop && <span title={rulesOf(s).weatherEffects ? WEATHER_EFFECT[s.weather] || undefined : undefined}>{s.weather}</span>}
+                {s.weather && desktop && (rulesOf(s).weatherEffects ? <RuleChip name={s.weather} className="bug-wx" /> : <span>{s.weather}</span>)}
                 {s.bribes && desktop && <span title="Bribes in hand, home · away">Bribes {s.bribes.home}·{s.bribes.away}</span>}
                 {!desktop && <span className="rr">RR {s.rerolls.home}·{s.rerolls.away}{s.bribes ? ` · Bribes ${s.bribes.home}·${s.bribes.away}` : ''}</span>}
                 {desktop && canEnd && <button className={`btn small ${armed ? 'pri armed' : 'sec'}`} onClick={onEndTurn}>{endLabel} <kbd>E</kbd></button>}
+                <button className="link bug-rules" onClick={() => openRules()} title="Look up a rule (?)">Rules</button>
                 {leave}
             </div>
         </header>
@@ -881,7 +883,7 @@ function PlayerCard({ p, roster, colour, compact, acting, phone }: { p: Player; 
                     <div key={k} className={tone(k)} title={was(k)}><small>{STAT_LABEL[k]}</small><b>{showStat(k, p[k])}{arrow(k)}</b></div>)}
             </div>}
             {!compact && p.skills.length > 0 && <div className="chips">{p.skills.map(sk =>
-                <span key={sk} className={`chip ${c.extra.includes(sk) ? 'extra' : ''}`} title={c.extra.includes(sk) ? 'Gained on top of his position\'s skills' : undefined}>{sk === 'Loner' ? `Loner (${p.loner ?? 4}+)` : sk}</span>)}</div>}
+                <RuleChip key={sk} name={sk} className={`chip ${c.extra.includes(sk) ? 'extra' : ''}`}>{sk === 'Loner' ? `Loner (${p.loner ?? 4}+)` : sk}</RuleChip>)}</div>}
         </div>
     );
 }

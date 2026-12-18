@@ -236,13 +236,13 @@ export function startInducements(s: MatchState, ctx: Ctx, setup: MatchSetup): Pr
 }
 
 export const MEASURE_TEXT: Record<Measure, string> = {
-    'You Dope!': 'Once, after set-up: +1 ST or AG for one player for the game (a 1–2 at the end of each drive he plays and he passes out).',
+    'You Dope!': 'Once, after set-up: +1 ST or AG for one player for the game (a 1–2 at the end of each drive they play and they pass out).',
     'Razzle-dazzle': 'Once: a player who has just Blocked may take a Move action too, or one who has just moved may Block.',
     'Hangover': 'One of their players misses the first drive.',
     'Grudge Match': 'Once: a Foul, even if the team has fouled already this turn, that cannot get the fouler sent off.',
     'Set Piece': 'Once: a Pass that is accurate on a 2+ and caught on a 2+.',
     'Sports Espionage': 'Once, after a turnover: two more team re-rolls.',
-    'Discarded Banana Skin': 'Once: an opponent who steps next to one of thy players slips over (Placed Prone, his action ends).',
+    'Discarded Banana Skin': 'Once: an opponent who steps next to one of thy players slips over (Placed Prone, their action ends).',
     'Magic Scroll': 'A free Sports-Wizard.',
 };
 

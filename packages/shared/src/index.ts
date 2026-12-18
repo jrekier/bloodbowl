@@ -5,3 +5,4 @@ export * from './ledger.js';
 export * from './stats.js';
 export * from './skills.js';
 export * from './inducements.js';
+export * from './glossary.js';
