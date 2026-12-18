@@ -848,6 +848,8 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .rule-link:hover, .rule-link:focus-visible { outline: 1px solid var(--gold-dark); outline-offset: 1px; }
 .race-rules .rule-link { text-decoration: underline dotted; text-underline-offset: 3px; }
 .race-rules .rule-link + .rule-link::before { content: ' · '; color: var(--ink3); text-decoration: none; display: inline-block; }
+.log-rule { text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-color: var(--ink3); }
+.log-rule-die { display: inline-flex; vertical-align: middle; border-radius: 3px; }
 .bug-wx { text-decoration: underline dotted; text-underline-offset: 3px; }
 .tb-rules { border: 0; background: none; font: 400 17px var(--sc); color: var(--parch3); padding: 4px 10px; border-radius: 4px; cursor: pointer; }
 .tb-rules:hover { color: var(--gold); }

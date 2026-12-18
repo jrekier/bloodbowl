@@ -51,6 +51,9 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 export const openRules = (name?: string) => set({ open: true, name: name ?? null });
 export const closeRules = () => set({ open: false });
 
+/** Is there an entry for this name (as findRule reads it)? */
+export const knownRule = (name: string) => !!findRule(name, ALL);
+
 /** A rule's name that opens its explanation when tapped. Keeps the look it is given (`className`). */
 export function RuleChip({ name, className = '', children }: { name: string; className?: string; children?: ReactNode }) {
     const go = (e: MouseEvent | KeyboardEvent) => {

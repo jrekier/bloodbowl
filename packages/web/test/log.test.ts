@@ -78,3 +78,20 @@ describe('every d6 in the log is drawn as a die', () => {
         expect(d6s(text({ e: 'heat', die: 2, players: [] }))).toEqual([]);
     });
 });
+
+describe('rules named in the log can be opened', () => {
+    const rules = (ev: GameEvent) => line(ev, s)?.rules ?? [];
+    it('names the rule behind a roll, its re-roll and its bonus, in reading order', () => {
+        expect(rules({ e: 'roll', test: 'dodge', player: 'h1', die: 4, target: 3, mod: 0, ok: true, reroll: 'Dodge' }))
+            .toEqual([['Dodge', 'Dodging'], ['Dodge', 'Dodge']]);
+        expect(rules({ e: 'roll', test: 'rush', player: 'h1', die: 2, target: 2, mod: 0, ok: true, reroll: 'team' })).toEqual([['Rush', 'Rush']]);
+        expect(rules({ e: 'roll', test: 'dodge', player: 'h1', die: 3, target: 5, mod: 0, ok: true, bonus: { skill: 'Break Tackle', amount: 2, used: true } }))
+            .toEqual([['Dodge', 'Dodging'], ['Break Tackle', 'Break Tackle']]);
+    });
+    it('names skills, traits, special actions and the weather', () => {
+        expect(rules({ e: 'skill', player: 'h1', skill: 'Pro', detail: 'rolled 4 — reroll' })).toEqual([['Pro', 'Pro']]);
+        expect(rules({ e: 'trait', player: 'h1', trait: 'Loner', die: 3, target: 4, ok: false })).toEqual([['Loner', 'Loner']]);
+        expect(rules({ e: 'stab', player: 'h1', target: 'a1' })).toEqual([['stabs', 'Stab']]);
+        expect(rules({ e: 'weather', weather: 'Pouring Rain' })).toEqual([['Pouring Rain', 'Pouring Rain']]);
+    });
+});

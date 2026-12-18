@@ -12,6 +12,8 @@ export interface LogLine {
     act?: ActivationKind;
     /** Player names in the text, set in bold. */
     names?: string[];
+    /** Rules named in the text, in the order they appear: [the words as written, the rule they open]. */
+    rules?: [string, string][];
     /** Block dice: the log draws these faces after `lead` (the text before them), then `after`. */
     faces?: BlockFace[];
     lead?: string;
@@ -77,7 +79,47 @@ export function describe(ev: GameEvent, s: MatchState): LogLine | null {
     const l = line(ev, s, n);
     if (!l) return null;
     if (names.length) l.names = names;
+    const rules = ruleMentions(ev, l.text);
+    if (rules.length) l.rules = rules;
     return l;
+}
+
+/** The basic rule behind a roll line's label ("Dodge 3+" is a dodge, not the Dodge skill). */
+const TEST_RULE: Record<string, string> = { Rush: 'Rush', Dodge: 'Dodging', Jump: 'Jump', 'Secure the ball': 'Secure the Ball' };
+
+/** Rules a log line names, so the log can open them: the skill or trait used, a re-roll's source, the weather… */
+function ruleMentions(ev: GameEvent, text: string): [string, string][] {
+    const out: [string, string][] = [];
+    let from = 0;                                   // in reading order: the same words may name two rules ("Dodge 3+ … (Dodge)")
+    const add = (shown: string, rule = shown) => {
+        const at = text.indexOf(shown, from);
+        if (at < 0) return;
+        out.push([shown, rule]);
+        from = at + shown.length;
+    };
+    switch (ev.e) {
+        case 'roll': {
+            if (ev.trait) add(ev.trait);
+            else { const label = ev.secure ? 'Secure the ball' : TEST[ev.test]; if (label && TEST_RULE[label]) add(label, TEST_RULE[label]); }
+            if (ev.reroll && ev.reroll !== 'team') add(ev.reroll, ev.reroll === 'Veteran' ? 'Sevens Veteran' : ev.reroll);
+            if (ev.bonus) add(ev.bonus.skill);
+            break;
+        }
+        case 'pass': if (ev.reroll && ev.reroll !== 'team') add(ev.reroll); break;
+        case 'trait': add(ev.trait); break;
+        case 'skill': add(ev.skill, ev.skill === 'Veteran' ? 'Sevens Veteran' : ev.skill); break;
+        case 'weather': add(ev.weather); break;
+        case 'heat': add('Sweltering Heat'); break;
+        case 'raised': add('Masters of Undeath'); break;
+        case 'regeneration': add('regenerates', 'Regeneration'); break;
+        case 'stab': add('stabs', 'Stab'); break;
+        case 'breathe': add('breathes fire', 'Breathe Fire'); break;
+        case 'vomit': add('vomits', 'Projectile Vomit'); break;
+        case 'alwaysHungry': add(ev.eatDie ? 'gets hungry' : 'resists a snack', 'Always Hungry'); break;
+        case 'turnover': add('Turnover'); break;
+        case 'inducement': add(ev.what.replace(/^Prayer: /, '')); add('Regeneration'); break;
+    }
+    return out;
 }
 
 function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine | null {
@@ -133,13 +175,13 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
             ? { text: `The referee has had enough of ${n(ev.player)}'s secret weapon — sent off!`, kind: 'bad' }
             : { text: `The referee saw that — ${n(ev.player)} is sent off!`, kind: 'bad' };
         case 'argue': return ev.ok
-            ? { text: `${n(ev.player)} argues the call: rolled ${ev.die} — the ref relents, he stays. The turn still ends.`, kind: 'good' }
+            ? { text: `${n(ev.player)} argues the call: rolled ${ev.die} — the ref relents, they stay. The turn still ends.`, kind: 'good' }
             : { text: `${n(ev.player)} argues the call: rolled ${ev.die} — the ref won't hear it.${ev.banned ? ' No more arguing this game.' : ''}`, kind: 'bad' };
         case 'bribe': return ev.ok && ev.secretWeapon
             ? { text: `A purse changes hands: rolled ${ev.die} — the ref saw nothing. ${n(ev.player)} will be back next drive.`, kind: 'good' }
             : ev.ok
             ? { text: `A purse changes hands: rolled ${ev.die} — the ref saw nothing. ${n(ev.player)} stays, no turnover.`, kind: 'good' }
-            : { text: `The ref pockets the bribe: rolled ${ev.die} — he sends ${n(ev.player)} off anyway.`, kind: 'bad' };
+            : { text: `The ref pockets the bribe: rolled ${ev.die} — and sends ${n(ev.player)} off anyway.`, kind: 'bad' };
         case 'casualty': return { text: `${n(ev.player)}: ${cas(ev.result)}`, kind: 'bad' };
         case 'alwaysHungry': return {
             text: ev.eaten ? `${n(ev.player)} gets hungry (rolled ${ev.die})… rolled ${ev.eatDie} — and EATS ${n(ev.missile)}!`
@@ -155,7 +197,7 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
             text: `Sweltering Heat (D3: ${ev.die}): ${ev.players.length ? `${ev.players.map(n).join(', ')} collapse${ev.players.length === 1 ? 's' : ''} in the heat and miss${ev.players.length === 1 ? 'es' : ''} the next drive.` : 'nobody collapses.'}`,
             kind: ev.players.length ? 'bad' : undefined,
         };
-        case 'raised': return { text: `Masters of Undeath: ${n(ev.from)} won't stay dead. He rises as ${n(ev.player)} and joins the reserves.` };
+        case 'raised': return { text: `Masters of Undeath: ${n(ev.from)} won't stay dead. They rise as ${n(ev.player)} and join the reserves.` };
         case 'journeyman': return { text: `${n(ev.player)} signs on for the match: a journeyman to make up the numbers (free, Loner).` };
         case 'driveStart': return { text: `New drive — ${team(ev.kicker)} kick.`, kind: 'turn', team: ev.kicker };
         case 'kick': {
@@ -185,10 +227,10 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
         case 'regeneration': return { text: `${n(ev.player)} regenerates? Rolled ${ev.die} — ${ev.ok ? 'yes, back to the reserves' : 'no'}.`, kind: ev.ok ? 'good' : undefined };
         case 'stab': return { text: `${n(ev.player)} stabs ${n(ev.target)}!` };
         case 'breathe': return {
-            text: `${n(ev.player)} breathes fire at ${n(ev.target)}: rolled ${ev.die}${ev.mod ? ` ${ev.mod}` : ''} — ${ev.result === 'self' ? 'it blows back — he goes down himself!' : ev.result === 'none' ? 'a puff of smoke, nothing more.' : ev.result === 'prone' ? `${n(ev.target)} hits the dirt.` : `${n(ev.target)} is knocked flat!`}`,
+            text: `${n(ev.player)} breathes fire at ${n(ev.target)}: rolled ${ev.die}${ev.mod ? ` ${ev.mod}` : ''} — ${ev.result === 'self' ? 'it blows back — they go down themselves!' : ev.result === 'none' ? 'a puff of smoke, nothing more.' : ev.result === 'prone' ? `${n(ev.target)} hits the dirt.` : `${n(ev.target)} is knocked flat!`}`,
             kind: ev.result === 'self' ? 'bad' : ev.result === 'none' ? undefined : 'good',
         };
-        case 'vomit': return { text: `${n(ev.player)} vomits: rolled ${ev.die} — ${ev.ok ? `all over ${n(ev.target)}` : 'all over himself'}.` };
+        case 'vomit': return { text: `${n(ev.player)} vomits: rolled ${ev.die} — ${ev.ok ? `all over ${n(ev.target)}` : 'all over themselves'}.` };
         case 'halfTime': return { text: 'Half time.', kind: 'turn' };
         case 'conceded': return { text: `${team(ev.coach)} concede the match.`, kind: 'turn' };
         case 'gameOver': return { text: `Full time: ${ev.score.home}–${ev.score.away}.`, kind: 'turn' };

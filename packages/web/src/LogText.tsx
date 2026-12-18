@@ -8,6 +8,7 @@ import { css, type RGB } from './kits';
 import { MiniBlockDie } from './BlockDie';
 import type { Casualty } from '@bb/rules';
 import { ACT_LABEL, casualtyName, faceLabel, type LogLine } from './text';
+import { knownRule, RuleChip } from './Rules';
 
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -67,7 +68,7 @@ export function CasBadge({ c, dim }: { c: Casualty; dim?: boolean }) {
 export function inline(l: LogLine): ReactNode[] {
     if (l.faces && l.lead !== undefined) return [
         ...words({ ...l, text: l.lead }), ' ',
-        ...l.faces.map((f, i) => <MiniBlockDie key={`bd${i}`} face={f} label={faceLabel(f)} />),
+        ...l.faces.map((f, i) => <RuleChip key={`bd${i}`} name={faceLabel(f)} className="log-rule-die"><MiniBlockDie face={f} label={faceLabel(f)} /></RuleChip>),
         l.after ?? '',
     ];
     return words(l);
@@ -76,6 +77,10 @@ export function inline(l: LogLine): ReactNode[] {
 function words(l: LogLine): ReactNode[] {
     const band = l.kind === 'td' || l.kind === 'turnover';   // a band is already coloured: no green or red inside it
     const names = [...(l.names ?? [])].sort((a, b) => b.length - a.length).map(esc);
+    // rules named in the line open the rules panel; each [words, rule] is used once, in reading order
+    const rules = (l.rules ?? []).filter(([, r]) => knownRule(r));
+    const shown = [...new Set(rules.map(r => r[0]))].sort((a, b) => b.length - a.length).map(esc);
+    const used = new Set<number>();
     const re = new RegExp([
         names.length ? `(${names.join('|')})` : '((?!))',   // keep the group numbering when there are no names
         '[Rr]olled (\\d+)',                       // a single d6 (D8, D16 and D3 rolls are written "D8: n")
@@ -83,6 +88,7 @@ function words(l: LogLine): ReactNode[] {
         '(made it|INTERCEPTED!)',                 // outcomes
         '(failed|misses)',
         '\\{(d8|d6|cas):(\\w+?)(~?)\\}',        // drawn tokens (text.ts): a D8, a d6, a casualty; ~ = faded
+        shown.length ? `(?<![\\w-])(${shown.join('|')})(?![\\w-])` : '((?!))',   // rules (Rules.tsx)
     ].join('|'), 'g');
     const out: ReactNode[] = [];
     let at = 0, k = 0, m: RegExpExecArray | null;
@@ -96,6 +102,11 @@ function words(l: LogLine): ReactNode[] {
         else if (m[7] === 'd8') out.push(<DTri key={k++} n={+m[8]!} />);
         else if (m[7] === 'd6') out.push(<D6 key={k++} n={+m[8]!} dim={!!m[9]} />);
         else if (m[7] === 'cas') out.push(<CasBadge key={k++} c={m[8] as Casualty} dim={!!m[9]} />);
+        else if (m[10]) {
+            const i = rules.findIndex(([w], j) => w === m![10] && !used.has(j));
+            if (i < 0) out.push(m[10]);
+            else { used.add(i); out.push(<RuleChip key={k++} name={rules[i]![1]} className="log-rule">{m[10]}</RuleChip>); }
+        }
         at = m.index + m[0].length;
     }
     if (at < l.text.length) out.push(l.text.slice(at));
