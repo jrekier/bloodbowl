@@ -1278,7 +1278,7 @@ function Dugouts({ s, rosters, colours, className, onPick }: {
 
 function Log({ lines, colours }: { lines: LogLine[]; colours: Record<Coach, RGB> }) {
     const ref = useRef<HTMLDivElement>(null);
-    useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }); }, [lines.length]);
+    useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }); }, [lines]);   // not lines.length: the log is capped at 300, so the length stops changing
     const nested = nesting(lines);
     return (
         <div className="log" ref={ref}>
