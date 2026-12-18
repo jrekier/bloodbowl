@@ -1,6 +1,6 @@
 // Rosters as the Designer's Commentary of November 2026 leaves them (Bretonnians, the Goblin Lineman).
 import { describe, expect, it } from 'vitest';
-import { RACES, SKILLS, SKILLS_IN_PLAY } from '../src/races';
+import { journeymanPosition, RACES, raceLeague, SKILLS, SKILLS_IN_PLAY } from '../src/races';
 
 describe('Bretonnians (after the 9 Dec 2026 update)', () => {
     const b = RACES.bretonnian!;
@@ -22,4 +22,29 @@ describe('Bretonnians (after the 9 Dec 2026 update)', () => {
 
 it('the Orc Goblin Lineman passes on 4+', () => {
     expect(RACES.orcs!.positions.find(p => p.pos === 'Goblin Lineman')!.pa).toBe(4);
+});
+
+describe('Shambling Undead', () => {
+    const u = RACES.undead!;
+    const pos = (n: string) => u.positions.find(p => p.pos === n)!;
+    it('the BB2025 roster (untouched by the Nov 2026 commentary)', () => {
+        expect(pos('Zombie Lineman')).toMatchObject({ lineman: true, limit: 16, cost: 40_000, ma: 4, st: 3, ag: 4, pa: 6, av: 9, skills: ['Eye Gouge', 'Regeneration', 'Unsteady'] });
+        expect(pos('Skeleton Lineman')).toMatchObject({ lineman: true, limit: 16, cost: 40_000, ma: 5, av: 8, skills: ['Regeneration', 'Thick Skull'] });
+        expect(pos('Ghoul Runner')).toMatchObject({ limit: 2, cost: 75_000, ma: 7, ag: 3, pa: 3, av: 8, skills: ['Dodge', 'Regeneration'] });
+        expect(pos('Wight Blitzer')).toMatchObject({ limit: 2, cost: 95_000, ma: 6, pa: 5, av: 9, skills: ['Block', 'Regeneration', 'Tackle', 'Thick Skull'] });
+        expect(pos('Mummy')).toMatchObject({ limit: 2, cost: 125_000, ma: 3, st: 5, ag: 5, pa: 6, av: 10, skills: ['Mighty Blow', 'Regeneration'] });
+        expect(u.specialRules).toEqual(['Masters of Undeath']);
+        expect(u.noApothecary).toBe(true);
+        expect(raceLeague('undead')).toBe('Sylvanian Spotlight');
+    });
+    it('the dead rise as Zombies, and journeymen are Zombies', () => {
+        expect(journeymanPosition('undead')!.pos).toBe('Zombie Lineman');
+    });
+    it('every position has a look, and every skill is in play', () => {
+        for (const p of u.positions) {
+            expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            for (const k of p.skills) expect(SKILLS_IN_PLAY.has(k), k).toBe(true);
+        }
+        expect(pos('Mummy').sprites[0]!.sheet).toBe('/assets/sprites/undead.png');
+    });
 });

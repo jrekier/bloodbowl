@@ -22,7 +22,7 @@ export const RACE_KEYS = Object.keys(RACES);
 export const RACE_NAMES: Record<string, string> = {
     humans: 'Humans', orcs: 'Orcs', skaven: 'Skaven', dwarfs: 'Dwarfs', imperialnobility: 'Imperial Nobility',
     chaosdwarf: 'Chaos Dwarfs', snotling: 'Snotlings', necromantic: 'Necromantic Horror', khorne: 'Khorne',
-    bretonnian: 'Bretonnians',
+    bretonnian: 'Bretonnians', undead: 'Shambling Undead',
 };
 /** The leagues of BB2025: how the rulebook groups the teams. The team browser files each race under its league. */
 export const LEAGUES = ['Old World Classic', 'Badlands Brawl', 'Chaos Clash', 'Elven Kingdoms League', 'Halfling Thimble Cup',
@@ -31,7 +31,7 @@ const RACE_LEAGUE: Record<string, string> = {
     humans: 'Old World Classic', imperialnobility: 'Old World Classic', bretonnian: 'Old World Classic',
     orcs: 'Badlands Brawl', chaosdwarf: 'Badlands Brawl',
     skaven: 'Underworld Challenge', snotling: 'Underworld Challenge',
-    dwarfs: 'Worlds Edge Superleague', necromantic: 'Sylvanian Spotlight', khorne: 'Chaos Clash',
+    dwarfs: 'Worlds Edge Superleague', necromantic: 'Sylvanian Spotlight', undead: 'Sylvanian Spotlight', khorne: 'Chaos Clash',
 };
 /** A race's league: from the table above, else from a league named among its special rules. */
 export function raceLeague(race: string): string | undefined {

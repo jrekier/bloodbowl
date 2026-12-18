@@ -3760,6 +3760,451 @@
      ]
     }
    ]
+  },
+  "undead": {
+   "specialRules": [
+    "Masters of Undeath"
+   ],
+   "colour": [
+    70,
+    90,
+    60
+   ],
+   "noApothecary": true,
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Zombie Lineman",
+     "lineman": true,
+     "ma": 4,
+     "st": 3,
+     "ag": 4,
+     "pa": 6,
+     "av": 9,
+     "skills": [
+      "Eye Gouge",
+      "Regeneration",
+      "Unsteady"
+     ],
+     "cost": 40000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 3,
+        "y": 0,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 33,
+        "y": 0,
+        "w": 20,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 4,
+        "y": 28,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 34,
+        "y": 28,
+        "w": 19,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 4,
+        "y": 55,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 34,
+        "y": 55,
+        "w": 19,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 3,
+        "y": 82,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 33,
+        "y": 82,
+        "w": 20,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 3,
+        "y": 110,
+        "w": 20,
+        "h": 28
+       },
+       "armour": {
+        "x": 33,
+        "y": 110,
+        "w": 20,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 1,
+        "y": 139,
+        "w": 20,
+        "h": 26
+       },
+       "armour": {
+        "x": 31,
+        "y": 139,
+        "w": 20,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 1,
+        "y": 166,
+        "w": 24,
+        "h": 25
+       },
+       "armour": {
+        "x": 31,
+        "y": 166,
+        "w": 24,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 3,
+        "y": 192,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 33,
+        "y": 192,
+        "w": 21,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 4,
+        "y": 220,
+        "w": 23,
+        "h": 25
+       },
+       "armour": {
+        "x": 34,
+        "y": 220,
+        "w": 23,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 3,
+        "y": 246,
+        "w": 21,
+        "h": 28
+       },
+       "armour": {
+        "x": 33,
+        "y": 246,
+        "w": 21,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 275,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 275,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 2,
+        "y": 303,
+        "w": 22,
+        "h": 27
+       },
+       "armour": {
+        "x": 32,
+        "y": 303,
+        "w": 22,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Skeleton Lineman",
+     "lineman": true,
+     "ma": 5,
+     "st": 3,
+     "ag": 4,
+     "pa": 6,
+     "av": 8,
+     "skills": [
+      "Regeneration",
+      "Thick Skull"
+     ],
+     "cost": 40000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/undead.png",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 21,
+        "h": 26
+       },
+       "armour": {
+        "x": 35,
+        "y": 0,
+        "w": 21,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/undead.png",
+       "base": {
+        "x": 0,
+        "y": 27,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 35,
+        "y": 27,
+        "w": 21,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/undead.png",
+       "base": {
+        "x": 0,
+        "y": 56,
+        "w": 21,
+        "h": 26
+       },
+       "armour": {
+        "x": 35,
+        "y": 56,
+        "w": 21,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Ghoul Runner",
+     "ma": 7,
+     "st": 3,
+     "ag": 3,
+     "pa": 3,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "Regeneration"
+     ],
+     "cost": 75000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 331,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 331,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 359,
+        "w": 26,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 359,
+        "w": 26,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 387,
+        "w": 26,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 387,
+        "w": 26,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 415,
+        "w": 26,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 415,
+        "w": 26,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Wight Blitzer",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 5,
+     "av": 9,
+     "skills": [
+      "Block",
+      "Regeneration",
+      "Tackle",
+      "Thick Skull"
+     ],
+     "cost": 95000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 443,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 30,
+        "y": 443,
+        "w": 23,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/necromantic.gif",
+       "base": {
+        "x": 0,
+        "y": 470,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 30,
+        "y": 470,
+        "w": 23,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Mummy",
+     "ma": 3,
+     "st": 5,
+     "ag": 5,
+     "pa": 6,
+     "av": 10,
+     "skills": [
+      "Mighty Blow",
+      "Regeneration"
+     ],
+     "cost": 125000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/undead.png",
+       "base": {
+        "x": 1,
+        "y": 83,
+        "w": 34,
+        "h": 35
+       },
+       "armour": {
+        "x": 36,
+        "y": 83,
+        "w": 33,
+        "h": 35
+       }
+      },
+      {
+       "sheet": "/assets/sprites/undead.png",
+       "base": {
+        "x": 0,
+        "y": 119,
+        "w": 35,
+        "h": 35
+       },
+       "armour": {
+        "x": 35,
+        "y": 119,
+        "w": 34,
+        "h": 35
+       }
+      }
+     ]
+    }
+   ]
   }
  },
  "skills": [
@@ -3923,6 +4368,28 @@
   }
  ],
  "names": {
+  "undead": [
+   "Mortimer",
+   "Rattlebones",
+   "Old Gravis",
+   "Sepulchrus",
+   "Ankhar",
+   "Neferkhet",
+   "Bonaventure",
+   "Cadaverous Carl",
+   "Hollowell",
+   "Marrow",
+   "Tombstone",
+   "Grimsby",
+   "Ossian",
+   "Lich-Lad",
+   "Dustin",
+   "Shroud",
+   "Femurs",
+   "Crypton",
+   "Wraithby",
+   "Embalm"
+  ],
   "bretonnian": [
    "Bertrand",
    "Gilles",
