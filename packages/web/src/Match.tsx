@@ -4,7 +4,7 @@
 
 import {
     adjacent, awaiting, bestApproach, blockDice, interceptChance, legalActions, moveOptions, passDistance, passPreview, passRange,
-    onPitch, playerAt, rulesOf, sqEq, sqKey, ttmPreview, MEASURE_TEXT,
+    onPitch, playerAt, rulesOf, sqEq, sqKey, ttmPreview, MEASURE_TEXT, jumpMod, rushMod,
     type Action, type ActivationFrame, type GameEvent, type BlockFrame, type Coach, type MatchState,
     type Casualty, type MoveOption, type PassFrame, type Player, type PushFrame, type RollFrame, type FollowUpFrame, type Sq, type Weather,
 } from '@bb/rules';
@@ -162,7 +162,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const pogoing = acting && pogoMode && pogoTo.size > 0;
     const missiles = useMemo(() => [...new Set(legal.flatMap(a => (a.t === 'throwMate' ? [a.missile] : [])))], [legal]);
 
-    const canPlanMove = mine && !aiming && (atTurn ? activations.some(a => a.as === 'move') : !!activation && activation.playerId === sel && legal.some(a => a.t === 'step'));
+    const canPlanMove = mine && !aiming && !pogoing && (atTurn ? activations.some(a => a.as === 'move') : !!activation && activation.playerId === sel && legal.some(a => a.t === 'step'));
     const options = useMemo(() => (canPlanMove && sel ? moveOptions(s, sel) : {}), [s, sel, canPlanMove]);
 
     // Enemies the selected player can block right now (one tap), with the dice it would mean.
@@ -524,7 +524,12 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         for (const a of runTo.values()) if (a.t === 'hitAndRun') { overlays.push({ at: a.to, kind: 'push' }); badges.push({ at: a.to, text: 'Run', tone: 'gold' }); }
         if (pogoing) for (const a of pogoTo.values()) if (a.t === 'pogo' || a.t === 'jump') {
             overlays.push({ at: a.to, kind: 'push' });
-            badges.push({ at: a.to, text: a.t === 'pogo' ? 'Pogo' : selP && selP.skills.includes('Leap') ? 'Leap' : 'Jump', tone: 'gold' });
+            // the rolls it takes: a Rush for each square past his MA, then the jump (Pogo: no modifiers)
+            const name = a.t === 'pogo' ? 'Pogo' : selP!.skills.includes('Leap') ? 'Leap' : 'Jump';
+            const rushes = Math.max(0, selP!.moveUsed + 2 - selP!.ma);
+            const jump = `${name} ${neededLabel(selP!.ag, a.t === 'pogo' ? 0 : jumpMod(s, selP!, selP!.at!, a.to))}`;
+            const rush = rushes ? `Rush ${neededLabel(2, rushMod(s, selP!))}${rushes > 1 ? ' ×2' : ''} · ` : '';
+            badges.push({ at: a.to, text: rush + jump, tone: 'gold' });
         }
     }
     for (const p of Object.values(s.players)) if (p.rooted && p.state === 'standing' && p.at) badges.push({ at: p.at, text: 'Rooted', tone: 'red' });
