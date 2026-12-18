@@ -48,3 +48,25 @@ describe('Shambling Undead', () => {
         expect(pos('Mummy').sprites[0]!.sheet).toBe('/assets/sprites/undead.png');
     });
 });
+
+describe('Wood Elves', () => {
+    const w = RACES.woodelf!;
+    const pos = (n: string) => w.positions.find(p => p.pos === n)!;
+    it('the BB2025 roster', () => {
+        expect(pos('Wood Elf Lineman')).toMatchObject({ lineman: true, limit: 16, cost: 65_000, ma: 7, st: 3, ag: 2, pa: 3, av: 8, skills: [] });
+        expect(pos('Wood Elf Thrower')).toMatchObject({ limit: 2, cost: 85_000, pa: 2, skills: ['Pass', 'Safe Pair of Hands'] });
+        expect(pos('Wood Elf Catcher')).toMatchObject({ limit: 2, cost: 90_000, ma: 8, st: 2, skills: ['Catch', 'Dodge', 'Sprint'] });
+        expect(pos('Wardancer')).toMatchObject({ limit: 2, cost: 130_000, ma: 8, skills: ['Block', 'Dodge', 'Leap'] });
+        expect(pos('Loren Forest Treeman')).toMatchObject({ limit: 1, cost: 120_000, ma: 2, st: 6, ag: 5, pa: 5, av: 11,
+            skills: ['Loner', 'Mighty Blow', 'Stand Firm', 'Strong Arm', 'Take Root', 'Thick Skull', 'Throw Team-Mate'] });
+        expect(w.specialRules).toEqual([]);
+        expect(raceLeague('woodelf')).toBe('Elven Kingdoms League');
+    });
+    it('every position has a look, and every skill is known and in play', () => {
+        for (const p of w.positions) {
+            expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
+        }
+        expect(pos('Loren Forest Treeman').sprites[0]!.sheet).toBe('/assets/sprites/halfling.png');
+    });
+});

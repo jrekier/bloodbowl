@@ -8,7 +8,7 @@
 
 import {
     rulesOf, DIRS, adjacent, assists, blizzardPasses, canSecureTheBall, dodgeMod, weatherMod, endZoneRow, has, hasRule, isStanding, kickTargetOk, markers, maxRush,
-    neighbours, onPitch, playerAt, rushMod, sqEq, teamRerollReady, disturbance, isTroll,
+    neighbours, onPitch, playerAt, rushMod, sqEq, teamRerollReady, disturbance, isTroll, isRooted, jumpSquares, jumpMod,
 } from './board.js';
 import {
     apothecariesLeft, bananaFor, handleTurnStart, hasMeasure, prayer, spendApothecary, spendMeasure, startHalf, trapdoors, turnStartActions,
@@ -331,6 +331,21 @@ const Activation: Proc<ActivationFrame> = {
             return 'go';
         }
         if (f.phase === 'savage') return 'await';
+        if (f.phase === 'standing' && p.state === 'standing' && has(p, 'Take Root') && !isRooted(p)) {
+            // Take Root: after declaring, a D6; on a 1 he is Rooted (he still takes his action, but can't move)
+            f.phase = 'rootRoll'; f.committed = true;
+            const r = newRoll('trait', p, 2, 0, true);
+            r.trait = 'Take Root';
+            pushFrame(s, r);
+            return 'go';
+        }
+        if (f.phase === 'rootRoll') {
+            if (takeRet(s) === 'fail') {
+                p.rooted = true;
+                ctx.events.push({ e: 'skill', player: p.id, skill: 'Take Root', detail: 'he is Rooted' });
+            }
+            f.phase = 'standing';
+        }
         if (f.phase === 'standing') {
             f.phase = 'act';
             if (p.state === 'prone' && has(p, 'Jump Up')) {
@@ -352,7 +367,11 @@ const Activation: Proc<ActivationFrame> = {
                     ctx.events.push({ e: 'standUp', player: p.id });
                 } else {
                     f.phase = 'standRoll';
-                    pushFrame(s, newRoll('standUp', p, 4, 0));
+                    // Timmm-ber!: +1 for each Open, Standing team-mate beside him (a natural 1 still fails)
+                    const timber = has(p, 'Timmm-ber!') ? Object.values(s.players).filter(m => m.team === p.team && m.id !== p.id
+                        && isStanding(m) && adjacent(m.at!, p.at!) && !markers(s, m.at!, other(p.team)).length).length : 0;
+                    if (timber) ctx.events.push({ e: 'skill', player: p.id, skill: 'Timmm-ber!', detail: `+${timber}` });
+                    pushFrame(s, newRoll('standUp', p, 4, timber));
                 }
             }
             return 'go';
@@ -382,8 +401,10 @@ const Activation: Proc<ActivationFrame> = {
             return { coach: p.team, actions: (f.savageTargets ?? []).map(id => ({ t: 'lashOut', target: id }) as Action) };
         const actions: Action[] = [];
         const canStillMove = p.moveUsed < p.ma + maxRush(p);
-        if (f.as !== 'block' && f.as !== 'bomb' && canStillMove) {
+        if (f.as !== 'block' && f.as !== 'bomb' && canStillMove && !isRooted(p)) {
             for (const n of neighbours(s, p.at!)) if (!playerAt(s, n)) actions.push({ t: 'step', to: n });
+            // Jump over a Prone / Stunned player (or Leap over any square): two squares of movement, as often as he likes
+            if (p.moveUsed + 2 <= p.ma + maxRush(p)) for (const q of jumpSquares(s, p)) actions.push({ t: 'jump', to: q });
             // Pogo: over the square between to an empty square two away (two squares of movement), as often as he likes
             if (has(p, 'Pogo') && p.moveUsed + 2 <= p.ma + maxRush(p))
                 for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
@@ -425,7 +446,7 @@ const Activation: Proc<ActivationFrame> = {
                 }
             }
         }
-        for (const q of hitAndRunSquares(s, f, p)) actions.push({ t: 'hitAndRun', to: q });
+        if (!isRooted(p)) for (const q of hitAndRunSquares(s, f, p)) actions.push({ t: 'hitAndRun', to: q });
         if (cancellable(s, f)) actions.push({ t: 'cancelActivation' });
         actions.push({ t: 'endActivation' });
         return { coach: p.team, actions };
@@ -467,6 +488,12 @@ const Activation: Proc<ActivationFrame> = {
             f.hitAndRun = true;
             ctx.events.push({ e: 'skill', player: p.id, skill: 'Hit and Run', detail: 'a free step clear' });
             pushFrame(s, { kind: 'step', playerId: p.id, from: { ...p.at! }, to: a.to, phase: 'start', needDodge: false, free: true });
+            return;
+        }
+        if (a.t === 'jump') {
+            f.committed = true;
+            ctx.events.push({ e: 'skill', player: p.id, skill: has(p, 'Leap') ? 'Leap' : 'Jump', detail: `for (${a.to.x},${a.to.y})` });
+            pushFrame(s, { kind: 'step', playerId: p.id, from: { ...p.at! }, to: a.to, phase: 'start', needDodge: false, jump: true });
             return;
         }
         if (a.t === 'pogo') {
@@ -588,18 +615,20 @@ function shadow(s: MatchState, ctx: Ctx, mover: Player, from: Sq) {
     ctx.events.push({ e: 'move', player: sh.id, from: was, to: { ...from } });
 }
 
-function fall(s: MatchState, ctx: Ctx, f: StepFrame, p: Player, reason: string) {
+function fall(s: MatchState, ctx: Ctx, f: StepFrame, p: Player, reason: string, stayed = false) {
     // Arm Bar: falling while dodging away from his tackle zone
     const armBar = reason === 'failed dodge' ? markers(s, f.from, other(p.team), p.id).find(e => has(e, 'Arm Bar'))?.id : undefined;
-    placeAt(s, p, f.to);
-    ctx.events.push({ e: 'move', player: p.id, from: f.from, to: f.to });
-    landDiver(s, ctx, f.from);
-    if (reason === 'failed dodge') shadow(s, ctx, p, f.from);
+    if (!stayed) {
+        placeAt(s, p, f.to);
+        ctx.events.push({ e: 'move', player: p.id, from: f.from, to: f.to });
+        landDiver(s, ctx, f.from);
+        if (reason === 'failed dodge') shadow(s, ctx, p, f.from);
+    }
     popFrame(s, f);
     // the turnover comes now, unless Steady Footing may yet keep him up (then the knock-down calls it)
     if (!has(p, 'Steady Footing')) turnover(s, ctx, reason);
-    if (looseBallAt(s, f.to)) pushFrame(s, { kind: 'bounce', from: { ...f.to }, phase: 'start', catcherId: null, throwIn: false });
-    pushFrame(s, { kind: 'knockDown', playerId: p.id, byId: null, phase: 'start', fell: { reason, squares: f.pogo ? 2 : 1 }, ...(armBar ? { armBar } : {}) });
+    if (!stayed && looseBallAt(s, f.to)) pushFrame(s, { kind: 'bounce', from: { ...f.to }, phase: 'start', catcherId: null, throwIn: false });
+    pushFrame(s, { kind: 'knockDown', playerId: p.id, byId: null, phase: 'start', fell: { reason, squares: stayed ? 0 : f.pogo || f.jump ? 2 : 1 }, ...(armBar ? { armBar } : {}) });
 }
 
 const Step: Proc<StepFrame> = {
@@ -609,7 +638,7 @@ const Step: Proc<StepFrame> = {
         switch (f.phase) {
             case 'start': {
                 if (f.free) { f.phase = 'enter'; return 'go'; }      // Hit and Run: no rush, no dodge
-                if (f.pogo) {
+                if (f.pogo || f.jump) {
                     // two squares of movement: a rush for each beyond his MA, then the jump (no dodge for leaving)
                     if (f.rushLeft === undefined) f.rushLeft = Math.max(0, p.moveUsed + 2 - p.ma);
                     if (f.rushLeft > 0) { f.rushLeft -= 1; f.phase = 'rush'; pushFrame(s, newRoll('rush', p, 2, rushMod(s, p))); }
@@ -625,17 +654,20 @@ const Step: Proc<StepFrame> = {
             }
             case 'rush':
                 if (takeRet(s) === 'fail') { fall(s, ctx, f, p, 'failed rush'); return 'go'; }
-                f.phase = f.pogo ? 'start' : 'preDodge';
+                f.phase = f.pogo || f.jump ? 'start' : 'preDodge';
                 return 'go';
             case 'leap':
-                // an Agility test with every negative modifier ignored (markers, weather)
+                // Pogo: an Agility test with every negative modifier ignored; a Jump or Leap: the markers' modifier
                 f.phase = 'leapt';
-                pushFrame(s, newRoll('jump', p, p.ag, 0));
+                pushFrame(s, newRoll('jump', p, p.ag, f.pogo ? 0 : jumpMod(s, p, f.from, f.to)));
                 return 'go';
-            case 'leapt':
-                if (takeRet(s) === 'fail') { fall(s, ctx, f, p, 'failed jump'); return 'go'; }
+            case 'leapt': {
+                const die = s.jumpDie; delete s.jumpDie;
+                // failed: he lands and falls over; on a natural 1 he never leaves his square
+                if (takeRet(s) === 'fail') { fall(s, ctx, f, p, 'failed jump', die === 1); return 'go'; }
                 f.phase = 'enter';
                 return 'go';
+            }
             case 'preDodge': {
                 if (!f.needDodge) { f.phase = 'enter'; return 'go'; }
                 const marks = markers(s, f.from, enemy);
@@ -653,7 +685,7 @@ const Step: Proc<StepFrame> = {
                 return 'go';
             case 'enter': {
                 placeAt(s, p, f.to);
-                p.moveUsed += f.free ? 0 : f.pogo ? 2 : 1;
+                p.moveUsed += f.free ? 0 : f.pogo || f.jump ? 2 : 1;
                 ctx.events.push({ e: 'move', player: p.id, from: f.from, to: f.to });
                 landDiver(s, ctx, f.from);
                 if (f.needDodge) shadow(s, ctx, p, f.from);
@@ -757,6 +789,7 @@ const Roll: Proc<RollFrame> = {
         const d = roll(s, ctx);
         let ok = success(d, f.target, f.mod);
         f.rolls.push(d);
+        if (f.test === 'jump') s.jumpDie = d;
         // Break Tackle is only spent when it turns the dodge into a success; otherwise it's kept for a later dodge
         // this turn. Either way the roll's log line shows it was weighed.
         let bonus: { skill: string; amount: number; used: boolean } | undefined;
@@ -1020,6 +1053,12 @@ const KnockDown: Proc<KnockDownFrame> = {
             }
             f.phase = 'start';
         }
+        if (f.phase === 'safeHands') return 'await';
+        // Safe Pair of Hands: going down with the ball, he may first put it in an empty square beside him (no bounce)
+        if (!f.safeHands && !f.foul && !f.blast && s.ball.carrier === p.id && has(p, 'Safe Pair of Hands') && safeSquares(s, p).length) {
+            f.safeHands = 'ask'; f.phase = 'safeHands';
+            return 'await';
+        }
         const by = f.byId ? P(s, f.byId) : null;
         const square = { ...p.at! };
         const hadBall = s.ball.carrier === p.id;
@@ -1049,9 +1088,24 @@ const KnockDown: Proc<KnockDownFrame> = {
         if (result) applyInjury(s, ctx, p, result, false, total);
         return 'go';
     },
-    legal: () => null,
-    handle: () => {},
+    legal(s, f) {
+        if (f.phase !== 'safeHands') return null;
+        const p = P(s, f.playerId);
+        return { coach: p.team, actions: safeSquares(s, p).map(to => ({ t: 'safeHands', to }) as Action) };
+    },
+    handle(s, f, a, ctx) {
+        if (a.t !== 'safeHands') return;
+        const p = P(s, f.playerId);
+        s.ball = { at: { ...a.to }, carrier: null };
+        f.safeHands = 'done'; f.phase = 'start';
+        ctx.events.push({ e: 'skill', player: p.id, skill: 'Safe Pair of Hands', detail: `puts the ball down at (${a.to.x},${a.to.y})` });
+    },
 };
+
+/** Safe Pair of Hands: the empty squares beside him where he may put the ball down. */
+function safeSquares(s: MatchState, p: Player): Sq[] {
+    return neighbours(s, p.at!).filter(q => !playerAt(s, q));
+}
 
 /**
  * Does the referee send the fouler off? Doubles, as always (unless Sneaky Git); and against a team with the Prayer
@@ -1393,8 +1447,8 @@ const Block: Proc<BlockFrame> = {
                     return 'go';
                 }
                 f.knockDef = face === 'POW' || (face === 'STUMBLE' && !(has(def, 'Dodge') && !has(att, 'Tackle')));
-                if (has(def, 'Stand Firm') && !juggernaut) {
-                    ctx.events.push({ e: 'skill', player: def.id, skill: 'Stand Firm' });
+                if (isRooted(def) || (has(def, 'Stand Firm') && !juggernaut)) {
+                    ctx.events.push({ e: 'skill', player: def.id, skill: isRooted(def) ? 'Take Root' : 'Stand Firm', ...(isRooted(def) ? { detail: 'Rooted: he is not pushed back' } : {}) });
                     f.defFrom = null;
                     f.phase = 'followed';
                     return 'go';
@@ -1415,7 +1469,7 @@ const Block: Proc<BlockFrame> = {
                     s.ball = { at: { ...def.at }, carrier: null };
                     f.pendingBounce = { ...def.at };
                 }
-                if (f.multi || !f.defFrom || playerAt(s, f.defFrom) || !att.at || !isStanding(att)) return 'go';   // Multiple Block: no follow-up
+                if (f.multi || !f.defFrom || playerAt(s, f.defFrom) || !att.at || !isStanding(att) || isRooted(att)) return 'go';   // Multiple Block / Rooted: no follow-up
                 if (has(def, 'Fend') && !juggernaut) { ctx.events.push({ e: 'skill', player: def.id, skill: 'Fend' }); return 'go'; }
                 // Taunt: his coach may make the blocker follow him (a Frenzied blocker follows anyway)
                 if (has(def, 'Taunt') && !has(att, 'Frenzy')) { pushFrame(s, { kind: 'followUp', attId: att.id, to: { ...f.defFrom }, taunt: def.id }); return 'go'; }
@@ -1917,7 +1971,8 @@ const Ttm: Proc<TtmFrame> = {
             }
             case 'throw': {
                 const dist = passDistance(t.at!, f.to);
-                const mods = (dist <= 3 ? 0 : 1) + markers(s, t.at!, enemy).length + disturbance(s, t) - weatherMod(s, 'pass');
+                const mods = (dist <= 3 ? 0 : 1) + markers(s, t.at!, enemy).length + disturbance(s, t) - weatherMod(s, 'pass')
+                    - (has(t, 'Strong Arm') ? 1 : 0);
                 const d = roll(s, ctx);
                 const fumble = d === 1 || d - mods <= 1;
                 f.quality = fumble ? 'fumble' : d === 6 || d >= (t.pa ?? 6) + mods ? 'superb' : 'subpar';

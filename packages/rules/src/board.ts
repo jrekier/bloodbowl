@@ -113,6 +113,33 @@ export function playerAt(state: MatchState, s: Sq): Player | undefined {
 
 export const isStanding = (p: Player) => p.state === 'standing' && p.at !== null;
 export const onField = (p: Player) => p.at !== null;
+/** Take Root: a Rooted player can't move, follow up, be pushed back or leave his square (it ends when he goes down). */
+export const isRooted = (p: Player) => !!p.rooted && p.state === 'standing' && p.at !== null;
+
+/**
+ * Where this player may Jump (over an adjacent Prone or Stunned player, to an empty square next to that player but not
+ * next to himself) or, with Leap, leap (over any adjacent square to any empty square two away). Pogo has its own action.
+ */
+export function jumpSquares(state: MatchState, p: Player): Sq[] {
+    if (!p.at || has(p, 'Pogo')) return [];
+    const leap = has(p, 'Leap');
+    const out: Sq[] = [];
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
+        const q = { x: p.at.x + dx, y: p.at.y + dy };
+        if (!onPitch(state, q) || playerAt(state, q)) continue;
+        if (leap || Object.values(state.players).some(m => m.at && (m.state === 'prone' || m.state === 'stunned')
+            && adjacent(m.at, p.at!) && adjacent(m.at, q))) out.push(q);
+    }
+    return out;
+}
+
+/** The Jump / Leap test's modifier: the more marked of the square he leaves and the one he lands in. */
+export function jumpMod(state: MatchState, p: Player, from: Sq, to: Sq): number {
+    const team = p.team === 'home' ? 'away' : 'home';
+    const m = 0 - Math.max(markers(state, from, team).length, markers(state, to, team).length);
+    return has(p, 'Leap') && m < -1 ? m + 1 : m;
+}
 
 /** Standing players of `team` adjacent to square s (i.e. whose tackle zone covers it). */
 /** Standing players of `team` next to square s. Distracted players exert no tackle zone unless includeDistracted. */

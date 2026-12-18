@@ -77,7 +77,7 @@ function useBox<T extends HTMLElement>() {
     return [ref, box] as const;
 }
 
-const ROLL_NAME: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing', jump: 'Pogo jump' };
+const ROLL_NAME: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing', jump: 'Jump' };
 const BAND = { Quick: 'band0', Short: 'band1', Long: 'band2', 'Long Bomb': 'band3' } as const;
 
 /** Debug (?debug in the address): try each weather's look on the pitch. Display only: the rules keep the weather rolled. */
@@ -155,7 +155,9 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const handoffTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'handoff' ? [[a.to, a] as const] : []))), [legal]);
     const foulOn = useMemo(() => new Map(legal.flatMap(a => (a.t === 'foul' ? [[a.target, a] as const] : []))), [legal]);
     const runTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'hitAndRun' ? [[sqKey(a.to), a] as const] : []))), [legal]);
-    const pogoTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'pogo' ? [[sqKey(a.to), a] as const] : []))), [legal]);
+    // Pogo, Leap, or a Jump over a player who is down: two squares in one bound
+    const pogoTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'pogo' || a.t === 'jump' ? [[sqKey(a.to), a] as const] : []))), [legal]);
+    const safeTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'safeHands' ? [[sqKey(a.to), a] as const] : []))), [legal]);
     const pogoing = acting && pogoMode && pogoTo.size > 0;
     const missiles = useMemo(() => [...new Set(legal.flatMap(a => (a.t === 'throwMate' ? [a.missile] : [])))], [legal]);
 
@@ -355,6 +357,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             else { const o = playerAt(s, q); if (o && legal.some(a => a.t === 'zap' && a.target === o.id)) setSpell({ ...spell, at: q }); }
             return;
         }
+        if (safeTo.size) { const a = safeTo.get(sqKey(q)); if (a && how === 'tap') hs.act(a); return; }
         if (pushFrame) {
             const opt = pushFrame.options.find(o => sqEq(o, q));
             if (opt && how === 'tap') hs.act({ t: 'pushTo', to: opt });
@@ -518,8 +521,13 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         if (!missileId) for (const id of missiles) { const at = s.players[id]!.at!; overlays.push({ at, kind: 'push' }); badges.push({ at, text: 'Throw him', tone: 'gold' }); }
         if (missileId) { const at = s.players[missileId]?.at; if (at) overlays.push({ at, kind: 'sel' }); }
         for (const a of runTo.values()) if (a.t === 'hitAndRun') { overlays.push({ at: a.to, kind: 'push' }); badges.push({ at: a.to, text: 'Run', tone: 'gold' }); }
-        if (pogoing) for (const a of pogoTo.values()) if (a.t === 'pogo') { overlays.push({ at: a.to, kind: 'push' }); badges.push({ at: a.to, text: 'Pogo', tone: 'gold' }); }
+        if (pogoing) for (const a of pogoTo.values()) if (a.t === 'pogo' || a.t === 'jump') {
+            overlays.push({ at: a.to, kind: 'push' });
+            badges.push({ at: a.to, text: a.t === 'pogo' ? 'Pogo' : selP && selP.skills.includes('Leap') ? 'Leap' : 'Jump', tone: 'gold' });
+        }
     }
+    for (const p of Object.values(s.players)) if (p.rooted && p.state === 'standing' && p.at) badges.push({ at: p.at, text: 'Rooted', tone: 'red' });
+    if (w && mineC(w.coach)) for (const a of safeTo.values()) if (a.t === 'safeHands') { overlays.push({ at: a.to, kind: 'push' }); badges.push({ at: a.to, text: 'Ball', tone: 'gold' }); }
     if (top?.kind === 'pass' && (top as PassFrame).phase === 'intercept') {
         const pf = top as PassFrame;
         if (pf.landing) overlays.push({ at: pf.landing, kind: 'dest' });
@@ -719,9 +727,13 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 {extra}
                 <div className="seg">
                     <button className={!pogoMode ? 'on' : ''} onClick={() => setPogoMode(false)}>Step</button>
-                    <button className={pogoMode ? 'on' : ''} onClick={() => { setPogoMode(true); clearPlan(); }}>Pogo jump</button>
+                    <button className={pogoMode ? 'on' : ''} onClick={() => { setPogoMode(true); clearPlan(); }}>{selP.skills.includes('Pogo') ? 'Pogo jump' : selP.skills.includes('Leap') ? 'Leap' : 'Jump'}</button>
                 </div>
-                {pogoMode && <div className="sub">Pogo: bound over the square between to a gold square two away. An Agility roll ({selP.ag}+, nothing taken off for markers), no dodge; once this action, two squares of his move.</div>}
+                {pogoMode && <div className="sub">{selP.skills.includes('Pogo')
+                    ? <>Pogo: bound over the square between to a gold square two away. An Agility roll ({selP.ag}+, nothing taken off for markers), no dodge; two squares of his move.</>
+                    : selP.skills.includes('Leap')
+                        ? <>Leap: over any square to a gold square two away. An Agility roll ({selP.ag}+), less the markers on the square he leaves or lands in (whichever is more), one fewer for Leap; no dodge; two squares of his move. Fail and he falls where he lands; a 1 and he falls where he stands.</>
+                        : <>Jump over a player who is down to a gold square. An Agility roll ({selP.ag}+), less the markers on the square he leaves or lands in (whichever is more); no dodge; two squares of his move. Fail and he falls where he lands; a 1 and he falls where he stands.</>}</div>}
             </>
         );
     }
@@ -958,6 +970,7 @@ function PanelContent(props: {
         const failMeans = savage.length
             ? `${n(rf.playerId)} lashes out at ${savage.length === 1 ? n(savage[0]!.id) : 'a team-mate next to him (you pick who)'}: knocked down, a turnover only if he holds the ball. Then ${n(rf.playerId)} carries on with his action`
             : rf.trait === 'Steady Footing' ? `${n(rf.playerId)} goes down after all`
+            : rf.trait === 'Take Root' ? `${n(rf.playerId)} is Rooted: he can't move, follow up or be pushed back until he goes down or the drive ends`
             : rf.trait === 'Unchannelled Fury' ? `${n(rf.playerId)} does nothing this turn`
             : rf.trait ? `${n(rf.playerId)} does nothing this turn and loses his tackle zone`
             : rf.test === 'pickup' ? 'the ball bounces and your turn ends'
@@ -1022,6 +1035,14 @@ function PanelContent(props: {
                     <button key={a.skill} className="btn sec" onClick={() => onAct(a)}>{a.skill}: re-roll the {faceLabel(bf.dice[a.i]!)}</button>
                 ))}
                 {!offer && has(a => a.t === 'reroll' && a.use) && <button className="btn sec" onClick={() => onAct({ t: 'reroll', use: true })}>Team reroll · {s.rerolls[s.players[bf.attId]!.team]} left{desktop && <kbd>R</kbd>}</button>}
+            </div>
+        );
+    }
+    if (top?.kind === 'knockDown' && legal.some(a => a.t === 'safeHands')) {
+        return (
+            <div className="card prompt">
+                <div className="h">Safe Pair of Hands</div>
+                <div className="sub">{n((top as { playerId: string }).playerId)} is going down with the ball. Tap a gold square to put it down there — it won't bounce.</div>
             </div>
         );
     }

@@ -4205,6 +4205,238 @@
      ]
     }
    ]
+  },
+  "woodelf": {
+   "specialRules": [],
+   "colour": [
+    40,
+    120,
+    60
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Wood Elf Lineman",
+     "lineman": true,
+     "ma": 7,
+     "st": 3,
+     "ag": 2,
+     "pa": 3,
+     "av": 8,
+     "skills": [],
+     "cost": 65000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/woodelf.png",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 0,
+        "w": 21,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/woodelf.png",
+       "base": {
+        "x": 0,
+        "y": 28,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 28,
+        "w": 21,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Wood Elf Thrower",
+     "ma": 7,
+     "st": 3,
+     "ag": 2,
+     "pa": 2,
+     "av": 8,
+     "skills": [
+      "Pass",
+      "Safe Pair of Hands"
+     ],
+     "cost": 85000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/woodelf.png",
+       "base": {
+        "x": 0,
+        "y": 112,
+        "w": 19,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 112,
+        "w": 19,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Wood Elf Catcher",
+     "ma": 8,
+     "st": 2,
+     "ag": 2,
+     "pa": 3,
+     "av": 8,
+     "skills": [
+      "Catch",
+      "Dodge",
+      "Sprint"
+     ],
+     "cost": 90000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/woodelf.png",
+       "base": {
+        "x": 0,
+        "y": 56,
+        "w": 26,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 56,
+        "w": 26,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/woodelf.png",
+       "base": {
+        "x": 0,
+        "y": 84,
+        "w": 26,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 84,
+        "w": 26,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Wardancer",
+     "ma": 8,
+     "st": 3,
+     "ag": 2,
+     "pa": 3,
+     "av": 8,
+     "skills": [
+      "Block",
+      "Dodge",
+      "Leap"
+     ],
+     "cost": 130000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/woodelf.png",
+       "base": {
+        "x": 4,
+        "y": 140,
+        "w": 19,
+        "h": 27
+       },
+       "armour": {
+        "x": 34,
+        "y": 140,
+        "w": 19,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/woodelf.png",
+       "base": {
+        "x": 0,
+        "y": 168,
+        "w": 23,
+        "h": 27
+       },
+       "armour": {
+        "x": 30,
+        "y": 168,
+        "w": 23,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Loren Forest Treeman",
+     "ma": 2,
+     "st": 6,
+     "ag": 5,
+     "pa": 5,
+     "av": 11,
+     "skills": [
+      "Loner",
+      "Mighty Blow",
+      "Stand Firm",
+      "Strong Arm",
+      "Take Root",
+      "Thick Skull",
+      "Throw Team-Mate"
+     ],
+     "cost": 120000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 0,
+        "y": 346,
+        "w": 38,
+        "h": 40
+       },
+       "armour": {
+        "x": 38,
+        "y": 346,
+        "w": 38,
+        "h": 40
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 0,
+        "y": 386,
+        "w": 38,
+        "h": 40
+       },
+       "armour": {
+        "x": 38,
+        "y": 386,
+        "w": 38,
+        "h": 40
+       }
+      }
+     ]
+    }
+   ]
   }
  },
  "skills": [
@@ -4267,7 +4499,7 @@
   "Defensive",
   "Diving Tackle",
   "Hatred (Troll)",
-  "Leader"
+  "Leader", "Safe Pair of Hands", "Timmm-ber!"
  ],
  "colours": [
   {
@@ -4368,6 +4600,42 @@
   }
  ],
  "names": {
+  "woodelf": [
+   "Aerith",
+   "Arathiel",
+   "Beleth",
+   "Caelir",
+   "Daith",
+   "Elrion",
+   "Eothlir",
+   "Faerelin",
+   "Galadhor",
+   "Glorandal",
+   "Ithilwen",
+   "Kaelyth",
+   "Lirael",
+   "Naieth",
+   "Orion",
+   "Rhydyr",
+   "Sylvarin",
+   "Thalandor",
+   "Thranduil Oakshade",
+   "Ylliana",
+   "Zephyrin",
+   "Ariel Leafdancer",
+   "Coeddil",
+   "Durthu",
+   "Drycha",
+   "Lorien Swiftbough",
+   "Moonsong",
+   "Fenwick Briar",
+   "Ash Thornfoot",
+   "Willowmere",
+   "Alder",
+   "Bramblebark",
+   "Oakheart",
+   "Hawthorn"
+  ],
   "undead": [
    "Mortimer",
    "Rattlebones",

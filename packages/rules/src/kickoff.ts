@@ -200,7 +200,7 @@ export function startDrive(s: MatchState, ctx: Ctx, kicker: Coach) {
             else secretWeaponOff(ctx, p);
         }
         p.playedThisDrive = false;
-        p.acted = false; p.moveUsed = 0; p.usedThisTurn = []; p.distracted = false; p.stunnedThisTurn = false; p.usedPro = false; delete p.gouged;
+        p.acted = false; p.moveUsed = 0; p.usedThisTurn = []; p.distracted = false; p.stunnedThisTurn = false; p.usedPro = false; delete p.gouged; delete p.rooted;
         if (available(p)) { p.at = null; p.state = 'reserve'; }
     }
     if (bribeFor.length) {

@@ -38,7 +38,7 @@ export const faceLabel = (f: BlockFace) => FACE[f];
 /** Net modifier on an armour or injury roll (assists, Mighty Blow, Dirty Player, Arm Bar…), signed. */
 const modText = (mod: number) => (mod > 0 ? `+${mod}` : mod < 0 ? `−${-mod}` : '');
 const needed =(target: number, mod: number) => `${Math.min(6, Math.max(2, target - mod))}+`;
-const TEST: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing', trait: 'Trait', pro: 'Pro', jump: 'Pogo jump' };
+const TEST: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing', trait: 'Trait', pro: 'Pro', jump: 'Jump' };
 
 const CAS: Record<Casualty, string> = { bh: 'Badly Hurt', sh: 'Seriously Hurt', si: 'Serious Injury', li: 'Lasting Injury', dead: 'Dead' };
 export const casualtyName = (c: Casualty) => CAS[c];

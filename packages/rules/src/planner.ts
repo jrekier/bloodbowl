@@ -54,6 +54,7 @@ const better = (a: Node, b: Node | undefined) => {
 export function moveOptions(state: MatchState, playerId: string, opts: { secure?: boolean } = {}): Record<string, MoveOption> {
     const p = state.players[playerId];
     if (!p || !p.at || (p.state !== 'standing' && p.state !== 'prone')) return {};
+    if (p.rooted && p.state === 'standing') return {};            // Take Root: Rooted, he can't move
     // Secure the Ball (declared, or being planned): the pick-up is a flat 2+ with no Sure Hands, and he stops there
     const secure = opts.secure ?? state.stack.some(f => f.kind === 'activation' && f.playerId === playerId && f.as === 'secure');
     const enemy = other(p.team);
@@ -286,7 +287,8 @@ export interface TtmPreview { dist: number; range: 'Quick' | 'Short'; target: nu
 export function ttmPreview(state: MatchState, throwerId: string, to: Sq): TtmPreview {
     const p = state.players[throwerId] as Player;
     const dist = passDistance(p.at!, to);
-    const mods = (dist <= 3 ? 0 : 1) + markers(state, p.at!, other(p.team)).length + disturbance(state, p) - weatherMod(state, 'pass');
+    const mods = (dist <= 3 ? 0 : 1) + markers(state, p.at!, other(p.team)).length + disturbance(state, p) - weatherMod(state, 'pass')
+        - (has(p, 'Strong Arm') ? 1 : 0);
     let sup = 0, fum = 0;
     for (let d = 1; d <= 6; d++) {
         const fumble = d === 1 || d - mods <= 1;

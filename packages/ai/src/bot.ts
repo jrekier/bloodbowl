@@ -681,6 +681,13 @@ export class Bot {
             const r = this.reroll(s, top);
             return acts.some(a => a.t === 'reroll' && a.use === (r as { use?: boolean }).use) ? r : { t: 'reroll', use: false };
         }
+        // Safe Pair of Hands: put the ball down by a team-mate, away from them
+        if (by('safeHands').length) {
+            const close = (q: Sq, team: 'home' | 'away') => Math.min(99, ...Object.values(s.players)
+                .filter(m => m.team === team && m.state === 'standing' && m.at && m.id !== (top as { playerId?: string }).playerId).map(m => dist(m.at!, q)));
+            const score = (q: Sq) => close(q, me === 'home' ? 'away' : 'home') - close(q, me);
+            return by('safeHands').reduce((b, a) => (score(a.to) > score(b.to) ? a : b));
+        }
         if (by('pushTo').length && top.kind === 'push') return this.push(s, top, by('pushTo'));
         if (by('followUp').length) return this.followUp(s, by('followUp'));
         if (top.kind === 'activation' && top.phase === 'act' && s.players[top.playerId]?.team === me) return this.continueActivation(s, top, acts, by);

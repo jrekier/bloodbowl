@@ -33,6 +33,8 @@ export interface Player {
     distracted: boolean;
     /** Eye Gouge: pushed back by an Eye Gouger, he gives no assists until he next activates. */
     gouged?: boolean;
+    /** Take Root: rooted to the spot until the drive ends or he goes down. */
+    rooted?: boolean;
     /** Shadowing: times used this turn (up to his MA). */
     shadowed?: number;
     /** Loner (N+): the roll a team re-roll needs (default 4). */
@@ -91,7 +93,7 @@ export interface TurnFrame {
 }
 export interface ActivationFrame {
     kind: 'activation'; playerId: string; as: ActivationKind;
-    phase: 'start' | 'traits' | 'savage' | 'standing' | 'standRoll' | 'jumpUp' | 'act';
+    phase: 'start' | 'traits' | 'savage' | 'standing' | 'rootRoll' | 'standRoll' | 'jumpUp' | 'act';
     blockDone: boolean;          // blitz/block: the block has been thrown
     done: boolean;               // pass / hand-off / foul / TTM: the action itself has happened
     handedOff?: boolean;         // Give and Go: hand-off made, may keep moving
@@ -117,6 +119,9 @@ export interface StepFrame {
     rushLeft?: number;
     /** Hit and Run: a free square (no Move Allowance, no rush, no dodge). */
     free?: boolean;
+    /** A Jump over a Prone or Stunned player, or a Leap over any square: two squares, an Agility test with the markers'
+     *  modifier (Leap takes one off it, to no better than −1), no dodge. */
+    jump?: boolean;
 }
 export type RollTest = 'rush' | 'dodge' | 'pickup' | 'catch' | 'standUp' | 'landing' | 'trait' | 'pro' | 'jump';
 export interface RollFrame {
@@ -132,7 +137,7 @@ export interface RollFrame {
     divers?: string[];                   // dodge: opponents who may Diving Tackle
     dived?: boolean;
     breakTackle?: boolean;               // Break Tackle bonus already folded in
-    trait?: 'Bone Head' | 'Really Stupid' | 'Animal Savagery' | 'Unchannelled Fury' | 'Loner' | 'Steady Footing';
+    trait?: 'Bone Head' | 'Really Stupid' | 'Animal Savagery' | 'Unchannelled Fury' | 'Loner' | 'Steady Footing' | 'Take Root';
     secure?: boolean;                    // pickup: the Secure the Ball roll (2+, no Sure Hands)
 }
 export type BlockFace = 'ATT_DOWN' | 'BOTH_DOWN' | 'PUSH' | 'STUMBLE' | 'POW';
@@ -165,7 +170,7 @@ export interface FollowUpFrame {
     taunt?: string;
 }
 export interface KnockDownFrame {
-    kind: 'knockDown'; playerId: string; byId: string | null; phase: 'start' | 'bounce' | 'steadyRoll';
+    kind: 'knockDown'; playerId: string; byId: string | null; phase: 'start' | 'bounce' | 'steadyRoll' | 'safeHands';
     quiet?: boolean;                     // never a turnover (e.g. a thrown team-mate without the ball)
     armourMod?: number;                  // fouls: assists and Dirty Player
     foul?: boolean;
@@ -179,6 +184,8 @@ export interface KnockDownFrame {
     fell?: { reason: string; squares: number };
     /** Steady Footing has been rolled for this knock-down. */
     steady?: boolean;
+    /** Safe Pair of Hands: he is asked where to put the ball down / has put it down. */
+    safeHands?: 'ask' | 'done';
 }
 export interface BounceFrame {
     kind: 'bounce'; from: Sq; phase: 'start' | 'catch' | 'land'; catcherId: string | null;
@@ -356,6 +363,8 @@ export interface MatchState {
     stack: Frame[];
     /** Return register: a popped child frame leaves its result here for its parent. */
     ret: 'pass' | 'fail' | 'touchback' | null;
+    /** The die of the last Jump / Leap / Pogo test, read once by the step (a natural 1 falls in his own square). */
+    jumpDie?: number;
     status: 'play' | 'over';
     conceded?: Coach | null;           // who gave up, if the match ended that way
     seq: number;                       // number of actions applied
@@ -420,6 +429,8 @@ export type Action =
     | { t: 'rerollDie'; skill: 'Brawler' | 'Hatred'; i: number }
     /** Pogo: jump to a square two away, over whatever is between. */
     | { t: 'pogo'; to: Sq }
+    | { t: 'jump'; to: Sq }
+    | { t: 'safeHands'; to: Sq }
     /** Hit and Run: the free square after a Block or Stab, ending away from every opponent. */
     | { t: 'hitAndRun'; to: Sq }
     /** Taunt: the pushed player's coach makes the blocker follow up (yes), or leaves it to him (no). */
