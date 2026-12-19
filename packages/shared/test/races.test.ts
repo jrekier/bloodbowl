@@ -162,3 +162,25 @@ describe('Black Orcs', () => {
         expect(bribe?.cost).toBe(50_000);
     });
 });
+
+describe('Chaos Chosen', () => {
+    const c = RACES.chaoschosen!;
+    const pos = (n: string) => c.positions.find(p => p.pos === n)!;
+    it('the BB2025 roster (untouched by the Nov 2026 commentary)', () => {
+        expect(pos('Beastman Lineman')).toMatchObject({ lineman: true, limit: 16, cost: 55_000, ma: 6, st: 3, ag: 3, pa: 3, av: 9, skills: ['Horns', 'Thick Skull'] });
+        expect(pos('Chaos Chosen')).toMatchObject({ limit: 4, cost: 100_000, ma: 5, st: 4, pa: 5, av: 10, skills: ['Arm Bar'] });
+        expect(pos('Chaos Troll')).toMatchObject({ bigGuy: true, cost: 115_000, skills: ['Always Hungry', 'Loner', 'Mighty Blow', 'Projectile Vomit', 'Really Stupid', 'Regeneration', 'Throw Team-Mate'] });
+        expect(pos('Chaos Ogre')).toMatchObject({ bigGuy: true, cost: 140_000, skills: ['Bone Head', 'Loner', 'Mighty Blow', 'Thick Skull', 'Throw Team-Mate'] });
+        expect(pos('Minotaur')).toMatchObject({ bigGuy: true, cost: 150_000, ma: 5, pa: 6, av: 9, skills: ['Frenzy', 'Horns', 'Loner', 'Mighty Blow', 'Thick Skull', 'Unchannelled Fury'] });
+        expect(c.bigGuys).toBe(1);
+        expect(c.specialRules).toEqual(['Favoured of...']);
+        expect(raceLeague('chaoschosen')).toBe('Chaos Clash');
+    });
+    it('every position has a look, and every skill is known and in play', () => {
+        for (const p of c.positions) {
+            expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
+        }
+        expect(pos('Minotaur').sprites[0]!.sheet).toBe('/assets/sprites/chaoschosen.png');
+    });
+});

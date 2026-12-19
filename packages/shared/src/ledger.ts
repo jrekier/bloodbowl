@@ -5,7 +5,7 @@
 // fixes are entries too (see docs/design.md, "Leagues & team management").
 
 import { rulesOf, setupDepth, type TeamDef } from '@bb/rules';
-import { BUDGET, position, RACE_NAMES, RACES, REROLL_COST, STAFF_COSTS, STAFF_LIMITS } from './races.js';
+import { BUDGET, FAVOUR_RULE, FAVOURS, position, RACE_NAMES, RACES, REROLL_COST, STAFF_COSTS, STAFF_LIMITS } from './races.js';
 import { journeymanDef, type RGB, type Roster } from './rosters.js';
 import { better, clampStat, STAT_KEYS, STAT_LABEL, type StatKey } from './stats.js';
 
@@ -25,6 +25,8 @@ export type EntryBody =
     | { kind: 'veteran'; pid: string }
     /** Team Captain (Humans, Orcs): this player is the captain (Pro for free); the previous one, if any, steps down. */
     | { kind: 'captain'; pid: string }
+    /** "Favoured of…" (Chaos Chosen): the god the team follows; a later entry changes it. */
+    | { kind: 'favour'; god: string }
     | { kind: 'staff'; rerolls?: number; apothecary?: boolean; assistantCoaches?: number; cheerleaders?: number; fans?: number }
     | { kind: 'treasury'; delta: number }
     /**
@@ -78,6 +80,8 @@ export interface Team {
     treasury: number;
     /** Saved Kicking and Receiving set-ups, per format. */
     formations: Formations;
+    /** "Favoured of…": the god chosen, if the team has that rule. */
+    favour?: string;
     retired: boolean;
     created: number;
     updated: number;
@@ -143,6 +147,7 @@ export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team 
                 p.captain = true;
                 break;
             }
+            case 'favour': t.favour = b.god; break;
             case 'staff':
                 if (b.rerolls !== undefined) t.rerolls = clampInt(b.rerolls);
                 if (b.apothecary !== undefined) t.apothecary = !!b.apothecary;
@@ -197,6 +202,11 @@ export function teamWarnings(t: Team): string[] {
     if (t.fans > STAFF_LIMITS.fanFactor) w.push(`${t.fans} dedicated fans: at most ${STAFF_LIMITS.fanFactor}.`);
     if (race.positions.some(pd => pd.lineman) && t.players.some(p => position(t.race, p.position)?.lineman) && !t.players.some(p => p.veteran))
         w.push('No Veteran yet: a Sevens team names one Lineman (MA −1, a re-roll once a game).');
+    if (race.bigGuys !== undefined) {
+        const big = t.players.filter(p => position(t.race, p.position)?.bigGuy).length;
+        if (big > race.bigGuys) w.push(`${big} Big Guys: the roster allows ${race.bigGuys === 1 ? 'a single one' : race.bigGuys} between them.`);
+    }
+    if (race.specialRules.includes(FAVOUR_RULE) && !t.favour) w.push(`No god chosen yet: the team is Favoured of ${FAVOURS.join(', ').replace(/, (\w+)$/, ' or $1')}.`);
     if (race.specialRules.includes('Team Captain') && t.players.length && !t.players.some(p => p.captain))
         w.push('No Team Captain yet: name one player who isn’t a Big Guy (he plays with Pro, free).');
     const added = t.players.filter(p => p.extra.length);
@@ -210,6 +220,7 @@ export const gp = (n: number) => `${Math.round(n / 1000).toLocaleString('en')}k`
 export function teamRoster(t: Team): Roster {
     return {
         key: t.race, name: t.name, race: t.race, colour: t.colour, awayColour: t.awayColour, rerolls: t.rerolls, apothecary: t.apothecary,
+        specialRules: teamRules(t),
         players: t.players.map(p => {
             const pd = position(t.race, p.position);
             const sprite = pd?.sprites[p.sprite % pd.sprites.length] ?? RACES.humans!.positions[1]!.sprites[0]!;
@@ -218,12 +229,17 @@ export function teamRoster(t: Team): Roster {
     };
 }
 
+/** The team's special rules: the race's, with "Favoured of…" made the god it chose (left out until it chooses). */
+export function teamRules(t: Team): string[] {
+    return (RACES[t.race]?.specialRules ?? []).flatMap(r => r !== FAVOUR_RULE ? [r] : t.favour ? [`Favoured of ${t.favour}`] : []);
+}
+
 /** What the rules engine plays with. */
 export function teamDef(t: Team): TeamDef {
     return {
         name: t.name, rerolls: t.rerolls, apothecary: t.apothecary,
         cheerleaders: t.cheerleaders, assistantCoaches: t.assistantCoaches, fanFactor: t.fans,
-        specialRules: [...(RACES[t.race]?.specialRules ?? [])],
+        specialRules: teamRules(t),
         players: t.players.map(p => ({
             name: p.name, position: p.position, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...p.skills], ...(p.veteran ? { veteran: true } : {}),
             ...(p.captain ? { captain: true } : {}),
@@ -269,6 +285,7 @@ export function describeEntry(e: TeamEntry, t?: Team): string {
         case 'value': return `${who(b.pid)}: value ${b.delta >= 0 ? '+' : '−'}${gp(Math.abs(b.delta))}.`;
         case 'veteran': return `Made ${who(b.pid)} the team's Veteran.`;
         case 'captain': return `Made ${who(b.pid)} the Team Captain.`;
+        case 'favour': return `Now Favoured of ${b.god}.`;
         case 'staff': {
             const parts: string[] = [];
             if (b.rerolls !== undefined) parts.push(`re-rolls ${b.rerolls}`);
@@ -329,6 +346,9 @@ export function validEntry(b: unknown, t: Team | null): string | null {
             if (!RACES[t.race]?.specialRules.includes('Team Captain')) return 'This team has no Team Captain rule.';
             return p.skills.some(k => k.startsWith('Loner')) ? 'A Big Guy cannot be the Team Captain.' : null;
         }
+        case 'favour':
+            if (!RACES[t.race]?.specialRules.includes(FAVOUR_RULE)) return 'This team has no Favoured of… rule.';
+            return (FAVOURS as readonly string[]).includes(e.god) ? null : 'Not one of the gods on offer.';
         case 'staff': return ['rerolls', 'assistantCoaches', 'cheerleaders', 'fans'].every(k => (e as Record<string, unknown>)[k] === undefined || Number.isInteger((e as Record<string, unknown>)[k]))
             && (e.apothecary === undefined || typeof e.apothecary === 'boolean') ? null : 'Bad staff.';
         case 'treasury': return Number.isInteger(e.delta) && Math.abs(e.delta) <= 10_000_000 ? null : 'Bad amount.';

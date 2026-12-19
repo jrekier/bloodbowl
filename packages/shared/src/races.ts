@@ -10,19 +10,27 @@ export interface PositionDef {
     skills: string[]; cost: number; limit: number; sprites: SpriteRef[];
     /** The Lineman keyword: may be the Sevens Veteran; the 0-16 one is where journeymen come from. */
     lineman?: boolean;
+    /** One of the Big Guys a team may take only so many of between them (`RaceDef.bigGuys`). */
+    bigGuy?: boolean;
 }
 export interface RaceDef {
     specialRules: string[]; colour: RGB; min: number; max: number; positions: PositionDef[];
     /** The team may not hire an Apothecary (Necromantic Horror). */
     noApothecary?: boolean;
+    /** How many Big Guys (positions marked `bigGuy`) the team may have between them (Chaos Chosen: a single one). */
+    bigGuys?: number;
 }
+
+/** "Favoured of…": the team picks one of these when it is drafted (Chaos Chosen). */
+export const FAVOUR_RULE = 'Favoured of...';
+export const FAVOURS = ['Undivided', 'Khorne', 'Nurgle', 'Slaanesh', 'Tzeentch'] as const;
 
 export const RACES = data.races as unknown as Record<string, RaceDef>;
 export const RACE_KEYS = Object.keys(RACES);
 export const RACE_NAMES: Record<string, string> = {
     humans: 'Humans', orcs: 'Orcs', skaven: 'Skaven', dwarfs: 'Dwarfs', imperialnobility: 'Imperial Nobility',
     chaosdwarf: 'Chaos Dwarfs', snotling: 'Snotlings', necromantic: 'Necromantic Horror', khorne: 'Khorne',
-    bretonnian: 'Bretonnians', undead: 'Shambling Undead', woodelf: 'Wood Elves', halflings: 'Halflings', lizardmen: 'Lizardmen', amazon: 'Amazons', blackorc: 'Black Orcs',
+    bretonnian: 'Bretonnians', undead: 'Shambling Undead', woodelf: 'Wood Elves', halflings: 'Halflings', lizardmen: 'Lizardmen', amazon: 'Amazons', blackorc: 'Black Orcs', chaoschosen: 'Chaos Chosen',
 };
 /** The leagues of BB2025: how the rulebook groups the teams. The team browser files each race under its league. */
 export const LEAGUES = ['Old World Classic', 'Badlands Brawl', 'Chaos Clash', 'Elven Kingdoms League', 'Halfling Thimble Cup',
@@ -35,7 +43,7 @@ const RACE_LEAGUE: Record<string, string> = {
     woodelf: 'Elven Kingdoms League',      // or the Woodland League: the coach picks one
     halflings: 'Halfling Thimble Cup',     // or the Woodland League
     lizardmen: 'Lustrian Superleague', amazon: 'Lustrian Superleague',
-    blackorc: 'Badlands Brawl',
+    blackorc: 'Badlands Brawl', chaoschosen: 'Chaos Clash',
 };
 /** A race's league: from the table above, else from a league named among its special rules. */
 export function raceLeague(race: string): string | undefined {
@@ -89,6 +97,7 @@ export const SKILLS_IN_PLAY = new Set([
 export const SPECIAL_RULES_IN_PLAY = new Set(['Bribery and Corruption', 'Team Captain', 'Swarming', 'Masters of Undeath', 'Master of Undeath']);
 /** Team special rules with nothing to do on the pitch (league play, Star Player eligibility): nothing missing in a match. */
 export const SPECIAL_RULES_OFF_PITCH = new Set(["Brawlin' Brutes", 'Low Cost Linemen', 'Favoured of Hashut', 'Favoured of Khorne',
+    'Favoured of...', 'Favoured of Undivided', 'Favoured of Nurgle', 'Favoured of Slaanesh', 'Favoured of Tzeentch',
     'Old World Classic', 'Underworld Challenge', 'Badlands Brawl', 'Chaos Clash', 'Sylvanian Spotlight']);
 /** Special rules that change what a team may buy as inducements (cheaper Bribes, a Mortuary Assistant…). */
 export const SPECIAL_RULES_FOR_INDUCEMENTS = new Set(['Bribery and Corruption', 'Masters of Undeath', 'Master of Undeath', 'Favoured of Nurgle', 'Low Cost Linemen', 'Halfling Thimble Cup']);

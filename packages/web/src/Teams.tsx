@@ -3,7 +3,7 @@
 // limits and the budget as warnings and never stops a coach.
 
 import {
-    better, BUDGET, changes, COLOURS, describeEntry, findRule, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGlance, raceLeague, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
+    better, BUDGET, changes, COLOURS, describeEntry, FAVOUR_RULE, FAVOURS, findRule, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGlance, raceLeague, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
     showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, SPECIAL_RULES_OFF_PITCH, STAFF_COSTS, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
     type Changes, type EntryBody, type FormatId, type FormationRole, type Me, type Spot, type RGB, type StatKey, type Team, type TeamEntry,
 } from '@bb/shared';
@@ -505,6 +505,14 @@ function Staff({ t, mine, busy, add }: { t: Team; mine: boolean; busy: boolean; 
     const amount = Math.round(Number(delta) * 1000);
     return (
         <div className="card parchment form-card">
+            {RACES[t.race]?.specialRules.includes(FAVOUR_RULE) && (
+                <div className="staff-row">
+                    <div className="grow"><b>Favoured of…</b><div className="sub">The god thy team follows: which star players and inducements it may take. Nothing changes on the pitch.</div></div>
+                    {mine
+                        ? <div className="seg">{FAVOURS.map(g => <button key={g} className={t.favour === g ? 'on' : ''} disabled={busy} onClick={() => t.favour !== g && add({ kind: 'favour', god: g })}>{g}</button>)}</div>
+                        : <b>{t.favour ?? '—'}</b>}
+                </div>
+            )}
             {row('Team re-rolls', `${gp(REROLL_COST)} each`, t.rerolls, STAFF_LIMITS.rerolls, n => ({ kind: 'staff', rerolls: n }))}
             <div className="staff-row">
                 <div className="grow"><b>Apothecary</b><div className="sub">{gp(STAFF_COSTS.apothecary)} · patches up one player a match</div></div>

@@ -5895,6 +5895,313 @@
      ]
     }
    ]
+  },
+  "chaoschosen": {
+   "specialRules": [
+    "Favoured of..."
+   ],
+   "colour": [
+    150,
+    20,
+    20
+   ],
+   "min": 7,
+   "max": 11,
+   "bigGuys": 1,
+   "positions": [
+    {
+     "pos": "Beastman Lineman",
+     "lineman": true,
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 3,
+     "av": 9,
+     "skills": [
+      "Horns",
+      "Thick Skull"
+     ],
+     "cost": 55000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaoschosen.png",
+       "base": {
+        "x": 1,
+        "y": 0,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 38,
+        "y": 0,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaoschosen.png",
+       "base": {
+        "x": 0,
+        "y": 28,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 37,
+        "y": 28,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaoschosen.png",
+       "base": {
+        "x": 1,
+        "y": 56,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 38,
+        "y": 56,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaoschosen.png",
+       "base": {
+        "x": 0,
+        "y": 84,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 37,
+        "y": 84,
+        "w": 25,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Chaos Chosen",
+     "ma": 5,
+     "st": 4,
+     "ag": 3,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Arm Bar"
+     ],
+     "cost": 100000,
+     "limit": 4,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaoschosen.png",
+       "base": {
+        "x": 2,
+        "y": 112,
+        "w": 29,
+        "h": 31
+       },
+       "armour": {
+        "x": 39,
+        "y": 112,
+        "w": 29,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaoschosen.png",
+       "base": {
+        "x": 0,
+        "y": 144,
+        "w": 31,
+        "h": 31
+       },
+       "armour": {
+        "x": 37,
+        "y": 144,
+        "w": 31,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaoschosen.png",
+       "base": {
+        "x": 2,
+        "y": 176,
+        "w": 29,
+        "h": 31
+       },
+       "armour": {
+        "x": 39,
+        "y": 176,
+        "w": 29,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaoschosen.png",
+       "base": {
+        "x": 2,
+        "y": 208,
+        "w": 30,
+        "h": 31
+       },
+       "armour": {
+        "x": 39,
+        "y": 208,
+        "w": 30,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaoschosen.png",
+       "base": {
+        "x": 2,
+        "y": 240,
+        "w": 29,
+        "h": 31
+       },
+       "armour": {
+        "x": 39,
+        "y": 240,
+        "w": 29,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaoschosen.png",
+       "base": {
+        "x": 2,
+        "y": 272,
+        "w": 29,
+        "h": 31
+       },
+       "armour": {
+        "x": 39,
+        "y": 272,
+        "w": 29,
+        "h": 31
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Chaos Troll",
+     "bigGuy": true,
+     "ma": 4,
+     "st": 5,
+     "ag": 5,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Always Hungry",
+      "Loner",
+      "Mighty Blow",
+      "Projectile Vomit",
+      "Really Stupid",
+      "Regeneration",
+      "Throw Team-Mate"
+     ],
+     "cost": 115000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 396,
+        "w": 40,
+        "h": 38
+       },
+       "armour": {
+        "x": 38,
+        "y": 396,
+        "w": 40,
+        "h": 38
+       },
+       "armourTrimLeft": 2
+      }
+     ]
+    },
+    {
+     "pos": "Chaos Ogre",
+     "bigGuy": true,
+     "ma": 5,
+     "st": 5,
+     "ag": 4,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Bone Head",
+      "Loner",
+      "Mighty Blow",
+      "Thick Skull",
+      "Throw Team-Mate"
+     ],
+     "cost": 140000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/ogre.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 38,
+        "h": 38
+       },
+       "armour": {
+        "x": 36,
+        "y": 0,
+        "w": 34,
+        "h": 38
+       },
+       "armourTrimLeft": 2
+      }
+     ]
+    },
+    {
+     "pos": "Minotaur",
+     "bigGuy": true,
+     "ma": 5,
+     "st": 5,
+     "ag": 4,
+     "pa": 6,
+     "av": 9,
+     "skills": [
+      "Frenzy",
+      "Horns",
+      "Loner",
+      "Mighty Blow",
+      "Thick Skull",
+      "Unchannelled Fury"
+     ],
+     "cost": 150000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaoschosen.png",
+       "base": {
+        "x": 0,
+        "y": 304,
+        "w": 34,
+        "h": 39
+       },
+       "armour": {
+        "x": 37,
+        "y": 304,
+        "w": 34,
+        "h": 39
+       }
+      }
+     ]
+    }
+   ]
   }
  },
  "skills": [
@@ -6058,6 +6365,38 @@
   }
  ],
  "names": {
+  "chaoschosen": [
+   "Krazhak",
+   "Vorgath",
+   "Skarr Bloodhorn",
+   "Ghorros",
+   "Valkhar",
+   "Drekmar",
+   "Ulfric the Damned",
+   "Morghur",
+   "Gorthak",
+   "Hrothgar",
+   "Brakk",
+   "Thrall",
+   "Kharneth",
+   "Ruinmaw",
+   "Zarathul",
+   "Gnarlhide",
+   "Vexis",
+   "Malgrim",
+   "Skulvar",
+   "Bullgor",
+   "Grashak",
+   "Varg",
+   "Throgg",
+   "Khazrul",
+   "Belethor",
+   "Sarkon",
+   "Ironhoof",
+   "Gorebeard",
+   "Mordrek",
+   "Vrak"
+  ],
   "blackorc": [
    "Grimgut",
    "Snagrot",
@@ -6556,6 +6895,11 @@
   "Masters of Undeath": "Once per game, when an opponent with ST 4 or less (not Stunty) is killed, they rise as one of your Linemen, in your reserves, for the rest of the match.",
   "Low Cost Linemen": "League play only: Linemen count as free in Current Team Value (any value they have gained still counts).",
   "Favoured of Hashut": "The team's Chaos god. It decides which Star Players will play for them; nothing changes on the pitch.",
-  "Favoured of Khorne": "The team's Chaos god. It decides which Star Players will play for them; nothing changes on the pitch."
+  "Favoured of Khorne": "The team's Chaos god. It decides which Star Players will play for them; nothing changes on the pitch.",
+  "Favoured of...": "When the team is drafted it picks a Chaos god to follow: Undivided, Khorne, Nurgle, Slaanesh or Tzeentch. The god decides which Star Players will play for it (and Nurgle's followers may hire a Plague Doctor); nothing changes on the pitch.",
+  "Favoured of Undivided": "The team's Chaos god. It decides which Star Players will play for them; nothing changes on the pitch.",
+  "Favoured of Nurgle": "The team's Chaos god. It decides which Star Players will play for them, and lets them hire a Plague Doctor; nothing changes on the pitch.",
+  "Favoured of Slaanesh": "The team's Chaos god. It decides which Star Players will play for them; nothing changes on the pitch.",
+  "Favoured of Tzeentch": "The team's Chaos god. It decides which Star Players will play for them; nothing changes on the pitch."
  }
 }

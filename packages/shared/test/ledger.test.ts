@@ -171,3 +171,37 @@ describe('saved formations', () => {
         expect(validEntry({ ...kick, spots: [{ pid: 'p1', x: 4, d: 0 }, { pid: 'p1', x: 5, d: 0 }] }, t)).toBe('Bad formation.');
     });
 });
+
+describe('Chaos Chosen: Favoured of… and a single Big Guy', () => {
+    const chosen: EntryBody = { kind: 'create', race: 'chaoschosen', name: 'Skull Splitters', colour: [150, 20, 20], awayColour: [230, 230, 230] };
+    const hire = (pid: string, position: string): EntryBody => ({ kind: 'hire', pid, position, name: pid, sprite: 0 });
+
+    it('the god is picked with an entry; the team then plays Favoured of that god', () => {
+        const t0 = foldTeam('t1', 'jorgen', ledger(chosen, hire('p1', 'Beastman Lineman')));
+        expect(teamDef(t0).specialRules).toEqual([]);                          // no god yet: no "Favoured of…" at all
+        expect(teamWarnings(t0).some(w => w.startsWith('No god chosen yet'))).toBe(true);
+        const t = foldTeam('t1', 'jorgen', ledger(chosen, hire('p1', 'Beastman Lineman'), { kind: 'favour', god: 'Nurgle' }));
+        expect(t.favour).toBe('Nurgle');
+        expect(teamDef(t).specialRules).toEqual(['Favoured of Nurgle']);
+        expect(teamRoster(t).specialRules).toEqual(['Favoured of Nurgle']);
+        expect(teamWarnings(t).some(w => w.startsWith('No god chosen yet'))).toBe(false);
+        expect(describeEntry({ id: 3, teamId: 't1', body: { kind: 'favour', god: 'Nurgle' }, author: 'jorgen', source: 'manual', at: 1 }, t)).toBe('Now Favoured of Nurgle.');
+        // a later entry changes it
+        expect(foldTeam('t1', 'jorgen', ledger(chosen, { kind: 'favour', god: 'Nurgle' }, { kind: 'favour', god: 'Tzeentch' })).favour).toBe('Tzeentch');
+    });
+
+    it('only the five gods, and only for a team with the rule', () => {
+        const t = foldTeam('t1', 'jorgen', ledger(chosen));
+        expect(validEntry({ kind: 'favour', god: 'Slaanesh' }, t)).toBeNull();
+        expect(validEntry({ kind: 'favour', god: 'Hashut' }, t)).toBe('Not one of the gods on offer.');
+        expect(validEntry({ kind: 'favour', god: 'Khorne' }, foldTeam('t1', 'jorgen', ledger(create)))).toBe('This team has no Favoured of… rule.');
+    });
+
+    it('a single Big Guy between the Troll, the Ogre and the Minotaur (a warning, never a block)', () => {
+        const one = foldTeam('t1', 'jorgen', ledger(chosen, hire('p1', 'Minotaur')));
+        expect(teamWarnings(one).some(w => w.includes('Big Guys'))).toBe(false);
+        const two = foldTeam('t1', 'jorgen', ledger(chosen, hire('p1', 'Minotaur'), hire('p2', 'Chaos Ogre')));
+        expect(teamWarnings(two)).toContain('2 Big Guys: the roster allows a single one between them.');
+        expect(two.players).toHaveLength(2);
+    });
+});
