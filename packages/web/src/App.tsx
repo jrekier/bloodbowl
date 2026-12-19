@@ -13,6 +13,7 @@ import { TeamChooser, type Choice } from './TeamChooser';
 import { go, link, usePath } from './nav';
 import { useOnline } from './online';
 import { Page, SignIn, TopBar } from './Shell';
+import { Credits } from './Credits';
 import { NewTeam, TeamPage, TeamsList, type TeamView } from './Teams';
 import { kitColours, toTeamDef } from './kits';
 
@@ -25,6 +26,7 @@ export function App() {
     const m = pathname.match(/^\/m\/([\w-]+)/);
     if (m) return <OnlineMatch id={m[1]!} token={new URLSearchParams(location.search).get('t')} />;
     if (pathname === '/practice') return <Practice me={me ?? null} onSignOut={signOut} />;
+    if (pathname === '/credits') return <Credits me={me ?? null} onSignOut={async () => { await signOut(); go('/'); }} />;
 
     if (me === undefined) return <div className="center-msg"><div className="h">Opening the gates…</div></div>;
     if (!me) return <SignIn onSignedIn={setMe} />;

@@ -8,7 +8,7 @@ import { spriteUrl, useSpritesReady } from './sprites';
 import { LOGOS } from './kits';
 import { openRules } from './Rules';
 
-export function TopBar({ me, onSignOut, here }: { me: Me | null; onSignOut: () => void; here: 'lobby' | 'teams' | 'practice' }) {
+export function TopBar({ me, onSignOut, here }: { me: Me | null; onSignOut: () => void; here: 'lobby' | 'teams' | 'practice' | 'credits' }) {
     return (
         <header className="topbar">
             <a className="tb-mark" {...link('/')}>Blood Bowl <span>Sevens</span></a>
@@ -29,7 +29,12 @@ export function TopBar({ me, onSignOut, here }: { me: Me | null; onSignOut: () =
 }
 
 export function Page({ children, wide }: { children: ReactNode; wide?: boolean }) {
-    return <main className={`page ${wide ? 'wide' : ''}`}>{children}</main>;
+    return (
+        <main className={`page ${wide ? 'wide' : ''}`}>
+            {children}
+            <footer className="page-foot">An unofficial fan project, not endorsed by Games Workshop. <a {...link('/credits')}>Credits</a></footer>
+        </main>
+    );
 }
 
 export function Logo({ race, size = 28 }: { race: string; size?: number }) {
@@ -91,6 +96,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
                 <button className="btn pri wide" disabled={busy}>{busy ? '…' : mode === 'in' ? 'Enter the stadium' : 'Join the league'}</button>
             </form>
             <a className="fine practice-link" {...link('/practice')}>Or practise on this device without an account</a>
+            <footer className="page-foot">An unofficial fan project, not endorsed by Games Workshop. <a {...link('/credits')}>Credits</a></footer>
         </div>
     );
 }
