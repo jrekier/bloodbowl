@@ -784,8 +784,11 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .rb-tile.on { background-color: var(--parch); border-color: var(--rubric); box-shadow: 0 0 0 1px var(--rubric), 0 3px 8px rgba(0,0,0,.45); }
 .rb-tile img { filter: brightness(0) saturate(100%) invert(12%) sepia(30%) saturate(900%) hue-rotate(350deg) opacity(.7); }
 .rb-tile.on img { filter: brightness(0) saturate(100%) invert(12%) sepia(30%) saturate(900%) hue-rotate(350deg); }
-.rb-name { display: block; font-family: var(--display); font-size: 20px; line-height: 1.1; }
-.rb-glance { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 12.5px; color: var(--ink3); font-weight: 700; }
+/* every tile the same height: one line for the name, one for the glance (a long Big Guys list ends in "…") */
+.rb-name { display: block; font-family: var(--display); font-size: 20px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rb-glance { display: flex; flex-wrap: nowrap; gap: 3px 10px; font-size: 12.5px; line-height: 16px; color: var(--ink3); font-weight: 700; white-space: nowrap; }
+.rb-glance > span { flex: none; }
+.rb-glance > .rb-big { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rb-big { color: var(--rubric); }
 .rb-detail { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; color: var(--ink); display: flex; flex-direction: column; gap: 10px; }
 .rb-detail-h { display: flex; gap: 12px; align-items: center; }

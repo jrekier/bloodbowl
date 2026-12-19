@@ -149,7 +149,7 @@ function RaceBrowser({ value, onPick, colour }: { value: string; onPick: (r: str
                                                 <span title="Fastest player">MA {g.maxMa}</span>
                                                 <span title="Strongest player">ST {g.maxSt}</span>
                                                 {g.lineman !== undefined && <span title="Lineman">Lineman {gp(g.lineman)}</span>}
-                                                {g.bigGuys.length > 0 && <span className="rb-big" title="Big Guys (ST 5 or more)">{g.bigGuys.join(', ')}</span>}
+                                                {g.bigGuys.length > 0 && <span className="rb-big" title={`Big Guys (ST 5 or more): ${g.bigGuys.join(', ')}`}>{g.bigGuys.join(', ')}</span>}
                                             </span>
                                         </span>
                                     </button>
