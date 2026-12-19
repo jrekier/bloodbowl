@@ -1,7 +1,7 @@
 // About this app: that it's an unofficial fan project, and who made the art it uses.
 
 import type { Me } from '@bb/shared';
-import { LOGOS_CREDIT, SPRITES, type Credit } from './credits';
+import { LOGOS_CREDIT, SPRITES, type Credit } from './creditList';
 import { Page, TopBar } from './Shell';
 
 function Rows({ items }: { items: Credit[] }) {
