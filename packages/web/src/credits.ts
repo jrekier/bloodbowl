@@ -3,20 +3,14 @@
 
 export interface Credit { what: string; files: string[]; by: string; via: string }
 
-/** Player figures. The sheets follow FUMBBL's icon format (a base column and a team-colour column). */
+/** Player figures: all from FUMBBL's icon sets (a base column and a team-colour column). */
 export const SPRITES: Credit[] = [
     {
-        what: 'Humans, Orcs, Dwarfs, Skaven, Goblins, Halflings, Ogres, Imperial Nobility, Chaos Dwarfs, Snotlings, Necromantic Horror, Khorne',
+        what: 'Every team',
         files: ['human.gif', 'orc.gif', 'dwarf.gif', 'skaven.gif', 'goblin.gif', 'halfling.gif', 'ogre.gif', 'imperialnobility.gif',
-            'chaosdwarf.gif', 'snotling.gif', 'necromantic.gif', 'khorne.gif'],
+            'chaosdwarf.gif', 'snotling.gif', 'necromantic.gif', 'khorne.gif', 'bretonnian.png', 'undead.png', 'woodelf.png', 'halfling.png'],
         by: "FUMBBL's community icon artists",
-        via: 'the first version of this app',
-    },
-    {
-        what: 'Bretonnians, Shambling Undead, Wood Elves, the Treemen',
-        files: ['bretonnian.png', 'undead.png', 'woodelf.png', 'halfling.png'],
-        by: "FUMBBL's community icon artists",
-        via: 'Tourplay (tourplay.net)',
+        via: 'fumbbl.com',
     },
 ];
 
