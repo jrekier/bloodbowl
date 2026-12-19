@@ -5692,107 +5692,92 @@
      "limit": 16,
      "sprites": [
       {
-       "sheet": "/assets/sprites/goblin.gif",
+       "sheet": "/assets/sprites/blackorc.png",
        "base": {
         "x": 0,
         "y": 0,
         "w": 20,
-        "h": 24
+        "h": 27
        },
        "armour": {
-        "x": 38,
+        "x": 42,
         "y": 0,
         "w": 20,
-        "h": 24
-       }
-      },
-      {
-       "sheet": "/assets/sprites/goblin.gif",
-       "base": {
-        "x": 0,
-        "y": 24,
-        "w": 20,
-        "h": 26
-       },
-       "armour": {
-        "x": 38,
-        "y": 24,
-        "w": 20,
-        "h": 26
-       }
-      },
-      {
-       "sheet": "/assets/sprites/goblin.gif",
-       "base": {
-        "x": 0,
-        "y": 50,
-        "w": 39,
-        "h": 27
-       },
-       "armour": {
-        "x": 38,
-        "y": 50,
-        "w": 39,
         "h": 27
        }
       },
       {
-       "sheet": "/assets/sprites/goblin.gif",
+       "sheet": "/assets/sprites/blackorc.png",
+       "base": {
+        "x": 0,
+        "y": 27,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 42,
+        "y": 27,
+        "w": 21,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/blackorc.png",
        "base": {
         "x": 1,
-        "y": 77,
-        "w": 18,
-        "h": 25
+        "y": 54,
+        "w": 19,
+        "h": 28
        },
        "armour": {
-        "x": 39,
-        "y": 77,
-        "w": 18,
-        "h": 25
+        "x": 43,
+        "y": 54,
+        "w": 19,
+        "h": 28
        }
       },
       {
-       "sheet": "/assets/sprites/goblin.gif",
-       "base": {
-        "x": 0,
-        "y": 102,
-        "w": 39,
-        "h": 22
-       },
-       "armour": {
-        "x": 38,
-        "y": 102,
-        "w": 39,
-        "h": 22
-       }
-      },
-      {
-       "sheet": "/assets/sprites/goblin.gif",
-       "base": {
-        "x": 0,
-        "y": 124,
-        "w": 20,
-        "h": 25
-       },
-       "armour": {
-        "x": 38,
-        "y": 124,
-        "w": 20,
-        "h": 25
-       }
-      },
-      {
-       "sheet": "/assets/sprites/goblin.gif",
+       "sheet": "/assets/sprites/blackorc.png",
        "base": {
         "x": 1,
-        "y": 149,
+        "y": 82,
         "w": 18,
         "h": 27
        },
        "armour": {
-        "x": 39,
-        "y": 149,
+        "x": 43,
+        "y": 82,
         "w": 18,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/blackorc.png",
+       "base": {
+        "x": 0,
+        "y": 109,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 42,
+        "y": 109,
+        "w": 20,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/blackorc.png",
+       "base": {
+        "x": 0,
+        "y": 136,
+        "w": 19,
+        "h": 27
+       },
+       "armour": {
+        "x": 42,
+        "y": 136,
+        "w": 19,
         "h": 27
        }
       }
@@ -5813,61 +5798,61 @@
      "limit": 6,
      "sprites": [
       {
-       "sheet": "/assets/sprites/orc.gif",
+       "sheet": "/assets/sprites/blackorc.png",
        "base": {
         "x": 0,
-        "y": 191,
+        "y": 163,
         "w": 30,
         "h": 31
        },
        "armour": {
-        "x": 32,
-        "y": 191,
+        "x": 42,
+        "y": 163,
         "w": 30,
         "h": 31
        }
       },
       {
-       "sheet": "/assets/sprites/orc.gif",
+       "sheet": "/assets/sprites/blackorc.png",
        "base": {
         "x": 0,
-        "y": 222,
+        "y": 194,
         "w": 31,
         "h": 33
        },
        "armour": {
-        "x": 32,
-        "y": 222,
+        "x": 42,
+        "y": 194,
         "w": 31,
         "h": 33
        }
       },
       {
-       "sheet": "/assets/sprites/orc.gif",
+       "sheet": "/assets/sprites/blackorc.png",
        "base": {
         "x": 1,
-        "y": 255,
+        "y": 227,
         "w": 30,
         "h": 32
        },
        "armour": {
-        "x": 33,
-        "y": 255,
+        "x": 43,
+        "y": 227,
         "w": 30,
         "h": 32
        }
       },
       {
-       "sheet": "/assets/sprites/orc.gif",
+       "sheet": "/assets/sprites/blackorc.png",
        "base": {
         "x": 0,
-        "y": 287,
+        "y": 259,
         "w": 31,
         "h": 32
        },
        "armour": {
-        "x": 32,
-        "y": 287,
+        "x": 42,
+        "y": 259,
         "w": 31,
         "h": 32
        }
@@ -5893,20 +5878,19 @@
      "limit": 1,
      "sprites": [
       {
-       "sheet": "/assets/sprites/goblin.gif",
+       "sheet": "/assets/sprites/blackorc.png",
        "base": {
         "x": 0,
-        "y": 396,
-        "w": 40,
-        "h": 38
+        "y": 291,
+        "w": 39,
+        "h": 39
        },
        "armour": {
-        "x": 38,
-        "y": 396,
-        "w": 40,
-        "h": 38
-       },
-       "armourTrimLeft": 2
+        "x": 42,
+        "y": 291,
+        "w": 39,
+        "h": 39
+       }
       }
      ]
     }

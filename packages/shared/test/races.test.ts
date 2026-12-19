@@ -150,9 +150,10 @@ describe('Black Orcs', () => {
         expect(b.specialRules).toEqual(['Bribery and Corruption', "Brawlin' Brutes"]);
         expect(raceLeague('blackorc')).toBe('Badlands Brawl');
     });
-    it('every position has a look, and every skill is known and in play', () => {
+    it('every position has a look from their own sheet, and every skill is known and in play', () => {
         for (const p of b.positions) {
             expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            for (const sp of p.sprites) expect(sp.sheet).toBe('/assets/sprites/blackorc.png');
             for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
         }
     });
