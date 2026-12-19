@@ -137,3 +137,27 @@ describe('Amazons', () => {
         }
     });
 });
+
+describe('Black Orcs', () => {
+    const b = RACES.blackorc!;
+    const pos = (n: string) => b.positions.find(p => p.pos === n)!;
+    it('the BB2025 roster (untouched by the Nov 2026 commentary)', () => {
+        expect(pos('Goblin Bruiser')).toMatchObject({ lineman: true, limit: 16, cost: 45_000, ma: 6, st: 2, ag: 3, pa: 4, av: 8, skills: ['Dodge', 'Right Stuff', 'Stunty', 'Thick Skull'] });
+        expect(pos('Black Orc')).toMatchObject({ limit: 6, cost: 90_000, ma: 4, st: 4, ag: 4, pa: 5, av: 10, skills: ['Brawler', 'Grab'] });
+        expect(pos('Trained Troll')).toMatchObject({ limit: 1, cost: 115_000, st: 5,
+            skills: ['Always Hungry', 'Mighty Blow', 'Projectile Vomit', 'Really Stupid', 'Regeneration', 'Throw Team-Mate'] });
+        expect(pos('Trained Troll').skills).not.toContain('Loner');
+        expect(b.specialRules).toEqual(['Bribery and Corruption', "Brawlin' Brutes"]);
+        expect(raceLeague('blackorc')).toBe('Badlands Brawl');
+    });
+    it('every position has a look, and every skill is known and in play', () => {
+        for (const p of b.positions) {
+            expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
+        }
+    });
+    it('Bribery and Corruption: bribes at 50,000', () => {
+        const bribe = inducementList('bb11', { race: 'blackorc', specialRules: b.specialRules }).find(i => i.key === 'bribes');
+        expect(bribe?.cost).toBe(50_000);
+    });
+});

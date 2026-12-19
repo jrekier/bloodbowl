@@ -1692,8 +1692,11 @@ const Push: Proc<PushFrame> = {
     step(s, f, ctx) {
         const target = P(s, f.targetId);
         if (f.phase === 'start') {
+            // Grab (the blocker's, on this block's own push, not a chain): the target can't Side Step, Blitz or not
+            const by = f.byId ? P(s, f.byId) : null;
+            const grab = !!by && has(by, 'Grab');
             // Side Step: his own coach picks any free square next to him (if there is none, the usual push)
-            if (has(target, 'Side Step')) {
+            if (has(target, 'Side Step') && !grab) {
                 const free = neighbours(s, target.at!).filter(q => !playerAt(s, q));
                 if (free.length) {
                     ctx.events.push({ e: 'skill', player: target.id, skill: 'Side Step' });
@@ -1707,6 +1710,15 @@ const Push: Proc<PushFrame> = {
             const empty = c.filter(q => onPitch(s, q) && !playerAt(s, q));
             const off = c.filter(q => !onPitch(s, q));
             f.options = empty.length ? empty : off.length ? off : c;
+            // Grab, on a Block Action (not a Blitz): his coach may instead push the target into any free square next to him
+            const blk = grab ? s.stack.find((x): x is BlockFrame => x.kind === 'block' && x.attId === by!.id) : undefined;
+            if (grab && blk && !blk.blitz) {
+                const extra = neighbours(s, target.at!).filter(q => !playerAt(s, q) && !f.options.some(o => sqEq(o, q)));
+                if (extra.length) {
+                    ctx.events.push({ e: 'skill', player: by!.id, skill: 'Grab', detail: 'any free square next to him' });
+                    f.options = [...f.options, ...extra]; f.chooser = by!.team;
+                }
+            }
             if (f.options.length === 1) { f.to = f.options[0]!; f.phase = 'move'; return 'go'; }
             f.phase = 'choose';
             return 'await';

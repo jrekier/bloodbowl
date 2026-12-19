@@ -5660,6 +5660,257 @@
      ]
     }
    ]
+  },
+  "blackorc": {
+   "specialRules": [
+    "Bribery and Corruption",
+    "Brawlin' Brutes"
+   ],
+   "colour": [
+    70,
+    70,
+    80
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Goblin Bruiser",
+     "lineman": true,
+     "ma": 6,
+     "st": 2,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "Right Stuff",
+      "Stunty",
+      "Thick Skull"
+     ],
+     "cost": 45000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 20,
+        "h": 24
+       },
+       "armour": {
+        "x": 38,
+        "y": 0,
+        "w": 20,
+        "h": 24
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 24,
+        "w": 20,
+        "h": 26
+       },
+       "armour": {
+        "x": 38,
+        "y": 24,
+        "w": 20,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 50,
+        "w": 39,
+        "h": 27
+       },
+       "armour": {
+        "x": 38,
+        "y": 50,
+        "w": 39,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 1,
+        "y": 77,
+        "w": 18,
+        "h": 25
+       },
+       "armour": {
+        "x": 39,
+        "y": 77,
+        "w": 18,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 102,
+        "w": 39,
+        "h": 22
+       },
+       "armour": {
+        "x": 38,
+        "y": 102,
+        "w": 39,
+        "h": 22
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 124,
+        "w": 20,
+        "h": 25
+       },
+       "armour": {
+        "x": 38,
+        "y": 124,
+        "w": 20,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 1,
+        "y": 149,
+        "w": 18,
+        "h": 27
+       },
+       "armour": {
+        "x": 39,
+        "y": 149,
+        "w": 18,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Black Orc",
+     "ma": 4,
+     "st": 4,
+     "ag": 4,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Brawler",
+      "Grab"
+     ],
+     "cost": 90000,
+     "limit": 6,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 0,
+        "y": 191,
+        "w": 30,
+        "h": 31
+       },
+       "armour": {
+        "x": 32,
+        "y": 191,
+        "w": 30,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 0,
+        "y": 222,
+        "w": 31,
+        "h": 33
+       },
+       "armour": {
+        "x": 32,
+        "y": 222,
+        "w": 31,
+        "h": 33
+       }
+      },
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 1,
+        "y": 255,
+        "w": 30,
+        "h": 32
+       },
+       "armour": {
+        "x": 33,
+        "y": 255,
+        "w": 30,
+        "h": 32
+       }
+      },
+      {
+       "sheet": "/assets/sprites/orc.gif",
+       "base": {
+        "x": 0,
+        "y": 287,
+        "w": 31,
+        "h": 32
+       },
+       "armour": {
+        "x": 32,
+        "y": 287,
+        "w": 31,
+        "h": 32
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Trained Troll",
+     "ma": 4,
+     "st": 5,
+     "ag": 5,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Always Hungry",
+      "Mighty Blow",
+      "Projectile Vomit",
+      "Really Stupid",
+      "Regeneration",
+      "Throw Team-Mate"
+     ],
+     "cost": 115000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 396,
+        "w": 40,
+        "h": 38
+       },
+       "armour": {
+        "x": 38,
+        "y": 396,
+        "w": 40,
+        "h": 38
+       },
+       "armourTrimLeft": 2
+      }
+     ]
+    }
+   ]
   }
  },
  "skills": [
@@ -5722,7 +5973,7 @@
   "Defensive",
   "Diving Tackle",
   "Hatred (Troll)",
-  "Leader", "Safe Pair of Hands", "Timmm-ber!", "On the Ball", "Safe Pass"
+  "Leader", "Safe Pair of Hands", "Timmm-ber!", "On the Ball", "Safe Pass", "Grab"
  ],
  "colours": [
   {
@@ -5823,6 +6074,38 @@
   }
  ],
  "names": {
+  "blackorc": [
+   "Grimgut",
+   "Snagrot",
+   "Ugbad",
+   "Krugg",
+   "Durbag",
+   "Gorfang",
+   "Skarbag",
+   "Morkrot",
+   "Uzgob",
+   "Narg",
+   "Bogrot",
+   "Zogwart",
+   "Grishnak",
+   "Ruglud",
+   "Badrukk",
+   "Gitstompa",
+   "Nazgob",
+   "Drogg",
+   "Skumdrek",
+   "Ugrak",
+   "Zagnob",
+   "Krotz",
+   "Mangler",
+   "Bonecrusha",
+   "Snikkit",
+   "Grotsnik",
+   "Wazzock",
+   "Dregmek",
+   "Thogg",
+   "Zulbag"
+  ],
   "amazon": [
    "Itzel",
    "Xochitl",
