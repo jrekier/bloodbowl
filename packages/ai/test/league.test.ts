@@ -40,6 +40,19 @@ describe('league teams, bot v bot', () => {
         }
     }, 120_000);
 
+    it('Halflings (Treemen throwing Hopefuls, Timmm-ber!) play whole games', () => {
+        const team = (race: string, name: string, pick: string[]) => {
+            const pos = (n: string) => RACES[race]!.positions.find(p => p.pos === n)!;
+            return { name, rerolls: 2, players: pick.map((n, i) => { const p = pos(n); return { name: `${name[0]}${i + 1}`, position: p.pos, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...p.skills] }; }) };
+        };
+        const halflings = team('halflings', 'Shire Stompers', ['Altern Forest Treeman', 'Halfling Hefty', 'Halfling Catcher', 'Halfling Hopeful', 'Halfling Hopeful', 'Halfling Hopeful', 'Halfling Hopeful']);
+        const elves = team('woodelf', 'Loren Leapers', ['Loren Forest Treeman', 'Wardancer', 'Wood Elf Thrower', 'Wood Elf Catcher', 'Wood Elf Lineman', 'Wood Elf Lineman', 'Wood Elf Lineman']);
+        for (const [i, [h, a]] of ([[halflings, elves], [elves, halflings]] as const).entries()) {
+            const r = playGame(`halflings-${i}`, h, a, { home: botBrain('home', i + 60), away: botBrain('away', i + 70) }, 30000, 'bb7', RULES_VERSION);
+            expect(r.finished, `${h.name} v ${a.name}`).toBe(true);
+        }
+    }, 120_000);
+
     it('Wood Elves (Leap, Take Root, Safe Pair of Hands) play whole games', () => {
         const team = (race: string, name: string, pick: string[]) => {
             const pos = (n: string) => RACES[race]!.positions.find(p => p.pos === n)!;

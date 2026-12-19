@@ -1,6 +1,7 @@
 // Rosters as the Designer's Commentary of November 2026 leaves them (Bretonnians, the Goblin Lineman).
 import { describe, expect, it } from 'vitest';
 import { journeymanPosition, RACES, raceLeague, SKILLS, SKILLS_IN_PLAY } from '../src/races';
+import { inducementList } from '../src/inducements';
 
 describe('Bretonnians (after the 9 Dec 2026 update)', () => {
     const b = RACES.bretonnian!;
@@ -68,5 +69,32 @@ describe('Wood Elves', () => {
             for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
         }
         expect(pos('Loren Forest Treeman').sprites[0]!.sheet).toBe('/assets/sprites/halfling.png');
+    });
+});
+
+describe('Halflings', () => {
+    const h = RACES.halflings!;
+    const pos = (n: string) => h.positions.find(p => p.pos === n)!;
+    it('the BB2025 roster (no change in the Nov 2026 commentary: its Hopeful and Treeman errata are for the Old World Alliance)', () => {
+        expect(pos('Halfling Hopeful')).toMatchObject({ lineman: true, limit: 16, cost: 30_000, ma: 5, st: 2, ag: 3, pa: 4, av: 7, skills: ['Dodge', 'Right Stuff', 'Stunty'] });
+        expect(pos('Halfling Hefty')).toMatchObject({ limit: 2, cost: 50_000, pa: 3, av: 8, skills: ['Dodge', 'Fend', 'Stunty'] });
+        expect(pos('Halfling Catcher')).toMatchObject({ limit: 2, cost: 55_000, skills: ['Catch', 'Dodge', 'Right Stuff', 'Sprint', 'Stunty'] });
+        expect(pos('Altern Forest Treeman')).toMatchObject({ limit: 2, cost: 120_000, ma: 2, st: 6, ag: 5, pa: 5, av: 11,
+            skills: ['Mighty Blow', 'Stand Firm', 'Strong Arm', 'Take Root', 'Thick Skull', 'Throw Team-Mate', 'Timmm-ber!'] });
+        expect(pos('Altern Forest Treeman').skills).not.toContain('Loner');
+        expect(raceLeague('halflings')).toBe('Halfling Thimble Cup');
+        expect(journeymanPosition('halflings')!.pos).toBe('Halfling Hopeful');
+    });
+    it('every position has a look from the sheet, and every skill is known and in play', () => {
+        for (const p of h.positions) {
+            expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            for (const sp of p.sprites) expect(sp.sheet).toBe('/assets/sprites/halfling.png');
+            for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
+        }
+    });
+    it('their Master Chef costs 100,000 (300,000 for anyone else)', () => {
+        const chef = (race: string) => inducementList('bb11', { race, specialRules: [] }).find(i => i.key === 'chef')!.cost;
+        expect(chef('halflings')).toBe(100_000);
+        expect(chef('humans')).toBe(300_000);
     });
 });

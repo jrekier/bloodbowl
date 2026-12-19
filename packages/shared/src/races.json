@@ -4437,6 +4437,423 @@
      ]
     }
    ]
+  },
+  "halflings": {
+   "specialRules": [],
+   "colour": [
+    190,
+    120,
+    40
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Halfling Hopeful",
+     "lineman": true,
+     "ma": 5,
+     "st": 2,
+     "ag": 3,
+     "pa": 4,
+     "av": 7,
+     "skills": [
+      "Dodge",
+      "Right Stuff",
+      "Stunty"
+     ],
+     "cost": 30000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 2,
+        "y": 0,
+        "w": 21,
+        "h": 24
+       },
+       "armour": {
+        "x": 40,
+        "y": 0,
+        "w": 21,
+        "h": 24
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 2,
+        "y": 25,
+        "w": 20,
+        "h": 22
+       },
+       "armour": {
+        "x": 40,
+        "y": 25,
+        "w": 20,
+        "h": 22
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 3,
+        "y": 48,
+        "w": 19,
+        "h": 21
+       },
+       "armour": {
+        "x": 41,
+        "y": 48,
+        "w": 19,
+        "h": 21
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 3,
+        "y": 70,
+        "w": 19,
+        "h": 21
+       },
+       "armour": {
+        "x": 41,
+        "y": 70,
+        "w": 19,
+        "h": 21
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 1,
+        "y": 92,
+        "w": 20,
+        "h": 22
+       },
+       "armour": {
+        "x": 39,
+        "y": 92,
+        "w": 20,
+        "h": 22
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 3,
+        "y": 115,
+        "w": 19,
+        "h": 21
+       },
+       "armour": {
+        "x": 41,
+        "y": 115,
+        "w": 19,
+        "h": 21
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 3,
+        "y": 137,
+        "w": 20,
+        "h": 21
+       },
+       "armour": {
+        "x": 41,
+        "y": 137,
+        "w": 20,
+        "h": 21
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 3,
+        "y": 159,
+        "w": 19,
+        "h": 22
+       },
+       "armour": {
+        "x": 41,
+        "y": 159,
+        "w": 19,
+        "h": 22
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 3,
+        "y": 182,
+        "w": 19,
+        "h": 22
+       },
+       "armour": {
+        "x": 41,
+        "y": 182,
+        "w": 19,
+        "h": 22
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 3,
+        "y": 205,
+        "w": 19,
+        "h": 23
+       },
+       "armour": {
+        "x": 41,
+        "y": 205,
+        "w": 19,
+        "h": 23
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 3,
+        "y": 229,
+        "w": 19,
+        "h": 21
+       },
+       "armour": {
+        "x": 41,
+        "y": 229,
+        "w": 19,
+        "h": 21
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 3,
+        "y": 251,
+        "w": 19,
+        "h": 22
+       },
+       "armour": {
+        "x": 41,
+        "y": 251,
+        "w": 19,
+        "h": 22
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 3,
+        "y": 274,
+        "w": 19,
+        "h": 21
+       },
+       "armour": {
+        "x": 41,
+        "y": 274,
+        "w": 19,
+        "h": 21
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 3,
+        "y": 296,
+        "w": 19,
+        "h": 25
+       },
+       "armour": {
+        "x": 41,
+        "y": 296,
+        "w": 19,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 0,
+        "y": 322,
+        "w": 22,
+        "h": 23
+       },
+       "armour": {
+        "x": 38,
+        "y": 322,
+        "w": 22,
+        "h": 23
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Halfling Hefty",
+     "ma": 5,
+     "st": 2,
+     "ag": 3,
+     "pa": 3,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "Fend",
+      "Stunty"
+     ],
+     "cost": 50000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 4,
+        "y": 513,
+        "w": 27,
+        "h": 27
+       },
+       "armour": {
+        "x": 42,
+        "y": 513,
+        "w": 27,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 0,
+        "y": 541,
+        "w": 31,
+        "h": 23
+       },
+       "armour": {
+        "x": 38,
+        "y": 541,
+        "w": 31,
+        "h": 23
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Halfling Catcher",
+     "ma": 5,
+     "st": 2,
+     "ag": 3,
+     "pa": 4,
+     "av": 7,
+     "skills": [
+      "Catch",
+      "Dodge",
+      "Right Stuff",
+      "Sprint",
+      "Stunty"
+     ],
+     "cost": 55000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 1,
+        "y": 467,
+        "w": 27,
+        "h": 22
+       },
+       "armour": {
+        "x": 39,
+        "y": 467,
+        "w": 27,
+        "h": 22
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 1,
+        "y": 490,
+        "w": 27,
+        "h": 22
+       },
+       "armour": {
+        "x": 39,
+        "y": 490,
+        "w": 27,
+        "h": 22
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Altern Forest Treeman",
+     "ma": 2,
+     "st": 6,
+     "ag": 5,
+     "pa": 5,
+     "av": 11,
+     "skills": [
+      "Mighty Blow",
+      "Stand Firm",
+      "Strong Arm",
+      "Take Root",
+      "Thick Skull",
+      "Throw Team-Mate",
+      "Timmm-ber!"
+     ],
+     "cost": 120000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 0,
+        "y": 426,
+        "w": 38,
+        "h": 40
+       },
+       "armour": {
+        "x": 38,
+        "y": 426,
+        "w": 38,
+        "h": 40
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 0,
+        "y": 346,
+        "w": 38,
+        "h": 40
+       },
+       "armour": {
+        "x": 38,
+        "y": 346,
+        "w": 38,
+        "h": 40
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 0,
+        "y": 386,
+        "w": 38,
+        "h": 40
+       },
+       "armour": {
+        "x": 38,
+        "y": 386,
+        "w": 38,
+        "h": 40
+       }
+      }
+     ]
+    }
+   ]
   }
  },
  "skills": [
@@ -4600,6 +5017,38 @@
   }
  ],
  "names": {
+  "halflings": [
+   "Tobold Burrowes",
+   "Milo Puddifoot",
+   "Fosco Bracegirdle",
+   "Pip Underhay",
+   "Hamfast Greenhand",
+   "Wilcome Thistlewool",
+   "Dodo Applecheek",
+   "Ponto Brandyhill",
+   "Rorimac Butterbur",
+   "Otho Sackfield",
+   "Largo Chubbins",
+   "Mungo Pudding",
+   "Bingo Tunnelly",
+   "Folco Goodbody",
+   "Ferdi Hornblower",
+   "Rufus Muddyfeet",
+   "Berry Oldbuck",
+   "Hob Hayward",
+   "Nob Crumble",
+   "Tad Tealeaf",
+   "Wiggins Pottle",
+   "Barnaby Bunce",
+   "Sam Sprout",
+   "Old Gammer Pie",
+   "Hugo Biscuit",
+   "Odo Proudbelly",
+   "Jolly Cotton",
+   "Will Whitfoot",
+   "Pippin Barrowdown",
+   "Cob Cakebread"
+  ],
   "woodelf": [
    "Aerith",
    "Arathiel",
