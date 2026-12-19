@@ -17,7 +17,7 @@ export const LOGOS: Record<string, string> = {
     necromantic: '/assets/logos/Necromantic_BB2025.svg', khorne: '/assets/logos/Khorne_BB2025.svg',
     bretonnian: '/assets/logos/Bretonnian_BB2025.svg',
     undead: '/assets/logos/Undead_BB2025.svg', woodelf: '/assets/logos/WoodElf_BB2025.svg',
-    halflings: '/assets/logos/Halfling_BB2025.svg',
+    halflings: '/assets/logos/Halfling_BB2025.svg', lizardmen: '/assets/logos/Lizardmen_BB2025.svg',
 };
 
 

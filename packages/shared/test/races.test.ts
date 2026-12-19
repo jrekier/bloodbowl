@@ -98,3 +98,23 @@ describe('Halflings', () => {
         expect(chef('humans')).toBe(300_000);
     });
 });
+
+describe('Lizardmen', () => {
+    const l = RACES.lizardmen!;
+    const pos = (n: string) => l.positions.find(p => p.pos === n)!;
+    it('the BB2025 roster (untouched by the Nov 2026 commentary)', () => {
+        expect(pos('Skink Lineman')).toMatchObject({ lineman: true, limit: 16, cost: 60_000, ma: 8, st: 2, ag: 3, pa: 4, av: 8, skills: ['Dodge', 'Stunty'] });
+        expect(pos('Chameleon Skink')).toMatchObject({ limit: 2, cost: 70_000, ma: 7, pa: 3, skills: ['Dodge', 'On the Ball', 'Shadowing', 'Stunty'] });
+        expect(pos('Saurus Blocker')).toMatchObject({ limit: 6, cost: 90_000, ma: 6, st: 4, ag: 5, pa: 6, av: 10, skills: ['Juggernaut', 'Unsteady'] });
+        expect(pos('Kroxigor')).toMatchObject({ limit: 1, cost: 140_000, st: 5, pa: 6, skills: ['Bone Head', 'Loner', 'Mighty Blow', 'Prehensile Tail', 'Thick Skull'] });
+        expect(l.specialRules).toEqual([]);
+        expect(raceLeague('lizardmen')).toBe('Lustrian Superleague');
+    });
+    it('every position has a look from the sheet, and every skill is known and in play', () => {
+        for (const p of l.positions) {
+            expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            for (const sp of p.sprites) expect(sp.sheet).toBe('/assets/sprites/lizardmen.png');
+            for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
+        }
+    });
+});

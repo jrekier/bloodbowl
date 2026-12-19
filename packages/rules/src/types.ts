@@ -122,6 +122,8 @@ export interface StepFrame {
     /** A Jump over a Prone or Stunned player, or a Leap over any square: two squares, an Agility test with the markers'
      *  modifier (Leap takes one off it, to no better than −1), no dodge. */
     jump?: boolean;
+    /** On the Ball: a move in the other side's turn (no turnover if he falls). */
+    otb?: boolean;
 }
 export type RollTest = 'rush' | 'dodge' | 'pickup' | 'catch' | 'standUp' | 'landing' | 'trait' | 'pro' | 'jump';
 export interface RollFrame {
@@ -211,6 +213,21 @@ export interface PassFrame {
     vetUsed?: boolean;                   // the Veteran's once-a-game re-roll went on this pass
     setPiece?: boolean;                  // Set Piece: accurate on a 2+, caught on a 2+
     landing: Sq | null; interceptors: string[];
+    /** On the Ball has been offered to the other side for this pass. */
+    otb?: boolean;
+}
+/**
+ * On the Ball: after a pass is aimed (each of the other side's players with the Skill, one at a time) or after the
+ * kick deviates (one Open player of the receiving team), a move of up to 3 squares — no Rush; at kick-off not into
+ * the kicking team's half. Someone falling over ends it for everyone.
+ */
+export interface OnTheBallFrame {
+    kind: 'onTheBall'; team: Coach; context: 'pass' | 'kick';
+    playerId: string | null; left: number; used: string[];
+    /** His movement before (it's restored after: the move isn't his activation). */
+    saved?: number;
+    /** Kick-off: the kicking team (whose half he can't enter) and where the ball will come down. */
+    kicker?: Coach; ball?: Sq;
 }
 /** A bomb at rest or caught: whoever stands where it lands tries to catch it, else it explodes there. */
 export interface BombFrame {
@@ -244,7 +261,7 @@ export type KickoffEvent =
     | 'Changing Weather' | 'Quick Snap' | 'Charge!' | 'Dodgy Snack' | 'Pitch Invasion';
 export interface KickFrame {
     kind: 'kick'; kicker: Coach;
-    phase: 'aim' | 'event' | 'land' | 'highKick' | 'caught' | 'touchback';
+    phase: 'aim' | 'otb' | 'event' | 'land' | 'highKick' | 'caught' | 'touchback';
     aim: Sq | null; spot: Sq | null; event: KickoffEvent | null; highKick: boolean;
 }
 export interface ApothecaryFrame {
@@ -318,7 +335,7 @@ export type Frame =
     | PushFrame | FollowUpFrame | KnockDownFrame | BounceFrame
     | PassFrame | BombFrame | PossessionFrame | TtmFrame
     | TossFrame | SetupFrame | KickFrame | ApothecaryFrame | SentOffFrame | DriveFrame
-    | PregameFrame | PreKickFrame | OfferFrame | MageFrame;
+    | PregameFrame | PreKickFrame | OfferFrame | MageFrame | OnTheBallFrame;
 
 /**
  * One square of a team's own set-up: `x` across the pitch, `d` rows behind its line of scrimmage (0 = on the line),
@@ -429,6 +446,9 @@ export type Action =
     | { t: 'rerollDie'; skill: 'Brawler' | 'Hatred'; i: number }
     /** Pogo: jump to a square two away, over whatever is between. */
     | { t: 'pogo'; to: Sq }
+    | { t: 'otb'; player: string | null }
+    | { t: 'otbStep'; to: Sq }
+    | { t: 'otbStop' }
     | { t: 'jump'; to: Sq }
     | { t: 'safeHands'; to: Sq }
     /** Hit and Run: the free square after a Block or Stab, ending away from every opponent. */

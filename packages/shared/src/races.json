@@ -4854,6 +4854,328 @@
      ]
     }
    ]
+  },
+  "lizardmen": {
+   "specialRules": [],
+   "colour": [
+    20,
+    120,
+    100
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Skink Lineman",
+     "lineman": true,
+     "ma": 8,
+     "st": 2,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "Stunty"
+     ],
+     "cost": 60000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 21,
+        "h": 24
+       },
+       "armour": {
+        "x": 39,
+        "y": 0,
+        "w": 21,
+        "h": 24
+       }
+      },
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 0,
+        "y": 25,
+        "w": 22,
+        "h": 21
+       },
+       "armour": {
+        "x": 39,
+        "y": 25,
+        "w": 22,
+        "h": 21
+       }
+      },
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 0,
+        "y": 47,
+        "w": 20,
+        "h": 23
+       },
+       "armour": {
+        "x": 39,
+        "y": 47,
+        "w": 20,
+        "h": 23
+       }
+      },
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 0,
+        "y": 71,
+        "w": 20,
+        "h": 24
+       },
+       "armour": {
+        "x": 39,
+        "y": 71,
+        "w": 20,
+        "h": 24
+       }
+      },
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 0,
+        "y": 96,
+        "w": 22,
+        "h": 24
+       },
+       "armour": {
+        "x": 39,
+        "y": 96,
+        "w": 22,
+        "h": 24
+       }
+      },
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 0,
+        "y": 121,
+        "w": 23,
+        "h": 24
+       },
+       "armour": {
+        "x": 39,
+        "y": 121,
+        "w": 23,
+        "h": 24
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Chameleon Skink",
+     "ma": 7,
+     "st": 2,
+     "ag": 3,
+     "pa": 3,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "On the Ball",
+      "Shadowing",
+      "Stunty"
+     ],
+     "cost": 70000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 0,
+        "y": 425,
+        "w": 23,
+        "h": 27
+       },
+       "armour": {
+        "x": 40,
+        "y": 425,
+        "w": 23,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 0,
+        "y": 453,
+        "w": 24,
+        "h": 27
+       },
+       "armour": {
+        "x": 40,
+        "y": 453,
+        "w": 24,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Saurus Blocker",
+     "ma": 6,
+     "st": 4,
+     "ag": 5,
+     "pa": 6,
+     "av": 10,
+     "skills": [
+      "Juggernaut",
+      "Unsteady"
+     ],
+     "cost": 90000,
+     "limit": 6,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 0,
+        "y": 146,
+        "w": 31,
+        "h": 31
+       },
+       "armour": {
+        "x": 39,
+        "y": 146,
+        "w": 31,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 1,
+        "y": 178,
+        "w": 29,
+        "h": 31
+       },
+       "armour": {
+        "x": 40,
+        "y": 178,
+        "w": 29,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 0,
+        "y": 210,
+        "w": 31,
+        "h": 31
+       },
+       "armour": {
+        "x": 39,
+        "y": 210,
+        "w": 31,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 1,
+        "y": 242,
+        "w": 29,
+        "h": 31
+       },
+       "armour": {
+        "x": 40,
+        "y": 242,
+        "w": 29,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 0,
+        "y": 274,
+        "w": 31,
+        "h": 31
+       },
+       "armour": {
+        "x": 39,
+        "y": 274,
+        "w": 31,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 1,
+        "y": 306,
+        "w": 29,
+        "h": 31
+       },
+       "armour": {
+        "x": 40,
+        "y": 306,
+        "w": 29,
+        "h": 31
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Kroxigor",
+     "ma": 6,
+     "st": 5,
+     "ag": 5,
+     "pa": 6,
+     "av": 10,
+     "skills": [
+      "Bone Head",
+      "Loner",
+      "Mighty Blow",
+      "Prehensile Tail",
+      "Thick Skull"
+     ],
+     "cost": 140000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 0,
+        "y": 481,
+        "w": 38,
+        "h": 38
+       },
+       "armour": {
+        "x": 40,
+        "y": 481,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "sheet": "/assets/sprites/lizardmen.png",
+       "base": {
+        "x": 0,
+        "y": 338,
+        "w": 38,
+        "h": 38
+       },
+       "armour": {
+        "x": 39,
+        "y": 338,
+        "w": 38,
+        "h": 38
+       }
+      }
+     ]
+    }
+   ]
   }
  },
  "skills": [
@@ -4916,7 +5238,7 @@
   "Defensive",
   "Diving Tackle",
   "Hatred (Troll)",
-  "Leader", "Safe Pair of Hands", "Timmm-ber!"
+  "Leader", "Safe Pair of Hands", "Timmm-ber!", "On the Ball"
  ],
  "colours": [
   {
@@ -5017,6 +5339,38 @@
   }
  ],
  "names": {
+  "lizardmen": [
+   "Tla'quac",
+   "Xilotl",
+   "Huitzi",
+   "Oxotl",
+   "Quetza-Ka",
+   "Tecpan",
+   "Itzli",
+   "Chiqua",
+   "Zotzil",
+   "Nakai",
+   "Tikal-Tok",
+   "Yaxun",
+   "Ochoa-Ka",
+   "Kuzu",
+   "Tepeq",
+   "Xochi",
+   "Mazat",
+   "Anoq",
+   "Cuetla",
+   "Ixmuk",
+   "Tzunun",
+   "Grox",
+   "Rattler",
+   "Old Scales",
+   "Hissa",
+   "Tuqtli",
+   "Zlatt",
+   "Akkatl",
+   "Quilli",
+   "Nopal"
+  ],
   "halflings": [
    "Tobold Burrowes",
    "Milo Puddifoot",

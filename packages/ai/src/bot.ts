@@ -681,6 +681,21 @@ export class Bot {
             const r = this.reroll(s, top);
             return acts.some(a => a.t === 'reroll' && a.use === (r as { use?: boolean }).use) ? r : { t: 'reroll', use: false };
         }
+        // On the Ball: the nearest player with it heads for where the ball is going, through squares needing no dodge
+        if (top.kind === 'onTheBall' && (by('otb').length || by('otbStep').length)) {
+            const goal = top.context === 'kick' ? top.ball! : ([...s.stack].reverse().find(x => x.kind === 'pass') as { to: Sq } | undefined)?.to;
+            if (!goal) return by('otb').find(a => !a.player) ?? { t: 'otbStop' };
+            if (by('otb').length) {
+                const pick = by('otb').filter(a => a.player).map(a => ({ a, d: dist(s.players[a.player!]!.at!, goal) }))
+                    .filter(x => x.d > 1 && x.d <= 4).sort((x, y) => x.d - y.d)[0];
+                if (pick) this.note(`On the Ball: ${s.players[pick.a.player!]!.name} heads for the ball`);
+                return pick?.a ?? by('otb').find(a => !a.player)!;
+            }
+            const p = s.players[top.playerId!]!;
+            const marked = markers(s, p.at!, p.team === 'home' ? 'away' : 'home').length > 0;
+            const step = marked ? undefined : by('otbStep').filter(a => dist(a.to, goal) < dist(p.at!, goal)).sort((x, y) => dist(x.to, goal) - dist(y.to, goal))[0];
+            return step && dist(p.at!, goal) > 1 ? step : { t: 'otbStop' };
+        }
         // Safe Pair of Hands: put the ball down by a team-mate, away from them
         if (by('safeHands').length) {
             const close = (q: Sq, team: 'home' | 'away') => Math.min(99, ...Object.values(s.players)

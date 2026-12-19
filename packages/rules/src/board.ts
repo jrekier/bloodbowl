@@ -134,6 +134,13 @@ export function jumpSquares(state: MatchState, p: Player): Sq[] {
     return out;
 }
 
+/** On the Ball: the players of `team` who may still use it (at kick-off: Open ones only, none marked). */
+export function onTheBallPlayers(state: MatchState, team: Coach, context: 'pass' | 'kick', used: string[] = []): Player[] {
+    const them = team === 'home' ? 'away' : 'home';
+    return Object.values(state.players).filter(p => p.team === team && isStanding(p) && !p.distracted && has(p, 'On the Ball')
+        && !used.includes(p.id) && (context === 'pass' || markers(state, p.at!, them).length === 0));
+}
+
 /** The Jump / Leap test's modifier: the more marked of the square he leaves and the one he lands in. */
 export function jumpMod(state: MatchState, p: Player, from: Sq, to: Sq): number {
     const team = p.team === 'home' ? 'away' : 'home';

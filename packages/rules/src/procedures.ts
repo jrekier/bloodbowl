@@ -8,7 +8,7 @@
 
 import {
     rulesOf, DIRS, adjacent, assists, blizzardPasses, canSecureTheBall, dodgeMod, weatherMod, endZoneRow, has, hasRule, isStanding, kickTargetOk, markers, maxRush,
-    neighbours, onPitch, playerAt, rushMod, sqEq, teamRerollReady, disturbance, isTroll, isRooted, jumpSquares, jumpMod,
+    neighbours, onPitch, playerAt, rushMod, sqEq, teamRerollReady, disturbance, isTroll, isRooted, jumpSquares, jumpMod, onTheBallPlayers, kickTargetOk as kickOk,
 } from './board.js';
 import {
     apothecariesLeft, bananaFor, handleTurnStart, hasMeasure, prayer, spendApothecary, spendMeasure, startHalf, trapdoors, turnStartActions,
@@ -20,7 +20,7 @@ import {
     other, type Action, type ActivationFrame, type ApothecaryFrame, type BlockFace, type BlockFrame, type BounceFrame,
     type Coach, type FollowUpFrame, type Frame, type KnockDownFrame, type MatchState, type OncePerTurn,
     type BombFrame, type PassFrame, type Player, type PossessionFrame, type PushFrame, type RollFrame, type RollTest,
-    type Sq, type StepFrame, type TtmFrame, type TurnFrame, type Casualty, type SentOffFrame, type Measure,
+    type Sq, type StepFrame, type TtmFrame, type OnTheBallFrame, type TurnFrame, type Casualty, type SentOffFrame, type Measure,
 } from './types.js';
 
 export type StepResult = 'await' | 'go';
@@ -625,10 +625,11 @@ function fall(s: MatchState, ctx: Ctx, f: StepFrame, p: Player, reason: string, 
         if (reason === 'failed dodge') shadow(s, ctx, p, f.from);
     }
     popFrame(s, f);
-    // the turnover comes now, unless Steady Footing may yet keep him up (then the knock-down calls it)
-    if (!has(p, 'Steady Footing')) turnover(s, ctx, reason);
+    // the turnover comes now, unless Steady Footing may yet keep him up (then the knock-down calls it);
+    // never for a player moving in the other side's turn (On the Ball)
+    if (!has(p, 'Steady Footing') && !f.otb && p.team === s.active) turnover(s, ctx, reason);
     if (!stayed && looseBallAt(s, f.to)) pushFrame(s, { kind: 'bounce', from: { ...f.to }, phase: 'start', catcherId: null, throwIn: false });
-    pushFrame(s, { kind: 'knockDown', playerId: p.id, byId: null, phase: 'start', fell: { reason, squares: stayed ? 0 : f.pogo || f.jump ? 2 : 1 }, ...(armBar ? { armBar } : {}) });
+    pushFrame(s, { kind: 'knockDown', playerId: p.id, byId: null, phase: 'start', fell: { reason, squares: stayed ? 0 : f.pogo || f.jump ? 2 : 1 }, ...(armBar ? { armBar } : {}), ...(f.otb ? { quiet: true } : {}) });
 }
 
 const Step: Proc<StepFrame> = {
@@ -1101,6 +1102,56 @@ const KnockDown: Proc<KnockDownFrame> = {
         ctx.events.push({ e: 'skill', player: p.id, skill: 'Safe Pair of Hands', detail: `puts the ball down at (${a.to.x},${a.to.y})` });
     },
 };
+
+export const OnTheBall: Proc<OnTheBallFrame> = {
+    step(s, f, ctx) {
+        if (f.playerId) {
+            const p = P(s, f.playerId);
+            // he fell (it ends for everyone), or has no squares left
+            if (p.state !== 'standing' || !p.at) { endOtb(s, f, true); return 'go'; }
+            if (f.left <= 0) { endOtb(s, f, f.context === 'kick'); return 'go'; }
+            return 'await';
+        }
+        if (!onTheBallPlayers(s, f.team, f.context, f.used).length) { popFrame(s, f); return 'go'; }
+        return 'await';
+    },
+    legal(s, f) {
+        if (!f.playerId)
+            return { coach: f.team, actions: [...onTheBallPlayers(s, f.team, f.context, f.used).map(p => ({ t: 'otb', player: p.id }) as Action), { t: 'otb', player: null }] };
+        return { coach: f.team, actions: [...otbSquares(s, f).map(to => ({ t: 'otbStep', to }) as Action), { t: 'otbStop' }] };
+    },
+    handle(s, f, a, ctx) {
+        if (a.t === 'otb') {
+            if (!a.player) { popFrame(s, f); return; }
+            const p = P(s, a.player);
+            f.playerId = p.id; f.used.push(p.id); f.saved = p.moveUsed; p.moveUsed = 0;
+            f.left = Math.min(3, p.ma);                                     // no Rush
+            ctx.events.push({ e: 'skill', player: p.id, skill: 'On the Ball', detail: f.context === 'kick' ? 'moves before the ball lands' : 'moves before the pass' });
+            return;
+        }
+        if (a.t === 'otbStop') { endOtb(s, f, f.context === 'kick'); return; }
+        if (a.t === 'otbStep' && f.playerId) {
+            const p = P(s, f.playerId);
+            f.left -= 1;
+            pushFrame(s, { kind: 'step', playerId: p.id, from: { ...p.at! }, to: a.to, phase: 'start', needDodge: false, otb: true });
+        }
+    },
+};
+
+/** His move is over: his movement as it was; at kick-off (one player) or after a fall, On the Ball is over too. */
+function endOtb(s: MatchState, f: OnTheBallFrame, all: boolean) {
+    const p = f.playerId ? s.players[f.playerId] : undefined;
+    if (p && f.saved !== undefined) p.moveUsed = f.saved;
+    f.playerId = null; f.saved = undefined; f.left = 0;
+    if (all) popFrame(s, f);
+}
+
+/** Where the On the Ball player may step: an empty square (not the ball's, not across into their half at kick-off). */
+function otbSquares(s: MatchState, f: OnTheBallFrame): Sq[] {
+    const p = P(s, f.playerId!);
+    return neighbours(s, p.at!).filter(q => !playerAt(s, q)
+        && !(f.ball && sqEq(q, f.ball)) && !(f.context === 'kick' && f.kicker && !kickOk(s, f.kicker, q)));
+}
 
 /** Safe Pair of Hands: the empty squares beside him where he may put the ball down. */
 function safeSquares(s: MatchState, p: Player): Sq[] {
@@ -1732,6 +1783,16 @@ const Pass: Proc<PassFrame> = {
         const p = P(s, f.passerId);
         switch (f.phase) {
             case 'roll': {
+                if (!f.otb && !f.bomb && f.rolls.length === 0) {
+                    f.otb = true;
+                    const them = other(p.team);
+                    if (onTheBallPlayers(s, them, 'pass').length) {
+                        pushFrame(s, { kind: 'onTheBall', team: them, context: 'pass', playerId: null, left: 0, used: [] });
+                        return 'go';
+                    }
+                } else if (f.otb === true && f.rolls.length === 0 && !f.setPiece && p.at) {
+                    f.target = passTarget(s, p.id, f.to).target;        // a Skink may have come to mark him
+                }
                 const d = roll(s, ctx);
                 f.rolls.push(d);
                 f.result = d === 1 ? 'fumble' : d === 6 || d >= f.target ? 'accurate' : 'inaccurate';

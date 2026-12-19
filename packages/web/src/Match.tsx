@@ -6,7 +6,7 @@ import {
     adjacent, awaiting, bestApproach, blockDice, interceptChance, legalActions, moveOptions, passDistance, passPreview, passRange,
     onPitch, playerAt, rulesOf, sqEq, sqKey, ttmPreview, MEASURE_TEXT, jumpMod, rushMod,
     type Action, type ActivationFrame, type GameEvent, type BlockFrame, type Coach, type MatchState,
-    type Casualty, type MoveOption, type PassFrame, type Player, type PushFrame, type RollFrame, type FollowUpFrame, type Sq, type Weather,
+    type Casualty, type MoveOption, type PassFrame, type OnTheBallFrame, type Player, type PushFrame, type RollFrame, type FollowUpFrame, type Sq, type Weather,
 } from '@bb/rules';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LogLine as LL } from './text';
@@ -159,6 +159,9 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     // Pogo, Leap, or a Jump over a player who is down: two squares in one bound
     const pogoTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'pogo' || a.t === 'jump' ? [[sqKey(a.to), a] as const] : []))), [legal]);
     const safeTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'safeHands' ? [[sqKey(a.to), a] as const] : []))), [legal]);
+    // On the Ball: which of thine may move (before a pass is thrown, or at kick-off), and where the one moving may step
+    const otbWho = useMemo(() => new Map(legal.flatMap(a => (a.t === 'otb' && a.player ? [[a.player, a] as const] : []))), [legal]);
+    const otbTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'otbStep' ? [[sqKey(a.to), a] as const] : []))), [legal]);
     const pogoing = acting && pogoMode && pogoTo.size > 0;
     const missiles = useMemo(() => [...new Set(legal.flatMap(a => (a.t === 'throwMate' ? [a.missile] : [])))], [legal]);
 
@@ -359,6 +362,12 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             return;
         }
         if (safeTo.size) { const a = safeTo.get(sqKey(q)); if (a && how === 'tap') hs.act(a); return; }
+        if (otbWho.size || otbTo.size) {
+            const o = playerAt(s, q);
+            const a = (o && otbWho.get(o.id)) || otbTo.get(sqKey(q));
+            if (a && how === 'tap') hs.act(a);
+            return;
+        }
         if (pushFrame) {
             const opt = pushFrame.options.find(o => sqEq(o, q));
             if (opt && how === 'tap') hs.act({ t: 'pushTo', to: opt });
@@ -534,6 +543,11 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     }
     for (const p of Object.values(s.players)) if (p.rooted && p.state === 'standing' && p.at) badges.push({ at: p.at, text: 'Rooted', tone: 'red' });
     if (w && mineC(w.coach)) for (const a of safeTo.values()) if (a.t === 'safeHands') { overlays.push({ at: a.to, kind: 'push' }); badges.push({ at: a.to, text: 'Ball', tone: 'gold' }); }
+    if (w && mineC(w.coach)) {
+        for (const id of otbWho.keys()) { const at = s.players[id]!.at!; overlays.push({ at, kind: 'push' }); badges.push({ at, text: 'On the Ball', tone: 'gold' }); }
+        for (const a of otbTo.values()) if (a.t === 'otbStep') overlays.push({ at: a.to, kind: 'push' });
+        if (top?.kind === 'onTheBall' && (top as OnTheBallFrame).playerId) { const at = s.players[(top as OnTheBallFrame).playerId!]?.at; if (at) overlays.push({ at, kind: 'sel' }); }
+    }
     if (top?.kind === 'pass' && (top as PassFrame).phase === 'intercept') {
         const pf = top as PassFrame;
         if (pf.landing) overlays.push({ at: pf.landing, kind: 'dest' });
@@ -1042,6 +1056,27 @@ function PanelContent(props: {
                     <button key={a.skill} className="btn sec" onClick={() => onAct(a)}>{a.skill}: re-roll the {faceLabel(bf.dice[a.i]!)}</button>
                 ))}
                 {!offer && has(a => a.t === 'reroll' && a.use) && <button className="btn sec" onClick={() => onAct({ t: 'reroll', use: true })}>Team reroll · {s.rerolls[s.players[bf.attId]!.team]} left{desktop && <kbd>R</kbd>}</button>}
+            </div>
+        );
+    }
+    if (top?.kind === 'onTheBall' && legal.some(a => a.t === 'otb' || a.t === 'otbStep')) {
+        const of = top as OnTheBallFrame;
+        const pf = [...s.stack].reverse().find((x): x is PassFrame => x.kind === 'pass');
+        const when = of.context === 'kick' || !pf ? 'The ball is in the air' : `${n(pf.passerId)} is about to throw`;
+        return (
+            <div className="card prompt">
+                <div className="h">On the Ball</div>
+                {of.playerId ? <>
+                    <div className="sub">{n(of.playerId)} may move {of.left} more square{of.left === 1 ? '' : 's'}: tap a gold square (no Rush{of.context === 'kick' ? ', not into their half' : ''}). A dodge works as usual; if he falls, his move ends{of.context === 'pass' ? ' and no one else may use it' : ''}.</div>
+                    <div className="btns"><button className="btn pri" onClick={() => onAct({ t: 'otbStop' })}>Stop here</button></div>
+                </> : <>
+                    <div className="sub">{when}. {of.context === 'kick' ? 'One of thy Open players with On the Ball may move up to 3 squares first.' : 'Each of thy players with On the Ball may move up to 3 squares first, one at a time.'} Tap him, or:</div>
+                    <div className="btns">
+                        {legal.filter((a): a is Extract<Action, { t: 'otb' }> => a.t === 'otb' && !!a.player).map(a =>
+                            <button key={a.player} className="btn sec" onClick={() => onAct(a)}>{n(a.player!)}</button>)}
+                        <button className="btn pri" onClick={() => onAct({ t: 'otb', player: null })}>{of.used.length ? 'Done' : 'Let it go'}</button>
+                    </div>
+                </>}
             </div>
         );
     }

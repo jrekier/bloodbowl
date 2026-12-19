@@ -3,7 +3,7 @@
 // Secret Weapons sent off). Behaviour follows the v1 engine.
 
 import {
-    rulesOf, wideSide, DIRS, adjacent, has, hasRule, inSetupZone, inWideZone, isStanding, kickTargetOk, losRow, onPitch, playerAt, sqEq,
+    rulesOf, wideSide, DIRS, adjacent, has, hasRule, inSetupZone, inWideZone, isStanding, kickTargetOk, losRow, onPitch, playerAt, sqEq, onTheBallPlayers,
 } from './board.js';
 import { roll, type Ctx } from './rng.js';
 import { popFrame, pushFrame, secretWeaponOff, startTurn, takeRet, type Legal, type Proc } from './procedures.js';
@@ -529,11 +529,21 @@ function finishKick(s: MatchState, ctx: Ctx, f: KickFrame) {
     startTurn(s, ctx, other(f.kicker));
 }
 
+/** The kick-off event: 2D6 on the table, then it happens. */
+function kickoffEvent(s: MatchState, ctx: Ctx, f: KickFrame) {
+    const d1 = roll(s, ctx), d2 = roll(s, ctx);
+    f.event = EVENTS[d1 + d2]!;
+    if (f.event === 'Solid Defence') f.event = rulesOf(s).kickoff.four;
+    f.phase = 'event';
+    applyEvent(s, ctx, f, f.event, [d1, d2]);
+}
+
 export const Kick: Proc<KickFrame> = {
     step(s, f, ctx) {
         const receiver = other(f.kicker);
         switch (f.phase) {
             case 'aim': case 'highKick': case 'touchback': return 'await';
+            case 'otb': kickoffEvent(s, ctx, f); return 'go';
             case 'event': f.phase = 'land'; return 'go';
             case 'land': {
                 const spot = f.spot!;
@@ -585,11 +595,14 @@ export const Kick: Proc<KickFrame> = {
             const v = DIRS[dir - 1]!;
             f.spot = { x: a.to.x + v.x * dist, y: a.to.y + v.y * dist };
             ctx.events.push({ e: 'kick', kicker: f.kicker, aim: a.to, spot: { ...f.spot }, dir, dist, d6s });
-            const d1 = roll(s, ctx), d2 = roll(s, ctx);
-            f.event = EVENTS[d1 + d2]!;
-            if (f.event === 'Solid Defence') f.event = rulesOf(s).kickoff.four;
-            f.phase = 'event';
-            applyEvent(s, ctx, f, f.event, [d1, d2]);
+            // On the Ball: one Open receiver may move first (not when it's a touchback)
+            const receiver = other(f.kicker);
+            if (onPitch(s, f.spot) && kickTargetOk(s, f.kicker, f.spot) && onTheBallPlayers(s, receiver, 'kick').length) {
+                f.phase = 'otb';
+                pushFrame(s, { kind: 'onTheBall', team: receiver, context: 'kick', playerId: null, left: 0, used: [], kicker: f.kicker, ball: { ...f.spot } });
+                return;
+            }
+            kickoffEvent(s, ctx, f);
             return;
         }
         if (a.t === 'touchback') {
