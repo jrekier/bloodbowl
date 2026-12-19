@@ -696,6 +696,15 @@ export class Bot {
             const step = marked ? undefined : by('otbStep').filter(a => dist(a.to, goal) < dist(p.at!, goal)).sort((x, y) => dist(x.to, goal) - dist(y.to, goal))[0];
             return step && dist(p.at!, goal) > 1 ? step : { t: 'otbStop' };
         }
+        // Dump-off: throw it to a free team-mate in Quick range (no one marking him); else keep it
+        if (by('dumpOff').length && top.kind === 'block') {
+            const them = me === 'home' ? 'away' : 'home';
+            const pick = by('dumpOff').filter(a => a.to).map(a => ({ a, m: playerAt(s, a.to!) }))
+                .filter(x => x.m && x.m.team === me && x.m.state === 'standing' && !markers(s, x.m.at!, them).length)
+                .sort((x, y) => (x.m!.at!.y - y.m!.at!.y) * (me === 'home' ? 1 : -1))[0];
+            if (pick) { this.note(`Dump-off to ${pick.m!.name}`); return pick.a; }
+            return { t: 'dumpOff', to: null };
+        }
         // Safe Pair of Hands: put the ball down by a team-mate, away from them
         if (by('safeHands').length) {
             const close = (q: Sq, team: 'home' | 'away') => Math.min(99, ...Object.values(s.players)

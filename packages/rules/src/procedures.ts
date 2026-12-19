@@ -134,7 +134,7 @@ function cleanUpTeam(s: MatchState, coach: Coach) {
         delete p.shadowed;
     }
     s.turnover = false;
-    s.used = { blitz: false, pass: false, handoff: false, foul: false, ttm: false, secure: false, bomb: false };
+    s.used = { blitz: false, pass: false, handoff: false, foul: false, ttm: false, secure: false, bomb: false, punt: false };
 }
 
 function endTurn(s: MatchState, ctx: Ctx, f: TurnFrame) {
@@ -143,7 +143,7 @@ function endTurn(s: MatchState, ctx: Ctx, f: TurnFrame) {
     if (f.charge !== undefined) {               // kick-off Charge!: not a real turn
         for (const p of Object.values(s.players)) if (p.team === coach) { p.acted = false; p.moveUsed = 0; p.usedThisTurn = []; }
         s.turnover = false;
-        s.used = { blitz: false, pass: false, handoff: false, foul: false, ttm: false, secure: false, bomb: false };
+        s.used = { blitz: false, pass: false, handoff: false, foul: false, ttm: false, secure: false, bomb: false, punt: false };
         return;
     }
     ctx.events.push({ e: 'turnEnd', coach, turnover: s.turnover });
@@ -208,6 +208,9 @@ const Turn: Proc<TurnFrame> = {
             if (!s.used.ttm && p.state === 'standing' && has(p, 'Throw Team-Mate')
                 && Object.values(s.players).some(m => m.team === f.coach && m.id !== p.id && isStanding(m) && has(m, 'Right Stuff')))
                 actions.push({ t: 'activate', player: p.id, as: 'ttm' });
+            // Punt: one a turn; he may move first, so a Prone player may declare it too
+            if (!s.used.punt && has(p, 'Punt'))
+                actions.push({ t: 'activate', player: p.id, as: 'punt' });
             if (canSecureTheBall(s, p))
                 actions.push({ t: 'activate', player: p.id, as: 'secure' });
             // Bombardier: one Throw Bomb a turn, with no Move first, so he must already be on his feet
@@ -239,7 +242,7 @@ const MEASURE_USE: Partial<Record<Measure, string>> = {
     'Razzle-dazzle': 'a second action!', 'Grudge Match': 'a foul the referee will never see.', 'Set Piece': 'a rehearsed pass: 2+ to throw, 2+ to catch.',
 };
 /** Actions that carry a Move: a Razzle-dazzle pairs one of them with a Block. */
-const MOVING: ActivationFrame['as'][] = ['move', 'blitz', 'pass', 'handoff', 'foul', 'ttm', 'secure'];
+const MOVING: ActivationFrame['as'][] = ['move', 'blitz', 'pass', 'handoff', 'foul', 'ttm', 'secure', 'punt'];
 
 /**
  * Sevens Desperate Measures played as an action is declared: Grudge Match (a Foul, even after the team's one this turn),
@@ -287,6 +290,42 @@ function traitTarget(s: MatchState, p: Player, trait: typeof TRAITS[number], as:
             && !has(m, 'Really Stupid') && adjacent(m.at!, p.at!)) ? 2 : 4;
     // Animal Savagery and Unchannelled Fury: a D6, +2 for a Block or a Blitz, 4+ to act
     return as === 'block' || as === 'blitz' ? 2 : 4;
+}
+
+/** Punt: the throw-in template faces an End Zone or a sideline. */
+const PUNT_DIRS: Sq[] = [{ x: 0, y: -1 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 1, y: 0 }];
+
+/**
+ * Punt: a D6 on the throw-in template facing `dir` for the direction (1–2 and 5–6 the diagonals), a D6 for how far.
+ * It flies over everyone to where it comes down: caught by whoever stands there, or it bounces. Into the crowd: thrown
+ * in, and a turnover. On the ground: no turnover; in the other side's hands: a turnover.
+ */
+function punt(s: MatchState, ctx: Ctx, p: Player, face: Sq) {
+    if (!PUNT_DIRS.some(d => d.x === face.x && d.y === face.y)) return;
+    const side = face.x === 0 ? { x: 1, y: 0 } : { x: 0, y: 1 };
+    const dirDie = roll(s, ctx);
+    const dir = dirDie <= 2 ? { x: face.x - side.x, y: face.y - side.y } : dirDie <= 4 ? face : { x: face.x + side.x, y: face.y + side.y };
+    const distDie = roll(s, ctx);
+    let at = { ...p.at! }, out = false;
+    for (let i = 0; i < distDie; i++) {
+        const nx = { x: at.x + dir.x, y: at.y + dir.y };
+        if (!onPitch(s, nx)) { out = true; break; }
+        at = nx;
+    }
+    ctx.events.push({ e: 'punt', player: p.id, dir: face, dirDie, distDie, to: { ...at }, out });
+    s.ball = { at: { ...at }, carrier: null };
+    if (out) {
+        pushFrame(s, { kind: 'possession', team: p.team, always: true });
+        pushFrame(s, { kind: 'bounce', from: at, phase: 'start', catcherId: null, throwIn: true });
+        return;
+    }
+    pushFrame(s, { kind: 'possession', team: p.team, punt: true });
+    pushFrame(s, { kind: 'bounce', from: at, phase: 'land', catcherId: null, throwIn: false, catchMod: 0 });
+}
+
+/** Dump-off: the squares within Quick range (3) he may throw to. */
+function dumpOffTargets(s: MatchState, p: Player): Sq[] {
+    return throwTargets(s, p).flatMap(a => a.t === 'throw' && passDistance(p.at!, a.to) <= 3 ? [a.to] : []);
 }
 
 /**
@@ -453,6 +492,7 @@ const Activation: Proc<ActivationFrame> = {
         }
         const carrying = s.ball.carrier === p.id;
         if ((f.as === 'pass' && carrying) || (f.as === 'bomb' && !f.done)) actions.push(...throwTargets(s, p));
+        if (f.as === 'punt' && carrying && !f.done) for (const dir of PUNT_DIRS) actions.push({ t: 'punt', dir });
         if (f.as === 'handoff' && carrying && !f.handedOff) {
             for (const m of Object.values(s.players))
                 if (m.team === p.team && m.id !== p.id && isStanding(m) && adjacent(m.at!, p.at!)) actions.push({ t: 'handoff', to: m.id });
@@ -553,6 +593,11 @@ const Activation: Proc<ActivationFrame> = {
             ctx.events.push({ e: 'handoff', player: p.id, to: r.id });
             pushFrame(s, { kind: 'possession', team: p.team });
             pushFrame(s, { kind: 'bounce', from: { ...r.at! }, phase: 'land', catcherId: null, throwIn: false, catchMod: 0 });
+            return;
+        }
+        if (a.t === 'punt') {
+            f.done = true;
+            punt(s, ctx, p, a.dir);
             return;
         }
         if (a.t === 'foul') {
@@ -1429,6 +1474,7 @@ const Block: Proc<BlockFrame> = {
                 if (att.moveUsed >= att.ma) { f.phase = 'paid'; pushFrame(s, newRoll('rush', att, 2, weatherMod(s, 'rush'))); }
                 else { att.moveUsed += 1; f.phase = 'roll'; }
                 return 'go';
+            case 'dumpOff': return 'await';
             case 'paid':
                 if (takeRet(s) === 'fail') {
                     popFrame(s, f);
@@ -1440,6 +1486,13 @@ const Block: Proc<BlockFrame> = {
             case 'roll': {
                 // Multiple Block: both blocks are resolved in full, unless he's no longer on his feet for the second
                 if (f.multi && (!att.at || !isStanding(att) || !def.at || !isStanding(def))) { popFrame(s, f); return 'go'; }
+                // Dump-off: right before the block (or Stab, Vomit, Breathe Fire) is resolved, a Quick Pass from the target
+                if (!f.dumpChecked && !f.second && has(def, 'Dump-off') && s.ball.carrier === def.id && isStanding(def) && !def.distracted
+                    && def.pa !== null && dumpOffTargets(s, def).length) {
+                    f.dumpChecked = true;
+                    f.phase = 'dumpOff';
+                    return 'await';
+                }
                 if (has(def, 'Foul Appearance') && !f.faChecked) {
                     // before any dice: a D6, and on a 1 he can't bring himself to do it — the action and his activation end
                     f.faChecked = true;
@@ -1595,6 +1648,10 @@ const Block: Proc<BlockFrame> = {
     },
     legal(s, f) {
         const att = P(s, f.attId);
+        if (f.phase === 'dumpOff') {
+            const def = P(s, f.defId);
+            return { coach: def.team, actions: [...dumpOffTargets(s, def).map(to => ({ t: 'dumpOff', to }) as Action), { t: 'dumpOff', to: null }] };
+        }
         if (f.phase === 'vetOffer')
             return { coach: att.team, actions: [{ t: 'reroll', use: true }, { t: 'reroll', use: false }] };
         if (f.phase === 'offer')
@@ -1608,6 +1665,19 @@ const Block: Proc<BlockFrame> = {
     },
     handle(s, f, a, ctx) {
         const att = P(s, f.attId);
+        if (a.t === 'dumpOff' && f.phase === 'dumpOff') {
+            f.phase = 'roll';
+            if (!a.to) return;
+            const def = P(s, f.defId);
+            if (!dumpOffTargets(s, def).some(q => q.x === a.to!.x && q.y === a.to!.y)) return;
+            ctx.events.push({ e: 'skill', player: def.id, skill: 'Dump-off', detail: `a Quick Pass to (${a.to.x},${a.to.y})` });
+            const { target, range } = passTarget(s, def.id, a.to);
+            pushFrame(s, {
+                kind: 'pass', passerId: def.id, to: a.to, target, rangeLabel: range, phase: 'roll', rolls: [], result: null,
+                passSkillUsed: false, teamRerollUsed: false, offer: null, landing: null, interceptors: [], dumpOff: true,
+            });
+            return;
+        }
         if (a.t === 'reroll' && f.phase === 'vetOffer') {
             if (!a.use) { f.phase = 'resolve'; return; }
             // the whole pool again (NAF clarification); the result picked is dropped
@@ -1828,7 +1898,7 @@ const Pass: Proc<PassFrame> = {
         const p = P(s, f.passerId);
         switch (f.phase) {
             case 'roll': {
-                if (!f.otb && !f.bomb && f.rolls.length === 0) {
+                if (!f.otb && !f.bomb && !f.dumpOff && f.rolls.length === 0) {
                     f.otb = true;
                     const them = other(p.team);
                     if (onTheBallPlayers(s, them, 'pass').length) {
@@ -1868,7 +1938,7 @@ const Pass: Proc<PassFrame> = {
                 if (f.result === 'fumble') {
                     s.ball.at = { ...p.at! };
                     popFrame(s, f);
-                    turnover(s, ctx, 'fumbled pass');
+                    if (!f.dumpOff) turnover(s, ctx, 'fumbled pass');
                     pushFrame(s, { kind: 'bounce', from: { ...p.at! }, phase: 'start', catcherId: null, throwIn: false });
                     return 'go';
                 }
@@ -1878,7 +1948,7 @@ const Pass: Proc<PassFrame> = {
                     if (sc.out) {
                         s.ball.at = sc.at;
                         popFrame(s, f);
-                        pushFrame(s, { kind: 'possession', team: p.team });
+                        if (!f.dumpOff) pushFrame(s, { kind: 'possession', team: p.team });
                         pushFrame(s, { kind: 'bounce', from: sc.at, phase: 'start', catcherId: null, throwIn: true });
                         return 'go';
                     }
@@ -1898,7 +1968,7 @@ const Pass: Proc<PassFrame> = {
                     pushFrame(s, { kind: 'bomb', at: { ...f.landing! }, phase: 'land', catcherId: null, catchMod: f.result === 'accurate' ? 0 : -1 });
                     return 'go';
                 }
-                pushFrame(s, { kind: 'possession', team: p.team });
+                if (!f.dumpOff) pushFrame(s, { kind: 'possession', team: p.team });
                 pushFrame(s, { kind: 'bounce', from: { ...f.landing! }, phase: 'land', catcherId: null, throwIn: false, catchMod: f.result === 'accurate' ? 0 : -1,
                     dc: true, ...(f.result === 'accurate' ? { aimed: true } : {}), ...(f.setPiece ? { setPiece: true } : {}) });
                 return 'go';
@@ -1955,7 +2025,7 @@ const Pass: Proc<PassFrame> = {
                 if (ok) {
                     s.ball = { at: { ...i.at! }, carrier: i.id };
                     popFrame(s, f);
-                    turnover(s, ctx, 'intercepted');
+                    if (!f.dumpOff) turnover(s, ctx, 'intercepted');
                     return;
                 }
             }
@@ -2045,6 +2115,10 @@ const Possession: Proc<PossessionFrame> = {
         popFrame(s, f);
         const c = s.ball.carrier ? s.players[s.ball.carrier] : undefined;
         const kept = c && c.team === f.team;
+        if (f.punt) {                               // a Punt: on the ground is fine, in their hands is not
+            if (c && !kept && !s.scoredBy) turnover(s, ctx, 'punted to the other side');
+            return 'go';
+        }
         if (f.always || (!kept && !s.scoredBy && !checkTouchdown(s, ctx))) turnover(s, ctx, f.always ? 'thrown into the crowd' : 'the ball was lost');
         return 'go';
     },

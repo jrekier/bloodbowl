@@ -209,3 +209,24 @@ describe('Chaos Renegades', () => {
         expect(pos('Renegade Rat Ogre').sprites[0]!.sheet).toBe('/assets/sprites/skaven.gif');
     });
 });
+
+describe('Dark Elves', () => {
+    const c = RACES.darkelf!;
+    const pos = (n: string) => c.positions.find(p => p.pos === n)!;
+    it('the BB2025 roster (no change in the Nov 2026 commentary)', () => {
+        expect(pos('Dark Elf Lineman')).toMatchObject({ lineman: true, limit: 16, cost: 65_000, ma: 6, st: 3, ag: 2, pa: 3, av: 9, skills: [] });
+        expect(pos('Dark Elf Runner')).toMatchObject({ limit: 2, cost: 80_000, ma: 7, av: 8, skills: ['Dump-off', 'Punt'] });
+        expect(pos('Dark Elf Assassin')).toMatchObject({ limit: 2, cost: 90_000, pa: 4, av: 8, skills: ['Hit and Run', 'Shadowing', 'Stab'] });
+        expect(pos('Dark Elf Blitzer')).toMatchObject({ limit: 2, cost: 105_000, av: 9, skills: ['Block'] });
+        expect(pos('Witch Elf')).toMatchObject({ limit: 2, cost: 110_000, pa: 4, av: 8, skills: ['Dodge', 'Frenzy', 'Jump Up'] });
+        expect(c.specialRules).toEqual([]);
+        expect(raceLeague('darkelf')).toBe('Elven Kingdoms League');
+    });
+    it('every position has a look, and every skill is known and in play', () => {
+        for (const p of c.positions) {
+            expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
+            expect(p.sprites.every(s => s.sheet === '/assets/sprites/darkelf.png')).toBe(true);
+        }
+    });
+});

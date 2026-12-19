@@ -25,6 +25,7 @@ export const ICONS = {
     ttm: 'M6 20c2-6 6-10 12-12M14 4l4 4-4 4M6 14a2 2 0 1 0 0-.01',
     back: 'M10 6l-6 6 6 6M4 12h16',
     secure: 'M4 12a8 5 0 1 0 16 0a8 5 0 1 0-16 0M9 12h6M10 10.5v3M14 10.5v3',
+    punt: 'M5 19l5-1 3-6-2-4M13 12l4 1M15 6a2.5 2.5 0 1 0 .01 0M8 8l3 0',
 };
 
 interface Props {

@@ -21,6 +21,7 @@ export const LOGOS: Record<string, string> = {
     amazon: '/assets/logos/Amazon_BB2025.svg', blackorc: '/assets/logos/BlackOrc_BB2025.svg',
     chaoschosen: '/assets/logos/ChaosChosen_BB2025.svg',
     chaosrenegade: '/assets/logos/ChaosRenegade_BB2025.svg',
+    darkelf: '/assets/logos/DarkElf_BB2025.svg',
 };
 
 

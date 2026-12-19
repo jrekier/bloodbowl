@@ -77,10 +77,11 @@ export interface Ball { at: Sq | null; carrier: string | null }
 // dodge → reroll offer…). Each frame is a small serialisable record; the
 // engine in procedures.ts advances the top frame until one needs a coach.
 
-export type ActivationKind = 'move' | 'block' | 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'secure' | 'bomb';
+export type ActivationKind = 'move' | 'block' | 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'secure' | 'bomb' | 'punt';
 export type Weather = 'Sweltering Heat' | 'Very Sunny' | 'Perfect Conditions' | 'Pouring Rain' | 'Blizzard';
 /** Actions a team may declare only once per turn. */
-export type OncePerTurn = 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'secure' | 'bomb';
+/** (`punt` is missing, so false, in matches saved before Punt.) */
+export type OncePerTurn = 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'secure' | 'bomb' | 'punt';
 
 export interface TurnFrame {
     kind: 'turn'; coach: Coach; ended: boolean;
@@ -149,7 +150,7 @@ export interface RollFrame {
 export type BlockFace = 'ATT_DOWN' | 'BOTH_DOWN' | 'PUSH' | 'STUMBLE' | 'POW';
 export interface BlockFrame {
     kind: 'block'; attId: string; defId: string; blitz: boolean;
-    phase: 'pay' | 'paid' | 'roll' | 'offer' | 'choose' | 'vetOffer' | 'resolve' | 'pushed' | 'followed' | 'done';
+    phase: 'pay' | 'paid' | 'dumpOff' | 'roll' | 'offer' | 'choose' | 'vetOffer' | 'resolve' | 'pushed' | 'followed' | 'done';
     dice: BlockFace[]; chooser: Coach; chosen: BlockFace | null;
     rerolled: boolean; defFrom: Sq | null; knockDef: boolean;
     second?: boolean;            // Frenzy's second block
@@ -160,6 +161,8 @@ export interface BlockFrame {
     breathe?: boolean;
     /** A loose ball a pushed player landed on: it bounces once the follow-up has been decided. */
     pendingBounce?: Sq;
+    /** Dump-off has been offered for this block. */
+    dumpChecked?: boolean;
 }
 export interface PushFrame {
     kind: 'push'; pusherAt: Sq; targetId: string;
@@ -219,6 +222,8 @@ export interface PassFrame {
     landing: Sq | null; interceptors: string[];
     /** On the Ball has been offered to the other side for this pass. */
     otb?: boolean;
+    /** Dump-off: a Quick Pass in the other side's turn; it can't cause a turnover. */
+    dumpOff?: boolean;
 }
 /**
  * On the Ball: after a pass is aimed (each of the other side's players with the Skill, one at a time) or after the
@@ -240,7 +245,8 @@ export interface BombFrame {
     catchMod: number;
 }
 /** Pushed below a pass / hand-off / thrown carrier: once the ball settles, a turnover unless `team` holds it. */
-export interface PossessionFrame { kind: 'possession'; team: Coach; always?: boolean }
+/** After the ball moved: a turnover unless `team` has it. `punt`: only if the other side has it (on the ground is fine). */
+export interface PossessionFrame { kind: 'possession'; team: Coach; always?: boolean; punt?: boolean }
 export interface TtmFrame {
     kind: 'ttm'; throwerId: string; missileId: string; to: Sq;
     phase: 'hungry' | 'throw' | 'fly' | 'land' | 'landed';
@@ -429,6 +435,10 @@ export type Action =
     | { t: 'throw'; to: Sq }
     | { t: 'intercept'; player: string | null }
     | { t: 'handoff'; to: string }
+    /** Punt: kick the ball, the throw-in template facing `dir` (one square towards an End Zone or a sideline). */
+    | { t: 'punt'; dir: Sq }
+    /** Dump-off: a Quick Pass to `to` before the block is resolved (null: no). */
+    | { t: 'dumpOff'; to: Sq | null }
     | { t: 'foul'; target: string }
     | { t: 'throwMate'; missile: string; to: Sq }
     | { t: 'tossChoice'; kick: boolean }
@@ -503,6 +513,7 @@ export type GameEvent =
     | { e: 'injury'; player: string; dice: [number, number]; mod: number; result: 'stunned' | 'ko' | 'cas'; crowd?: boolean; at?: Sq }
     | { e: 'ballBounce'; from: Sq; to: Sq; die: number }
     | { e: 'throwIn'; from: Sq; to: Sq }
+    | { e: 'punt'; player: string; dir: Sq; dirDie: number; distDie: number; to: Sq; out: boolean }
     | { e: 'ballLands'; at: Sq }
     /** A bomb went off: who stood in the square, and who beside it was hit (4+) or missed. `crowd`: it left the pitch. */
     | { e: 'explosion'; at: Sq; hit: string[]; missed: string[]; dice: number[]; crowd?: boolean }

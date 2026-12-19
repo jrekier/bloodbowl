@@ -158,6 +158,8 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const runTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'hitAndRun' ? [[sqKey(a.to), a] as const] : []))), [legal]);
     // Pogo, Leap, or a Jump over a player who is down: two squares in one bound
     const pogoTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'pogo' || a.t === 'jump' ? [[sqKey(a.to), a] as const] : []))), [legal]);
+    // Dump-off: the squares a Quick Pass can go to before the block lands
+    const dumpTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'dumpOff' && a.to ? [[sqKey(a.to), a] as const] : []))), [legal]);
     const safeTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'safeHands' ? [[sqKey(a.to), a] as const] : []))), [legal]);
     // On the Ball: which of thine may move (before a pass is thrown, or at kick-off), and where the one moving may step
     const otbWho = useMemo(() => new Map(legal.flatMap(a => (a.t === 'otb' && a.player ? [[a.player, a] as const] : []))), [legal]);
@@ -326,6 +328,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                     key: 'secure', label: 'Secure|the ball', accent: '#E0AC3A', icon: ICONS.secure, shortcut: desktop ? 'G' : undefined,
                     onPick: () => { setWheelFor(null); clearPlan(); hs.run(secureActions(a)); },
                 });
+                if (a.as === 'punt') items.push({ key: 'punt', label: 'Punt', accent: '#E0AC3A', icon: ICONS.punt, shortcut: desktop ? 'K' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
                 if (a.as === 'ttm') items.push({ key: 'ttm', label: 'Throw|team-mate', accent: '#B9D46A', fill: '#1F2614', icon: ICONS.ttm, shortcut: desktop ? 'T' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
             }
         } else if (atActivation && activation?.playerId === pid) {
@@ -362,6 +365,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             return;
         }
         if (safeTo.size) { const a = safeTo.get(sqKey(q)); if (a && how === 'tap') hs.act(a); return; }
+        if (dumpTo.size) { const a = dumpTo.get(sqKey(q)); if (a && how === 'tap') hs.act(a); return; }
         if (otbWho.size || otbTo.size) {
             const o = playerAt(s, q);
             const a = (o && otbWho.get(o.id)) || otbTo.get(sqKey(q));
@@ -469,7 +473,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             if (choose && /^[1-3]$/.test(k)) { const i = Number(k) - 1; if (legal.some(a => a.t === 'chooseDie' && a.i === i)) hs.act({ t: 'chooseDie', i }); return; }
             if (k === 'r' && legal.some(a => a.t === 'reroll' && a.use)) { hs.act({ t: 'reroll', use: true }); return; }
             if (k === 'a' && legal.some(a => a.t === 'reroll' && !a.use)) { hs.act({ t: 'reroll', use: false }); return; }
-            const KEYS: Record<string, string> = { b: 'block', z: 'blitz', p: 'pass', h: 'handoff', f: 'foul', t: 'ttm', g: 'secure', o: 'bomb' };
+            const KEYS: Record<string, string> = { b: 'block', z: 'blitz', p: 'pass', h: 'handoff', f: 'foul', t: 'ttm', g: 'secure', o: 'bomb', k: 'punt' };
             if (k === 's' && sel && atTurn && s.players[sel]?.state === 'prone') {
                 const a = activations.find(x => x.as === 'move');
                 if (a) { clearPlan(); hs.run([a, { t: 'endActivation' }]); }
@@ -542,6 +546,11 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         }
     }
     for (const p of Object.values(s.players)) if (p.rooted && p.state === 'standing' && p.at) badges.push({ at: p.at, text: 'Rooted', tone: 'red' });
+    if (w && mineC(w.coach)) for (const a of dumpTo.values()) if (a.t === 'dumpOff' && a.to) {
+        const m = playerAt(s, a.to);
+        overlays.push({ at: a.to, kind: 'push' });
+        if (m && m.team === w.coach) badges.push({ at: a.to, text: 'Dump-off', tone: 'gold' });
+    }
     if (w && mineC(w.coach)) for (const a of safeTo.values()) if (a.t === 'safeHands') { overlays.push({ at: a.to, kind: 'push' }); badges.push({ at: a.to, text: 'Ball', tone: 'gold' }); }
     if (w && mineC(w.coach)) {
         for (const id of otbWho.keys()) { const at = s.players[id]!.at!; overlays.push({ at, kind: 'push' }); badges.push({ at, text: 'On the Ball', tone: 'gold' }); }
@@ -706,6 +715,17 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             extra = <div className="sub">{s.ball.carrier === selP.id ? 'Hand-off: tap any team-mate — if he isn\'t adjacent yet, you\'ll see the route first. Or tap a square to move him.' : 'Hand-off: go and pick the ball up first, then hand it off.'}</div>;
         } else if (activation.as === 'foul') {
             extra = <div className="sub">Foul: tap a player on the ground — if he isn't adjacent yet, you'll see the route first.</div>;
+        } else if (activation.as === 'punt') {
+            const punts = legal.flatMap(a => (a.t === 'punt' ? [a] : []));
+            // the arrow as the pitch is drawn: upright on a phone, on its side on a desktop
+            const arrow = (d: Sq) => orientation === 'v' ? (d.x < 0 ? '←' : d.x > 0 ? '→' : d.y < 0 ? '↑' : '↓') : (d.y < 0 ? '←' : d.y > 0 ? '→' : d.x < 0 ? '↑' : '↓');
+            const way = (d: Sq) => d.y === 0 ? 'sideline' : (d.y < 0) === (selP.team === 'home') ? 'downfield' : 'back';
+            extra = punts.length ? (
+                <>
+                    <div className="sub">Punt: pick the way he faces. A D6 for the direction (3–4 straight on, 1–2 and 5–6 the diagonals), a D6 for how many squares. Whoever is there must catch it, else it bounces. On the ground: no turnover; to them or into the crowd: a turnover. He can't move after the kick.</div>
+                    <div className="btns">{punts.map(a => <button key={`${a.dir.x},${a.dir.y}`} className={`btn ${way(a.dir) === 'downfield' ? 'pri' : 'sec'}`} onClick={() => hs.act(a)}>{arrow(a.dir)} {way(a.dir)}</button>)}</div>
+                </>
+            ) : <div className="sub">Punt: get the ball first (move onto it), then kick it downfield. He can't move after the kick.</div>;
         } else if (activation.as === 'secure') {
             extra = <div className="sub">Secure the ball: move onto the ball and pick it up on a 2+ (no Sure Hands; Pro or a team re-roll may). His action ends there. Ending it anywhere else is a turnover.</div>;
         }
@@ -1018,6 +1038,16 @@ function PanelContent(props: {
             </div>
         );
     }
+    if (top?.kind === 'block' && (top as BlockFrame).phase === 'dumpOff' && legal.some(a => a.t === 'dumpOff')) {
+        const bf = top as BlockFrame;
+        return (
+            <div className="card prompt">
+                <div className="h">Dump-off</div>
+                <div className="sub">{n(bf.attId)} is about to hit {n(bf.defId)}. With Dump-off he may first throw a Quick Pass (3 squares): tap a gold square. It can't cause a turnover, but they may intercept.</div>
+                <div className="btns"><button className="btn sec" onClick={() => onAct({ t: 'dumpOff', to: null })}>Keep the ball</button></div>
+            </div>
+        );
+    }
     if (top?.kind === 'block' && (top as BlockFrame).phase === 'vetOffer') {
         const bf = top as BlockFrame;
         return (
@@ -1183,7 +1213,7 @@ function PanelContent(props: {
             <>
                 <div className="card">
                     {playerCard}
-                    {acting && <div className="row spread"><span className="sub">{({ blitz: activation!.blockDone ? 'Blitzing — block done, keep moving' : 'Blitzing — tap any opponent to run in and block', block: 'Blocking — tap an adjacent opponent', move: 'Moving', pass: 'Passing', handoff: 'Handing off', foul: 'Fouling', ttm: 'Throwing a team-mate', secure: 'Securing the ball — onto the ball, 2+ to pick it up' } as Record<string, string>)[activation!.as]}</span>
+                    {acting && <div className="row spread"><span className="sub">{({ blitz: activation!.blockDone ? 'Blitzing — block done, keep moving' : 'Blitzing — tap any opponent to run in and block', block: 'Blocking — tap an adjacent opponent', move: 'Moving', pass: 'Passing', handoff: 'Handing off', foul: 'Fouling', ttm: 'Throwing a team-mate', secure: 'Securing the ball — onto the ball, 2+ to pick it up', punt: 'Punting — move, then kick the ball' } as Record<string, string>)[activation!.as]}</span>
                         <span className="btns-inline">
                             {legal.some(a => a.t === 'cancelActivation') && <button className="btn sec small" title="He hasn't done anything yet: take the action back" onClick={() => onAct({ t: 'cancelActivation' })}>Cancel{desktop && <kbd>Esc</kbd>}</button>}
                             <button className="btn sec small" onClick={() => onAct({ t: 'endActivation' })}>End action</button>

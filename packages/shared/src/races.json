@@ -6317,6 +6317,262 @@
     }
    ]
   },
+  "darkelf": {
+   "specialRules": [],
+   "colour": [
+    90,
+    30,
+    110
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Dark Elf Lineman",
+     "lineman": true,
+     "ma": 6,
+     "st": 3,
+     "ag": 2,
+     "pa": 3,
+     "av": 9,
+     "skills": [],
+     "cost": 65000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/darkelf.png",
+       "base": {
+        "x": 1,
+        "y": 0,
+        "w": 21,
+        "h": 29
+       },
+       "armour": {
+        "x": 26,
+        "y": 0,
+        "w": 21,
+        "h": 29
+       }
+      },
+      {
+       "sheet": "/assets/sprites/darkelf.png",
+       "base": {
+        "x": 1,
+        "y": 30,
+        "w": 21,
+        "h": 28
+       },
+       "armour": {
+        "x": 26,
+        "y": 30,
+        "w": 21,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/darkelf.png",
+       "base": {
+        "x": 0,
+        "y": 59,
+        "w": 23,
+        "h": 29
+       },
+       "armour": {
+        "x": 25,
+        "y": 59,
+        "w": 23,
+        "h": 29
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Dark Elf Runner",
+     "ma": 7,
+     "st": 3,
+     "ag": 2,
+     "pa": 3,
+     "av": 8,
+     "skills": [
+      "Dump-off",
+      "Punt"
+     ],
+     "cost": 80000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/darkelf.png",
+       "base": {
+        "x": 1,
+        "y": 89,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 26,
+        "y": 89,
+        "w": 20,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/darkelf.png",
+       "base": {
+        "x": 1,
+        "y": 117,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 26,
+        "y": 117,
+        "w": 20,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Dark Elf Assassin",
+     "ma": 7,
+     "st": 3,
+     "ag": 2,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Hit and Run",
+      "Shadowing",
+      "Stab"
+     ],
+     "cost": 90000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/darkelf.png",
+       "base": {
+        "x": 0,
+        "y": 145,
+        "w": 24,
+        "h": 29
+       },
+       "armour": {
+        "x": 25,
+        "y": 145,
+        "w": 24,
+        "h": 29
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Dark Elf Blitzer",
+     "ma": 7,
+     "st": 3,
+     "ag": 2,
+     "pa": 3,
+     "av": 9,
+     "skills": [
+      "Block"
+     ],
+     "cost": 105000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/darkelf.png",
+       "base": {
+        "x": 1,
+        "y": 175,
+        "w": 23,
+        "h": 29
+       },
+       "armour": {
+        "x": 26,
+        "y": 175,
+        "w": 23,
+        "h": 29
+       }
+      },
+      {
+       "sheet": "/assets/sprites/darkelf.png",
+       "base": {
+        "x": 1,
+        "y": 205,
+        "w": 23,
+        "h": 29
+       },
+       "armour": {
+        "x": 26,
+        "y": 205,
+        "w": 23,
+        "h": 29
+       }
+      },
+      {
+       "sheet": "/assets/sprites/darkelf.png",
+       "base": {
+        "x": 0,
+        "y": 235,
+        "w": 25,
+        "h": 29
+       },
+       "armour": {
+        "x": 25,
+        "y": 235,
+        "w": 25,
+        "h": 29
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Witch Elf",
+     "ma": 7,
+     "st": 3,
+     "ag": 2,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "Frenzy",
+      "Jump Up"
+     ],
+     "cost": 110000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/darkelf.png",
+       "base": {
+        "x": 1,
+        "y": 265,
+        "w": 23,
+        "h": 29
+       },
+       "armour": {
+        "x": 26,
+        "y": 265,
+        "w": 23,
+        "h": 29
+       }
+      },
+      {
+       "sheet": "/assets/sprites/darkelf.png",
+       "base": {
+        "x": 1,
+        "y": 295,
+        "w": 23,
+        "h": 29
+       },
+       "armour": {
+        "x": 26,
+        "y": 295,
+        "w": 23,
+        "h": 29
+       }
+      }
+     ]
+    }
+   ]
+  },
   "chaoschosen": {
    "specialRules": [
     "Favoured of..."
@@ -6626,6 +6882,8 @@
   }
  },
  "skills": [
+  "Dump-off",
+  "Punt",
   "Animosity",
   "Hit and Run",
   "Steady Footing",
@@ -6818,6 +7076,38 @@
    "Squealer",
    "Horst Ruinhand",
    "Throk"
+  ],
+  "darkelf": [
+   "Malus Darkblade",
+   "Kharra",
+   "Vethra Shadowsilk",
+   "Draznar",
+   "Lokhir",
+   "Sylvane Venomkiss",
+   "Thaelor",
+   "Morathi's Pet",
+   "Rakarth",
+   "Hellebron Minor",
+   "Kouran",
+   "Ezrith Coldhand",
+   "Lilith Blackthorn",
+   "Tullaris",
+   "Nyrissa",
+   "Vaelith",
+   "Drusala",
+   "Shadowblade",
+   "Krethnar",
+   "Ysara Bloodvow",
+   "Ilthar",
+   "Seraphine Nightspire",
+   "Varkh",
+   "Ashraleth",
+   "Corvane",
+   "Myrrh",
+   "Xelith",
+   "Dravek",
+   "Orlaith",
+   "Zanthir"
   ],
   "chaoschosen": [
    "Krazhak",

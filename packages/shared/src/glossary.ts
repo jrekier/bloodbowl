@@ -79,14 +79,12 @@ const SKILL_TEXT: Record<string, Text> = {
     'Accurate': { s: '+1 to their Quick and Short passes.', draft: true },
     'Cannoneer': { s: '+1 to their Long passes and Long Bombs.' },
     'Cloud Burster': { s: 'When they throw a Long pass or a Long Bomb, an opponent who manages to intercept it must re-roll.', draft: true },
-    'Dump-Off': { s: 'When an opponent is about to block them while they hold the ball, they may first throw a Quick pass.', draft: true },
     'Give and Go': { s: 'After a hand-off, they may carry on with their move.' },
     'Hail Mary Pass': { s: 'They may throw the ball to any square on the pitch. It always goes astray (scatters) and can\'t be intercepted.', draft: true },
     'Leader': { s: 'While they are on the pitch, their team has one extra team re-roll each half.', draft: true },
     'Nerves of Steel': { s: 'Being marked gives no penalty on their passes and their catches.', app: 'Not on a Throw Bomb.' },
     'On the Ball': { s: 'Lets them move a few squares (up to 3) during the opponent\'s turn: when the opponents kick off, or when one of them is about to pass.', draft: true },
     'Pass': { s: 'They may re-roll a failed pass.' },
-    'Punt': { s: 'They may kick the ball up the pitch instead of passing it.', draft: true },
     'Safe Pass': { s: 'If they fumble a pass, they keep hold of the ball instead of dropping it (their action still ends).', draft: true },
 
     // ── Devious ──
@@ -135,6 +133,8 @@ const SKILL_TEXT: Record<string, Text> = {
     'Secret Weapon': { s: 'At the end of every drive they play, they are sent off by the referee. A Bribe may keep them on.', app: 'A team with a Bribe in hand is asked whether to try.' },
     'Stab': { s: 'Instead of block dice, they stab an adjacent opponent: the target makes an armour roll (and an injury roll if it breaks). No one is pushed, and it isn\'t a turnover if it fails.' },
     'Stunty': { s: 'They ignore the −1 for being marked when they dodge, but they are easier to hurt (a different injury table: Badly Hurt on a 9) and worse at being caught or intercepting.' },
+    'Dump-off': { s: 'When an opponent is about to Block them (or Stab, Vomit or Breathe Fire on them) while they hold the ball, they may first throw a Quick Pass. It can\'t cause a turnover; then the block goes on.' },
+    'Punt': { s: 'A Special Action, one a turn: a Move, then they kick the ball. Face an End Zone or a sideline; a D6 for the direction (straight on or a diagonal), a D6 for how far. Caught by whoever is there, or it bounces. On the ground: no turnover; to the other side or into the crowd: a turnover.' },
     'Animosity': { s: 'They don\'t trust their team-mates: before a pass or hand-off to one, a D6. On a 1 they refuse, keep the ball and their activation ends.', app: 'Every Animosity so far is (all): any team-mate counts.' },
     'Take Root': { s: 'When they activate, a D6: on a 1 they are Rooted. They still take their action but can\'t move, follow up or be pushed back until they go down.' },
     'Throw Team-Mate': { s: 'They may throw a team-mate who has Right Stuff and is standing next to them.' },
