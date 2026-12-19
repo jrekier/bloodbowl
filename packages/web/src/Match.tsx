@@ -991,6 +991,7 @@ function PanelContent(props: {
         const failMeans = savage.length
             ? `${n(rf.playerId)} lashes out at ${savage.length === 1 ? n(savage[0]!.id) : 'a team-mate next to him (you pick who)'}: knocked down, a turnover only if he holds the ball. Then ${n(rf.playerId)} carries on with his action`
             : rf.trait === 'Steady Footing' ? `${n(rf.playerId)} goes down after all`
+            : rf.trait === 'Animosity' ? `${n(rf.playerId)} refuses to give up the ball: his activation ends (not a turnover)`
             : rf.trait === 'Take Root' ? `${n(rf.playerId)} is Rooted: he can't move, follow up or be pushed back until he goes down or the drive ends`
             : rf.trait === 'Unchannelled Fury' ? `${n(rf.playerId)} does nothing this turn`
             : rf.trait ? `${n(rf.playerId)} does nothing this turn and loses his tackle zone`

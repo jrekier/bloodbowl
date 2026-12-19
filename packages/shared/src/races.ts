@@ -12,12 +12,14 @@ export interface PositionDef {
     lineman?: boolean;
     /** One of the Big Guys a team may take only so many of between them (`RaceDef.bigGuys`). */
     bigGuy?: boolean;
+    /** Loner (N+) when it isn't the usual 4+ (the Chaos Renegade Ogre: 3+). */
+    loner?: number;
 }
 export interface RaceDef {
     specialRules: string[]; colour: RGB; min: number; max: number; positions: PositionDef[];
     /** The team may not hire an Apothecary (Necromantic Horror). */
     noApothecary?: boolean;
-    /** How many Big Guys (positions marked `bigGuy`) the team may have between them (Chaos Chosen: a single one). */
+    /** How many Big Guys (positions marked `bigGuy`) the team may have between them (Chaos Chosen: a single one; Chaos Renegades: three). */
     bigGuys?: number;
 }
 
@@ -30,7 +32,7 @@ export const RACE_KEYS = Object.keys(RACES);
 export const RACE_NAMES: Record<string, string> = {
     humans: 'Humans', orcs: 'Orcs', skaven: 'Skaven', dwarfs: 'Dwarfs', imperialnobility: 'Imperial Nobility',
     chaosdwarf: 'Chaos Dwarfs', snotling: 'Snotlings', necromantic: 'Necromantic Horror', khorne: 'Khorne',
-    bretonnian: 'Bretonnians', undead: 'Shambling Undead', woodelf: 'Wood Elves', halflings: 'Halflings', lizardmen: 'Lizardmen', amazon: 'Amazons', blackorc: 'Black Orcs', chaoschosen: 'Chaos Chosen',
+    bretonnian: 'Bretonnians', undead: 'Shambling Undead', woodelf: 'Wood Elves', halflings: 'Halflings', lizardmen: 'Lizardmen', amazon: 'Amazons', blackorc: 'Black Orcs', chaoschosen: 'Chaos Chosen', chaosrenegade: 'Chaos Renegades',
 };
 /** The leagues of BB2025: how the rulebook groups the teams. The team browser files each race under its league. */
 export const LEAGUES = ['Old World Classic', 'Badlands Brawl', 'Chaos Clash', 'Elven Kingdoms League', 'Halfling Thimble Cup',
@@ -43,7 +45,7 @@ const RACE_LEAGUE: Record<string, string> = {
     woodelf: 'Elven Kingdoms League',      // or the Woodland League: the coach picks one
     halflings: 'Halfling Thimble Cup',     // or the Woodland League
     lizardmen: 'Lustrian Superleague', amazon: 'Lustrian Superleague',
-    blackorc: 'Badlands Brawl', chaoschosen: 'Chaos Clash',
+    blackorc: 'Badlands Brawl', chaoschosen: 'Chaos Clash', chaosrenegade: 'Chaos Clash',
 };
 /** A race's league: from the table above, else from a league named among its special rules. */
 export function raceLeague(race: string): string | undefined {
@@ -88,7 +90,7 @@ export const SKILLS_IN_PLAY = new Set([
     'Taunt', 'Hatred (Troll)', 'Brawler', 'Breathe Fire', 'Disturbing Presence', 'Pogo',
     'Nerves of Steel', 'Steady Footing', 'Hit and Run',
     'Leap', 'Safe Pair of Hands', 'Strong Arm', 'Take Root', 'Timmm-ber!',
-    'On the Ball', 'Safe Pass', 'Grab',
+    'On the Ball', 'Safe Pass', 'Grab', 'Animosity',
     // Unsteady: may not Secure the Ball. Insignificant is a drafting limit, nothing to do in a match.
     'Unsteady', 'Insignificant',
 ]);

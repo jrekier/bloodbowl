@@ -224,7 +224,7 @@ export function teamRoster(t: Team): Roster {
         players: t.players.map(p => {
             const pd = position(t.race, p.position);
             const sprite = pd?.sprites[p.sprite % pd.sprites.length] ?? RACES.humans!.positions[1]!.sprites[0]!;
-            return { name: p.name, pos: p.position, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: p.skills, sprite, ...(p.veteran ? { veteran: true } : {}), ...(p.captain ? { captain: true } : {}) };
+            return { name: p.name, pos: p.position, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: p.skills, sprite, ...(pd?.loner ? { loner: pd.loner } : {}), ...(p.veteran ? { veteran: true } : {}), ...(p.captain ? { captain: true } : {}) };
         }),
     };
 }
@@ -242,6 +242,7 @@ export function teamDef(t: Team): TeamDef {
         specialRules: teamRules(t),
         players: t.players.map(p => ({
             name: p.name, position: p.position, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...p.skills], ...(p.veteran ? { veteran: true } : {}),
+            ...(position(t.race, p.position)?.loner ? { loner: position(t.race, p.position)!.loner } : {}),
             ...(p.captain ? { captain: true } : {}),
         })),
         ...(journeymanDef(t.race) ? { journeyman: journeymanDef(t.race) } : {}),

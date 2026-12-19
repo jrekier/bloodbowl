@@ -184,3 +184,28 @@ describe('Chaos Chosen', () => {
         expect(pos('Minotaur').sprites[0]!.sheet).toBe('/assets/sprites/chaoschosen.png');
     });
 });
+
+describe('Chaos Renegades', () => {
+    const c = RACES.chaosrenegade!;
+    const pos = (n: string) => c.positions.find(p => p.pos === n)!;
+    it('the BB2025 roster, with the Ogre as the Nov 2025 and Nov 2026 errata leave him', () => {
+        expect(pos('Renegade Lineman')).toMatchObject({ lineman: true, limit: 16, cost: 50_000, ma: 6, st: 3, ag: 3, pa: 4, av: 9, skills: ['Animosity'] });
+        expect(pos('Renegade Goblin')).toMatchObject({ limit: 1, cost: 40_000, st: 2, av: 8, skills: ['Animosity', 'Dodge', 'Right Stuff', 'Stunty'] });
+        expect(pos('Renegade Human Thrower')).toMatchObject({ cost: 75_000, pa: 3, skills: ['Animosity', 'Pass', 'Sure Hands'] });
+        expect(pos('Renegade Dark Elf')).toMatchObject({ cost: 65_000, ag: 2, pa: 3 });
+        expect(pos('Renegade Ogre')).toMatchObject({ bigGuy: true, cost: 140_000, loner: 3, skills: ['Bone Head', 'Loner', 'Mighty Blow', 'Thick Skull', 'Throw Team-Mate'] });
+        expect(c.positions.filter(p => p.bigGuy).map(p => p.pos)).toEqual(['Renegade Troll', 'Renegade Ogre', 'Renegade Minotaur', 'Renegade Rat Ogre']);
+        expect(c.positions.filter(p => p.bigGuy && p.pos !== 'Renegade Ogre').every(p => p.loner === undefined)).toBe(true);
+        expect(c.bigGuys).toBe(3);
+        expect(c.specialRules).toEqual(['Favoured of...']);
+        expect(raceLeague('chaosrenegade')).toBe('Chaos Clash');
+    });
+    it('every position has a look, and every skill is known and in play', () => {
+        for (const p of c.positions) {
+            expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
+        }
+        expect(pos('Renegade Lineman').sprites).toHaveLength(5);
+        expect(pos('Renegade Rat Ogre').sprites[0]!.sheet).toBe('/assets/sprites/skaven.gif');
+    });
+});

@@ -289,6 +289,17 @@ function traitTarget(s: MatchState, p: Player, trait: typeof TRAITS[number], as:
     return as === 'block' || as === 'blitz' ? 2 : 4;
 }
 
+/**
+ * Animosity: is this pass or hand-off aimed at a team-mate he must roll for? Every Animosity in the game so far is
+ * "Animosity (all)" (Chaos Renegades), so any standing team-mate counts; a keyword-limited one would check it here.
+ */
+function animosityMate(s: MatchState, p: Player, to: Sq | string): boolean {
+    if (!has(p, 'Animosity')) return false;
+    const m = typeof to === 'string' ? s.players[to]
+        : Object.values(s.players).find(q => q.at && q.at.x === to.x && q.at.y === to.y);
+    return !!m && m.id !== p.id && m.team === p.team && isStanding(m);
+}
+
 /** Every square this player may throw to (a pass, or a bomb). */
 function throwTargets(s: MatchState, p: Player): Action[] {
     const out: Action[] = [];
@@ -345,6 +356,20 @@ const Activation: Proc<ActivationFrame> = {
                 ctx.events.push({ e: 'skill', player: p.id, skill: 'Take Root', detail: 'he is Rooted' });
             }
             f.phase = 'standing';
+        }
+        if (f.phase === 'animosity') {
+            const a = f.animosity!;
+            delete f.animosity;
+            f.phase = 'act';
+            if (takeRet(s) === 'fail') {
+                ctx.events.push({ e: 'skill', player: p.id, skill: 'Animosity', detail: 'he refuses, his activation over' });
+                popFrame(s, f);
+                return 'go';
+            }
+            f.animosityOk = true;
+            Activation.handle(s, f, a, ctx);
+            delete f.animosityOk;
+            return 'go';
         }
         if (f.phase === 'standing') {
             f.phase = 'act';
@@ -500,6 +525,14 @@ const Activation: Proc<ActivationFrame> = {
             f.pogoed = true; f.committed = true;
             ctx.events.push({ e: 'skill', player: p.id, skill: 'Pogo', detail: `bounds for (${a.to.x},${a.to.y})` });
             pushFrame(s, { kind: 'step', playerId: p.id, from: { ...p.at! }, to: a.to, phase: 'start', needDodge: false, pogo: true });
+            return;
+        }
+        if ((a.t === 'throw' || a.t === 'handoff') && f.as !== 'bomb' && !f.animosityOk && animosityMate(s, p, a.to)) {
+            // Animosity: a D6 before a pass or hand-off to a team-mate; on a 1 he refuses and his activation ends
+            f.animosity = a; f.phase = 'animosity'; f.committed = true;
+            const r = newRoll('trait', p, 2, 0, true);
+            r.trait = 'Animosity';
+            pushFrame(s, r);
             return;
         }
         if (a.t === 'throw') {

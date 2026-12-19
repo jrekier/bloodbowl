@@ -20,6 +20,7 @@ export const LOGOS: Record<string, string> = {
     halflings: '/assets/logos/Halfling_BB2025.svg', lizardmen: '/assets/logos/Lizardmen_BB2025.svg',
     amazon: '/assets/logos/Amazon_BB2025.svg', blackorc: '/assets/logos/BlackOrc_BB2025.svg',
     chaoschosen: '/assets/logos/ChaosChosen_BB2025.svg',
+    chaosrenegade: '/assets/logos/ChaosRenegade_BB2025.svg',
 };
 
 

@@ -93,7 +93,7 @@ export interface TurnFrame {
 }
 export interface ActivationFrame {
     kind: 'activation'; playerId: string; as: ActivationKind;
-    phase: 'start' | 'traits' | 'savage' | 'standing' | 'rootRoll' | 'standRoll' | 'jumpUp' | 'act';
+    phase: 'start' | 'traits' | 'savage' | 'standing' | 'rootRoll' | 'standRoll' | 'jumpUp' | 'animosity' | 'act';
     blockDone: boolean;          // blitz/block: the block has been thrown
     done: boolean;               // pass / hand-off / foul / TTM: the action itself has happened
     handedOff?: boolean;         // Give and Go: hand-off made, may keep moving
@@ -108,6 +108,10 @@ export interface ActivationFrame {
     pogoed?: boolean;
     /** Hit and Run: his free square after the block has been taken. */
     hitAndRun?: boolean;
+    /** Animosity: the pass or hand-off waiting on his D6 (a 1 and he refuses, his activation over). */
+    animosity?: Action;
+    /** Animosity: the D6 has been passed for the action now being made. */
+    animosityOk?: boolean;
 }
 export interface StepFrame {
     kind: 'step'; playerId: string; from: Sq; to: Sq;
@@ -139,7 +143,7 @@ export interface RollFrame {
     divers?: string[];                   // dodge: opponents who may Diving Tackle
     dived?: boolean;
     breakTackle?: boolean;               // Break Tackle bonus already folded in
-    trait?: 'Bone Head' | 'Really Stupid' | 'Animal Savagery' | 'Unchannelled Fury' | 'Loner' | 'Steady Footing' | 'Take Root';
+    trait?: 'Bone Head' | 'Really Stupid' | 'Animal Savagery' | 'Unchannelled Fury' | 'Loner' | 'Steady Footing' | 'Take Root' | 'Animosity';
     secure?: boolean;                    // pickup: the Secure the Ball roll (2+, no Sure Hands)
 }
 export type BlockFace = 'ATT_DOWN' | 'BOTH_DOWN' | 'PUSH' | 'STUMBLE' | 'POW';

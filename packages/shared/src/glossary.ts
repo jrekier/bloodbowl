@@ -135,6 +135,7 @@ const SKILL_TEXT: Record<string, Text> = {
     'Secret Weapon': { s: 'At the end of every drive they play, they are sent off by the referee. A Bribe may keep them on.', app: 'A team with a Bribe in hand is asked whether to try.' },
     'Stab': { s: 'Instead of block dice, they stab an adjacent opponent: the target makes an armour roll (and an injury roll if it breaks). No one is pushed, and it isn\'t a turnover if it fails.' },
     'Stunty': { s: 'They ignore the −1 for being marked when they dodge, but they are easier to hurt (a different injury table: Badly Hurt on a 9) and worse at being caught or intercepting.' },
+    'Animosity': { s: 'They don\'t trust their team-mates: before a pass or hand-off to one, a D6. On a 1 they refuse, keep the ball and their activation ends.', app: 'Every Animosity so far is (all): any team-mate counts.' },
     'Take Root': { s: 'When they activate, a D6: on a 1 they are Rooted. They still take their action but can\'t move, follow up or be pushed back until they go down.' },
     'Throw Team-Mate': { s: 'They may throw a team-mate who has Right Stuff and is standing next to them.' },
     'Timmm-ber!': { s: 'When they try to stand up, +1 to the roll for each standing team-mate next to them who isn\'t marked (a natural 1 still fails).' },

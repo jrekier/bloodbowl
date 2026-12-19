@@ -205,3 +205,22 @@ describe('Chaos Chosen: Favoured of… and a single Big Guy', () => {
         expect(two.players).toHaveLength(2);
     });
 });
+
+describe('Chaos Renegades: three Big Guys, and an Ogre at Loner (3+)', () => {
+    const renegades: EntryBody = { kind: 'create', race: 'chaosrenegade', name: 'Turncoats', colour: [120, 20, 30], awayColour: [230, 230, 230] };
+    const hire = (pid: string, position: string): EntryBody => ({ kind: 'hire', pid, position, name: pid, sprite: 0 });
+
+    it('up to three of the four Big Guys (a warning past that, never a block)', () => {
+        const three = foldTeam('t1', 'jorgen', ledger(renegades, hire('p1', 'Renegade Troll'), hire('p2', 'Renegade Ogre'), hire('p3', 'Renegade Minotaur')));
+        expect(teamWarnings(three).some(w => w.includes('Big Guys'))).toBe(false);
+        const four = foldTeam('t1', 'jorgen', ledger(renegades, hire('p1', 'Renegade Troll'), hire('p2', 'Renegade Ogre'), hire('p3', 'Renegade Minotaur'), hire('p4', 'Renegade Rat Ogre')));
+        expect(teamWarnings(four).some(w => w.startsWith('4 Big Guys'))).toBe(true);
+        expect(four.players).toHaveLength(4);
+    });
+
+    it('the Ogre plays with Loner (3+); the others keep the usual 4+', () => {
+        const t = foldTeam('t1', 'jorgen', ledger(renegades, hire('p1', 'Renegade Ogre'), hire('p2', 'Renegade Troll')));
+        expect(teamDef(t).players.map(p => p.loner)).toEqual([3, undefined]);
+        expect(teamRoster(t).players.map(p => p.loner)).toEqual([3, undefined]);
+    });
+});

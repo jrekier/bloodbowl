@@ -5896,6 +5896,427 @@
     }
    ]
   },
+  "chaosrenegade": {
+   "specialRules": [
+    "Favoured of..."
+   ],
+   "colour": [
+    120,
+    20,
+    30
+   ],
+   "min": 7,
+   "max": 11,
+   "bigGuys": 3,
+   "positions": [
+    {
+     "pos": "Renegade Lineman",
+     "lineman": true,
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Animosity"
+     ],
+     "cost": 50000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaosrenegade.png",
+       "base": {
+        "x": 2,
+        "y": 1,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 40,
+        "y": 1,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosrenegade.png",
+       "base": {
+        "x": 4,
+        "y": 91,
+        "w": 23,
+        "h": 27
+       },
+       "armour": {
+        "x": 42,
+        "y": 91,
+        "w": 23,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosrenegade.png",
+       "base": {
+        "x": 3,
+        "y": 123,
+        "w": 24,
+        "h": 25
+       },
+       "armour": {
+        "x": 41,
+        "y": 123,
+        "w": 24,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosrenegade.png",
+       "base": {
+        "x": 3,
+        "y": 152,
+        "w": 20,
+        "h": 26
+       },
+       "armour": {
+        "x": 41,
+        "y": 152,
+        "w": 20,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosrenegade.png",
+       "base": {
+        "x": 4,
+        "y": 211,
+        "w": 23,
+        "h": 27
+       },
+       "armour": {
+        "x": 42,
+        "y": 211,
+        "w": 23,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Renegade Goblin",
+     "ma": 6,
+     "st": 2,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Animosity",
+      "Dodge",
+      "Right Stuff",
+      "Stunty"
+     ],
+     "cost": 40000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaosrenegade.png",
+       "base": {
+        "x": 8,
+        "y": 294,
+        "w": 15,
+        "h": 20
+       },
+       "armour": {
+        "x": 46,
+        "y": 294,
+        "w": 15,
+        "h": 20
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Renegade Orc",
+     "ma": 5,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 10,
+     "skills": [
+      "Animosity"
+     ],
+     "cost": 50000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaosrenegade.png",
+       "base": {
+        "x": 3,
+        "y": 180,
+        "w": 23,
+        "h": 28
+       },
+       "armour": {
+        "x": 41,
+        "y": 180,
+        "w": 23,
+        "h": 28
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Renegade Skaven",
+     "ma": 7,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Animosity"
+     ],
+     "cost": 50000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaosrenegade.png",
+       "base": {
+        "x": 1,
+        "y": 269,
+        "w": 26,
+        "h": 23
+       },
+       "armour": {
+        "x": 39,
+        "y": 269,
+        "w": 26,
+        "h": 23
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Renegade Dark Elf",
+     "ma": 6,
+     "st": 3,
+     "ag": 2,
+     "pa": 3,
+     "av": 9,
+     "skills": [
+      "Animosity"
+     ],
+     "cost": 65000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaosrenegade.png",
+       "base": {
+        "x": 4,
+        "y": 240,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 42,
+        "y": 240,
+        "w": 21,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Renegade Human Thrower",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 3,
+     "av": 9,
+     "skills": [
+      "Animosity",
+      "Pass",
+      "Sure Hands"
+     ],
+     "cost": 75000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaosrenegade.png",
+       "base": {
+        "x": 2,
+        "y": 32,
+        "w": 25,
+        "h": 26
+       },
+       "armour": {
+        "x": 40,
+        "y": 32,
+        "w": 25,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/chaosrenegade.png",
+       "base": {
+        "x": 3,
+        "y": 60,
+        "w": 24,
+        "h": 28
+       },
+       "armour": {
+        "x": 41,
+        "y": 60,
+        "w": 24,
+        "h": 28
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Renegade Troll",
+     "ma": 4,
+     "st": 5,
+     "ag": 5,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Always Hungry",
+      "Loner",
+      "Mighty Blow",
+      "Projectile Vomit",
+      "Really Stupid",
+      "Regeneration",
+      "Throw Team-Mate"
+     ],
+     "cost": 115000,
+     "limit": 1,
+     "bigGuy": true,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaosrenegade.png",
+       "base": {
+        "x": 0,
+        "y": 394,
+        "w": 38,
+        "h": 38
+       },
+       "armour": {
+        "x": 38,
+        "y": 394,
+        "w": 38,
+        "h": 38
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Renegade Ogre",
+     "ma": 5,
+     "st": 5,
+     "ag": 4,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Bone Head",
+      "Loner",
+      "Mighty Blow",
+      "Thick Skull",
+      "Throw Team-Mate"
+     ],
+     "cost": 140000,
+     "limit": 1,
+     "bigGuy": true,
+     "loner": 3,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaosrenegade.png",
+       "base": {
+        "x": 0,
+        "y": 315,
+        "w": 38,
+        "h": 38
+       },
+       "armour": {
+        "x": 38,
+        "y": 315,
+        "w": 38,
+        "h": 38
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Renegade Minotaur",
+     "ma": 5,
+     "st": 5,
+     "ag": 4,
+     "pa": 6,
+     "av": 9,
+     "skills": [
+      "Frenzy",
+      "Horns",
+      "Loner",
+      "Mighty Blow",
+      "Thick Skull",
+      "Unchannelled Fury"
+     ],
+     "cost": 150000,
+     "limit": 1,
+     "bigGuy": true,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/chaosrenegade.png",
+       "base": {
+        "x": 1,
+        "y": 354,
+        "w": 35,
+        "h": 39
+       },
+       "armour": {
+        "x": 39,
+        "y": 354,
+        "w": 35,
+        "h": 39
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Renegade Rat Ogre",
+     "ma": 6,
+     "st": 5,
+     "ag": 4,
+     "pa": 6,
+     "av": 9,
+     "skills": [
+      "Animal Savagery",
+      "Frenzy",
+      "Loner",
+      "Mighty Blow",
+      "Prehensile Tail"
+     ],
+     "cost": 150000,
+     "limit": 1,
+     "bigGuy": true,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 251,
+        "w": 38,
+        "h": 38
+       },
+       "armour": {
+        "x": 34,
+        "y": 251,
+        "w": 24,
+        "h": 38
+       },
+       "armourTrimLeft": 4
+      }
+     ]
+    }
+   ]
+  },
   "chaoschosen": {
    "specialRules": [
     "Favoured of..."
@@ -6205,6 +6626,7 @@
   }
  },
  "skills": [
+  "Animosity",
   "Hit and Run",
   "Steady Footing",
   "Brawler",
@@ -6365,6 +6787,38 @@
   }
  ],
  "names": {
+  "chaosrenegade": [
+   "Grimjaw",
+   "Skarbrand the Lost",
+   "Vessk Turncoat",
+   "Malekith Nobody",
+   "Urzag",
+   "Snikkit",
+   "Krull Oathbreaker",
+   "Hagen the Betrayer",
+   "Gutrot",
+   "Zharn",
+   "Vilethane",
+   "Druchar",
+   "Bloodnose Bob",
+   "Ratsnitch",
+   "Morgra",
+   "Skabbit",
+   "Kessler",
+   "Thaldrin",
+   "Ugrik",
+   "Nagash's Nephew",
+   "Grubb",
+   "Varkul",
+   "Splinterfang",
+   "Ostric the Exiled",
+   "Grakka",
+   "Nyx Thornblade",
+   "Braggart",
+   "Squealer",
+   "Horst Ruinhand",
+   "Throk"
+  ],
   "chaoschosen": [
    "Krazhak",
    "Vorgath",
