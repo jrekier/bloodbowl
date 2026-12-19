@@ -14,7 +14,7 @@ import {
     apothecariesLeft, bananaFor, handleTurnStart, hasMeasure, prayer, spendApothecary, spendMeasure, startHalf, trapdoors, turnStartActions,
 } from './inducements.js';
 import { roll, type Ctx } from './rng.js';
-import { MAX_PASS, MAX_TTM, blockDice, interceptChance, interceptors, markedMod, passDistance, passTarget } from './planner.js';
+import { MAX_PASS, MAX_TTM, blockDice, interceptChance, interceptors, markedMod, passDistance, passFumbles, passTarget } from './planner.js';
 import { startDrive } from './kickoff.js';
 import {
     other, type Action, type ActivationFrame, type ApothecaryFrame, type BlockFace, type BlockFrame, type BounceFrame,
@@ -1795,7 +1795,10 @@ const Pass: Proc<PassFrame> = {
                 }
                 const d = roll(s, ctx);
                 f.rolls.push(d);
-                f.result = d === 1 ? 'fumble' : d === 6 || d >= f.target ? 'accurate' : 'inaccurate';
+                // a fumble: a natural 1, or (match rules 3) below 1 after the modifiers. Safe Pass's natural 1 is settled in flight.
+                const mods = f.setPiece || !p.at ? 0 : passTarget(s, p.id, f.to).mods;
+                const below = d !== 1 && passFumbles(s, p, d, mods, !!f.bomb);
+                f.result = d === 1 || below ? 'fumble' : d === 6 || d >= f.target ? 'accurate' : 'inaccurate';
                 const reroll = f.rolls.length > 1 ? (f.passSkillUsed ? 'Pass' : f.vetUsed ? 'Veteran' : 'team') : undefined;
                 ctx.events.push({ e: 'pass', player: p.id, to: f.to, range: f.rangeLabel, die: d, target: f.target, result: f.result, ...(reroll ? { reroll } : {}) });
                 const rerolled = f.passSkillUsed || f.teamRerollUsed || f.vetUsed;
@@ -1810,6 +1813,12 @@ const Pass: Proc<PassFrame> = {
             case 'offer': return 'await';
             case 'flight': {
                 if (f.bomb) return bombFlight(s, f, ctx);
+                // Safe Pass: a natural 1 is no fumble — he keeps the ball, his activation ends, no turnover
+                if (f.result === 'fumble' && f.rolls[f.rolls.length - 1] === 1 && has(p, 'Safe Pass')) {
+                    popFrame(s, f);
+                    ctx.events.push({ e: 'skill', player: p.id, skill: 'Safe Pass', detail: 'he keeps the ball' });
+                    return 'go';
+                }
                 s.ball.carrier = null;
                 if (f.result === 'fumble') {
                     s.ball.at = { ...p.at! };

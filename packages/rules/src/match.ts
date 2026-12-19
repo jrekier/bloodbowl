@@ -59,11 +59,12 @@ export interface MatchSetup {
      * Which rules the match was started under, for rules that change the order of play (none = 1). A stored match
      * replays from its log, so a new step in the sequence only comes in for matches started after it.
      * 2: Swarming (an extra set-up after both teams').
+     * 3: a pass whose roll ends up below 1 after modifiers is a Fumbled Pass, not only a natural 1 (Nov 2026 errata).
      */
     rules?: number;
 }
 /** What `rules` new matches get. */
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 export interface LoggedAction { coach: Coach; action: Action }
 
 export class IllegalAction extends Error {}

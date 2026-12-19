@@ -118,3 +118,22 @@ describe('Lizardmen', () => {
         }
     });
 });
+
+describe('Amazons', () => {
+    const am = RACES.amazon!;
+    const pos = (n: string) => am.positions.find(p => p.pos === n)!;
+    it('the BB2025 roster (untouched by the Nov 2026 commentary)', () => {
+        expect(pos('Eagle Warrior')).toMatchObject({ lineman: true, limit: 16, cost: 50_000, ma: 6, st: 3, ag: 3, pa: 4, av: 8, skills: ['Dodge'] });
+        expect(pos('Python Warrior')).toMatchObject({ limit: 2, cost: 80_000, pa: 3, skills: ['Dodge', 'On the Ball', 'Pass', 'Safe Pass'] });
+        expect(pos('Piranha Warrior')).toMatchObject({ limit: 2, cost: 90_000, ma: 7, skills: ['Dodge', 'Hit and Run', 'Jump Up'] });
+        expect(pos('Jaguar Warrior')).toMatchObject({ limit: 2, cost: 110_000, st: 4, av: 9, skills: ['Defensive', 'Dodge'] });
+        expect(raceLeague('amazon')).toBe('Lustrian Superleague');
+    });
+    it('every position has a look from the sheet, and every skill is known and in play', () => {
+        for (const p of am.positions) {
+            expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            for (const sp of p.sprites) expect(sp.sheet).toBe('/assets/sprites/amazon.png');
+            for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
+        }
+    });
+});

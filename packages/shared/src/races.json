@@ -5176,6 +5176,490 @@
      ]
     }
    ]
+  },
+  "amazon": {
+   "specialRules": [],
+   "colour": [
+    180,
+    60,
+    30
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Eagle Warrior",
+     "lineman": true,
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Dodge"
+     ],
+     "cost": 50000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 3,
+        "y": 0,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 28,
+        "y": 0,
+        "w": 20,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 3,
+        "y": 28,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 28,
+        "y": 28,
+        "w": 20,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 279,
+        "w": 22,
+        "h": 27
+       },
+       "armour": {
+        "x": 27,
+        "y": 279,
+        "w": 22,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 307,
+        "w": 22,
+        "h": 27
+       },
+       "armour": {
+        "x": 27,
+        "y": 307,
+        "w": 22,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 335,
+        "w": 22,
+        "h": 27
+       },
+       "armour": {
+        "x": 27,
+        "y": 335,
+        "w": 22,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 363,
+        "w": 22,
+        "h": 27
+       },
+       "armour": {
+        "x": 27,
+        "y": 363,
+        "w": 22,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 391,
+        "w": 22,
+        "h": 27
+       },
+       "armour": {
+        "x": 27,
+        "y": 391,
+        "w": 22,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 419,
+        "w": 22,
+        "h": 27
+       },
+       "armour": {
+        "x": 27,
+        "y": 419,
+        "w": 22,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 448,
+        "w": 22,
+        "h": 26
+       },
+       "armour": {
+        "x": 27,
+        "y": 448,
+        "w": 22,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 476,
+        "w": 22,
+        "h": 26
+       },
+       "armour": {
+        "x": 27,
+        "y": 476,
+        "w": 22,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 503,
+        "w": 22,
+        "h": 27
+       },
+       "armour": {
+        "x": 27,
+        "y": 503,
+        "w": 22,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Python Warrior",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 3,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "On the Ball",
+      "Pass",
+      "Safe Pass"
+     ],
+     "cost": 80000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 56,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 25,
+        "y": 56,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 84,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 25,
+        "y": 84,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 530,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 27,
+        "y": 530,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 558,
+        "w": 24,
+        "h": 26
+       },
+       "armour": {
+        "x": 27,
+        "y": 558,
+        "w": 24,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Piranha Warrior",
+     "ma": 7,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "Hit and Run",
+      "Jump Up"
+     ],
+     "cost": 90000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 2,
+        "y": 112,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 27,
+        "y": 112,
+        "w": 21,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 2,
+        "y": 141,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 27,
+        "y": 141,
+        "w": 21,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 584,
+        "w": 21,
+        "h": 28
+       },
+       "armour": {
+        "x": 27,
+        "y": 584,
+        "w": 21,
+        "h": 28
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Jaguar Warrior",
+     "ma": 6,
+     "st": 4,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Defensive",
+      "Dodge"
+     ],
+     "cost": 110000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 2,
+        "y": 614,
+        "w": 19,
+        "h": 25
+       },
+       "armour": {
+        "x": 29,
+        "y": 614,
+        "w": 19,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 1,
+        "y": 169,
+        "w": 23,
+        "h": 27
+       },
+       "armour": {
+        "x": 26,
+        "y": 169,
+        "w": 23,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 1,
+        "y": 197,
+        "w": 23,
+        "h": 27
+       },
+       "armour": {
+        "x": 26,
+        "y": 197,
+        "w": 23,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 1,
+        "y": 225,
+        "w": 23,
+        "h": 27
+       },
+       "armour": {
+        "x": 26,
+        "y": 225,
+        "w": 23,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 1,
+        "y": 253,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 26,
+        "y": 253,
+        "w": 23,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 639,
+        "w": 23,
+        "h": 28
+       },
+       "armour": {
+        "x": 27,
+        "y": 639,
+        "w": 23,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 668,
+        "w": 23,
+        "h": 27
+       },
+       "armour": {
+        "x": 27,
+        "y": 668,
+        "w": 23,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 696,
+        "w": 23,
+        "h": 27
+       },
+       "armour": {
+        "x": 27,
+        "y": 696,
+        "w": 23,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/amazon.png",
+       "base": {
+        "x": 0,
+        "y": 724,
+        "w": 23,
+        "h": 27
+       },
+       "armour": {
+        "x": 27,
+        "y": 724,
+        "w": 23,
+        "h": 27
+       }
+      }
+     ]
+    }
+   ]
   }
  },
  "skills": [
@@ -5238,7 +5722,7 @@
   "Defensive",
   "Diving Tackle",
   "Hatred (Troll)",
-  "Leader", "Safe Pair of Hands", "Timmm-ber!", "On the Ball"
+  "Leader", "Safe Pair of Hands", "Timmm-ber!", "On the Ball", "Safe Pass"
  ],
  "colours": [
   {
@@ -5339,6 +5823,38 @@
   }
  ],
  "names": {
+  "amazon": [
+   "Itzel",
+   "Xochitl",
+   "Yaretzi",
+   "Citlali",
+   "Nayeli",
+   "Ameyal",
+   "Tlalli",
+   "Izel",
+   "Quetzalli",
+   "Atzi",
+   "Necahual",
+   "Coyolxa",
+   "Mixtli",
+   "Tonalli",
+   "Yoloxochitl",
+   "Xiadani",
+   "Ixchel",
+   "Anacaona",
+   "Jacy",
+   "Iara",
+   "Mbali",
+   "Zuri",
+   "Ayasha",
+   "Kanoa",
+   "Tecuani",
+   "Ehecatl",
+   "Malinalli",
+   "Nenetl",
+   "Sitlali",
+   "Ichtaca"
+  ],
   "lizardmen": [
    "Tla'quac",
    "Xilotl",

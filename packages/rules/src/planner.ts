@@ -248,7 +248,8 @@ export function passTarget(state: MatchState, passerId: string, to: Sq) {
     // Cannoneer: +1 on a Long Pass or a Long Bomb
     const cannon = has(p, 'Cannoneer') && (range.label === 'Long' || range.label === 'Long Bomb') ? 1 : 0;
     const dp = disturbance(state, p);
-    return { dist, range: range.label, target: Math.max(2, Math.min((p.pa ?? 6) + range.mod + tz + dp - cannon - weatherMod(state, 'pass'), 6)), tz };
+    const mods = range.mod + tz + dp - cannon - weatherMod(state, 'pass');
+    return { dist, range: range.label, target: Math.max(2, Math.min((p.pa ?? 6) + mods, 6)), tz, mods };
 }
 
 export interface PassPreview {
@@ -262,11 +263,23 @@ export interface PassPreview {
     pCatch: number | null;
 }
 
+/**
+ * Is this pass roll a Fumbled Pass? A natural 1 (unless Safe Pass keeps it, and never on a bomb), and since the Nov 2026
+ * errata (match rules 3) any roll that ends up below 1 after the modifiers.
+ */
+export function passFumbles(state: MatchState, p: Player, d: number, mods: number, bomb = false): boolean {
+    if (d === 1) return bomb || !has(p, 'Safe Pass');
+    return (state.rules ?? 1) >= 3 && d - mods < 1;
+}
+
 export function passPreview(state: MatchState, passerId: string, to: Sq): PassPreview {
     const p = state.players[passerId] as Player;
-    const { dist, range, target } = passTarget(state, passerId, to);
-    let acc = 0, fum = 1 / 6;
-    for (let d = 2; d <= 6; d++) if (d === 6 || d >= target) acc += 1 / 6;
+    const { dist, range, target, mods } = passTarget(state, passerId, to);
+    let acc = 0, fum = 0;
+    for (let d = 1; d <= 6; d++) {
+        if (passFumbles(state, p, d, mods)) fum += 1 / 6;
+        else if (d !== 1 && (d === 6 || d >= target)) acc += 1 / 6;
+    }
     const canReroll = has(p, 'Pass') || teamRerollReady(state, p.team);
     const recv = playerAt(state, to);
     const receiver = recv && recv.state === 'standing' ? recv.id : null;
