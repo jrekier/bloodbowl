@@ -6798,6 +6798,632 @@
     }
    ]
   },
+  "ogre": {
+   "specialRules": [
+    "Brawlin' Brutes",
+    "Low Cost Linemen"
+   ],
+   "colour": [
+    150,
+    30,
+    30
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Gnoblar Lineman",
+     "lineman": true,
+     "ma": 5,
+     "st": 1,
+     "ag": 3,
+     "pa": 4,
+     "av": 6,
+     "skills": [
+      "Dodge",
+      "Right Stuff",
+      "Side Step",
+      "Stunty",
+      "Titchy"
+     ],
+     "cost": 15000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 2,
+        "y": 229,
+        "w": 13,
+        "h": 16
+       },
+       "armour": {
+        "x": 38,
+        "y": 229,
+        "w": 13,
+        "h": 16
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 1,
+        "y": 248,
+        "w": 17,
+        "h": 17
+       },
+       "armour": {
+        "x": 37,
+        "y": 248,
+        "w": 17,
+        "h": 17
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 1,
+        "y": 266,
+        "w": 16,
+        "h": 19
+       },
+       "armour": {
+        "x": 37,
+        "y": 266,
+        "w": 16,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 2,
+        "y": 289,
+        "w": 14,
+        "h": 16
+       },
+       "armour": {
+        "x": 38,
+        "y": 289,
+        "w": 14,
+        "h": 16
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 308,
+        "w": 18,
+        "h": 17
+       },
+       "armour": {
+        "x": 36,
+        "y": 308,
+        "w": 18,
+        "h": 17
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 2,
+        "y": 329,
+        "w": 16,
+        "h": 16
+       },
+       "armour": {
+        "x": 38,
+        "y": 329,
+        "w": 16,
+        "h": 16
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 1,
+        "y": 346,
+        "w": 17,
+        "h": 19
+       },
+       "armour": {
+        "x": 37,
+        "y": 346,
+        "w": 17,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 369,
+        "w": 19,
+        "h": 16
+       },
+       "armour": {
+        "x": 36,
+        "y": 369,
+        "w": 19,
+        "h": 16
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 1,
+        "y": 386,
+        "w": 16,
+        "h": 19
+       },
+       "armour": {
+        "x": 37,
+        "y": 386,
+        "w": 16,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 1,
+        "y": 408,
+        "w": 17,
+        "h": 17
+       },
+       "armour": {
+        "x": 37,
+        "y": 408,
+        "w": 17,
+        "h": 17
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 1,
+        "y": 426,
+        "w": 16,
+        "h": 19
+       },
+       "armour": {
+        "x": 37,
+        "y": 426,
+        "w": 16,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 1,
+        "y": 446,
+        "w": 16,
+        "h": 19
+       },
+       "armour": {
+        "x": 37,
+        "y": 446,
+        "w": 16,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 1,
+        "y": 739,
+        "w": 19,
+        "h": 17
+       },
+       "armour": {
+        "x": 34,
+        "y": 739,
+        "w": 19,
+        "h": 17
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 757,
+        "w": 19,
+        "h": 19
+       },
+       "armour": {
+        "x": 33,
+        "y": 757,
+        "w": 19,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 780,
+        "w": 20,
+        "h": 16
+       },
+       "armour": {
+        "x": 33,
+        "y": 780,
+        "w": 20,
+        "h": 16
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 799,
+        "w": 20,
+        "h": 17
+       },
+       "armour": {
+        "x": 33,
+        "y": 799,
+        "w": 20,
+        "h": 17
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 1,
+        "y": 817,
+        "w": 18,
+        "h": 19
+       },
+       "armour": {
+        "x": 34,
+        "y": 817,
+        "w": 18,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 1,
+        "y": 840,
+        "w": 18,
+        "h": 16
+       },
+       "armour": {
+        "x": 34,
+        "y": 840,
+        "w": 18,
+        "h": 16
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 1,
+        "y": 859,
+        "w": 19,
+        "h": 17
+       },
+       "armour": {
+        "x": 34,
+        "y": 859,
+        "w": 19,
+        "h": 17
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 1,
+        "y": 877,
+        "w": 18,
+        "h": 19
+       },
+       "armour": {
+        "x": 34,
+        "y": 877,
+        "w": 18,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 1,
+        "y": 900,
+        "w": 19,
+        "h": 16
+       },
+       "armour": {
+        "x": 34,
+        "y": 900,
+        "w": 19,
+        "h": 16
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 1,
+        "y": 919,
+        "w": 19,
+        "h": 17
+       },
+       "armour": {
+        "x": 34,
+        "y": 919,
+        "w": 19,
+        "h": 17
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 937,
+        "w": 20,
+        "h": 19
+       },
+       "armour": {
+        "x": 33,
+        "y": 937,
+        "w": 20,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 1,
+        "y": 960,
+        "w": 18,
+        "h": 16
+       },
+       "armour": {
+        "x": 34,
+        "y": 960,
+        "w": 18,
+        "h": 16
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Ogre Blocker",
+     "ma": 5,
+     "st": 5,
+     "ag": 4,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Bone Head",
+      "Mighty Blow",
+      "Thick Skull",
+      "Throw Team-Mate"
+     ],
+     "cost": 140000,
+     "limit": 5,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 1,
+        "w": 36,
+        "h": 37
+       },
+       "armour": {
+        "x": 36,
+        "y": 1,
+        "w": 36,
+        "h": 37
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 38,
+        "w": 36,
+        "h": 38
+       },
+       "armour": {
+        "x": 36,
+        "y": 38,
+        "w": 36,
+        "h": 38
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 76,
+        "w": 36,
+        "h": 38
+       },
+       "armour": {
+        "x": 36,
+        "y": 76,
+        "w": 36,
+        "h": 38
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 114,
+        "w": 36,
+        "h": 38
+       },
+       "armour": {
+        "x": 36,
+        "y": 114,
+        "w": 36,
+        "h": 38
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 152,
+        "w": 36,
+        "h": 38
+       },
+       "armour": {
+        "x": 36,
+        "y": 152,
+        "w": 36,
+        "h": 38
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 190,
+        "w": 36,
+        "h": 38
+       },
+       "armour": {
+        "x": 36,
+        "y": 190,
+        "w": 36,
+        "h": 38
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 466,
+        "w": 36,
+        "h": 38
+       },
+       "armour": {
+        "x": 37,
+        "y": 466,
+        "w": 36,
+        "h": 38
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 505,
+        "w": 36,
+        "h": 38
+       },
+       "armour": {
+        "x": 37,
+        "y": 505,
+        "w": 36,
+        "h": 38
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 543,
+        "w": 36,
+        "h": 39
+       },
+       "armour": {
+        "x": 37,
+        "y": 543,
+        "w": 36,
+        "h": 39
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 583,
+        "w": 36,
+        "h": 38
+       },
+       "armour": {
+        "x": 37,
+        "y": 583,
+        "w": 36,
+        "h": 38
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 622,
+        "w": 36,
+        "h": 38
+       },
+       "armour": {
+        "x": 37,
+        "y": 622,
+        "w": 36,
+        "h": 38
+       }
+      },
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 661,
+        "w": 36,
+        "h": 38
+       },
+       "armour": {
+        "x": 37,
+        "y": 661,
+        "w": 36,
+        "h": 38
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Ogre Runt Punter",
+     "ma": 5,
+     "st": 5,
+     "ag": 4,
+     "pa": 4,
+     "av": 10,
+     "skills": [
+      "Bone Head",
+      "Kick Team-Mate",
+      "Mighty Blow",
+      "Thick Skull"
+     ],
+     "cost": 145000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/ogre.png",
+       "base": {
+        "x": 0,
+        "y": 700,
+        "w": 36,
+        "h": 38
+       },
+       "armour": {
+        "x": 37,
+        "y": 700,
+        "w": 36,
+        "h": 38
+       }
+      }
+     ]
+    }
+   ]
+  },
   "darkelf": {
    "specialRules": [],
    "colour": [
@@ -7363,6 +7989,7 @@
   }
  },
  "skills": [
+  "Kick Team-Mate",
   "Dump-off",
   "Punt",
   "Animosity",
@@ -7589,6 +8216,38 @@
    "Bilbert Fairbairn",
    "Heinrich Strauss",
    "Bruni Flintheart"
+  ],
+  "ogre": [
+   "Grumgut Bellyslap",
+   "Brog Gutbuster",
+   "Skrag the Slaughterer",
+   "Hulgar Rockjaw",
+   "Durk Meatfist",
+   "Golgfag Junior",
+   "Mawbelly",
+   "Krug Thunderguts",
+   "Bragg Tusker",
+   "Ghark Bonecruncher",
+   "Ugg",
+   "Thrug Ironbelly",
+   "Gnorp",
+   "Snikkit",
+   "Wizzle",
+   "Grotnik",
+   "Fizzgub",
+   "Nibbler",
+   "Squeek",
+   "Blort",
+   "Gobbit",
+   "Pizzle",
+   "Skweeb",
+   "Nogg",
+   "Ratbag",
+   "Dribnik",
+   "Snotfang",
+   "Tittle",
+   "Gubbins",
+   "Whelk"
   ],
   "darkelf": [
    "Malus Darkblade",

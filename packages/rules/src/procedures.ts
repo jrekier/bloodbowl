@@ -134,7 +134,7 @@ function cleanUpTeam(s: MatchState, coach: Coach) {
         delete p.shadowed;
     }
     s.turnover = false;
-    s.used = { blitz: false, pass: false, handoff: false, foul: false, ttm: false, secure: false, bomb: false, punt: false };
+    s.used = { blitz: false, pass: false, handoff: false, foul: false, ttm: false, ktm: false, secure: false, bomb: false, punt: false };
 }
 
 function endTurn(s: MatchState, ctx: Ctx, f: TurnFrame) {
@@ -143,7 +143,7 @@ function endTurn(s: MatchState, ctx: Ctx, f: TurnFrame) {
     if (f.charge !== undefined) {               // kick-off Charge!: not a real turn
         for (const p of Object.values(s.players)) if (p.team === coach) { p.acted = false; p.moveUsed = 0; p.usedThisTurn = []; }
         s.turnover = false;
-        s.used = { blitz: false, pass: false, handoff: false, foul: false, ttm: false, secure: false, bomb: false, punt: false };
+        s.used = { blitz: false, pass: false, handoff: false, foul: false, ttm: false, ktm: false, secure: false, bomb: false, punt: false };
         return;
     }
     ctx.events.push({ e: 'turnEnd', coach, turnover: s.turnover });
@@ -208,6 +208,10 @@ const Turn: Proc<TurnFrame> = {
             if (!s.used.ttm && p.state === 'standing' && has(p, 'Throw Team-Mate')
                 && Object.values(s.players).some(m => m.team === f.coach && m.id !== p.id && isStanding(m) && has(m, 'Right Stuff')))
                 actions.push({ t: 'activate', player: p.id, as: 'ttm' });
+            // Kick Team-mate: one a turn, apart from the team's Throw Team-mate
+            if (!s.used.ktm && p.state === 'standing' && has(p, 'Kick Team-Mate')
+                && Object.values(s.players).some(m => m.team === f.coach && m.id !== p.id && isStanding(m) && has(m, 'Right Stuff')))
+                actions.push({ t: 'activate', player: p.id, as: 'ktm' });
             // Punt: one a turn; he may move first, so a Prone player may declare it too
             if (!s.used.punt && has(p, 'Punt'))
                 actions.push({ t: 'activate', player: p.id, as: 'punt' });
@@ -242,7 +246,7 @@ const MEASURE_USE: Partial<Record<Measure, string>> = {
     'Razzle-dazzle': 'a second action!', 'Grudge Match': 'a foul the referee will never see.', 'Set Piece': 'a rehearsed pass: 2+ to throw, 2+ to catch.',
 };
 /** Actions that carry a Move: a Razzle-dazzle pairs one of them with a Block. */
-const MOVING: ActivationFrame['as'][] = ['move', 'blitz', 'pass', 'handoff', 'foul', 'ttm', 'secure', 'punt'];
+const MOVING: ActivationFrame['as'][] = ['move', 'blitz', 'pass', 'handoff', 'foul', 'ttm', 'ktm', 'secure', 'punt'];
 
 /**
  * Sevens Desperate Measures played as an action is declared: Grudge Match (a Foul, even after the team's one this turn),
@@ -263,7 +267,7 @@ function measureActivations(s: MatchState, f: TurnFrame): Action[] {
             ? MOVING.filter(k => (k === 'move' || !s.used[k as OncePerTurn])
                 && (k !== 'pass' || last.pa !== null) && (k !== 'blitz' || enemies.length > 0)
                 && (k !== 'foul' || foulTarget(last)) && (k !== 'secure' || canSecureTheBall(s, last))
-                && (k !== 'ttm' || has(last, 'Throw Team-Mate')))
+                && (k !== 'ttm' || has(last, 'Throw Team-Mate')) && (k !== 'ktm' || has(last, 'Kick Team-Mate')))
             : MOVING.includes(f.last!.as) && enemies.some(e => adjacent(e.at!, last.at!)) ? ['block'] : [];
         for (const as of second) out.push({ t: 'activate', player: last.id, as, dm: 'Razzle-dazzle' });
     }
@@ -502,7 +506,7 @@ const Activation: Proc<ActivationFrame> = {
                 if (e.team !== p.team && e.at && (e.state === 'prone' || e.state === 'stunned') && adjacent(e.at, p.at!))
                     actions.push({ t: 'foul', target: e.id });
         }
-        if (f.as === 'ttm') {
+        if (f.as === 'ttm' || f.as === 'ktm') {
             for (const m of Object.values(s.players)) {
                 if (m.team !== p.team || m.id === p.id || !isStanding(m) || !has(m, 'Right Stuff') || !adjacent(m.at!, p.at!)) continue;
                 for (let x = 0; x < rulesOf(s).cols; x++) for (let y = 0; y < rulesOf(s).rows; y++) {
@@ -616,6 +620,7 @@ const Activation: Proc<ActivationFrame> = {
             pushFrame(s, {
                 kind: 'ttm', throwerId: p.id, missileId: a.missile, to: a.to,
                 phase: has(p, 'Always Hungry') ? 'hungry' : 'throw', quality: null, at: null, hadBall: false,
+                ...(f.as === 'ktm' ? { kick: true } : {}),
             });
             return;
         }
@@ -2126,7 +2131,7 @@ const Possession: Proc<PossessionFrame> = {
     handle: () => {},
 };
 
-// ── Throw Team-Mate (v1 rules) ──────────────────────────────────────────
+// ── Throw Team-Mate (v1 rules) and Kick Team-mate (BB2025, `kick`) ──────
 // Always Hungry: on a 1 the thrower tries to eat the missile (another 1: eaten;
 // otherwise it squirms free — a fumble). Throw: natural 1 or modified ≤ 1 fumbles
 // (missile bounces once from the thrower), 6 or ≥ PA + mods is superb, else
@@ -2165,12 +2170,30 @@ const Ttm: Proc<TtmFrame> = {
                 const d = roll(s, ctx);
                 const fumble = d === 1 || d - mods <= 1;
                 f.quality = fumble ? 'fumble' : d === 6 || d >= (t.pa ?? 6) + mods ? 'superb' : 'subpar';
-                ctx.events.push({ e: 'throwMate', player: t.id, missile: m.id, to: f.to, die: d, target: (t.pa ?? 6) + mods, result: f.quality });
+                ctx.events.push({ e: 'throwMate', player: t.id, missile: m.id, to: f.to, die: d, target: (t.pa ?? 6) + mods, result: f.quality, ...(f.kick ? { kick: true } : {}) });
                 f.phase = 'fly';
                 return 'go';
             }
             case 'fly': {
                 f.hadBall = s.ball.carrier === m.id;
+                if (f.kick && f.quality === 'fumble') {
+                    // Kick Team-mate fumbled (Always Hungry's squirm included): no flight; an Injury Roll for the
+                    // kicked player, Stunned counting as KO, so he always leaves the pitch. His ball bounces from his
+                    // square; a turnover only if he had it (as for a failed landing).
+                    popFrame(s, f);
+                    const at = { ...m.at! };
+                    const i1 = roll(s, ctx), i2 = roll(s, ctx);
+                    const rolled = injuryResult(m, i1 + i2), result = rolled === 'stunned' ? 'ko' : rolled;
+                    ctx.events.push({ e: 'skill', player: t.id, skill: 'Kick Team-Mate', detail: `fumbled: ${m.name} takes an Injury Roll (Stunned counts as KO)` });
+                    ctx.events.push({ e: 'injury', player: m.id, dice: [i1, i2], mod: 0, result });
+                    if (f.hadBall) {
+                        s.ball = { at, carrier: null };
+                        pushFrame(s, { kind: 'bounce', from: at, phase: 'start', catcherId: null, throwIn: false });
+                        turnover(s, ctx, `${m.name} lost the ball`);
+                    }
+                    applyInjury(s, ctx, m, result, false, i1 + i2);
+                    return 'go';
+                }
                 const start = f.quality === 'fumble' ? { ...t.at! } : f.to;
                 m.at = null;                                 // in the air
                 let sc = scatterFrom(s, ctx, start, f.quality === 'fumble' ? 1 : 3);

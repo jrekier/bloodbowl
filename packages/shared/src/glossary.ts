@@ -138,6 +138,8 @@ const SKILL_TEXT: Record<string, Text> = {
     'Animosity': { s: 'They don\'t trust their team-mates: before a pass or hand-off to one, a D6. On a 1 they refuse, keep the ball and their activation ends.', app: 'Every Animosity so far is (all): any team-mate counts.' },
     'Take Root': { s: 'When they activate, a D6: on a 1 they are Rooted. They still take their action but can\'t move, follow up or be pushed back until they go down.' },
     'Throw Team-Mate': { s: 'They may throw a team-mate who has Right Stuff and is standing next to them.' },
+    'Kick Team-Mate': { s: 'They may kick a team-mate who has Right Stuff and is standing next to them: like a Throw Team-Mate, and one a turn besides the team\'s Throw Team-Mate. A fumble: the kicked player takes an Injury Roll (Stunned counts as KO), and drops the ball if he had it.',
+        app: 'The computer coach doesn\'t kick (or throw) team-mates on its own.' },
     'Timmm-ber!': { s: 'When they try to stand up, +1 to the roll for each standing team-mate next to them who isn\'t marked (a natural 1 still fails).' },
     'Titchy': { s: '+1 to their dodges, and they are too small to stop anyone: opponents dodging into their tackle zone take no penalty for them.' },
     'Unchannelled Fury': { s: 'When they activate, a D6 (+2 if they mean to Block or Blitz): on a 4+ they act; otherwise their activation ends at once.' },

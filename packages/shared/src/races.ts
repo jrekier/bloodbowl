@@ -33,7 +33,7 @@ export const RACE_NAMES: Record<string, string> = {
     humans: 'Humans', orcs: 'Orcs', skaven: 'Skaven', dwarfs: 'Dwarfs', imperialnobility: 'Imperial Nobility',
     chaosdwarf: 'Chaos Dwarfs', snotling: 'Snotlings', necromantic: 'Necromantic Horror', khorne: 'Khorne',
     bretonnian: 'Bretonnians', undead: 'Shambling Undead', woodelf: 'Wood Elves', halflings: 'Halflings', lizardmen: 'Lizardmen', amazon: 'Amazons', blackorc: 'Black Orcs', chaoschosen: 'Chaos Chosen', chaosrenegade: 'Chaos Renegades', darkelf: 'Dark Elves',
-    oldworldalliance: 'Old World Alliance',
+    oldworldalliance: 'Old World Alliance', ogre: 'Ogres',
 };
 /** The leagues of BB2025: how the rulebook groups the teams. The team browser files each race under its league. */
 export const LEAGUES = ['Old World Classic', 'Badlands Brawl', 'Chaos Clash', 'Elven Kingdoms League', 'Halfling Thimble Cup',
@@ -41,6 +41,7 @@ export const LEAGUES = ['Old World Classic', 'Badlands Brawl', 'Chaos Clash', 'E
 const RACE_LEAGUE: Record<string, string> = {
     humans: 'Old World Classic', imperialnobility: 'Old World Classic', bretonnian: 'Old World Classic', oldworldalliance: 'Old World Classic',
     orcs: 'Badlands Brawl', chaosdwarf: 'Badlands Brawl',
+    ogre: 'Badlands Brawl',              // or the Worlds Edge Superleague
     skaven: 'Underworld Challenge', snotling: 'Underworld Challenge',
     dwarfs: 'Worlds Edge Superleague', necromantic: 'Sylvanian Spotlight', undead: 'Sylvanian Spotlight', khorne: 'Chaos Clash',
     darkelf: 'Elven Kingdoms League',
@@ -83,7 +84,7 @@ export const STAFF_LIMITS = data.staffLimits as { rerolls: number; cheerleaders:
 export const SKILLS_IN_PLAY = new Set([
     'Block', 'Dodge', 'Sure Hands', 'Pass', 'Catch', 'Tackle', 'Strip Ball', 'Frenzy', 'Mighty Blow', 'Juggernaut', 'Wrestle',
     'Stab', 'Regeneration', 'Thick Skull', 'Stand Firm', 'Sprint', 'Sure Feet', 'Stunty', 'Loner', 'Bone Head', 'Really Stupid',
-    'Right Stuff', 'Break Tackle', 'Always Hungry', 'Projectile Vomit', 'Throw Team-Mate', 'Animal Savagery', 'Prehensile Tail',
+    'Right Stuff', 'Break Tackle', 'Always Hungry', 'Projectile Vomit', 'Throw Team-Mate', 'Kick Team-Mate', 'Animal Savagery', 'Prehensile Tail',
     'Dauntless', 'Dirty Player', 'No Ball', 'Secret Weapon', 'Fend', 'Give and Go', 'Pro', 'Diving Tackle',
     'Sneaky Git', 'Lone Fouler',
     'Guard', 'Defensive', 'Claws', 'Iron Hard Skin', 'Side Step', 'Titchy', 'Horns', 'Cannoneer', 'Unchannelled Fury',

@@ -30,7 +30,7 @@ export const WEATHER_EFFECT: Record<Weather, string> = {
 };
 
 export const ACT_LABEL: Record<ActivationKind, string> = {
-    move: 'Move', block: 'Block', blitz: 'Blitz', pass: 'Pass', handoff: 'Hand-off', foul: 'Foul', ttm: 'Throw team-mate', secure: 'Secure the ball', bomb: 'Throw bomb', punt: 'Punt',
+    move: 'Move', block: 'Block', blitz: 'Blitz', pass: 'Pass', handoff: 'Hand-off', foul: 'Foul', ttm: 'Throw team-mate', ktm: 'Kick team-mate', secure: 'Secure the ball', bomb: 'Throw bomb', punt: 'Punt',
 };
 
 const FACE: Record<BlockFace, string> = {
@@ -190,7 +190,7 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
                 : `${n(ev.player)} resists a snack: rolled ${ev.die}.`,
             kind: ev.eaten || ev.eatDie ? 'bad' : undefined,
         };
-        case 'throwMate': return { text: `${n(ev.player)} throws ${n(ev.missile)} (${ev.target}+): rolled ${ev.die} — ${ev.result}.`, kind: ev.result === 'fumble' ? 'bad' : ev.result === 'superb' ? 'good' : undefined };
+        case 'throwMate': return { text: `${n(ev.player)} ${ev.kick ? 'kicks' : 'throws'} ${n(ev.missile)} (${ev.target}+): rolled ${ev.die} — ${ev.result}.`, kind: ev.result === 'fumble' ? 'bad' : ev.result === 'superb' ? 'good' : undefined };
         case 'crashLanding': return { text: `${n(ev.missile)} crash-lands on ${n(ev.onto)}!`, kind: 'bad' };
         case 'toss': return ev.kick === undefined ? { text: `${team(ev.winner)} win the toss.` } : { text: `${team(ev.winner)} choose to ${ev.kick ? 'kick' : 'receive'}.` };
         case 'weather': return { text: `Weather: ${ev.weather}.${WEATHER_EFFECT[ev.weather] && rulesOf(s).weatherEffects ? ` ${WEATHER_EFFECT[ev.weather]}` : ''}` };

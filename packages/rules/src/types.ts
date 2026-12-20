@@ -77,11 +77,11 @@ export interface Ball { at: Sq | null; carrier: string | null }
 // dodge → reroll offer…). Each frame is a small serialisable record; the
 // engine in procedures.ts advances the top frame until one needs a coach.
 
-export type ActivationKind = 'move' | 'block' | 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'secure' | 'bomb' | 'punt';
+export type ActivationKind = 'move' | 'block' | 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'ktm' | 'secure' | 'bomb' | 'punt';
 export type Weather = 'Sweltering Heat' | 'Very Sunny' | 'Perfect Conditions' | 'Pouring Rain' | 'Blizzard';
 /** Actions a team may declare only once per turn. */
 /** (`punt` is missing, so false, in matches saved before Punt.) */
-export type OncePerTurn = 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'secure' | 'bomb' | 'punt';
+export type OncePerTurn = 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'ktm' | 'secure' | 'bomb' | 'punt';
 
 export interface TurnFrame {
     kind: 'turn'; coach: Coach; ended: boolean;
@@ -252,6 +252,8 @@ export interface TtmFrame {
     phase: 'hungry' | 'throw' | 'fly' | 'land' | 'landed';
     quality: 'superb' | 'subpar' | 'fumble' | null;
     at: Sq | null; hadBall: boolean;
+    /** A Kick Team-mate (BB2025): as a throw, but a fumble hurts the kicked player (Stunned counts as KO). */
+    kick?: boolean;
 }
 
 export interface TossFrame { kind: 'toss'; winner: Coach }
@@ -532,7 +534,7 @@ export type GameEvent =
     | { e: 'bribe'; player: string; die: number; ok: boolean; secretWeapon?: boolean }
     | { e: 'casualty'; player: string; result: Casualty; die?: number }
     | { e: 'alwaysHungry'; player: string; die: number; eatDie?: number; eaten?: boolean; missile: string }
-    | { e: 'throwMate'; player: string; missile: string; to: Sq; die: number; target: number; result: 'superb' | 'subpar' | 'fumble' }
+    | { e: 'throwMate'; player: string; missile: string; to: Sq; die: number; target: number; result: 'superb' | 'subpar' | 'fumble'; kick?: boolean }
     | { e: 'crashLanding'; missile: string; onto: string }
     | { e: 'toss'; winner: Coach; kick?: boolean }
     | { e: 'kick'; kicker: Coach; aim: Sq; spot: Sq; dir: number; dist: number; d6s?: number[] }   // d6s: the distance dice (one, or two when the lower counts)

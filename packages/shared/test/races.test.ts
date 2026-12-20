@@ -274,3 +274,27 @@ describe('Ogres', () => {
         expect(ogre('chaoschosen', 'Chaos Ogre').skills).toContain('Loner');
     });
 });
+
+describe('Ogres (the team)', () => {
+    const c = RACES.ogre!;
+    const pos = (n: string) => c.positions.find(p => p.pos === n)!;
+    it('the BB2025 roster', () => {
+        expect(pos('Gnoblar Lineman')).toMatchObject({ lineman: true, limit: 16, cost: 15_000, ma: 5, st: 1, ag: 3, pa: 4, av: 6, skills: ['Dodge', 'Right Stuff', 'Side Step', 'Stunty', 'Titchy'] });
+        expect(pos('Ogre Blocker')).toMatchObject({ limit: 5, cost: 140_000, ma: 5, st: 5, ag: 4, pa: 5, av: 10, skills: ['Bone Head', 'Mighty Blow', 'Thick Skull', 'Throw Team-Mate'] });
+        expect(pos('Ogre Runt Punter')).toMatchObject({ limit: 1, cost: 145_000, pa: 4, skills: ['Bone Head', 'Kick Team-Mate', 'Mighty Blow', 'Thick Skull'] });
+        expect(c.positions.every(p => !p.skills.includes('Loner') && p.loner === undefined && !p.bigGuy)).toBe(true);
+        expect(c.bigGuys).toBeUndefined();
+        expect(c.noApothecary).toBeUndefined();
+        expect(c.specialRules).toEqual(["Brawlin' Brutes", 'Low Cost Linemen']);
+        expect(raceLeague('ogre')).toBe('Badlands Brawl');
+    });
+    it('every position has a look, and every skill is known and in play', () => {
+        for (const p of c.positions) {
+            expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
+            expect(p.sprites.every(s => s.sheet === '/assets/sprites/ogre.png')).toBe(true);
+        }
+        expect(pos('Gnoblar Lineman').sprites).toHaveLength(24);
+        expect(pos('Ogre Blocker').sprites).toHaveLength(12);
+    });
+});

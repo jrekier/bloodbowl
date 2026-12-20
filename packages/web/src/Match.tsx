@@ -330,6 +330,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 });
                 if (a.as === 'punt') items.push({ key: 'punt', label: 'Punt', accent: '#E0AC3A', icon: ICONS.punt, shortcut: desktop ? 'K' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
                 if (a.as === 'ttm') items.push({ key: 'ttm', label: 'Throw|team-mate', accent: '#B9D46A', fill: '#1F2614', icon: ICONS.ttm, shortcut: desktop ? 'T' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
+                if (a.as === 'ktm') items.push({ key: 'ktm', label: 'Kick|team-mate', accent: '#B9D46A', fill: '#1F2614', icon: ICONS.punt, shortcut: desktop ? 'Y' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
             }
         } else if (atActivation && activation?.playerId === pid) {
             if (canCancel) items.push({ key: 'cancel', label: 'Cancel|action', accent: '#CDB27C', icon: ICONS.back, onPick: () => { setWheelFor(null); clearPlan(); hs.act({ t: 'cancelActivation' }); } });
@@ -473,7 +474,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             if (choose && /^[1-3]$/.test(k)) { const i = Number(k) - 1; if (legal.some(a => a.t === 'chooseDie' && a.i === i)) hs.act({ t: 'chooseDie', i }); return; }
             if (k === 'r' && legal.some(a => a.t === 'reroll' && a.use)) { hs.act({ t: 'reroll', use: true }); return; }
             if (k === 'a' && legal.some(a => a.t === 'reroll' && !a.use)) { hs.act({ t: 'reroll', use: false }); return; }
-            const KEYS: Record<string, string> = { b: 'block', z: 'blitz', p: 'pass', h: 'handoff', f: 'foul', t: 'ttm', g: 'secure', o: 'bomb', k: 'punt' };
+            const KEYS: Record<string, string> = { b: 'block', z: 'blitz', p: 'pass', h: 'handoff', f: 'foul', t: 'ttm', y: 'ktm', g: 'secure', o: 'bomb', k: 'punt' };
             if (k === 's' && sel && atTurn && s.players[sel]?.state === 'prone') {
                 const a = activations.find(x => x.as === 'move');
                 if (a) { clearPlan(); hs.run([a, { t: 'endActivation' }]); }
@@ -684,22 +685,23 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                     ) : <div className="sub">Tap where to throw the bomb. It cannot be preceded by a move. Whoever stands where it lands, and everyone next to him (4+), is blown over.</div>}
                 </>
             );
-        } else if (activation.as === 'ttm') {
+        } else if (activation.as === 'ttm' || activation.as === 'ktm') {
             const m = missileId ? s.players[missileId] : undefined;
-            extra = !m ? <div className="sub">Throw team-mate: tap a team-mate with Right Stuff next to him (gold).</div> : (
+            const kick = activation.as === 'ktm', Verb = kick ? 'Kick' : 'Throw';
+            extra = !m ? <div className="sub">{Verb} team-mate: tap a team-mate with Right Stuff next to him (gold).</div> : (
                 <>
                     {toggle}
                     {ttmPrev ? (
                         <div className="aim">
-                            <div className="row spread"><b>Throw {m.name} · {ttmPrev.range}</b><span className="sub">{ttmPrev.target}+ superb</span></div>
+                            <div className="row spread"><b>{Verb} {m.name} · {ttmPrev.range}</b><span className="sub">{ttmPrev.target}+ superb</span></div>
                             <div className="odds">
                                 <div><b>{pct(ttmPrev.pSuperb)}</b><small>superb</small></div><i />
                                 <div><b>{pct(ttmPrev.pFumble)}</b><small>fumble</small></div>
-                                <div className="grow sub">Scatters 3 times, then a landing roll (−1 unless superb). Off the pitch: turnover.</div>
+                                <div className="grow sub">Scatters 3 times, then a landing roll (−1 unless superb). Off the pitch: turnover.{kick && ' A fumble: an Injury Roll for him (Stunned counts as KO).'}</div>
                             </div>
-                            <div className="btns plan"><button className="btn sec" onClick={() => setThrowTo(null)}>Clear</button><button className="btn pri" onClick={throwNow}>Throw{desktop && <kbd>Enter</kbd>}</button></div>
+                            <div className="btns plan"><button className="btn sec" onClick={() => setThrowTo(null)}>Clear</button><button className="btn pri" onClick={throwNow}>{Verb}{desktop && <kbd>Enter</kbd>}</button></div>
                         </div>
-                    ) : <div className="sub">{aimMode ? <>Tap where to throw {m.name} (up to 6 squares).{selP.moveUsed < selP.ma + 2 && <> Want to reposition first? Switch to <b>Move first</b>.</>}</> : <>Tap a square to move him, then switch back to <b>Aim</b> to throw.</>}</div>}
+                    ) : <div className="sub">{aimMode ? <>Tap where to {kick ? 'kick' : 'throw'} {m.name} (up to 6 squares).{selP.moveUsed < selP.ma + 2 && <> Want to reposition first? Switch to <b>Move first</b>.</>}</> : <>Tap a square to move him, then switch back to <b>Aim</b> to throw.</>}</div>}
                 </>
             );
         } else if ((activation.as === 'block' || activation.as === 'blitz') && legal.some(a => a.t === 'stab' || a.t === 'vomit' || a.t === 'breathe')) {
@@ -1213,7 +1215,7 @@ function PanelContent(props: {
             <>
                 <div className="card">
                     {playerCard}
-                    {acting && <div className="row spread"><span className="sub">{({ blitz: activation!.blockDone ? 'Blitzing — block done, keep moving' : 'Blitzing — tap any opponent to run in and block', block: 'Blocking — tap an adjacent opponent', move: 'Moving', pass: 'Passing', handoff: 'Handing off', foul: 'Fouling', ttm: 'Throwing a team-mate', secure: 'Securing the ball — onto the ball, 2+ to pick it up', punt: 'Punting — move, then kick the ball' } as Record<string, string>)[activation!.as]}</span>
+                    {acting && <div className="row spread"><span className="sub">{({ blitz: activation!.blockDone ? 'Blitzing — block done, keep moving' : 'Blitzing — tap any opponent to run in and block', block: 'Blocking — tap an adjacent opponent', move: 'Moving', pass: 'Passing', handoff: 'Handing off', foul: 'Fouling', ttm: 'Throwing a team-mate', ktm: 'Kicking a team-mate', secure: 'Securing the ball — onto the ball, 2+ to pick it up', punt: 'Punting — move, then kick the ball' } as Record<string, string>)[activation!.as]}</span>
                         <span className="btns-inline">
                             {legal.some(a => a.t === 'cancelActivation') && <button className="btn sec small" title="He hasn't done anything yet: take the action back" onClick={() => onAct({ t: 'cancelActivation' })}>Cancel{desktop && <kbd>Esc</kbd>}</button>}
                             <button className="btn sec small" onClick={() => onAct({ t: 'endActivation' })}>End action</button>
