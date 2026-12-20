@@ -6498,15 +6498,15 @@
        "sheet": "/assets/sprites/oldworldalliance.png",
        "base": {
         "x": 0,
-        "y": 166,
-        "w": 20,
-        "h": 27
+        "y": 193,
+        "w": 24,
+        "h": 26
        },
        "armour": {
         "x": 43,
-        "y": 166,
-        "w": 20,
-        "h": 27
+        "y": 193,
+        "w": 24,
+        "h": 26
        }
       }
      ]
@@ -6577,15 +6577,15 @@
        "sheet": "/assets/sprites/oldworldalliance.png",
        "base": {
         "x": 0,
-        "y": 193,
-        "w": 24,
-        "h": 26
+        "y": 166,
+        "w": 20,
+        "h": 27
        },
        "armour": {
         "x": 43,
-        "y": 193,
-        "w": 24,
-        "h": 26
+        "y": 166,
+        "w": 20,
+        "h": 27
        }
       }
      ]
@@ -6781,21 +6781,6 @@
        "sheet": "/assets/sprites/halfling.png",
        "base": {
         "x": 0,
-        "y": 426,
-        "w": 38,
-        "h": 40
-       },
-       "armour": {
-        "x": 38,
-        "y": 426,
-        "w": 38,
-        "h": 40
-       }
-      },
-      {
-       "sheet": "/assets/sprites/halfling.png",
-       "base": {
-        "x": 0,
         "y": 346,
         "w": 38,
         "h": 40
@@ -6803,21 +6788,6 @@
        "armour": {
         "x": 38,
         "y": 346,
-        "w": 38,
-        "h": 40
-       }
-      },
-      {
-       "sheet": "/assets/sprites/halfling.png",
-       "base": {
-        "x": 0,
-        "y": 386,
-        "w": 38,
-        "h": 40
-       },
-       "armour": {
-        "x": 38,
-        "y": 386,
         "w": 38,
         "h": 40
        }

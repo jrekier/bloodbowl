@@ -259,5 +259,8 @@ describe('Old World Alliance', () => {
         }
         expect(pos('Human Lineman').sprites).toHaveLength(6);
         expect(pos('Altern Forest Treeman').sprites[0]!.sheet).toBe('/assets/sprites/halfling.png');
+        expect(pos('Altern Forest Treeman').sprites).toHaveLength(1);   // Tourplay's look: leafy head, ball in hand
+        expect(pos('Human Catcher').sprites[0]!.base.y).toBe(193);          // the one with the ball raised
+        expect(pos('Human Thrower').sprites[0]!.base.y).toBe(166);
     });
 });
