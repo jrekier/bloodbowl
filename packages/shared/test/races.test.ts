@@ -264,3 +264,13 @@ describe('Old World Alliance', () => {
         expect(pos('Human Thrower').sprites[0]!.base.y).toBe(166);
     });
 });
+
+describe('Ogres', () => {
+    it('Loner (3+) for the Ogres of the Humans, Imperial Nobility, Old World Alliance and Chaos Renegades; 4+ for the Chaos Chosen one (bloodbowlbase, Nov 2026)', () => {
+        const ogre = (race: string, pos: string) => RACES[race]!.positions.find(p => p.pos === pos)!;
+        for (const [race, pos] of [['humans', 'Ogre'], ['imperialnobility', 'Ogre'], ['oldworldalliance', 'Ogre'], ['chaosrenegade', 'Renegade Ogre']] as const)
+            expect(ogre(race, pos).loner, race).toBe(3);
+        expect(ogre('chaoschosen', 'Chaos Ogre').loner).toBeUndefined();
+        expect(ogre('chaoschosen', 'Chaos Ogre').skills).toContain('Loner');
+    });
+});

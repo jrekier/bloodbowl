@@ -271,6 +271,7 @@
      ],
      "cost": 140000,
      "limit": 1,
+     "loner": 3,
      "sprites": [
       {
        "sheet": "/assets/sprites/ogre.gif",
@@ -1572,6 +1573,7 @@
      ],
      "cost": 140000,
      "limit": 1,
+     "loner": 3,
      "sprites": [
       {
        "sheet": "/assets/sprites/imperialnobility.gif",
