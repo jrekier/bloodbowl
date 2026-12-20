@@ -230,3 +230,34 @@ describe('Dark Elves', () => {
         }
     });
 });
+
+describe('Old World Alliance', () => {
+    const c = RACES.oldworldalliance!;
+    const pos = (n: string) => c.positions.find(p => p.pos === n)!;
+    it('the BB2025 roster with the Nov 2026 commentary (Halfling Hopeful 0-3, Treeman Loner 4+)', () => {
+        expect(pos('Human Lineman')).toMatchObject({ lineman: true, limit: 16, cost: 50_000, ma: 6, st: 3, ag: 3, pa: 4, av: 9, skills: [] });
+        expect(pos('Halfling Hopeful')).toMatchObject({ lineman: true, limit: 3, cost: 30_000, ma: 5, st: 2, av: 7, skills: ['Dodge', 'Right Stuff', 'Stunty'] });
+        expect(pos('Dwarf Lineman')).toMatchObject({ lineman: true, limit: 3, cost: 70_000, ma: 4, ag: 4, pa: 5, av: 10, skills: ['Block', 'Defensive', 'Thick Skull'] });
+        expect(pos('Human Catcher')).toMatchObject({ limit: 1, cost: 75_000, ma: 8, av: 8, skills: ['Catch', 'Dodge'] });
+        expect(pos('Human Thrower')).toMatchObject({ limit: 1, cost: 75_000, pa: 3, skills: ['Pass', 'Sure Hands'] });
+        expect(pos('Dwarf Runner')).toMatchObject({ limit: 1, cost: 80_000, ma: 6, ag: 3, skills: ['Sprint', 'Sure Hands', 'Thick Skull'] });
+        expect(pos('Human Blitzer')).toMatchObject({ limit: 1, cost: 85_000, ma: 7, skills: ['Block', 'Tackle'] });
+        expect(pos('Dwarf Blitzer')).toMatchObject({ limit: 1, cost: 100_000, ma: 5, pa: 4, av: 10, skills: ['Block', 'Diving Tackle', 'Tackle', 'Thick Skull'] });
+        expect(pos('Troll Slayer')).toMatchObject({ limit: 1, cost: 95_000, av: 9, skills: ['Block', 'Dauntless', 'Frenzy', 'Hatred (Troll)', 'Thick Skull'] });
+        expect(pos('Ogre')).toMatchObject({ bigGuy: true, loner: 3, limit: 1, cost: 140_000, st: 5 });
+        expect(pos('Altern Forest Treeman')).toMatchObject({ bigGuy: true, limit: 1, cost: 120_000, ma: 2, st: 6, av: 11 });
+        expect(pos('Altern Forest Treeman').loner).toBeUndefined();
+        expect(pos('Altern Forest Treeman').skills).toContain('Loner');
+        expect(c.bigGuys).toBe(1);
+        expect(c.specialRules).toEqual([]);
+        expect(raceLeague('oldworldalliance')).toBe('Old World Classic');
+    });
+    it('every position has a look, and every skill is known and in play', () => {
+        for (const p of c.positions) {
+            expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
+        }
+        expect(pos('Human Lineman').sprites).toHaveLength(6);
+        expect(pos('Altern Forest Treeman').sprites[0]!.sheet).toBe('/assets/sprites/halfling.png');
+    });
+});

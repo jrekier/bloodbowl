@@ -55,6 +55,20 @@ describe('league teams, bot v bot', () => {
         }
     }, 120_000);
 
+    it('Old World Alliance (an Ogre at Loner 3+, a Troll Slayer against a Trained Troll) play whole games', () => {
+        const team = (race: string, name: string, pick: string[]) => {
+            const pos = (n: string) => RACES[race]!.positions.find(p => p.pos === n)!;
+            return { name, rerolls: 2, players: pick.map((n, i) => { const p = pos(n); return { name: `${name[0]}${i + 1}`, position: p.pos, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...p.skills], ...(p.loner ? { loner: p.loner } : {}) }; }) };
+        };
+        const owa = { ...team('oldworldalliance', 'Altdorf Allies', ['Ogre', 'Troll Slayer', 'Dwarf Blitzer', 'Human Catcher', 'Halfling Hopeful', 'Human Lineman', 'Human Lineman']), specialRules: [] };
+        const orcs = { ...team('blackorc', 'Iron Gits', ['Trained Troll', 'Black Orc', 'Black Orc', 'Goblin Bruiser', 'Goblin Bruiser', 'Goblin Bruiser', 'Goblin Bruiser']),
+            specialRules: ['Bribery and Corruption', "Brawlin' Brutes"] };
+        for (const [i, [h, a]] of ([[owa, orcs], [orcs, owa]] as const).entries()) {
+            const r = playGame(`oldworldalliance-${i}`, h, a, { home: botBrain('home', i + 200), away: botBrain('away', i + 210) }, 30000, 'bb7', RULES_VERSION);
+            expect(r.finished, `${h.name} v ${a.name}`).toBe(true);
+        }
+    }, 120_000);
+
     it('Dark Elves (Dump-off, Stab, Shadowing, Hit and Run) play whole games', () => {
         const team = (race: string, name: string, pick: string[]) => {
             const pos = (n: string) => RACES[race]!.positions.find(p => p.pos === n)!;

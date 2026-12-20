@@ -33,12 +33,13 @@ export const RACE_NAMES: Record<string, string> = {
     humans: 'Humans', orcs: 'Orcs', skaven: 'Skaven', dwarfs: 'Dwarfs', imperialnobility: 'Imperial Nobility',
     chaosdwarf: 'Chaos Dwarfs', snotling: 'Snotlings', necromantic: 'Necromantic Horror', khorne: 'Khorne',
     bretonnian: 'Bretonnians', undead: 'Shambling Undead', woodelf: 'Wood Elves', halflings: 'Halflings', lizardmen: 'Lizardmen', amazon: 'Amazons', blackorc: 'Black Orcs', chaoschosen: 'Chaos Chosen', chaosrenegade: 'Chaos Renegades', darkelf: 'Dark Elves',
+    oldworldalliance: 'Old World Alliance',
 };
 /** The leagues of BB2025: how the rulebook groups the teams. The team browser files each race under its league. */
 export const LEAGUES = ['Old World Classic', 'Badlands Brawl', 'Chaos Clash', 'Elven Kingdoms League', 'Halfling Thimble Cup',
     'Lustrian Superleague', 'Sylvanian Spotlight', 'Underworld Challenge', 'Woodland League', 'Worlds Edge Superleague'] as const;
 const RACE_LEAGUE: Record<string, string> = {
-    humans: 'Old World Classic', imperialnobility: 'Old World Classic', bretonnian: 'Old World Classic',
+    humans: 'Old World Classic', imperialnobility: 'Old World Classic', bretonnian: 'Old World Classic', oldworldalliance: 'Old World Classic',
     orcs: 'Badlands Brawl', chaosdwarf: 'Badlands Brawl',
     skaven: 'Underworld Challenge', snotling: 'Underworld Challenge',
     dwarfs: 'Worlds Edge Superleague', necromantic: 'Sylvanian Spotlight', undead: 'Sylvanian Spotlight', khorne: 'Chaos Clash',

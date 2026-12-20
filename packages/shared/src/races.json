@@ -6317,6 +6317,515 @@
     }
    ]
   },
+  "oldworldalliance": {
+   "specialRules": [],
+   "colour": [
+    40,
+    80,
+    150
+   ],
+   "min": 7,
+   "max": 11,
+   "bigGuys": 1,
+   "positions": [
+    {
+     "pos": "Human Lineman",
+     "lineman": true,
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [],
+     "cost": 50000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 1,
+        "y": 0,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 44,
+        "y": 0,
+        "w": 23,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 2,
+        "y": 28,
+        "w": 21,
+        "h": 26
+       },
+       "armour": {
+        "x": 45,
+        "y": 28,
+        "w": 21,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 1,
+        "y": 56,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 44,
+        "y": 56,
+        "w": 23,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 0,
+        "y": 84,
+        "w": 24,
+        "h": 26
+       },
+       "armour": {
+        "x": 43,
+        "y": 84,
+        "w": 24,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 1,
+        "y": 112,
+        "w": 22,
+        "h": 26
+       },
+       "armour": {
+        "x": 44,
+        "y": 112,
+        "w": 22,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 0,
+        "y": 140,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 43,
+        "y": 140,
+        "w": 23,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Halfling Hopeful",
+     "lineman": true,
+     "ma": 5,
+     "st": 2,
+     "ag": 3,
+     "pa": 4,
+     "av": 7,
+     "skills": [
+      "Dodge",
+      "Right Stuff",
+      "Stunty"
+     ],
+     "cost": 30000,
+     "limit": 3,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 0,
+        "y": 382,
+        "w": 19,
+        "h": 23
+       },
+       "armour": {
+        "x": 43,
+        "y": 382,
+        "w": 19,
+        "h": 23
+       }
+      },
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 0,
+        "y": 406,
+        "w": 21,
+        "h": 25
+       },
+       "armour": {
+        "x": 43,
+        "y": 406,
+        "w": 21,
+        "h": 25
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Human Catcher",
+     "ma": 8,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Catch",
+      "Dodge"
+     ],
+     "cost": 75000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 0,
+        "y": 166,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 43,
+        "y": 166,
+        "w": 20,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Dwarf Lineman",
+     "lineman": true,
+     "ma": 4,
+     "st": 3,
+     "ag": 4,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Block",
+      "Defensive",
+      "Thick Skull"
+     ],
+     "cost": 70000,
+     "limit": 3,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 0,
+        "y": 247,
+        "w": 22,
+        "h": 25
+       },
+       "armour": {
+        "x": 43,
+        "y": 247,
+        "w": 22,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 0,
+        "y": 274,
+        "w": 22,
+        "h": 26
+       },
+       "armour": {
+        "x": 43,
+        "y": 274,
+        "w": 22,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Human Thrower",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 3,
+     "av": 9,
+     "skills": [
+      "Pass",
+      "Sure Hands"
+     ],
+     "cost": 75000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 0,
+        "y": 193,
+        "w": 24,
+        "h": 26
+       },
+       "armour": {
+        "x": 43,
+        "y": 193,
+        "w": 24,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Dwarf Runner",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Sprint",
+      "Sure Hands",
+      "Thick Skull"
+     ],
+     "cost": 80000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 0,
+        "y": 301,
+        "w": 22,
+        "h": 25
+       },
+       "armour": {
+        "x": 43,
+        "y": 301,
+        "w": 22,
+        "h": 25
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Human Blitzer",
+     "ma": 7,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Block",
+      "Tackle"
+     ],
+     "cost": 85000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 0,
+        "y": 219,
+        "w": 23,
+        "h": 27
+       },
+       "armour": {
+        "x": 43,
+        "y": 219,
+        "w": 23,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Dwarf Blitzer",
+     "ma": 5,
+     "st": 3,
+     "ag": 4,
+     "pa": 4,
+     "av": 10,
+     "skills": [
+      "Block",
+      "Diving Tackle",
+      "Tackle",
+      "Thick Skull"
+     ],
+     "cost": 100000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 0,
+        "y": 327,
+        "w": 22,
+        "h": 26
+       },
+       "armour": {
+        "x": 43,
+        "y": 327,
+        "w": 22,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Troll Slayer",
+     "ma": 5,
+     "st": 3,
+     "ag": 4,
+     "pa": 5,
+     "av": 9,
+     "skills": [
+      "Block",
+      "Dauntless",
+      "Frenzy",
+      "Hatred (Troll)",
+      "Thick Skull"
+     ],
+     "cost": 95000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 0,
+        "y": 354,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 43,
+        "y": 354,
+        "w": 21,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Ogre",
+     "ma": 5,
+     "st": 5,
+     "ag": 4,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Bone Head",
+      "Loner",
+      "Mighty Blow",
+      "Thick Skull",
+      "Throw Team-Mate"
+     ],
+     "cost": 140000,
+     "limit": 1,
+     "bigGuy": true,
+     "loner": 3,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/oldworldalliance.png",
+       "base": {
+        "x": 0,
+        "y": 432,
+        "w": 38,
+        "h": 42
+       },
+       "armour": {
+        "x": 43,
+        "y": 432,
+        "w": 38,
+        "h": 42
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Altern Forest Treeman",
+     "ma": 2,
+     "st": 6,
+     "ag": 5,
+     "pa": 5,
+     "av": 11,
+     "skills": [
+      "Loner",
+      "Mighty Blow",
+      "Stand Firm",
+      "Strong Arm",
+      "Take Root",
+      "Thick Skull",
+      "Throw Team-Mate",
+      "Timmm-ber!"
+     ],
+     "cost": 120000,
+     "limit": 1,
+     "bigGuy": true,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 0,
+        "y": 426,
+        "w": 38,
+        "h": 40
+       },
+       "armour": {
+        "x": 38,
+        "y": 426,
+        "w": 38,
+        "h": 40
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 0,
+        "y": 346,
+        "w": 38,
+        "h": 40
+       },
+       "armour": {
+        "x": 38,
+        "y": 346,
+        "w": 38,
+        "h": 40
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 0,
+        "y": 386,
+        "w": 38,
+        "h": 40
+       },
+       "armour": {
+        "x": 38,
+        "y": 386,
+        "w": 38,
+        "h": 40
+       }
+      }
+     ]
+    }
+   ]
+  },
   "darkelf": {
    "specialRules": [],
    "colour": [
@@ -7076,6 +7585,38 @@
    "Squealer",
    "Horst Ruinhand",
    "Throk"
+  ],
+  "oldworldalliance": [
+   "Wolfgang Hammerfist",
+   "Bertha Underhill",
+   "Gotrek Stonebrow",
+   "Pip Greenbottle",
+   "Lukas Reinholt",
+   "Durgin Oakbeard",
+   "Milo Thistlewick",
+   "Anselm Krieger",
+   "Thorgrim Ironhelm",
+   "Rosie Applecheek",
+   "Dieter Haldane",
+   "Bori Coppervein",
+   "Hamfast Bunce",
+   "Konrad Weiss",
+   "Grimli Deepdelve",
+   "Tobias Merriweather",
+   "Otto Brandauer",
+   "Skalf Grudgekeeper",
+   "Nell Butterbur",
+   "Matthias Vogel",
+   "Snorri Halfbeard",
+   "Wilmar Puddifoot",
+   "Gerhardt Kessler",
+   "Hrolf Anvilback",
+   "Daisy Longbottom",
+   "Reinhard Falk",
+   "Okri Stoutmantle",
+   "Bilbert Fairbairn",
+   "Heinrich Strauss",
+   "Bruni Flintheart"
   ],
   "darkelf": [
    "Malus Darkblade",
