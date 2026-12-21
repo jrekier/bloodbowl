@@ -129,10 +129,10 @@ export const SEVENS_MAX_FANS = 5;
  * players are team player ids (`p3`), with `name` kept for players who aren't on the roster (journeymen).
  */
 export type TableEvent =
-    | { k: 'fans'; side: Side; d3: number; dedicated: number }
-    | { k: 'weather'; dice: [number, number] }
+    | { k: 'fans'; side: Side; d3: number; dedicated: number; app?: true }
+    | { k: 'weather'; dice: [number, number]; app?: true }
     | { k: 'toss'; kicking: Side }
-    | { k: 'kickoff'; dice: [number, number] }
+    | { k: 'kickoff'; dice: [number, number]; app?: true }
     | { k: 'endTurn' }
     | { k: 'td'; side: Side; player?: string; name?: string }
     | { k: 'cas'; side: Side; player?: string; name?: string; victim?: string; victimName?: string; result: Casualty; how: CasHow }
@@ -141,11 +141,22 @@ export type TableEvent =
     | { k: 'sentOff'; side: Side; player?: string; name?: string }
     | { k: 'note'; text: string; side?: Side; dice?: number[] }
     | { k: 'mvp'; side: Side; player?: string; name?: string }
-    | { k: 'postFans'; side: Side; die: number }
-    /** Sevens: the player who gained a skill after the game (a random Primary from three picked, or a random Secondary). */
-    | { k: 'advance'; side: Side; player?: string; name?: string; skill: string; cat: SkillPick }
-    /** Sevens: a player with new skills had an offer from a professional team (D6 ≤ his new skills): kept (paid his value) or gone. */
-    | { k: 'drafted'; side: Side; player?: string; name?: string; die: number; skills: number; kept: boolean }
+    | { k: 'postFans'; side: Side; die: number; app?: true }
+    /**
+     * Sevens: the player who gained a skill after the game. A Primary names the three skills picked and the D3 that chose
+     * one; a Secondary is one of the two skills of the team's last `skillRoll`.
+     */
+    | { k: 'advance'; side: Side; player?: string; name?: string; skill: string; cat: SkillPick; options?: string[]; d3?: number; app?: true }
+    /** A player picked at random by the app (the Sevens Secondary skill goes to a random player). */
+    | { k: 'randomPlayer'; side: Side; player: string; name?: string; app: true }
+    /** Two skills rolled on a category's table (2D6 each, re-rolling ones he can't take); he keeps one. */
+    | { k: 'skillRoll'; side: Side; player: string; name?: string; category: string; dice: number[]; options: string[]; app?: true }
+    /**
+     * Sevens: the D6 for a player with new skills. At or under his new skills he has an offer: `kept` says whether the
+     * team paid him to stay (missing until the coach decides, with a `keep` event).
+     */
+    | { k: 'drafted'; side: Side; player?: string; name?: string; die: number; skills: number; kept?: boolean; app?: true }
+    | { k: 'keep'; side: Side; player: string; kept: boolean }
     | { k: 'concede'; side: Side }
     | { k: 'void'; ref: number }
     /** Fix the clock by hand: the half, and the turn each team is on. */
@@ -181,9 +192,16 @@ export function validTableEvent(b: unknown): string | null {
         case 'advance':
             if (!side(e.side) || !pid(e.player) || !nm(e.name) || (e.cat !== 'primary' && e.cat !== 'secondary')) return 'Which player, and Primary or Secondary?';
             if (typeof e.skill !== 'string' || !e.skill.trim() || e.skill.length > 40) return 'Which skill?';
+            if (e.options !== undefined && !(Array.isArray(e.options) && e.options.length >= 1 && e.options.length <= 3 && e.options.every(o => typeof o === 'string' && o.length <= 40))) return 'Up to three skills to pick from.';
+            if (e.d3 !== undefined && !die(e.d3, 3)) return 'A D3.';
             return SEVENS_BANNED_SKILLS.includes(e.skill.trim()) ? `No player may learn ${e.skill.trim()} in Sevens.` : null;
         case 'drafted': return side(e.side) && pid(e.player) && nm(e.name) && die(e.die) && Number.isInteger(e.skills) && (e.skills as number) >= 1 && (e.skills as number) <= 20
-            && typeof e.kept === 'boolean' ? null : 'A D6, his number of new skills, and whether he stays.';
+            && (e.kept === undefined || typeof e.kept === 'boolean') ? null : 'A D6 and his number of new skills.';
+        case 'keep': return side(e.side) && typeof e.player === 'string' && pid(e.player) && typeof e.kept === 'boolean' ? null : 'Keep him or not?';
+        case 'randomPlayer': return side(e.side) && typeof e.player === 'string' && pid(e.player) && nm(e.name) ? null : 'Which player?';
+        case 'skillRoll': return side(e.side) && typeof e.player === 'string' && pid(e.player) && nm(e.name) && typeof e.category === 'string'
+            && Array.isArray(e.dice) && e.dice.length === 4 && e.dice.every(x => die(x)) && Array.isArray(e.options) && e.options.length >= 1 && e.options.length <= 2
+            && e.options.every(o => typeof o === 'string' && o.length <= 40) ? null : 'Four D6 and the skills they give.';
         case 'concede': return side(e.side) ? null : 'Who concedes?';
         case 'void': return Number.isInteger(e.ref) ? null : 'Strike which event?';
         case 'clock': {
@@ -222,6 +240,8 @@ export interface TableState {
     weather: Weather | null;
     fanFactor: Partial<Record<Side, number>>;
     kickoff: KickoffEvent | null;       // this drive's kick-off event
+    /** Changing Weather: the weather is to be rolled again. */
+    weatherDue: boolean;
     conceded: Side | null;
     mvp: Partial<Record<Side, true>>;
     advanced: Partial<Record<Side, true>>;
@@ -247,7 +267,7 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId): TableState &
     const tph = rulesOf({ ruleset }).turnsPerHalf;
     const s: TableState = {
         step: 'fans', half: 1, turns: { home: 0, away: 0 }, acting: null, kicking: null, firstKicker: null,
-        score: { home: 0, away: 0 }, weather: null, fanFactor: {}, kickoff: null, conceded: null, mvp: {}, advanced: {}, postFans: {}, turnsPerHalf: tph,
+        score: { home: 0, away: 0 }, weather: null, fanFactor: {}, kickoff: null, weatherDue: false, conceded: null, mvp: {}, advanced: {}, postFans: {}, turnsPerHalf: tph,
     };
     const halfOver = () => s.turns.home >= tph && s.turns.away >= tph;
     const endDrive = (nextKicker: Side) => {
@@ -273,6 +293,7 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId): TableState &
                 break;
             case 'weather':
                 s.weather = weatherFor(b.dice[0] + b.dice[1]);
+                s.weatherDue = false;
                 if (s.step === 'fans' || s.step === 'weather') s.step = 'pregame';
                 break;
             case 'toss':
@@ -282,6 +303,7 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId): TableState &
             case 'kickoff': {
                 const ev2 = kickoffFor(ruleset, b.dice[0] + b.dice[1]);
                 s.kickoff = ev2;
+                s.weatherDue = ev2 === 'Changing Weather';
                 if (s.step === 'halfTime' || s.step === 'toss' || s.step === 'pregame' || s.step === 'kickoff') {
                     s.step = 'play';
                     const recv = s.kicking ? otherSide(s.kicking) : 'home';
@@ -317,6 +339,67 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId): TableState &
     }
     if (s.step === 'postgame' && (SIDES.every(x => s.mvp[x]) || SIDES.every(x => s.advanced[x])) && SIDES.every(x => s.postFans[x] !== undefined)) s.step = 'done';
     return { ...s, stamped };
+}
+
+// ── who logs what, and when ─────────────────────────────────────────────
+
+/** Events whose dice the app may roll on the server (`roll: true` in the request). */
+export const ROLLABLE = new Set<TableEvent['k']>(['fans', 'weather', 'kickoff', 'postFans', 'drafted', 'randomPlayer', 'skillRoll', 'advance']);
+
+/**
+ * Whose coach may log this event now (a side, or `either`), or why it can't go in at all. Each roll belongs to one
+ * coach: a team's own rolls to its coach; the weather to the home coach (after Changing Weather, the kicking coach);
+ * the kick-off to the kicking coach; the end of a turn to the coach whose turn it is. What happened on the pitch
+ * (a touchdown, a casualty, a note) either coach may log. `state` is null for an app game (only its post-game is
+ * logged here); `log` is the game's own log, for what was done once already.
+ */
+export function mayLog(b: TableEvent, state: TableState | null, log: LoggedEvent[], over = true): { by: Side | 'either' } | { error: string } {
+    const live = standing(log);
+    const post = state ? state.step === 'postgame' || state.step === 'done' : over;
+    const once = (k: TableEvent['k'], s: Side, extra?: (e: TableEvent) => boolean) =>
+        live.some(e => e.body.k === k && 'side' in e.body && e.body.side === s && (!extra || extra(e.body)));
+    const no = (error: string) => ({ error });
+    switch (b.k) {
+        case 'fans':
+            if (once('fans', b.side)) return no('That team’s fan factor is in.');
+            if (state && state.step !== 'fans' && !post) return no('The fans are rolled before the weather.');
+            return { by: b.side };
+        case 'weather':
+            if (!state) return no('The referee rolls the weather in an app match.');
+            if (state.step === 'weather') return { by: 'home' };
+            if (state.weatherDue && state.kicking) return { by: state.kicking };
+            return no(state.weather ? 'The weather has been rolled.' : 'Roll the fans first.');
+        case 'toss':
+            if (!state || state.step !== 'pregame') return no('The toss comes before the first kick-off.');
+            return { by: 'home' };
+        case 'kickoff':
+            if (!state || (state.step !== 'kickoff' && state.step !== 'halfTime')) return no('No kick-off is due.');
+            return { by: state.kicking ?? 'home' };
+        case 'endTurn':
+            if (!state || state.step !== 'play' || !state.acting) return no('No turn is being played.');
+            return { by: state.acting };
+        case 'concede':
+            if (post) return no('The game is over.');
+            return { by: b.side };
+        case 'postFans': case 'mvp':
+            if (!post) return no('That comes after the game.');
+            if (once(b.k, b.side)) return no('Already done for that team.');
+            return { by: b.side };
+        case 'randomPlayer': case 'skillRoll': case 'advance':
+            if (!post) return no('That comes after the game.');
+            if (once('advance', b.side)) return no('That team has had its new skill for this game.');
+            return { by: b.side };
+        case 'drafted':
+            if (!post) return no('That comes after the game.');
+            if (once('drafted', b.side, e => e.k === 'drafted' && e.player === b.player)) return no('He has been rolled for.');
+            return { by: b.side };
+        case 'keep': {
+            const offer = live.find(e => e.body.k === 'drafted' && e.body.side === b.side && e.body.player === b.player && e.body.die <= e.body.skills && e.body.kept === undefined);
+            if (!offer || once('keep', b.side, e => e.k === 'keep' && e.player === b.player)) return no('No offer waits for him.');
+            return { by: b.side };
+        }
+        default: return { by: 'either' };
+    }
 }
 
 // ── highlights from an app match ────────────────────────────────────────
@@ -397,7 +480,7 @@ export interface GameReport {
     dedicatedFans: Partial<Record<Side, number>>;
     /** Sevens: the skills gained after the game, and the players who had an offer. */
     advances: { side: Side; player?: string; name: string; skill: string; cat: SkillPick }[];
-    drafted: { side: Side; player?: string; name: string; die: number; skills: number; offer: boolean; kept: boolean }[];
+    drafted: { side: Side; player?: string; name: string; die: number; skills: number; offer: boolean; kept: boolean; pending?: true }[];
 }
 
 export function buildReport(log: LoggedEvent[], settings: LeagueSettings, dedicated: Partial<Record<Side, number>> = {}): GameReport {
@@ -431,7 +514,8 @@ export function buildReport(log: LoggedEvent[], settings: LeagueSettings, dedica
             case 'ttm': add(b.side, b.player, b.name, 'ttm', V.ttm); break;
             case 'mvp': if (!sevens) { add(b.side, b.player, b.name, 'mvp', V.mvp); r.mvp[b.side] = b.name ?? b.player; } break;
             case 'advance': r.advances.push({ side: b.side, ...(b.player ? { player: b.player } : {}), name: b.name ?? b.player ?? '?', skill: b.skill.trim(), cat: b.cat }); break;
-            case 'drafted': r.drafted.push({ side: b.side, ...(b.player ? { player: b.player } : {}), name: b.name ?? b.player ?? '?', die: b.die, skills: b.skills, offer: b.die <= b.skills, kept: b.die > b.skills || b.kept }); break;
+            case 'drafted': r.drafted.push({ side: b.side, ...(b.player ? { player: b.player } : {}), name: b.name ?? b.player ?? '?', die: b.die, skills: b.skills, offer: b.die <= b.skills, kept: b.die > b.skills || !!b.kept, ...(b.die <= b.skills && b.kept === undefined ? { pending: true } : {}) }); break;
+            case 'keep': { const o = r.drafted.find(x => x.side === b.side && x.player === b.player && x.offer); if (o) { o.kept = b.kept; delete o.pending; } break; }
             case 'fans': r.fanFactor[b.side] = b.d3 + b.dedicated; break;
             case 'concede': r.conceded = b.side; break;
             case 'postFans': postFans[b.side] = b.die; break;
@@ -521,8 +605,11 @@ export function describeEvent(b: TableEvent, teams?: Partial<Record<Side, { name
         case 'note': return b.text + (b.dice?.length && !/\(\d/.test(b.text) ? ` [${b.dice.join(', ')}]` : '');
         case 'mvp': return `MVP for ${T(b.side)}: ${P(b)}.`;
         case 'postFans': return `${T(b.side)} roll ${b.die} for their dedicated fans.`;
-        case 'advance': return `${P(b)} (${T(b.side)}) learns ${b.skill} (${b.cat === 'primary' ? 'Primary' : 'Secondary'}).`;
-        case 'drafted': return b.die > b.skills ? `No offer for ${P(b)} (rolled ${b.die}).` : b.kept ? `${P(b)} had an offer (rolled ${b.die}): ${T(b.side)} pay him to stay.` : `${P(b)} had an offer (rolled ${b.die}) and leaves for a professional team!`;
+        case 'advance': return `${P(b)} (${T(b.side)}) learns ${b.skill} (${b.cat === 'primary' ? 'Primary' : 'Secondary'}${b.options && b.d3 ? `: D3 ${b.d3} of ${b.options.join(', ')}` : ''}).`;
+        case 'drafted': return b.die > b.skills ? `No offer for ${P(b)} (rolled ${b.die}).` : b.kept === undefined ? `${P(b)} has an offer from a professional team (rolled ${b.die})!` : b.kept ? `${P(b)} had an offer (rolled ${b.die}): ${T(b.side)} pay him to stay.` : `${P(b)} had an offer (rolled ${b.die}) and leaves for a professional team!`;
+        case 'keep': return b.kept ? `${T(b.side)} pay to keep their player.` : `${T(b.side)} let their player go.`;
+        case 'randomPlayer': return `The dice pick ${P(b)} (${T(b.side)}).`;
+        case 'skillRoll': return `${P(b)} rolls on the ${b.category} table: ${b.options.join(' or ')} [${b.dice.join(', ')}].`;
         case 'concede': return `${T(b.side)} concede.`;
         case 'void': return 'Struck out an entry.';
         case 'clock': return `Clock set: half ${b.half}, turns ${b.turns.home}/${b.turns.away}.`;

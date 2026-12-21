@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '@bb/rules';
 import {
-    buildReport, DEFAULT_SETTINGS, describeEvent, highlightsFromMatch, kickoffFor, leagueSettings, standings, tableState, validTableEvent,
+    mayLog, buildReport, DEFAULT_SETTINGS, describeEvent, highlightsFromMatch, kickoffFor, leagueSettings, standings, tableState, validTableEvent,
     type LoggedEvent, type TableEvent,
 } from '../src/index.js';
 
@@ -51,6 +51,24 @@ describe('the companion', () => {
         expect(s.step).toBe('halfTime');
         expect(s.score.away).toBe(1);
         expect(s.turns).toEqual({ home: 0, away: 0 });
+    });
+
+    it('each roll belongs to one coach, once, in its turn', () => {
+        const who = (l: LoggedEvent[], b: TableEvent) => mayLog(b, tableState(l, 'bb7'), l);
+        expect(who([], { k: 'fans', side: 'away', d3: 1, dedicated: 1 })).toEqual({ by: 'away' });
+        expect(who([], { k: 'weather', dice: [1, 1] })).toHaveProperty('error');          // fans first
+        const pre = log({ k: 'fans', side: 'home', d3: 1, dedicated: 1 }, { k: 'fans', side: 'away', d3: 1, dedicated: 1 });
+        expect(who(pre, { k: 'fans', side: 'home', d3: 2, dedicated: 1 })).toHaveProperty('error');   // no second roll
+        expect(who(pre, { k: 'weather', dice: [1, 1] })).toEqual({ by: 'home' });
+        const drive = log(...pre.map(e => e.body), { k: 'weather', dice: [3, 4] }, { k: 'toss', kicking: 'away' });
+        expect(who(drive, { k: 'kickoff', dice: [1, 1] })).toEqual({ by: 'away' });
+        const changing = log(...drive.map(e => e.body), { k: 'kickoff', dice: [4, 4] });           // 8: Changing Weather
+        expect(who(changing, { k: 'weather', dice: [1, 1] })).toEqual({ by: 'away' });
+        expect(who(changing, { k: 'endTurn' })).toEqual({ by: 'home' });                          // the receiving team plays first
+        expect(who(changing, { k: 'kickoff', dice: [1, 1] })).toHaveProperty('error');
+        expect(who(changing, { k: 'td', side: 'home' })).toEqual({ by: 'either' });
+        expect(who(changing, { k: 'concede', side: 'away' })).toEqual({ by: 'away' });
+        expect(who(changing, { k: 'postFans', side: 'away', die: 3 })).toHaveProperty('error');  // not before full time
     });
 
     it('struck entries no longer count', () => {

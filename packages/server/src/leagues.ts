@@ -10,12 +10,12 @@
 //   disputes; a commissioner may confirm, or reopen a game. Nothing is edited in place: the log is append-only,
 //   and the ledgers get entries authored by whoever confirmed.
 
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import type { GameEvent as MatchEvent, RulesetId } from '@bb/rules';
 import {
-    advanceError, buildReport, highlightsFromMatch, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
+    advanceError, buildReport, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
     type EntryBody, type GameReport, type GameView, type LeagueChallenge, type LeagueGameSummary, type LeagueSummary, type LeagueTeam,
-    type LeagueView, type LoggedEvent, type Side, type TableEvent, type Team,
+    type LeagueView, type Learnable, type LoggedEvent, type Side, type SkillPick, type TableEvent, type Team,
 } from '@bb/shared';
 import { HttpError } from './errors.js';
 import type { Applied, Store, StoredGame, StoredLeague } from './store.js';
@@ -31,10 +31,12 @@ export interface LeagueDeps {
 }
 
 const id = (n = 6) => randomBytes(n).toString('base64url');
+/** A fair die, rolled here and nowhere else. */
+const die = (sides: number) => randomInt(1, sides + 1);
 const same = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 /** Kinds the coaches may log in an app game: the engine records the rest. */
-const APP_KINDS = new Set<TableEvent['k']>(['fans', 'mvp', 'postFans', 'advance', 'drafted', 'note', 'void']);
+const APP_KINDS = new Set<TableEvent['k']>(['fans', 'mvp', 'postFans', 'advance', 'randomPlayer', 'skillRoll', 'drafted', 'keep', 'note', 'void']);
 
 export class Leagues {
     constructor(private d: LeagueDeps) {}
@@ -242,41 +244,140 @@ export class Leagues {
             state: st ? (({ stamped: _, ...rest }) => rest)(st) : null,
             report: buildReport(log, settings, { home: g.teams.home.fans, away: g.teams.away.fans }),
             submittedBy: g.submittedBy, confirmedBy: g.confirmedBy, dispute: g.dispute,
-            me: { side: this.sideOf(g, user), commissioner: this.isCommissioner(l.id, user) },
+            me: { side: this.sideOf(g, user), commissioner: !this.sideOf(g, user) && this.isCommissioner(l.id, user) },
         };
     }
 
-    addEvent(user: string, gameId: string, body: unknown): number {
+    /**
+     * Add to a game's log. Each roll belongs to one coach (`mayLog`): the other coach can't make it, and it can't be made
+     * twice or out of turn. With `roll: true` the server rolls the dice (the coaches' phones never do). A commissioner
+     * who doesn't play in the game may log anything; one who plays is just a coach here.
+     */
+    addEvent(user: string, gameId: string, raw: unknown): number {
         const g = this.needGame(gameId);
-        if (!this.sideOf(g, user) && !this.isCommissioner(g.leagueId, user)) throw new HttpError(403, 'Only the two coaches can write this game’s log.');
+        const l = this.need(g.leagueId);
+        const side = this.sideOf(g, user);
+        const referee = !side && this.isCommissioner(l.id, user);
+        if (!side && !referee) throw new HttpError(403, 'Only the two coaches can write this game’s log.');
         if (g.status !== 'live' && g.status !== 'disputed') throw new HttpError(409, g.status === 'confirmed' ? 'The result is confirmed: a commissioner can reopen it.' : 'The result is waiting for confirmation.');
-        const err = validTableEvent(body);
+        if (!raw || typeof raw !== 'object') throw new HttpError(400, 'No event.');
+        const { roll, ...rest } = raw as Record<string, unknown>;
+        const sevens = leagueSettings(l.settings, l.ruleset).advancement === 'sevens';
+        const { log, matchOver } = this.log(g);
+        const own = this.s.gameEvents(g.id);
+        const st = g.mode === 'table' ? tableState(log, l.ruleset) : null;
+        if (g.mode === 'app' && !APP_KINDS.has(rest.k as TableEvent['k'])) throw new HttpError(400, 'The referee records that in an app match.');
+
+        // who may log it, before any dice are rolled
+        const probe = { ...rest, ...(rest.k === 'weather' || rest.k === 'kickoff' ? { dice: [1, 1] } : {}) } as TableEvent;
+        const who = mayLog(probe, st, g.mode === 'table' ? log : own, matchOver);
+        if ('error' in who) throw new HttpError(409, who.error);
+        if (who.by !== 'either' && side !== who.by && !referee) throw new HttpError(403, `That one is for ${g.teams[who.by].owner} to roll.`);
+
+        const b = this.complete(g, rest, roll === true, log, sevens);
+        const err = validTableEvent(b);
         if (err) throw new HttpError(400, err);
-        const b = body as TableEvent;
-        if (g.mode === 'app') {
-            if (!APP_KINDS.has(b.k)) throw new HttpError(400, 'The referee records that in an app match.');
-            if (b.k !== 'note' && b.k !== 'void' && !this.log(g).matchOver) throw new HttpError(409, 'The post-game comes after full time.');
+        if (b.k === 'void') {
+            const target = standing(own).find(e => e.id === b.ref);
+            if (!target) throw new HttpError(400, 'No such entry to strike.');
+            // a roll the app made can't be taken back by the coach it was rolled for (no re-rolling by striking)
+            const rolledFor = this.sideOf(g, target.author);
+            if ('app' in target.body && target.body.app && rolledFor && rolledFor === side) throw new HttpError(403, 'Thine opponent (or a commissioner) can strike a roll the app made for thee, not thou.');
         }
-        if (b.k === 'advance') {
-            const l = this.need(g.leagueId), sevens = leagueSettings(l.settings, l.ruleset).advancement === 'sevens';
-            const why = advanceError(g.teams[b.side], b.player, b.skill, b.cat, sevens);
-            if (why) throw new HttpError(400, why);
-            const { log } = this.log(g);
-            if (standing(log).some(e => e.body.k === 'advance' && e.body.side === b.side)) throw new HttpError(409, 'That team has had its new skill for this game.');
-            if (standing(log).some(e => e.body.k === 'cas' && e.body.side !== b.side && e.body.victim === b.player)) throw new HttpError(400, 'A player hurt this game can’t gain a skill.');
-        }
-        if (b.k === 'void' && !standing(this.s.gameEvents(g.id)).some(e => e.id === b.ref)) throw new HttpError(400, 'No such entry to strike.');
-        // keep only the fields of the event's kind
+        // keep only plain values, trimmed
         const clean = JSON.parse(JSON.stringify(b, (k, v) => (typeof v === 'string' ? v.trim().slice(0, k === 'text' ? 200 : 60) : v))) as TableEvent;
         const n = this.s.addGameEvent(g.id, user, clean);
         this.d.changed?.();
         return n;
     }
 
+    /** Fill in what the server decides: the dice when asked to roll, the dedicated fans, a player's new-skill count, a Sevens skill. */
+    private complete(g: StoredGame, e: Record<string, unknown>, roll: boolean, log: LoggedEvent[], sevens: boolean): TableEvent {
+        const k = e.k as TableEvent['k'];
+        if (roll && !ROLLABLE.has(k)) throw new HttpError(400, 'The app doesn’t roll for that.');
+        const sd = e.side as Side;
+        const team = (sd === 'home' || sd === 'away') ? g.teams[sd] : null;
+        const live = standing(log);
+        const hurt = new Set(live.flatMap(x => (x.body.k === 'cas' && x.body.side !== sd && x.body.victim ? [x.body.victim] : [])));
+        const app = roll ? { app: true as const } : {};
+        switch (k) {
+            case 'fans': return { ...e, ...(roll ? { d3: die(3) } : {}), dedicated: team?.fans ?? 1, ...app } as TableEvent;
+            case 'weather': case 'kickoff': return { ...e, ...(roll ? { dice: [die(6), die(6)] } : {}), ...app } as TableEvent;
+            case 'postFans': return { ...e, ...(roll ? { die: die(6) } : {}), ...app } as TableEvent;
+            case 'drafted': {
+                const p = team?.players.find(x => x.pid === e.player);
+                if (!p) throw new HttpError(400, 'Which player?');
+                const skills = p.extra.length + live.filter(x => x.body.k === 'advance' && x.body.side === sd && x.body.player === p.pid).length;
+                if (!skills) throw new HttpError(400, `${p.name} has no new skill: no offer for him.`);
+                const v = roll ? die(6) : Number(e.die);
+                return { k: 'drafted', side: sd, player: p.pid, name: p.name, die: v, skills, ...(v > skills ? { kept: true } : {}), ...app } as TableEvent;
+            }
+            case 'randomPlayer': {
+                if (!roll || !team) throw new HttpError(400, 'The app picks the player.');
+                const pool = team.players.filter(p => !hurt.has(p.pid));
+                if (!pool.length) throw new HttpError(400, 'No player can be picked.');
+                const p = pool[die(pool.length) - 1]!;
+                return { k: 'randomPlayer', side: sd, player: p.pid, name: p.name, app: true };
+            }
+            case 'skillRoll': {
+                const picked = [...live].reverse().find(x => x.body.k === 'randomPlayer' && x.body.side === sd);
+                if (!team || !picked || picked.body.k !== 'randomPlayer') throw new HttpError(409, 'Pick the player at random first.');
+                const p = team.players.find(x => x.pid === (picked.body as { player: string }).player)!;
+                const cat = e.category as Learnable;
+                if (!skillAccess(team.race, p.position).secondary.includes(cat)) throw new HttpError(400, `${p.position} has no such Secondary category.`);
+                const ok = (s: string) => !advanceError(team, p.pid, s, 'secondary', sevens);
+                if (!skillTable(cat).some(ok)) throw new HttpError(400, `Nothing in that category is left for ${p.name}.`);
+                const pair = (d1?: number, d2?: number): [number, number, string] => {
+                    for (let i = 0; i < 200; i++) {
+                        const a = d1 ?? die(6), b = d2 ?? die(6), s = skillFromRoll(cat, a, b);
+                        if (ok(s)) return [a, b, s];
+                        if (d1 !== undefined) throw new HttpError(400, `${s}: he can’t take it. Roll that pair again.`);
+                    }
+                    throw new HttpError(400, 'No skill found.');
+                };
+                const dice = Array.isArray(e.dice) ? (e.dice as number[]) : [];
+                if (!roll && (dice.length !== 4 || !dice.every(x => Number.isInteger(x) && x >= 1 && x <= 6))) throw new HttpError(400, 'Four D6, please.');
+                const one = roll ? pair() : pair(dice[0], dice[1]), two = roll ? pair() : pair(dice[2], dice[3]);
+                return { k: 'skillRoll', side: sd, player: p.pid, name: p.name, category: CATEGORY_NAME[cat], dice: [one[0], one[1], two[0], two[1]], options: [...new Set([one[2], two[2]])], ...app };
+            }
+            case 'advance': {
+                if (!team) throw new HttpError(400, 'Which team?');
+                const p = team.players.find(x => x.pid === e.player);
+                if (!p) throw new HttpError(400, 'Pick a player of the team.');
+                if (hurt.has(p.pid)) throw new HttpError(400, 'A player hurt this game can’t gain a skill.');
+                let skill = String(e.skill ?? '').trim();
+                let extra: Record<string, unknown> = {};
+                if (e.cat === 'primary') {
+                    const options = Array.isArray(e.options) ? (e.options as unknown[]).map(o => String(o).trim()) : [];
+                    if (sevens) {
+                        if (!options.length || new Set(options).size !== options.length) throw new HttpError(400, 'Name the skills the D3 picks from.');
+                        for (const o of options) { const why = advanceError(team, p.pid, o, 'primary', sevens); if (why) throw new HttpError(400, why); }
+                        if (new Set(options.map(skillCategory)).size > 1) throw new HttpError(400, 'The three skills come from one category.');
+                        const left = skillTable(skillCategory(options[0]!) as Learnable).filter(o => !advanceError(team, p.pid, o, 'primary', sevens)).length;
+                        if (options.length < Math.min(3, left)) throw new HttpError(400, 'Three skills to pick from.');
+                        const d3 = roll ? die(3) : Number(e.d3);
+                        if (!(d3 >= 1 && d3 <= 3)) throw new HttpError(400, 'A D3.');
+                        skill = options[(d3 - 1) % options.length]!;
+                        extra = { options, d3, ...app };
+                    }
+                } else if (sevens) {
+                    const last = [...live].reverse().find(x => x.body.k === 'skillRoll' && x.body.side === sd);
+                    if (!last || last.body.k !== 'skillRoll' || last.body.player !== p.pid) throw new HttpError(409, 'Roll his two skills first.');
+                    if (!last.body.options.includes(skill)) throw new HttpError(400, `Keep one of ${last.body.options.join(' or ')}.`);
+                }
+                const why = advanceError(team, p.pid, skill, e.cat as SkillPick, sevens);
+                if (why) throw new HttpError(400, why);
+                return { k: 'advance', side: sd, player: p.pid, name: p.name, skill, cat: e.cat, ...extra } as TableEvent;
+            }
+            default: return e as TableEvent;
+        }
+    }
+
     transition(user: string, gameId: string, action: unknown, reason?: unknown) {
         const g = this.needGame(gameId);
         const l = this.need(g.leagueId);
-        const side = this.sideOf(g, user), comm = this.isCommissioner(l.id, user);
+        // a commissioner who plays in the game is just a coach for it
+        const side = this.sideOf(g, user), comm = !side && this.isCommissioner(l.id, user);
         const submitterSide = g.submittedBy ? this.sideOf(g, g.submittedBy) : null;
         const otherCoach = !!side && side !== submitterSide;
         switch (action) {
@@ -289,6 +390,7 @@ export class Leagues {
                     const st = tableState(log, l.ruleset);
                     if (st.step !== 'postgame' && st.step !== 'done') throw new HttpError(409, 'Finish the game first (or record a concession).');
                 }
+                if (buildReport(log, leagueSettings(l.settings, l.ruleset)).drafted.some(o => o.pending)) throw new HttpError(409, 'An offer from a professional team waits for an answer.');
                 this.s.updateGame(g.id, { status: 'submitted', submittedBy: user, dispute: null });
                 break;
             }
@@ -364,7 +466,7 @@ export class Leagues {
                 delete now.skills![key];
             }
             // Sevens: an offer from a professional team: pay his value to keep him (and he costs 15k more), or he goes
-            for (const o of r.drafted.filter(x => x.side === s && x.player && x.offer)) {
+            for (const o of r.drafted.filter(x => x.side === s && x.player && x.offer && !x.pending)) {
                 const key = `${s}:${o.player}`;
                 if (now.offers![key]) continue;
                 const p = this.d.team(teamId)?.players.find(x => x.pid === o.player);

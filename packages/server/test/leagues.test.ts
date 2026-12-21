@@ -51,9 +51,13 @@ describe('leagues', () => {
         const add = (u: string, body: unknown) => L.addEvent(u, gid, body);
         add('ann', { k: 'fans', side: 'home', d3: 2, dedicated: 1 });
         add('bob', { k: 'fans', side: 'away', d3: 1, dedicated: 1 });
+        expect(() => add('ann', { k: 'fans', side: 'away', d3: 3, dedicated: 1 })).toThrow();      // in already, and not hers
+        expect(() => add('ann', { k: 'fans', side: 'home', d3: 3, dedicated: 1 })).toThrow(/fan factor is in/);
         add('ann', { k: 'weather', dice: [3, 4] });
         add('ann', { k: 'toss', kicking: 'away' });
-        add('ann', { k: 'kickoff', dice: [4, 4] });
+        expect(() => add('bob', { k: 'weather', dice: [3, 4] })).toThrow(/has been rolled/);
+        expect(() => add('ann', { k: 'kickoff', dice: [4, 4] })).toThrow(/bob to roll/);   // bob's team kicks
+        add('bob', { k: 'kickoff', dice: [4, 4] });
         add('ann', { k: 'td', side: 'home', player: 'p4', name: 'ann 4' });
         const wrong = add('ann', { k: 'td', side: 'home', player: 'p4', name: 'ann 4' });
         add('ann', { k: 'void', ref: wrong });
@@ -66,10 +70,11 @@ describe('leagues', () => {
         let g = L.game('ann', gid);
         expect(g.state!.step).toBe('postgame');
         expect(g.report.score).toEqual({ home: 1, away: 0 });
-        expect(g.me).toEqual({ side: 'home', commissioner: true });
+        expect(g.me).toEqual({ side: 'home', commissioner: false });     // a commissioner who plays is a coach here
 
         L.transition('ann', gid, 'submit');
-        expect(() => L.transition('ann', gid, 'confirm')).not.toThrow();   // ann is also the commissioner
+        expect(() => L.transition('ann', gid, 'confirm')).toThrow();
+        L.transition('bob', gid, 'confirm');
         g = L.game('bob', gid);
         expect(g.status).toBe('confirmed');
         const a = team('ta')!, b = team('tb')!;
@@ -78,14 +83,17 @@ describe('leagues', () => {
         expect(a.fans).toBe(2);
         expect(a.players.find(p => p.pid === 'p4')!.spp).toBe(3);
         expect(a.players.find(p => p.pid === 'p3')!.spp).toBe(4);
-        expect(store.entries('ta').filter(e => e.source.startsWith('league:')).every(e => e.author === 'ann')).toBe(true);
+        expect(store.entries('ta').filter(e => e.source.startsWith('league:')).every(e => e.author === 'bob')).toBe(true);   // authored by whoever confirmed
 
         // standings from confirmed games
         const v = L.view('bob', lid);
         expect(v.standings.map(s => [s.teamId, s.points])).toEqual([['ta', 3], ['tb', 0]]);
 
         // reopened and confirmed again: only the difference is written
-        L.transition('ann', gid, 'reopen');
+        expect(() => L.transition('ann', gid, 'reopen')).toThrow(/commissioner/);
+        L.join('cid', lid, 'skull');
+        L.update('ann', lid, { promote: 'cid' });
+        L.transition('cid', gid, 'reopen');
         add('ann', { k: 'deflection', side: 'home', player: 'p4', name: 'ann 4' });
         L.transition('bob', gid, 'submit');
         expect(() => L.transition('bob', gid, 'confirm')).toThrow();
@@ -101,7 +109,7 @@ describe('leagues', () => {
         L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
         L.challenge('bob', lid, { from: 'tb', to: 'ta', mode: 'table' });
         const gid = L.answer('ann', L.view('ann', lid).challenges[0]!.id, 'accept').gameId!;
-        L.addEvent('bob', gid, { k: 'concede', side: 'away' });
+        L.addEvent('bob', gid, { k: 'concede', side: 'home' });
         L.transition('bob', gid, 'submit');
         expect(() => L.transition('bob', gid, 'dispute', 'no')).toThrow();
         L.transition('ann', gid, 'dispute', 'He never conceded!');
@@ -137,7 +145,7 @@ describe('leagues', () => {
         const g0 = L.game('bob', gid);
         expect(g0.matchId).toBe('m1');
         expect(() => L.addEvent('ann', gid, { k: 'td', side: 'home' })).toThrow(/referee/);
-        expect(() => L.addEvent('ann', gid, { k: 'mvp', side: 'home', player: 'p1' })).toThrow(/full time/);
+        expect(() => L.addEvent('ann', gid, { k: 'mvp', side: 'home', player: 'p1' })).toThrow(/after the game/);
         const m = matches.get('m1')!;
         m.events.push({ e: 'turnStart', coach: 'home', half: 1, turn: 1 }, { e: 'touchdown', player: 'h1', coach: 'home' }, { e: 'gameOver', score: { home: 1, away: 0 } });
         m.over = true;
@@ -165,14 +173,34 @@ describe('leagues', () => {
         add('bob', { k: 'fans', side: 'away', d3: 1, dedicated: 1 });
         add('ann', { k: 'td', side: 'home', player: 'p4', name: 'ann 4' });
         add('bob', { k: 'concede', side: 'away' });
-        expect(() => add('ann', { k: 'advance', side: 'home', player: 'p3', skill: 'Pro', cat: 'primary' })).toThrow(/Pro/);
-        expect(() => add('ann', { k: 'advance', side: 'home', player: 'p3', skill: 'Dodge', cat: 'primary' })).toThrow(/Agility skill/);   // a Human Blitzer: G S primary
-        expect(() => add('ann', { k: 'advance', side: 'home', player: 'p3', skill: 'Block', cat: 'primary' })).toThrow(/already has/);
-        add('ann', { k: 'advance', side: 'home', player: 'p3', name: 'ann 3', skill: 'Sure Hands', cat: 'primary' });
-        expect(() => add('ann', { k: 'advance', side: 'home', player: 'p1', skill: 'Tackle', cat: 'primary' })).toThrow(/had its new skill/);
-        add('bob', { k: 'advance', side: 'away', player: 'p1', name: 'bob 1', skill: 'Dirty Player', cat: 'secondary' });
-        add('ann', { k: 'drafted', side: 'home', player: 'p3', name: 'ann 3', die: 1, skills: 1, kept: true });
-        add('bob', { k: 'drafted', side: 'away', player: 'p1', name: 'bob 1', die: 1, skills: 1, kept: false });
+        const adv = (o: string[], d3 = 1) => ({ k: 'advance', side: 'home', player: 'p3', skill: '', cat: 'primary', options: o, d3 });
+        expect(() => add('ann', adv(['Sure Hands', 'Fend', 'Pro']))).toThrow(/Pro/);
+        expect(() => add('ann', adv(['Sure Hands', 'Fend', 'Dodge']))).toThrow(/Agility skill/);   // a Human Blitzer: G S primary
+        expect(() => add('ann', adv(['Sure Hands', 'Fend', 'Tackle']))).toThrow(/already has/);
+        expect(() => add('ann', adv(['Sure Hands', 'Fend']))).toThrow(/Three/);
+        expect(() => add('ann', adv(['Sure Hands', 'Fend', 'Mighty Blow']))).toThrow(/one category/);
+        expect(() => add('bob', adv(['Sure Hands', 'Fend', 'Kick']))).toThrow(/ann to roll/);
+        add('ann', adv(['Sure Hands', 'Fend', 'Kick'], 1));
+        expect(() => add('ann', { ...adv(['Fend', 'Kick', 'Taunt']), player: 'p1' })).toThrow(/had its new skill/);
+        // bob: a Secondary for a random player, rolled by the server
+        expect(() => add('bob', { k: 'skillRoll', side: 'away', category: 'devious', roll: true })).toThrow(/at random first/);
+        add('bob', { k: 'randomPlayer', side: 'away', roll: true });
+        expect(() => add('bob', { k: 'skillRoll', side: 'away', category: 'mutation', roll: true })).toThrow(/Secondary category/);
+        add('bob', { k: 'skillRoll', side: 'away', category: 'devious', roll: true });
+        const sr = L.game('bob', gid).log.find(e => e.body.k === 'skillRoll')!.body as { player: string; options: string[] };
+        expect(() => add('bob', { k: 'advance', side: 'away', player: sr.player, skill: 'Block', cat: 'secondary' })).toThrow(/Keep one of/);
+        add('bob', { k: 'advance', side: 'away', player: sr.player, skill: sr.options[0], cat: 'secondary' });
+        // offers: the server works out his new skills; an offer waits for an answer
+        add('ann', { k: 'drafted', side: 'home', player: 'p3', die: 1 });
+        expect(() => add('ann', { k: 'drafted', side: 'home', player: 'p3', die: 1 })).toThrow(/rolled for/);
+        add('bob', { k: 'drafted', side: 'away', player: sr.player, die: 1 });
+        expect(() => add('ann', { k: 'keep', side: 'away', player: sr.player, kept: true })).toThrow(/bob to roll/);
+        add('ann', { k: 'keep', side: 'home', player: 'p3', kept: true });
+        add('bob', { k: 'keep', side: 'away', player: sr.player, kept: false });
+        // a roll the app made for ann can't be struck by ann, but bob can strike it
+        const pf = L.addEvent('ann', gid, { k: 'postFans', side: 'home', roll: true });
+        expect(() => add('ann', { k: 'void', ref: pf })).toThrow(/opponent/);
+        add('bob', { k: 'void', ref: pf });
         add('ann', { k: 'postFans', side: 'home', die: 6 }); add('bob', { k: 'postFans', side: 'away', die: 6 });
         const g = L.game('ann', gid);
         expect(g.state!.step).toBe('done');
@@ -185,7 +213,7 @@ describe('leagues', () => {
         expect(p3.spp ?? 0).toBe(0);
         expect(p3.cost).toBe(85_000 + 10_000 + 15_000);           // Blitzer + first Primary skill + the raise to stay
         expect(a.treasury).toBe(100_000 + 30_000 + 20_000 - 95_000);   // winnings (attendance 4 → 2, +1 TD; bob conceded: his 2 too), less his value then
-        expect(b.players.some(p => p.pid === 'p1')).toBe(false); // left for a professional team
+        expect(b.players.some(p => p.pid === sr.player)).toBe(false); // left for a professional team
         expect(a.fans).toBe(2);
     });
 });
