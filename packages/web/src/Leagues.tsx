@@ -311,6 +311,7 @@ function Settings({ v, onSave }: { v: LeagueView; onSave: (b: unknown) => void }
     const [code, setCode] = useState(v.league.code ?? '');
     const [approve, setApprove] = useState(S.approveTeams);
     const [adv, setAdv] = useState(S.advancement);
+    const [strict, setStrict] = useState(S.strict);
     const [pts, setPts] = useState(S.points);
     const [spp, setSpp] = useState(S.spp);
     const [promote, setPromote] = useState('');
@@ -321,6 +322,7 @@ function Settings({ v, onSave }: { v: LeagueView; onSave: (b: unknown) => void }
             <label className="field"><span>Name</span><input value={name} onChange={e => setName(e.target.value)} maxLength={40} /></label>
             <label className="field"><span>Join code (empty: anyone may join)</span><input value={code} onChange={e => setCode(e.target.value)} maxLength={20} /></label>
             <label className="check"><input type="checkbox" checked={approve} onChange={e => setApprove(e.target.checked)} /> New teams wait for a commissioner’s approval</label>
+            <label className="check"><input type="checkbox" checked={strict} onChange={e => setStrict(e.target.checked)} /> Strict table games: each coach makes his own rolls, in order, and a result needs the other coach’s confirmation (off: among friends, anyone logs anything and “we agree” settles it)</label>
             <div className="field"><span>Points</span>
                 <div className="num-row">Win {num(pts.win, x => setPts({ ...pts, win: x }))} Draw {num(pts.draw, x => setPts({ ...pts, draw: x }))} Loss {num(pts.loss, x => setPts({ ...pts, loss: x }))}</div>
             </div>
@@ -335,7 +337,7 @@ function Settings({ v, onSave }: { v: LeagueView; onSave: (b: unknown) => void }
                     <div className="num-row wrap">{SPP.map(([k, label]) => <span key={k}>{label} {num(spp[k], x => setSpp({ ...spp, [k]: x }))}</span>)}</div>
                 </div>
             )}
-            <button className="btn pri" onClick={() => onSave({ name, code, settings: { approveTeams: approve, advancement: adv, points: pts, spp } })}>Save the settings</button>
+            <button className="btn pri" onClick={() => onSave({ name, code, settings: { approveTeams: approve, strict, advancement: adv, points: pts, spp } })}>Save the settings</button>
             <div className="field"><span>Make a member a commissioner</span>
                 <div className="num-row">
                     <select className="select" value={promote} onChange={e => setPromote(e.target.value)}>

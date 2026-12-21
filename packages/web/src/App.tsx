@@ -26,6 +26,7 @@ export function App() {
     const pathname = path.split('?')[0]!;
 
     if (new URLSearchParams(location.search).get('demo') === 'game' || location.hash === '#demo-game') return <DemoGame />;
+    if (new URLSearchParams(location.search).get('demo') === 'table' || location.hash === '#demo-table') return <DemoGame live />;
     // A match fills the screen; anyone with the link may watch, coaches play their seat.
     const m = pathname.match(/^\/m\/([\w-]+)/);
     if (m) return <OnlineMatch id={m[1]!} token={new URLSearchParams(location.search).get('t')} />;

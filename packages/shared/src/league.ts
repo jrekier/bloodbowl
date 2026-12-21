@@ -28,12 +28,18 @@ export type Advancement = 'spp' | 'sevens';
 export interface LeagueSettings {
     /** New teams wait for the commissioner's approval. */
     approveTeams: boolean;
+    /**
+     * Table games among strangers: each coach makes his own rolls, in order, and a result needs the other coach's
+     * confirmation. Off (the default, among friends): anyone at the table logs anything, and "we agree" settles it.
+     */
+    strict: boolean;
     advancement: Advancement;
     points: { win: number; draw: number; loss: number };
     spp: SppValues;
 }
 export const DEFAULT_SETTINGS: LeagueSettings = {
     approveTeams: false,
+    strict: false,
     advancement: 'spp',
     points: { win: 3, draw: 1, loss: 0 },
     spp: { td: 3, cas: 2, comp: 1, int: 2, defl: 1, ttm: 1, mvp: 4 },
@@ -45,6 +51,7 @@ export function leagueSettings(raw: unknown, ruleset?: RulesetId): LeagueSetting
     const P = DEFAULT_SETTINGS.points, S = DEFAULT_SETTINGS.spp;
     return {
         approveTeams: typeof r.approveTeams === 'boolean' ? r.approveTeams : DEFAULT_SETTINGS.approveTeams,
+        strict: typeof r.strict === 'boolean' ? r.strict : DEFAULT_SETTINGS.strict,
         advancement: r.advancement === 'spp' || r.advancement === 'sevens' ? r.advancement : ruleset === 'bb7' ? 'sevens' : 'spp',
         points: { win: n(r.points?.win, P.win), draw: n(r.points?.draw, P.draw), loss: n(r.points?.loss, P.loss) },
         spp: Object.fromEntries((Object.keys(S) as (keyof SppValues)[]).map(k => [k, n(r.spp?.[k], S[k])])) as unknown as SppValues,
@@ -90,6 +97,18 @@ export interface LeagueView {
 
 /** How a casualty came about: only a block (or a special action that knocks down) earns its SPP. */
 export type CasHow = 'block' | 'foul' | 'crowd' | 'other';
+export type Counter = 'reroll' | 'bribe' | 'apo' | 'veteran';
+export const COUNTERS: Counter[] = ['reroll', 'bribe', 'apo', 'veteran'];
+/** What a team has left, as the tokens on the dugout would show it. */
+export interface TeamCounters {
+    rerolls: number; rerollMax: number;
+    /** Re-rolls gained for this drive only (Brilliant Coaching, Leader…): spent first, gone when the drive ends. */
+    driveRerolls: number;
+    bribes: number;
+    apo: number;
+    /** Sevens: the Veteran's once-a-game re-roll (null: the team has no Veteran). */
+    veteran: boolean | null;
+}
 export type SkillPick = 'primary' | 'secondary';
 /** Sevens: never learnt as an advancement. */
 export const SEVENS_BANNED_SKILLS = ['Leader', 'Pro'];
@@ -157,6 +176,10 @@ export type TableEvent =
      */
     | { k: 'drafted'; side: Side; player?: string; name?: string; die: number; skills: number; kept?: boolean; app?: true }
     | { k: 'keep'; side: Side; player: string; kept: boolean }
+    /** The tokens beside the pitch: a team spends or gains a re-roll (a gained one lasts the drive), a Bribe, an apothecary, its Veteran's re-roll. */
+    | { k: 'use' | 'gain'; side: Side; what: Counter }
+    /** The game is over (whatever the turn marker says). */
+    | { k: 'fullTime' }
     | { k: 'concede'; side: Side }
     | { k: 'void'; ref: number }
     /** Fix the clock by hand: the half, and the turn each team is on. */
@@ -177,7 +200,10 @@ const nm = (s: unknown) => s === undefined || (typeof s === 'string' && s.length
 export function validTableEvent(b: unknown): string | null {
     if (!b || typeof b !== 'object') return 'No event.';
     const e = b as Record<string, unknown>;
+    if (e.cid !== undefined && !(typeof e.cid === 'string' && /^[\w-]{6,40}$/.test(e.cid))) return 'Bad id.';
     switch (e.k) {
+        case 'use': case 'gain': return side(e.side) && COUNTERS.includes(e.what as Counter) ? null : 'Which team, and what?';
+        case 'fullTime': return null;
         case 'fans': return side(e.side) && die(e.d3, 3) && Number.isInteger(e.dedicated) && (e.dedicated as number) >= 0 && (e.dedicated as number) <= 20 ? null : 'Fans: a D3 and the dedicated fans.';
         case 'weather': case 'kickoff': return Array.isArray(e.dice) && e.dice.length === 2 && e.dice.every(d => die(d)) ? null : 'Two D6, please.';
         case 'toss': return side(e.kicking) ? null : 'Who kicks?';
@@ -247,7 +273,11 @@ export interface TableState {
     advanced: Partial<Record<Side, true>>;
     postFans: Partial<Record<Side, number>>;
     turnsPerHalf: number;
+    counters: Record<Side, TeamCounters>;
 }
+
+/** What the counters start from: the team as it stood at kick-off. */
+export type CounterTeam = Pick<Team, 'rerolls' | 'apothecary'> & { players: { veteran?: boolean }[] };
 
 const KICKOFF: Record<number, KickoffEvent> = {
     2: 'Get the Ref', 3: 'Time-Out', 4: 'Solid Defence', 5: 'High Kick', 6: 'Cheering Fans', 7: 'Brilliant Coaching',
@@ -263,22 +293,29 @@ export { weatherFor };
  * timeline can show them. Drives: the receiving team acts first; turns alternate; a touchdown ends the drive and the
  * scorer kicks next; when both teams have had their turns the half ends; the team that received first kicks the second half.
  */
-export function tableState(log: LoggedEvent[], ruleset: RulesetId): TableState & { stamped: LoggedEvent[] } {
+export function tableState(log: LoggedEvent[], ruleset: RulesetId, teams?: Partial<Record<Side, CounterTeam>>): TableState & { stamped: LoggedEvent[] } {
     const tph = rulesOf({ ruleset }).turnsPerHalf;
+    const counters = (t?: CounterTeam): TeamCounters => ({
+        rerolls: t?.rerolls ?? 0, rerollMax: t?.rerolls ?? 0, driveRerolls: 0, bribes: 0, apo: t?.apothecary ? 1 : 0,
+        veteran: t?.players.some(p => p.veteran) ? true : null,
+    });
     const s: TableState = {
         step: 'fans', half: 1, turns: { home: 0, away: 0 }, acting: null, kicking: null, firstKicker: null,
         score: { home: 0, away: 0 }, weather: null, fanFactor: {}, kickoff: null, weatherDue: false, conceded: null, mvp: {}, advanced: {}, postFans: {}, turnsPerHalf: tph,
+        counters: { home: counters(teams?.home), away: counters(teams?.away) },
     };
+    const endOfDrive = () => { for (const x of SIDES) s.counters[x].driveRerolls = 0; };
     const halfOver = () => s.turns.home >= tph && s.turns.away >= tph;
     const endDrive = (nextKicker: Side) => {
-        s.acting = null; s.kickoff = null;
+        s.acting = null; s.kickoff = null; endOfDrive();
         if (halfOver()) { endHalf(); return; }
         s.kicking = nextKicker; s.step = 'kickoff';
     };
     const endHalf = () => {
-        s.acting = null; s.kickoff = null;
+        s.acting = null; s.kickoff = null; endOfDrive();
         if (s.half >= 2) { s.half = 3; s.step = 'postgame'; return; }
         s.half = 2; s.turns = { home: 0, away: 0 };
+        for (const x of SIDES) s.counters[x].rerolls = s.counters[x].rerollMax;   // re-rolls come back at half time
         s.kicking = s.firstKicker ? otherSide(s.firstKicker) : null;
         s.step = 'halfTime';
     };
@@ -304,7 +341,8 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId): TableState &
                 const ev2 = kickoffFor(ruleset, b.dice[0] + b.dice[1]);
                 s.kickoff = ev2;
                 s.weatherDue = ev2 === 'Changing Weather';
-                if (s.step === 'halfTime' || s.step === 'toss' || s.step === 'pregame' || s.step === 'kickoff') {
+                if (ev2 === 'Get the Ref') for (const x of SIDES) s.counters[x].bribes += 1;
+                if (s.step !== 'play' && s.step !== 'postgame' && s.step !== 'done') {   // whatever was or wasn't logged before
                     s.step = 'play';
                     const recv = s.kicking ? otherSide(s.kicking) : 'home';
                     s.acting = recv;
@@ -313,7 +351,13 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId): TableState &
                 break;
             }
             case 'endTurn': {
-                if (s.step !== 'play' || !s.acting) break;
+                if (s.step === 'postgame' || s.step === 'done') break;
+                if (s.step !== 'play' || !s.acting) {
+                    // the turn marker moved before (or without) a kick-off being logged: the receiving team starts
+                    const recv = s.kicking ? otherSide(s.kicking) : 'home';
+                    s.step = 'play'; s.acting = recv; s.turns[recv] += 1;
+                    break;
+                }
                 const next = otherSide(s.acting);
                 if (s.turns[next] >= tph && s.turns[s.acting] >= tph) { endHalf(); break; }
                 if (s.turns[next] >= tph) { s.turns[s.acting] += 1; break; }   // only one side has turns left
@@ -325,6 +369,23 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId): TableState &
                 if (s.step === 'play') endDrive(b.side);
                 break;
             case 'mvp': s.mvp[b.side] = true; break;
+            case 'use': {
+                const c = s.counters[b.side];
+                if (b.what === 'reroll') { if (c.driveRerolls > 0) c.driveRerolls -= 1; else c.rerolls = Math.max(0, c.rerolls - 1); }
+                else if (b.what === 'bribe') c.bribes = Math.max(0, c.bribes - 1);
+                else if (b.what === 'apo') c.apo = Math.max(0, c.apo - 1);
+                else if (c.veteran !== null) c.veteran = false;
+                break;
+            }
+            case 'gain': {
+                const c = s.counters[b.side];
+                if (b.what === 'reroll') c.driveRerolls += 1;
+                else if (b.what === 'bribe') c.bribes += 1;
+                else if (b.what === 'apo') c.apo += 1;
+                else c.veteran = true;
+                break;
+            }
+            case 'fullTime': s.acting = null; s.half = 3; s.step = 'postgame'; endOfDrive(); break;
             case 'advance': s.advanced[b.side] = true; break;
             case 'postFans': s.postFans[b.side] = b.die; break;
             case 'concede':
@@ -353,8 +414,17 @@ export const ROLLABLE = new Set<TableEvent['k']>(['fans', 'weather', 'kickoff', 
  * (a touchdown, a casualty, a note) either coach may log. `state` is null for an app game (only its post-game is
  * logged here); `log` is the game's own log, for what was done once already.
  */
-export function mayLog(b: TableEvent, state: TableState | null, log: LoggedEvent[], over = true): { by: Side | 'either' } | { error: string } {
+export function mayLog(b: TableEvent, state: TableState | null, log: LoggedEvent[], over = true, strict = true): { by: Side | 'either' } | { error: string } {
     const live = standing(log);
+    if (!strict && (state || over)) {
+        // among friends: anyone, any order; only what would make the result wrong is refused
+        const once = (k: TableEvent['k'], s: Side, extra?: (e: TableEvent) => boolean) =>
+            live.some(e => e.body.k === k && 'side' in e.body && e.body.side === s && (!extra || extra(e.body)));
+        if ((b.k === 'advance' || b.k === 'randomPlayer' || b.k === 'skillRoll') && once('advance', b.side)) return { error: 'That team has had its new skill for this game.' };
+        if (b.k === 'drafted' && once('drafted', b.side, e => e.k === 'drafted' && e.player === b.player)) return { error: 'He has been rolled for.' };
+        if (b.k === 'keep' && !live.some(e => e.body.k === 'drafted' && e.body.side === b.side && e.body.player === b.player && e.body.die <= e.body.skills && e.body.kept === undefined)) return { error: 'No offer waits for him.' };
+        return { by: 'either' };
+    }
     const post = state ? state.step === 'postgame' || state.step === 'done' : over;
     const once = (k: TableEvent['k'], s: Side, extra?: (e: TableEvent) => boolean) =>
         live.some(e => e.body.k === k && 'side' in e.body && e.body.side === s && (!extra || extra(e.body)));
@@ -570,6 +640,8 @@ export function standings(teamIds: string[], results: { home: string; away: stri
 export interface GameView {
     id: string; leagueId: string; leagueName: string; ruleset: RulesetId; mode: GameMode; status: GameStatus;
     advancement: Advancement;
+    /** Strict table rules (each coach his own rolls, in order); off among friends. */
+    strict: boolean;
     matchId: string | null;
     /** App games: the match has ended (the post-game can start). */
     matchOver: boolean;
@@ -582,6 +654,8 @@ export interface GameView {
     /** The viewer's part: the side he coaches, or commissioner, or watching. */
     me: { side: Side | null; commissioner: boolean; /** May call the game off (a commissioner, the result not confirmed). */ callOff?: boolean };
 }
+
+export const COUNTER_NAME: Record<Counter, string> = { reroll: 'a re-roll', bribe: 'a Bribe', apo: 'an apothecary', veteran: 'the Veteran’s re-roll' };
 
 /** Text for a log line. */
 export function describeEvent(b: TableEvent, teams?: Partial<Record<Side, { name: string }>>, ruleset: RulesetId = 'bb7'): string {
@@ -612,6 +686,9 @@ export function describeEvent(b: TableEvent, teams?: Partial<Record<Side, { name
         case 'skillRoll': return `${P(b)} rolls on the ${b.category} table: ${b.options.join(' or ')} [${b.dice.join(', ')}].`;
         case 'concede': return `${T(b.side)} concede.`;
         case 'void': return 'Struck out an entry.';
+        case 'use': return `${T(b.side)} use ${COUNTER_NAME[b.what]}.`;
+        case 'gain': return `${T(b.side)} gain ${COUNTER_NAME[b.what]}${b.what === 'reroll' ? ' for this drive' : ''}.`;
+        case 'fullTime': return 'Full time.';
         case 'clock': return `Clock set: half ${b.half}, turns ${b.turns.home}/${b.turns.away}.`;
     }
 }

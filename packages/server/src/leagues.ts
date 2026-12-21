@@ -255,9 +255,9 @@ export class Leagues {
         const l = this.need(g.leagueId);
         const settings = leagueSettings(l.settings, l.ruleset);
         const { log, matchOver } = this.log(g);
-        const st = g.mode === 'table' ? tableState(log, l.ruleset) : null;
+        const st = g.mode === 'table' ? tableState(log, l.ruleset, g.teams) : null;
         return {
-            id: g.id, leagueId: l.id, leagueName: l.name, ruleset: l.ruleset, mode: g.mode, status: g.status, matchId: g.matchId, matchOver, advancement: settings.advancement,
+            id: g.id, leagueId: l.id, leagueName: l.name, ruleset: l.ruleset, mode: g.mode, status: g.status, matchId: g.matchId, matchOver, advancement: settings.advancement, strict: settings.strict,
             teams: g.teams, coaches: { home: g.teams.home.owner, away: g.teams.away.owner },
             log: st ? st.stamped : log,
             state: st ? (({ stamped: _, ...rest }) => rest)(st) : null,
@@ -284,12 +284,15 @@ export class Leagues {
         const sevens = leagueSettings(l.settings, l.ruleset).advancement === 'sevens';
         const { log, matchOver } = this.log(g);
         const own = this.s.gameEvents(g.id);
-        const st = g.mode === 'table' ? tableState(log, l.ruleset) : null;
+        const st = g.mode === 'table' ? tableState(log, l.ruleset, g.teams) : null;
         if (g.mode === 'app' && !APP_KINDS.has(rest.k as TableEvent['k'])) throw new HttpError(400, 'The referee records that in an app match.');
 
         // who may log it, before any dice are rolled
         const probe = { ...rest, ...(rest.k === 'weather' || rest.k === 'kickoff' ? { dice: [1, 1] } : {}) } as TableEvent;
-        const who = mayLog(probe, st, g.mode === 'table' ? log : own, matchOver);
+        const strict = leagueSettings(l.settings, l.ruleset).strict;
+        // the same entry sent again (a phone that lost the wifi and retried): it is already in
+        if (typeof rest.cid === 'string') { const dup = own.find(e => (e.body as { cid?: string }).cid === rest.cid); if (dup) return dup.id; }
+        const who = mayLog(probe, st, g.mode === 'table' ? log : own, matchOver, strict);
         if ('error' in who) throw new HttpError(409, who.error);
         if (who.by !== 'either' && side !== who.by && !referee) throw new HttpError(403, `That one is for ${g.teams[who.by].owner} to roll.`);
 
@@ -301,7 +304,7 @@ export class Leagues {
             if (!target) throw new HttpError(400, 'No such entry to strike.');
             // a roll the app made can't be taken back by the coach it was rolled for (no re-rolling by striking)
             const rolledFor = this.sideOf(g, target.author);
-            if ('app' in target.body && target.body.app && rolledFor && rolledFor === side) throw new HttpError(403, 'Thine opponent (or a commissioner) can strike a roll the app made for thee, not thou.');
+            if (strict && 'app' in target.body && target.body.app && rolledFor && rolledFor === side) throw new HttpError(403, 'Thine opponent (or a commissioner) can strike a roll the app made for thee, not thou.');
         }
         // keep only plain values, trimmed
         const clean = JSON.parse(JSON.stringify(b, (k, v) => (typeof v === 'string' ? v.trim().slice(0, k === 'text' ? 200 : 60) : v))) as TableEvent;
@@ -406,10 +409,18 @@ export class Leagues {
                 const { log, matchOver } = this.log(g);
                 if (g.mode === 'app' && !matchOver) throw new HttpError(409, 'The match isn’t over yet.');
                 if (g.mode === 'table') {
-                    const st = tableState(log, l.ruleset);
+                    const st = tableState(log, l.ruleset, g.teams);
                     if (st.step !== 'postgame' && st.step !== 'done') throw new HttpError(409, 'Finish the game first (or record a concession).');
                 }
                 if (buildReport(log, leagueSettings(l.settings, l.ruleset)).drafted.some(o => o.pending)) throw new HttpError(409, 'An offer from a professional team waits for an answer.');
+                if (!leagueSettings(l.settings, l.ruleset).strict) {
+                    // among friends "we agree" settles it at once; the other coach may still dispute it afterwards
+                    this.s.transaction(() => {
+                        this.s.updateGame(g.id, { status: 'confirmed', submittedBy: user, confirmedBy: user, dispute: null });
+                        this.apply(g, user, this.report(g, leagueSettings(l.settings, l.ruleset)));
+                    });
+                    break;
+                }
                 this.s.updateGame(g.id, { status: 'submitted', submittedBy: user, dispute: null });
                 break;
             }
@@ -422,7 +433,9 @@ export class Leagues {
                 });
                 break;
             case 'dispute': {
-                if (g.status !== 'submitted' || !(otherCoach || comm)) throw new HttpError(403, 'Only the other coach can dispute a submitted result.');
+                const friendly = !leagueSettings(l.settings, l.ruleset).strict;
+                if (friendly ? !(g.status === 'confirmed' || g.status === 'submitted') || !(side || comm) : g.status !== 'submitted' || !(otherCoach || comm))
+                    throw new HttpError(403, friendly ? 'Only the coaches can dispute a result.' : 'Only the other coach can dispute a submitted result.');
                 const why = str(reason, 300);
                 if (!why) throw new HttpError(400, 'Say what is wrong.');
                 this.s.updateGame(g.id, { status: 'disputed', dispute: `${user}: ${why}` });

@@ -236,7 +236,7 @@ export function GameHeader({ g, feed }: { g: GameView; feed: ReturnType<typeof u
                             <span>{tally(hurt('home'))}</span><Icon name="cross" size={17} /><span>{tally(hurt('away'))}</span>
                             <span>{tally(dead('home'))}</span><Icon name="tomb" size={17} /><span>{tally(dead('away'))}</span>
                         </div>
-                        {feed.start > 0 && <div className="gp-clock">{hms((running ? now : feed.lastAt || now) - feed.start)}</div>}
+                        {feed.start > 0 && (running ? now : feed.lastAt || now) - feed.start < 12 * 3600_000 && <div className="gp-clock">{hms((running ? now : feed.lastAt || now) - feed.start)}</div>}
                     </div>
                     <Banner g={g} side="away" />
                 </div>

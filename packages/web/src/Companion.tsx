@@ -1,0 +1,352 @@
+// The companion for a game on the table: it sits beside the pitch on both coaches' phones and keeps the record,
+// the counters and the tables, without telling anyone what to do next. Anyone logs anything, in any order (unless
+// the league is strict); every entry can be undone from the toast or struck from the chronicle.
+//
+// - the turn marker: one big button, as sliding the marker on the dugout; a drive starts with it too
+// - the tokens beside the pitch: re-rolls (back at half time; a drive's extra one is spent first), Bribes, apothecary,
+//   the Sevens Veteran's re-roll
+// - both rosters as tiles: tap a player, then what he did (or what happened to him)
+// - cards to glance at: the pre-game, the kick-off (a 2–12 keypad, then what the result asks), the weather, half time
+
+import { rulesOf, type Casualty, type KickoffEvent } from '@bb/rules';
+import { gp, kickoffFor, mayLog, SIDES, teamRoster, teamValue, weatherFor, type CasHow, type GameView, type Side, type TableEvent, type TeamCounters } from '@bb/shared';
+import { useState, type ReactNode } from 'react';
+import { Icon } from './GameFeed';
+import { css, light } from './kits';
+import { Sprite } from './Shell';
+import { WEATHER_EFFECT } from './text';
+
+const other = (s: Side): Side => (s === 'home' ? 'away' : 'home');
+
+/** What the page sends: an event (the server fills in what it decides, such as the dice when it rolls them). */
+export type Ev = { k: TableEvent['k'] } & Record<string, unknown>;
+/** Log an event; with `roll`, the server rolls its dice. */
+export type Add = (b: Ev | TableEvent, roll?: boolean) => void;
+
+/**
+ * Whose this event is now (each roll belongs to one coach): `mine` when this viewer may log it, else the coach to wait
+ * for; `ok` false when it isn't due at all. The server checks the same rules (`mayLog`).
+ */
+export function owner(g: GameView, b: Ev): { ok: boolean; mine: boolean; coach: string } {
+    const probe = { ...b, ...(b.k === 'weather' || b.k === 'kickoff' ? { dice: [1, 1] } : {}) } as TableEvent;
+    const r = mayLog(probe, g.state, g.mode === 'table' ? g.log : g.log.filter(e => e.id > 0), g.matchOver, g.strict);
+    if ('error' in r) return { ok: false, mine: false, coach: '' };
+    return { ok: true, mine: r.by === 'either' || r.by === g.me.side || g.me.commissioner, coach: r.by === 'either' ? '' : g.coaches[r.by] };
+}
+export function Wait({ coach, what }: { coach: string; what: string }) {
+    return <div className="waiting">Waiting for <b>{coach}</b> to {what}…</div>;
+}
+
+/** What each kick-off result asks of the coaches (a reminder: the rulebook has the detail). */
+export function kickoffText(ev: KickoffEvent, ruleset: GameView['ruleset']): string {
+    const K = rulesOf({ ruleset }).kickoff;
+    if (ruleset === 'bb7') return SEVENS_KICKOFF[ev] ?? '';
+    switch (ev) {
+        case 'Get the Ref': return 'Each team gets a free Bribe for this game.';
+        case 'Time-Out': return `If the kicking team’s turn marker is on turn ${K.timeOutFrom} or later, both markers go back one; otherwise both go forward one.`;
+        case 'Solid Defence': case 'Alert Defence': return `The kicking team may set up D3+${K.fourPlus} of its open players again.`;
+        case 'High Kick': return 'One open player of the receiving team may move to the square the ball will land on.';
+        case 'Cheering Fans': return 'Each coach rolls a D6 and adds their cheerleaders: the higher rolls on the Prayers to Nuffle table.';
+        case 'Brilliant Coaching': return 'Each coach rolls a D6 and adds their assistant coaches: the higher gets a free re-roll for this drive.';
+        case 'Changing Weather': return 'Roll again for the weather (below). Perfect Conditions: the ball scatters before it lands.';
+        case 'Quick Snap': return `The receiving team may move D3+${K.snapPlus} open players one square each.`;
+        case 'Charge!': return `The kicking team may activate D3+${K.chargePlus} open players to move (one may Blitz).`;
+        case 'Dodgy Snack': return 'Each coach rolls a D6: the lower picks a random player who is off his food (see the rulebook).';
+        case 'Pitch Invasion': return 'Each coach rolls a D6 and adds their fan factor: the lower has players Stunned by the crowd.';
+    }
+}
+
+/** The Sevens kick-off table (Spike! Journal 22), in short. */
+const SEVENS_KICKOFF: Partial<Record<KickoffEvent, string>> = {
+    'Get the Ref': 'Each team gets a free Bribe; use it this game or lose it.',
+    'Time-Out': 'Kicking team’s marker on turn 5 or 6: both markers go back one. Otherwise both go forward one.',
+    'Alert Defence': 'The kicking team may move up to D3+1 open players one square each (No Man’s Land allowed).',
+    'High Kick': 'If the ball will land in the receiving half (not No Man’s Land), one open receiving player may be placed under it.',
+    'Cheering Fans': 'Each coach rolls D6 + cheerleaders: the first Block of the higher roller’s next turn gets an extra assist (both on a tie).',
+    'Brilliant Coaching': 'Each coach rolls D6 + assistant coaches: the higher (both on a tie) gets a free re-roll for this drive.',
+    'Changing Weather': 'Roll again for the weather (below). Perfect Conditions: the ball scatters three times before it lands.',
+    'Quick Snap': 'The receiving team may move up to D3+1 open players one square each (No Man’s Land allowed).',
+    'Charge!': 'The kicking team activates up to D3+1 open players for a free Move (one may Blitz, one Throw Team-mate, one Kick Team-mate). A fall ends the Charge.',
+    'Dodgy Snack': 'Each coach rolls a D6: the lower (both on a tie) picks a random player on the pitch and rolls: 2+ −1 MA and AV this drive; 1 he spends the drive in the Reserves.',
+    'Pitch Invasion': 'Each coach rolls D6 + fan factor: the lower (both on a tie) has one random player on the pitch Placed Prone and Stunned.',
+};
+
+
+// ── the turn marker ─────────────────────────────────────────────────────
+
+function TurnMarker({ g, add }: { g: GameView; add: Add }) {
+    const s = g.state!;
+    const tph = rulesOf({ ruleset: g.ruleset }).turnsPerHalf;
+    const struck = new Set(g.log.flatMap(e => (e.body.k === 'void' ? [e.body.ref] : [])));
+    const lastTurn = [...g.log].reverse().find(e => e.body.k === 'endTurn' && !struck.has(e.id));
+    const mayTurn = owner(g, { k: 'endTurn' });
+    if (s.step === 'play' && s.acting) {
+        const t = g.teams[s.acting], n = (s.half - 1) * tph + s.turns[s.acting];
+        return (
+            <section className="turn-marker" style={{ '--tc': css(t.colour) } as React.CSSProperties}>
+                <div className="tm-now">
+                    <span className="tm-half">Half {s.half}</span>
+                    <span className={`tm-team ${light(t.colour) ? 'light' : ''}`}>{t.name}</span>
+                    <span className="tm-turn">Turn <b>{n}</b> <small>of {s.half * tph}</small></span>
+                </div>
+                {mayTurn.mine
+                    ? <button className="btn pri wide tm-next" onClick={() => add({ k: 'endTurn' })}>Next turn ▸</button>
+                    : <Wait coach={mayTurn.coach} what="move the turn marker" />}
+                <div className="tm-foot">
+                    {lastTurn && mayTurn.mine ? <button className="link" onClick={() => add({ k: 'void', ref: lastTurn.id })}>◂ Back one turn</button> : <span />}
+                    <button className="link" onClick={() => add({ k: 'fullTime' })}>Full time</button>
+                </div>
+            </section>
+        );
+    }
+    // between drives: whoever receives plays first
+    const kicker = s.kicking;
+    return (
+        <section className="turn-marker idle">
+            <div className="tm-now">
+                <span className="tm-half">{s.step === 'halfTime' ? 'Half time' : s.half === 2 ? 'Half 2' : s.turns.home + s.turns.away ? 'Half 1' : 'Before kick-off'}</span>
+                <span className="tm-team">{kicker ? `${g.teams[other(kicker)].name} receive` : 'Who receives?'}</span>
+            </div>
+            {kicker
+                ? <button className="btn pri wide tm-next" onClick={() => add({ k: 'endTurn' })}>{g.teams[other(kicker)].name} play ▸</button>
+                : <div className="btns two">{SIDES.map(x => <button key={x} className="btn sec" onClick={() => { add({ k: 'toss', kicking: other(x) }); }}>{g.teams[x].name}</button>)}</div>}
+            <div className="tm-foot"><span className="sub">The receiving team plays first.</span><button className="link" onClick={() => add({ k: 'fullTime' })}>Full time</button></div>
+        </section>
+    );
+}
+
+// ── the tokens beside the pitch ─────────────────────────────────────────
+
+function Tokens({ g, add }: { g: GameView; add: Add }) {
+    const s = g.state!;
+    return (
+        <section className="tokens">
+            {SIDES.map(x => <TeamTokens key={x} g={g} side={x} c={s.counters[x]} add={add} />)}
+        </section>
+    );
+}
+
+function TeamTokens({ g, side, c, add }: { g: GameView; side: Side; c: TeamCounters; add: Add }) {
+    const t = g.teams[side];
+    const mine = owner(g, { k: 'use', side, what: 'reroll' }).mine;
+    const use = (what: string) => mine && add({ k: 'use', side, what });
+    const gain = (what: string) => mine && add({ k: 'gain', side, what });
+    return (
+        <div className="tk-team" style={{ '--tc': css(t.colour) } as React.CSSProperties}>
+            <div className="tk-name">{t.name}</div>
+            <div className="tk-row">
+                <span className="tk-label">Re-rolls</span>
+                <span className="tk-pips">
+                    {Array.from({ length: c.driveRerolls }, (_, i) => <button key={`d${i}`} className="pip drive" title="This drive only: spent first" onClick={() => use('reroll')} />)}
+                    {Array.from({ length: c.rerollMax }, (_, i) => <button key={i} className={`pip ${i < c.rerolls ? 'on' : ''}`} disabled={i >= c.rerolls && !c.driveRerolls} onClick={() => use('reroll')} title={i < c.rerolls ? 'Use a re-roll' : 'Used'} />)}
+                    {c.rerollMax + c.driveRerolls === 0 && <span className="tk-none">none</span>}
+                </span>
+                <button className="tk-plus" title="A re-roll for this drive (Brilliant Coaching, Leader…)" onClick={() => gain('reroll')}>+</button>
+            </div>
+            <div className="tk-row">
+                <span className="tk-label">Bribes</span>
+                <button className="tk-count" disabled={!c.bribes} onClick={() => use('bribe')} title="Use a Bribe">{c.bribes}</button>
+                <button className="tk-plus" title="A Bribe" onClick={() => gain('bribe')}>+</button>
+            </div>
+            <div className="tk-row">
+                <span className="tk-label">Apothecary</span>
+                <button className="tk-count" disabled={!c.apo} onClick={() => use('apo')} title="Use the apothecary">{c.apo ? <><Icon name="cross" size={14} /> {c.apo}</> : 'used'}</button>
+                <button className="tk-plus" title="A Wandering Apothecary" onClick={() => gain('apo')}>+</button>
+            </div>
+            {c.veteran !== null && (
+                <div className="tk-row">
+                    <span className="tk-label">Veteran</span>
+                    <button className={`tk-count ${c.veteran ? '' : 'spent'}`} onClick={() => (c.veteran ? use('veteran') : gain('veteran'))} title={c.veteran ? 'Use the Veteran’s re-roll' : 'Used (tap to give it back)'}>{c.veteran ? '★ ready' : '★ used'}</button>
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ── the rosters: tap a player, then what happened ──────────────────────
+
+type Pick = { side: Side; pid?: string; name: string } | null;
+
+function Rosters({ g, add }: { g: GameView; add: Add }) {
+    const [pick, setPick] = useState<Pick>(null);
+    return (
+        <section className="rosters">
+            <div className="ro-cols">
+                {SIDES.map(x => <RosterCol key={x} g={g} side={x} pick={pick} onPick={setPick} />)}
+            </div>
+            {pick && <Deeds g={g} pick={pick} add={(b, r) => { add(b, r); setPick(null); }} close={() => setPick(null)} />}
+        </section>
+    );
+}
+
+function RosterCol({ g, side, pick, onPick }: { g: GameView; side: Side; pick: Pick; onPick: (p: Pick) => void }) {
+    const t = g.teams[side], roster = teamRoster(t);
+    const out = new Set(g.report.injuries.filter(i => i.side === side && i.player).map(i => i.player!));
+    return (
+        <div className="ro-col" style={{ '--tc': css(t.colour) } as React.CSSProperties}>
+            <div className="ro-name">{t.name}</div>
+            <div className="ro-tiles">
+                {t.players.map((p, i) => (
+                    <button key={p.pid} className={`ro-tile ${pick?.side === side && pick.pid === p.pid ? 'on' : ''} ${out.has(p.pid) ? 'out' : ''}`} onClick={() => onPick({ side, pid: p.pid, name: p.name })}>
+                        <span className="ro-num">{i + 1}</span>
+                        {roster.players[i] && <Sprite sprite={roster.players[i]!.sprite} colour={t.colour} height={28} />}
+                        <span className="ro-pn">{p.name}</span>
+                    </button>
+                ))}
+                <button className="ro-tile other" onClick={() => { const n = prompt(`A player of ${t.name} who isn't on the roster (a journeyman, a star):`); if (n?.trim()) onPick({ side, name: n.trim().slice(0, 60) }); }}>+ someone else</button>
+            </div>
+        </div>
+    );
+}
+
+const HURT: Record<string, [Casualty | 'ko', string][]> = {
+    bb7: [['ko', 'KO'], ['bh', 'Badly hurt'], ['sh', 'Seriously hurt'], ['dead', 'Dead']],
+    bb11: [['ko', 'KO'], ['bh', 'Badly hurt'], ['sh', 'Seriously hurt'], ['si', 'Seriously injured'], ['li', 'Lasting injury'], ['dead', 'Dead']],
+};
+
+/** What the picked player did, or what happened to him. One tap logs it. */
+function Deeds({ g, pick, add, close }: { g: GameView; pick: NonNullable<Pick>; add: Add; close: () => void }) {
+    const [by, setBy] = useState<Pick>(null);
+    const [how, setHow] = useState<CasHow>('block');
+    const me = { ...(pick.pid ? { player: pick.pid } : {}), name: pick.name };
+    const opp = g.teams[other(pick.side)], oppRoster = teamRoster(opp);
+    const did = (k: TableEvent['k'], extra: Record<string, unknown> = {}) => add({ k, side: pick.side, ...me, ...extra });
+    const hurt = (r: Casualty | 'ko') => {
+        const victim = { ...(pick.pid ? { victim: pick.pid } : {}), victimName: pick.name };
+        const inflicter = by && how !== 'crowd' ? { ...(by.pid ? { player: by.pid } : {}), name: by.name } : {};
+        if (r === 'ko') add({ k: 'ko', side: other(pick.side), ...victim });
+        else add({ k: 'cas', side: other(pick.side), ...inflicter, ...victim, result: r, how: by ? how : how === 'crowd' ? 'crowd' : 'other' });
+    };
+    const t = g.teams[pick.side];
+    return (
+        <div className="deeds card parchment" style={{ '--tc': css(t.colour) } as React.CSSProperties}>
+            <div className="dd-head"><b>{pick.name}</b> <span className="sub">{t.name}</span><button className="dd-x" onClick={close} aria-label="Close">×</button></div>
+            <div className="dd-row">
+                <button className="chip big glory" onClick={() => did('td')}><Icon name="ball" size={18} /> Touchdown!</button>
+                <button className="chip" onClick={() => did('completion')}><Icon name="hands" size={16} /> Pass caught</button>
+                <button className="chip" onClick={() => did('interception')}><Icon name="shield" size={16} /> Interception</button>
+                <button className="chip" onClick={() => did('deflection')}><Icon name="deflect" size={16} /> Deflection</button>
+                <button className="chip" onClick={() => did('ttm')}><Icon name="rocket" size={16} /> Superb throw</button>
+                <button className="chip" onClick={() => did('sentOff')}><Icon name="door" size={16} /> Sent off</button>
+                <button className="chip" onClick={() => { const n = prompt(`What did ${pick.name} do? (a roll to remember)`); if (n?.trim()) add({ k: 'note', side: pick.side, text: `${pick.name}: ${n.trim()}`.slice(0, 200) }); }}><Icon name="quill" size={16} /> Note…</button>
+            </div>
+            <div className="dd-label">He went down:</div>
+            <div className="dd-row">
+                {HURT[g.ruleset === 'bb11' ? 'bb11' : 'bb7']!.map(([r, l]) => <button key={r} className={`chip ${r === 'dead' ? 'gore' : ''}`} onClick={() => hurt(r)}>{l}</button>)}
+            </div>
+            <div className="dd-label">…by <span className="sub">(optional, for the SPP)</span></div>
+            <div className="dd-row small">
+                {opp.players.map((p, i) => (
+                    <button key={p.pid} className={`chip mini ${by?.pid === p.pid ? 'on' : ''}`} onClick={() => setBy(by?.pid === p.pid ? null : { side: other(pick.side), pid: p.pid, name: p.name })}>
+                        {oppRoster.players[i] && <Sprite sprite={oppRoster.players[i]!.sprite} colour={opp.colour} height={20} />}{p.name}
+                    </button>
+                ))}
+            </div>
+            <div className="dd-row small">
+                {(['block', 'foul', 'crowd'] as CasHow[]).map(h => <button key={h} className={`chip mini ${how === h ? 'on' : ''}`} onClick={() => setHow(h)}>{h === 'block' ? 'a block' : h === 'foul' ? 'a foul' : 'the crowd'}</button>)}
+            </div>
+        </div>
+    );
+}
+
+// ── cards to glance at ──────────────────────────────────────────────────
+
+/** 2D6 by its total, or the app rolls. */
+function TotalPad({ label, onTotal, onRoll }: { label?: ReactNode; onTotal: (n: number) => void; onRoll?: () => void }) {
+    return (
+        <div className="total-pad">
+            {label && <div className="tp-label">{label}</div>}
+            <div className="tp-keys">
+                {Array.from({ length: 11 }, (_, i) => i + 2).map(n => <button key={n} onClick={() => onTotal(n)}>{n}</button>)}
+                {onRoll && <button className="tp-roll" title="Roll for me" onClick={onRoll}><Icon name="die" size={18} /></button>}
+            </div>
+        </div>
+    );
+}
+const split = (n: number): [number, number] => { const a = Math.min(6, n - 1); return [a, n - a]; };
+
+function Card({ title, children, onClose }: { title: ReactNode; children: ReactNode; onClose?: () => void }) {
+    return (
+        <section className="tcard card parchment">
+            <div className="tc-head"><h3>{title}</h3>{onClose && <button className="dd-x" onClick={onClose} aria-label="Put away">×</button>}</div>
+            {children}
+        </section>
+    );
+}
+
+function TableCards({ g, add }: { g: GameView; add: Add }) {
+    const s = g.state!;
+    const [hidden, setHidden] = useState<Record<string, boolean>>({});
+    const hide = (k: string) => () => setHidden({ ...hidden, [k]: true });
+    const [wx, setWx] = useState(false);
+    const R = rulesOf({ ruleset: g.ruleset });
+    const started = s.turns.home + s.turns.away > 0 || s.half > 1;
+    const cards: ReactNode[] = [];
+    if (!started && !hidden.pre) {
+        const tv = { home: teamValue(g.teams.home), away: teamValue(g.teams.away) };
+        const under = tv.home === tv.away ? null : tv.home < tv.away ? 'home' : 'away';
+        const short = SIDES.filter(x => g.teams[x].players.length < R.onPitch);
+        cards.push(
+            <Card key="pre" title="Before kick-off" onClose={hide('pre')}>
+                <div className="pre-row"><span>Fan factor</span>
+                    {SIDES.map(x => s.fanFactor[x] !== undefined
+                        ? <span key={x} className="done">{g.teams[x].name} <b>{s.fanFactor[x]}</b> ✓</span>
+                        : <span key={x} className="d3s">{g.teams[x].name}: D3 {[1, 2, 3].map(n => <button key={n} onClick={() => add({ k: 'fans', side: x, d3: n })}>{n}</button>)} + {g.teams[x].fans}</span>)}
+                </div>
+                {s.weather ? <div className="pre-row"><span>Weather</span><span className="done"><b>{s.weather}</b> ✓</span></div>
+                    : <TotalPad label="Weather (2D6)" onTotal={n => add({ k: 'weather', dice: split(n) })} onRoll={() => add({ k: 'weather' }, true)} />}
+                <ul className="checklist small">
+                    {short.length > 0 && <li>Journeymen: {short.map(x => `${g.teams[x].name} take on ${R.onPitch - g.teams[x].players.length} (Loner ${g.ruleset === 'bb7' ? '5+' : '4+'})`).join('; ')}.</li>}
+                    <li>Inducements: {under ? `${g.teams[under].name} have ${gp(Math.abs(tv.home - tv.away))} of petty cash.` : 'the teams are level.'}</li>
+                    <li>The toss: the winner kicks or receives (tap above who receives).</li>
+                </ul>
+            </Card>,
+        );
+    }
+    const between = s.step !== 'play' && s.step !== 'postgame' && s.step !== 'done';
+    const kickedThisDrive = s.kickoff !== null;
+    if (between && !kickedThisDrive && !hidden[`ko${s.half}-${s.turns.home + s.turns.away}`]) {
+        cards.push(
+            <Card key="ko" title={s.step === 'halfTime' ? 'Half time' : 'The kick-off'} onClose={hide(`ko${s.half}-${s.turns.home + s.turns.away}`)}>
+                {(s.step === 'halfTime' || started) && <ul className="checklist small"><li>Knocked-out players: a D6 each, back on 4+.</li><li>Secret weapons are sent off.</li>{s.step === 'halfTime' && <li>Re-rolls are back (done).</li>}</ul>}
+                <TotalPad label="Kick-off table (2D6)" onTotal={n => add({ k: 'kickoff', dice: split(n) })} onRoll={() => add({ k: 'kickoff' }, true)} />
+            </Card>,
+        );
+    }
+    if (s.kickoff && !hidden[`ev${g.log.length}`] && (s.step !== 'play' || (s.acting && s.turns[s.acting] <= 1))) {
+        const ev: KickoffEvent = s.kickoff;
+        cards.push(
+            <Card key="ev" title={<>Kick-off: {ev}</>} onClose={hide(`ev${g.log.length}`)}>
+                <div className="sub">{kickoffText(ev, g.ruleset)}</div>
+                {ev === 'Brilliant Coaching' && <div className="btns two">{SIDES.map(x => <button key={x} className="btn sec small" onClick={() => add({ k: 'gain', side: x, what: 'reroll' })}>+1 re-roll: {g.teams[x].name}</button>)}</div>}
+                {ev === 'Get the Ref' && <div className="sub">A Bribe has been added to each team.</div>}
+                {s.weatherDue && <TotalPad label="The new weather (2D6)" onTotal={n => add({ k: 'weather', dice: split(n) })} onRoll={() => add({ k: 'weather' }, true)} />}
+            </Card>,
+        );
+    }
+    return (
+        <>
+            {cards}
+            <div className="weather-chip">
+                <button className="link" onClick={() => setWx(!wx)}><Icon name="sun" size={15} /> {s.weather ? <>{s.weather}{WEATHER_EFFECT[s.weather] ? ` — ${WEATHER_EFFECT[s.weather]}` : ''}</> : 'No weather yet'} ✎</button>
+                {wx && <TotalPad onTotal={n => { add({ k: 'weather', dice: split(n) }); setWx(false); }} onRoll={() => { add({ k: 'weather' }, true); setWx(false); }} />}
+            </div>
+        </>
+    );
+}
+
+/** The whole companion for a game on the table. */
+export function TableCompanion({ g, add, post }: { g: GameView; add: Add; post: ReactNode }) {
+    const s = g.state!;
+    if (s.step === 'postgame' || s.step === 'done') return <>{post}</>;
+    return (
+        <div className="companion">
+            <TurnMarker g={g} add={add} />
+            <TableCards g={g} add={add} />
+            <Rosters g={g} add={add} />
+            <Tokens g={g} add={add} />
+        </div>
+    );
+}
+
+export { weatherFor, kickoffFor };

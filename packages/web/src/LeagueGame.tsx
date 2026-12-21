@@ -12,7 +12,7 @@ import {
     type Learnable, type SkillPick,
     type CasHow, type GameView, type LoggedEvent, type Me, type Side, type TableEvent, type Team,
 } from '@bb/shared';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { go, link } from './nav';
 import { askCallOff } from './Leagues';
@@ -20,62 +20,11 @@ import { Logo, Page } from './Shell';
 import { css, light } from './kits';
 import { WEATHER_EFFECT } from './text';
 import { Feed, GameHeader, StatusBanner, useFeed } from './GameFeed';
+import { owner, TableCompanion, Wait, type Add, type Ev } from './Companion';
+import { quip } from './decor';
 
 const other = (s: Side): Side => (s === 'home' ? 'away' : 'home');
 const errText = (x: unknown) => (x instanceof ApiError ? x.message : 'Something went wrong.');
-/** What the page sends: an event (the server fills in what it decides, such as the dice when it rolls them). */
-type Ev = { k: TableEvent['k'] } & Record<string, unknown>;
-/** Log an event; with `roll`, the server rolls its dice. */
-type Add = (b: Ev | TableEvent, roll?: boolean) => void;
-
-/**
- * Whose this event is now (each roll belongs to one coach): `mine` when this viewer may log it, else the coach to wait
- * for; `ok` false when it isn't due at all. The server checks the same rules (`mayLog`).
- */
-function owner(g: GameView, b: Ev): { ok: boolean; mine: boolean; coach: string } {
-    const probe = { ...b, ...(b.k === 'weather' || b.k === 'kickoff' ? { dice: [1, 1] } : {}) } as TableEvent;
-    const r = mayLog(probe, g.state, g.mode === 'table' ? g.log : g.log.filter(e => e.id > 0), g.matchOver);
-    if ('error' in r) return { ok: false, mine: false, coach: '' };
-    return { ok: true, mine: r.by === 'either' || r.by === g.me.side || g.me.commissioner, coach: r.by === 'either' ? '' : g.coaches[r.by] };
-}
-function Wait({ coach, what }: { coach: string; what: string }) {
-    return <div className="waiting">Waiting for <b>{coach}</b> to {what}…</div>;
-}
-
-/** What each kick-off result asks of the coaches (a reminder: the rulebook has the detail). */
-function kickoffText(ev: KickoffEvent, ruleset: GameView['ruleset']): string {
-    const K = rulesOf({ ruleset }).kickoff;
-    if (ruleset === 'bb7') return SEVENS_KICKOFF[ev] ?? '';
-    switch (ev) {
-        case 'Get the Ref': return 'Each team gets a free Bribe for this game.';
-        case 'Time-Out': return `If the kicking team’s turn marker is on turn ${K.timeOutFrom} or later, both markers go back one; otherwise both go forward one.`;
-        case 'Solid Defence': case 'Alert Defence': return `The kicking team may set up D3+${K.fourPlus} of its open players again.`;
-        case 'High Kick': return 'One open player of the receiving team may move to the square the ball will land on.';
-        case 'Cheering Fans': return 'Each coach rolls a D6 and adds their cheerleaders: the higher rolls on the Prayers to Nuffle table.';
-        case 'Brilliant Coaching': return 'Each coach rolls a D6 and adds their assistant coaches: the higher gets a free re-roll for this drive.';
-        case 'Changing Weather': return 'Roll again for the weather (below). Perfect Conditions: the ball scatters before it lands.';
-        case 'Quick Snap': return `The receiving team may move D3+${K.snapPlus} open players one square each.`;
-        case 'Charge!': return `The kicking team may activate D3+${K.chargePlus} open players to move (one may Blitz).`;
-        case 'Dodgy Snack': return 'Each coach rolls a D6: the lower picks a random player who is off his food (see the rulebook).';
-        case 'Pitch Invasion': return 'Each coach rolls a D6 and adds their fan factor: the lower has players Stunned by the crowd.';
-    }
-}
-
-/** The Sevens kick-off table (Spike! Journal 22), in short. */
-const SEVENS_KICKOFF: Partial<Record<KickoffEvent, string>> = {
-    'Get the Ref': 'Each team gets a free Bribe; use it this game or lose it.',
-    'Time-Out': 'Kicking team’s marker on turn 5 or 6: both markers go back one. Otherwise both go forward one.',
-    'Alert Defence': 'The kicking team may move up to D3+1 open players one square each (No Man’s Land allowed).',
-    'High Kick': 'If the ball will land in the receiving half (not No Man’s Land), one open receiving player may be placed under it.',
-    'Cheering Fans': 'Each coach rolls D6 + cheerleaders: the first Block of the higher roller’s next turn gets an extra assist (both on a tie).',
-    'Brilliant Coaching': 'Each coach rolls D6 + assistant coaches: the higher (both on a tie) gets a free re-roll for this drive.',
-    'Changing Weather': 'Roll again for the weather (below). Perfect Conditions: the ball scatters three times before it lands.',
-    'Quick Snap': 'The receiving team may move up to D3+1 open players one square each (No Man’s Land allowed).',
-    'Charge!': 'The kicking team activates up to D3+1 open players for a free Move (one may Blitz, one Throw Team-mate, one Kick Team-mate). A fall ends the Charge.',
-    'Dodgy Snack': 'Each coach rolls a D6: the lower (both on a tie) picks a random player on the pitch and rolls: 2+ −1 MA and AV this drive; 1 he spends the drive in the Reserves.',
-    'Pitch Invasion': 'Each coach rolls D6 + fan factor: the lower (both on a tie) has one random player on the pitch Placed Prone and Stunned.',
-};
-
 export function LeagueGame({ id, me }: { id: string; me: Me }) {
     const [g, setG] = useState<GameView | null>(null);
     const [err, setErr] = useState<string | null>(null);
@@ -88,10 +37,37 @@ export function LeagueGame({ id, me }: { id: string; me: Me }) {
         const t = window.setInterval(() => { if (document.visibilityState === 'visible') load(); }, 5000);
         return () => window.clearInterval(t);
     }, [g?.status, load]);
+    // entries go to the server at once; without the wifi they wait on the phone (with an id, so a retry can't double them)
+    const queueKey = `bb.queue.${id}`;
+    const [pending, setPending] = useState<Ev[]>(() => { try { return JSON.parse(localStorage.getItem(queueKey) ?? '[]'); } catch { return []; } });
+    const keep = (q: Ev[]) => { setPending(q); try { localStorage.setItem(queueKey, JSON.stringify(q)); } catch { /* private mode */ } };
+    const [toast, setToast] = useState<{ text: string; cid: string; at: number } | null>(null);
+    const send = async (ev: Ev) => setG(await api<GameView>('POST', `/api/games/${id}/events`, { body: ev }));
     const add: Add = async (body, roll) => {
         setErr(null);
-        try { setG(await api<GameView>('POST', `/api/games/${id}/events`, { body: roll ? { ...body, roll: true } : body })); } catch (x) { setErr(errText(x)); }
+        const ev = { ...body, ...(roll ? { roll: true } : {}), cid: newCid() } as Ev;
+        try {
+            await send(ev);
+            if (body.k !== 'void') setToast({ text: describeEvent(body as TableEvent, g?.teams, g?.ruleset).replace(/\.$/, ''), cid: ev.cid as string, at: Date.now() });
+        } catch (x) {
+            if (x instanceof ApiError && x.status === 0) keep([...pending, ev]);
+            else setErr(errText(x));
+        }
     };
+    useEffect(() => {
+        if (!pending.length) return;
+        const t = window.setInterval(async () => {
+            try { await send(pending[0]!); keep(pending.slice(1)); } catch (x) { if (!(x instanceof ApiError && x.status === 0)) keep(pending.slice(1)); }
+        }, 4000);
+        return () => window.clearInterval(t);
+    }, [pending]);   // eslint-disable-line react-hooks/exhaustive-deps
+    const undo = () => {
+        const e = g?.log.find(x => (x.body as { cid?: string }).cid === toast?.cid);
+        setToast(null);
+        if (e) add({ k: 'void', ref: e.id });
+    };
+    useEffect(() => { if (!toast) return; const t = window.setTimeout(() => setToast(null), 6000); return () => window.clearTimeout(t); }, [toast?.at]);   // eslint-disable-line react-hooks/exhaustive-deps
+    useWakeLock(g?.mode === 'table' && g.status === 'live');
     const result = async (action: string, reason?: string) => {
         setErr(null);
         try { setG(await api<GameView>('POST', `/api/games/${id}/result`, { action, reason })); } catch (x) { setErr(errText(x)); }
@@ -99,7 +75,62 @@ export function LeagueGame({ id, me }: { id: string; me: Me }) {
     if (missing) return <Page><div className="empty">No such game.</div><a className="btn sec" {...link('/leagues')}>Leagues</a></Page>;
     if (!g) return <Page>{err ? <div className="warn">{err}</div> : <div className="empty">Fetching the game sheet…</div>}</Page>;
 
-    return <GameScreen g={g} err={err} add={add} result={result} />;
+    return (
+        <>
+            <GameScreen g={g} err={err} add={add} result={result} />
+            {pending.length > 0 && <div className="conn-banner">{pending.length} entr{pending.length === 1 ? 'y waits' : 'ies wait'} for the wifi…</div>}
+            {toast && <div className="toast"><span>{toast.text}</span><button onClick={undo}>Undo</button></div>}
+            <Herald g={g} />
+        </>
+    );
+}
+
+const newCid = () => { const a = new Uint8Array(9); crypto.getRandomValues(a); return Array.from(a, b => b.toString(36).padStart(2, '0')).join('').slice(0, 16); };
+
+/** Keep the phone's screen on while it sits beside the pitch. */
+function useWakeLock(on: boolean) {
+    useEffect(() => {
+        if (!on || !('wakeLock' in navigator)) return;
+        let lock: { release: () => Promise<void> } | null = null;
+        const get = () => { (navigator as unknown as { wakeLock: { request: (t: string) => Promise<typeof lock> } }).wakeLock.request('screen').then(l => { lock = l; }, () => {}); };
+        get();
+        const again = () => { if (document.visibilityState === 'visible') get(); };
+        document.addEventListener('visibilitychange', again);
+        return () => { document.removeEventListener('visibilitychange', again); lock?.release().catch(() => {}); };
+    }, [on]);
+}
+
+/** The herald proclaims the great moments as they are logged, on both phones. */
+export function Herald({ g }: { g: GameView }) {
+    const seen = useRef<number | null>(null);
+    const [shown, setShown] = useState<{ k: number; title: string; quip: string; tone: string } | null>(null);
+    useEffect(() => {
+        const max = Math.max(0, ...g.log.map(e => e.id));
+        if (seen.current === null) { seen.current = max; return; }
+        const fresh = g.log.filter(e => e.id > seen.current!);
+        seen.current = Math.max(seen.current, max);
+        const struck = new Set(g.log.flatMap(e => (e.body.k === 'void' ? [e.body.ref] : [])));
+        for (const e of fresh.reverse()) {
+            if (struck.has(e.id)) continue;
+            const b = e.body;
+            const p = b.k === 'td' ? { title: 'Touchdown!', kind: 'td' as const, tone: 'glory' }
+                : b.k === 'cas' && b.result === 'dead' ? { title: 'Slain!', kind: 'dead' as const, tone: 'gore' }
+                : b.k === 'cas' ? { title: 'Casualty!', kind: 'cas' as const, tone: 'gore' }
+                : b.k === 'interception' ? { title: 'Intercepted!', kind: 'intercept' as const, tone: 'shame' }
+                : b.k === 'sentOff' ? { title: 'Sent Off!', kind: 'sentOff' as const, tone: 'shame' } : null;
+            if (p) { setShown({ k: e.id, title: p.title, quip: quip(p.kind, e.id), tone: p.tone }); break; }
+        }
+    }, [g.log]);
+    useEffect(() => { if (!shown) return; const t = window.setTimeout(() => setShown(null), 2700); return () => window.clearTimeout(t); }, [shown?.k]);   // eslint-disable-line react-hooks/exhaustive-deps
+    if (!shown) return null;
+    return (
+        <div className="herald" key={shown.k}>
+            <div className={`proclamation ${shown.tone}`}>
+                <div className="procl-title">{shown.title}</div>
+                <div className="procl-quip">{shown.quip}</div>
+            </div>
+        </div>
+    );
 }
 
 /** The match report page: the header, the status, then the feed beside the coaches' controls. */
@@ -115,7 +146,7 @@ export function GameScreen({ g, err, add, result }: { g: GameView; err: string |
                 <div className="game-body">
                     <div className="game-ctl">
                         {g.mode === 'app' && <AppMatch g={g} />}
-                        {canWrite && g.mode === 'table' && g.state && <Companion g={g} add={add} />}
+                        {canWrite && g.mode === 'table' && g.state && <TableCompanion g={g} add={add} post={<PostGame g={g} add={add} />} />}
                         {canWrite && g.mode === 'app' && g.matchOver && <PostGame g={g} add={add} />}
                         <Result g={g} result={result} />
                     </div>
@@ -172,141 +203,7 @@ function Step({ title, children }: { title: string; children: ReactNode }) {
     );
 }
 
-function Companion({ g, add }: { g: GameView; add: Add }) {
-    const s = g.state!;
-    const T = (x: Side) => g.teams[x].name;
-    const [sheet, setSheet] = useState<Kind | null>(null);
-    const R = rulesOf({ ruleset: g.ruleset });
-    let card: ReactNode = null;
-    switch (s.step) {
-        case 'fans':
-            card = (
-                <Step title="1 · The fans">
-                    <div className="sub">Each coach rolls a D3 and adds the team’s dedicated fans: that’s the fan factor, used for the kick-off table and the winnings.</div>
-                    {SIDES.filter(x => s.fanFactor[x] === undefined).map(x => <FansRoll key={x} g={g} side={x} add={add} />)}
-                </Step>
-            );
-            break;
-        case 'weather':
-            card = (
-                <Step title="2 · The weather">
-                    <div className="sub">Roll 2D6 on the weather table.</div>
-                    <Roll2 g={g} k="weather" what="roll the weather" add={add} />
-                </Step>
-            );
-            break;
-        case 'pregame': {
-            const short = SIDES.filter(x => g.teams[x].players.length < R.onPitch);
-            const tv = { home: teamValue(g.teams.home), away: teamValue(g.teams.away) };
-            const under = tv.home === tv.away ? null : tv.home < tv.away ? 'home' : 'away';
-            card = (
-                <Step title="3 · Before kick-off">
-                    <div className="sub">{s.weather}: {WEATHER_EFFECT[s.weather!] || 'no effect on play.'}</div>
-                    <ul className="checklist">
-                        <li><b>Journeymen</b>: {short.length ? short.map(x => `${T(x)} fields only ${g.teams[x].players.length} and takes on ${R.onPitch - g.teams[x].players.length} journeymen (Loner ${g.ruleset === 'bb7' ? '5+' : '4+'})`).join('; ') : `both teams can field ${R.onPitch}.`}</li>
-                        <li><b>Inducements</b>: {under ? `${T(under)} is the underdog by ${gp(Math.abs(tv.home - tv.away))} and gets that much petty cash (the favourite may spend treasury first).` : 'the teams are level: inducements only from the treasury.'}</li>
-                        {g.ruleset === 'bb11' && <li><b>Prayers to Nuffle</b>: the underdog rolls on the table for the difference in value.</li>}
-                        <li><b>The toss</b>: the winner chooses to kick or receive.</li>
-                    </ul>
-                    {owner(g, { k: 'toss' }).mine ? (
-                        <>
-                            <div className="field"><span>Who kicks off? (after the toss)</span></div>
-                            <div className="btns two">
-                                {SIDES.map(x => <button key={x} className="btn sec" onClick={() => add({ k: 'toss', kicking: x })}>{T(x)} kick</button>)}
-                            </div>
-                        </>
-                    ) : <Wait coach={g.coaches.home} what="record the toss" />}
-                </Step>
-            );
-            break;
-        }
-        case 'kickoff': case 'halfTime': {
-            const kicker = s.kicking ?? 'home';
-            card = (
-                <Step title={s.step === 'halfTime' ? 'Half time' : s.half === 1 && s.turns.home + s.turns.away === 0 ? '4 · The first kick-off' : 'Kick-off'}>
-                    {s.step === 'halfTime' && <ul className="checklist"><li>Knocked-out players roll a D6: on 4+ they come back.</li><li>Secret weapons are sent off.</li><li>Re-rolls are back to full.</li></ul>}
-                    {s.step === 'kickoff' && s.turns.home + s.turns.away > 0 && <ul className="checklist"><li>Secret weapons are sent off.</li><li>Knocked-out players roll a D6: on 4+ they come back.</li></ul>}
-                    <div className="sub"><b>{T(kicker)}</b> set up first, then <b>{T(other(kicker))}</b>. {T(kicker)} kick; then roll 2D6 on the kick-off table.</div>
-                    <Roll2 g={g} k="kickoff" what="roll on the kick-off table" add={add} />
-                </Step>
-            );
-            break;
-        }
-        case 'play': {
-            const a = s.acting!;
-            const first = s.turns[a] === s.turns[other(a)] + 1 || s.turns[other(a)] === 0;
-            card = (
-                <Step title={`Half ${s.half} · Turn ${s.turns[a]} of ${s.turnsPerHalf}`}>
-                    <div className="turn-now"><b>{T(a)}</b> to play</div>
-                    {s.kickoff && first && (
-                        <div className="kickoff-note">
-                            <b>Kick-off: {s.kickoff}.</b> {kickoffText(s.kickoff, g.ruleset)}
-                            {s.weatherDue && <Roll2 g={g} k="weather" what="roll the new weather" label="New weather" add={add} />}
-                        </div>
-                    )}
-                    {owner(g, { k: 'endTurn' }).mine
-                        ? <button className="btn pri wide" onClick={() => add({ k: 'endTurn' })}>End of {T(a)}’s turn</button>
-                        : <Wait coach={g.coaches[a]} what="end the turn" />}
-                    <UndoTurn g={g} add={add} />
-                    <div className="sub">A turnover ends the turn too. A touchdown ends the drive: log it below and the app sets up the next kick-off.</div>
-                </Step>
-            );
-            break;
-        }
-        case 'postgame': case 'done':
-            card = <PostGame g={g} add={add} />;
-            break;
-    }
-    const inPlay = s.step === 'play' || s.step === 'kickoff' || s.step === 'halfTime';
-    return (
-        <>
-            {card}
-            {inPlay && (
-                <section className="section">
-                    <h2 className="section-h">It happened</h2>
-                    <div className="quick">
-                        {QUICK.map(([k, label]) => <button key={k} className={`btn ${k === 'td' ? 'pri' : 'sec'} small`} onClick={() => setSheet(k)}>{label}</button>)}
-                    </div>
-                    {sheet && <EventSheet kind={sheet} g={g} close={() => setSheet(null)} add={b => { add(b); setSheet(null); }} />}
-                    <details className="fix">
-                        <summary>Fix the clock, or a concession</summary>
-                        <ClockFix g={g} add={add} />
-                        <div className="btns two">
-                            {SIDES.filter(x => owner(g, { k: 'concede', side: x }).mine).map(x => <button key={x} className="btn sec small" onClick={() => { if (confirm(`${T(x)} concede the game?`)) add({ k: 'concede', side: x }); }}>{T(x)} concede</button>)}
-                        </div>
-                    </details>
-                </section>
-            )}
-        </>
-    );
-}
-
-function ClockFix({ g, add }: { g: GameView; add: Add }) {
-    const s = g.state!;
-    const [half, setHalf] = useState(Math.min(s.half, 2));
-    const [turns, setTurns] = useState(s.turns);
-    const [acting, setActing] = useState<Side>(s.acting ?? 'home');
-    const n = (v: number, f: (x: number) => void) => <input type="number" min={0} max={s.turnsPerHalf} value={v} onChange={e => f(Math.max(0, Math.min(s.turnsPerHalf, Number(e.target.value) || 0)))} />;
-    return (
-        <div className="num-row wrap">
-            <span>Half {n(half, x => setHalf(Math.max(1, Math.min(2, x))))}</span>
-            <span>{g.teams.home.name} turn {n(turns.home, x => setTurns({ ...turns, home: x }))}</span>
-            <span>{g.teams.away.name} turn {n(turns.away, x => setTurns({ ...turns, away: x }))}</span>
-            <select className="select" value={acting} onChange={e => setActing(e.target.value as Side)}>{SIDES.map(x => <option key={x} value={x}>{g.teams[x].name} to play</option>)}</select>
-            <button className="btn sec small" onClick={() => add({ k: 'clock', half, turns, acting })}>Set</button>
-        </div>
-    );
-}
-
 // ── logging what happened ───────────────────────────────────────────────
-
-type Kind = 'td' | 'cas' | 'ko' | 'completion' | 'interception' | 'deflection' | 'ttm' | 'sentOff' | 'note';
-const QUICK: [Kind, string][] = [
-    ['td', 'Touchdown!'], ['cas', 'Casualty'], ['ko', 'KO'], ['completion', 'Completion'], ['interception', 'Interception'],
-    ['deflection', 'Deflection'], ['ttm', 'Superb throw'], ['sentOff', 'Sent off'], ['note', 'Notable roll'],
-];
-const CAS: [Casualty, string][] = [['bh', 'Badly hurt'], ['sh', 'Seriously hurt'], ['si', 'Seriously injured'], ['li', 'Lasting injury'], ['dead', 'Dead']];
-const HOW: [CasHow, string][] = [['block', 'Block'], ['foul', 'Foul'], ['crowd', 'Crowd'], ['other', 'Other']];
 
 /** A player of a team, from its roster as it was at kick-off, or another (a journeyman) by name. */
 function PlayerPick({ team, value, onChange, label, optional }: {
@@ -331,83 +228,12 @@ function PlayerPick({ team, value, onChange, label, optional }: {
     );
 }
 
-function EventSheet({ kind, g, add, close }: { kind: Kind; g: GameView; add: Add; close: () => void }) {
-    const s = g.state;
-    const [side, setSide] = useState<Side>(s?.acting ?? g.me.side ?? 'home');
-    const [who, setWho] = useState<{ player?: string; name?: string }>({});
-    const [victim, setVictim] = useState<{ player?: string; name?: string }>({});
-    const [result, setResult] = useState<Casualty>('bh');
-    const [how, setHow] = useState<CasHow>('block');
-    const [text, setText] = useState('');
-    const [dice, setDice] = useState('');
-    const label = QUICK.find(q => q[0] === kind)![1];
-    // casualties and KOs are entered from the victim's side: "whose player was hurt?"
-    const victimSide = kind === 'cas' || kind === 'ko';
-    const team = g.teams[side], opp = g.teams[other(side)];
-    const named = (v: { player?: string; name?: string }) => !!v.player || !!v.name?.trim();
-    const build = (): TableEvent | null => {
-        const p = (v: { player?: string; name?: string }) => ({ ...(v.player ? { player: v.player } : {}), ...(v.name?.trim() ? { name: v.name.trim() } : {}) });
-        switch (kind) {
-            case 'cas': {
-                if (!named(victim)) return null;
-                const by = how === 'block' || how === 'foul' ? p(who) : {};
-                return { k: 'cas', side: other(side), ...by, ...(victim.player ? { victim: victim.player } : {}), ...(victim.name?.trim() ? { victimName: victim.name.trim() } : {}), result, how };
-            }
-            case 'ko': return named(victim) ? { k: 'ko', side: other(side), ...(victim.player ? { victim: victim.player } : {}), ...(victim.name?.trim() ? { victimName: victim.name.trim() } : {}) } : null;
-            case 'note': {
-                const ds = dice.split(/[\s,+]+/).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 20).slice(0, 6);
-                return text.trim() ? { k: 'note', side, text: text.trim(), ...(ds.length ? { dice: ds } : {}) } : null;
-            }
-            default: return named(who) || kind !== 'td' ? { k: kind, side, ...p(who) } : null;
-        }
-    };
-    const ev = build();
-    return (
-        <div className="card parchment sheet-card">
-            <h3 className="card-h">{label}</h3>
-            <div className="field"><span>{victimSide ? 'Whose player went down?' : kind === 'note' ? 'Whose roll?' : 'Which team?'}</span>
-                <div className="seg">{SIDES.map(x => <button key={x} className={side === x ? 'on' : ''} onClick={() => { setSide(x); setWho({}); setVictim({}); }}>{g.teams[x].name}</button>)}</div>
-            </div>
-            {victimSide && <PlayerPick team={team} value={victim} onChange={setVictim} label="The player" />}
-            {kind === 'cas' && (
-                <>
-                    <div className="field"><span>Result{g.ruleset === 'bb7' ? ' (Sevens injury table: 10 badly hurt, 11 seriously hurt, 12 dead)' : ''}</span><div className="seg wrap">{CAS.filter(([k]) => g.ruleset !== 'bb7' || k === 'bh' || k === 'sh' || k === 'dead').map(([k, l]) => <button key={k} className={result === k ? 'on' : ''} onClick={() => setResult(k)}>{l}</button>)}</div></div>
-                    <div className="field"><span>How</span><div className="seg four">{HOW.map(([k, l]) => <button key={k} className={how === k ? 'on' : ''} onClick={() => setHow(k)}>{l}</button>)}</div></div>
-                    {(how === 'block' || how === 'foul') && <PlayerPick team={opp} value={who} onChange={setWho} label={how === 'block' ? 'Who hit him (gets the SPP)' : 'Who fouled him'} optional />}
-                    {result === 'li' && g.ruleset !== 'bb7' && <div className="sub">Lasting injury: note which characteristic on the team page after the game.</div>}
-                </>
-            )}
-            {!victimSide && kind !== 'note' && <PlayerPick team={team} value={who} onChange={setWho} label="The player" optional={kind !== 'td'} />}
-            {kind === 'note' && (
-                <>
-                    <label className="field"><span>What happened</span><input value={text} onChange={e => setText(e.target.value)} maxLength={200} placeholder="Snake eyes on a 2+ dodge, with the ball" /></label>
-                    <label className="field"><span>The dice (optional)</span><input value={dice} onChange={e => setDice(e.target.value)} placeholder="1 1" inputMode="numeric" /></label>
-                </>
-            )}
-            <div className="btns two">
-                <button className="btn sec" onClick={close}>Cancel</button>
-                <button className="btn pri" disabled={!ev} onClick={() => ev && add(ev)}>Log it</button>
-            </div>
-        </div>
-    );
-}
-
-// ── the post-game ───────────────────────────────────────────────────────
-
 /** A team's fan factor: D3 + its dedicated fans (the server adds the fans). */
 function FansRoll({ g, side, add, post }: { g: GameView; side: Side; add: Add; post?: boolean }) {
     const t = g.teams[side];
     if (!owner(g, { k: 'fans', side }).mine) return <Wait coach={g.coaches[side]} what={`roll ${t.name}’s fans`} />;
     return <Dice n={1} sides={3} label={<>{post ? 'Fan factor of ' : ''}<b>{t.name}</b>: D3 + {t.fans} dedicated fans</>}
         go={([v]) => add({ k: 'fans', side, d3: v! })} roll={() => add({ k: 'fans', side }, true)} />;
-}
-
-/** 2D6 for the weather or the kick-off, for the coach whose roll it is. */
-function Roll2({ g, k, what, label, add }: { g: GameView; k: 'weather' | 'kickoff'; what: string; label?: string; add: Add }) {
-    const o = owner(g, { k });
-    if (!o.ok) return null;
-    if (!o.mine) return <Wait coach={o.coach} what={what} />;
-    return <Dice n={2} label={label} go={([a, b]) => add({ k, dice: [a!, b!] })} roll={() => add({ k }, true)} />;
 }
 
 function PostGame({ g, add }: { g: GameView; add: Add }) {
@@ -591,6 +417,7 @@ function Result({ g, result }: { g: GameView; result: (a: string, reason?: strin
     const mayConfirm = g.status === 'submitted' && ((!!g.me.side && g.me.side !== submitterSide) || g.me.commissioner);
     const rows = (x: Side) => Object.entries(r.spp[x]).sort((a, b) => b[1].spp - a[1].spp);
     const hasSpp = SIDES.some(x => rows(x).length > 0);
+    if (g.mode === 'table' && g.status === 'live' && !ready) return null;   // during play the header has the score; the result comes after
     return (
         <section className="card parchment result-card">
             <h2 className="card-h">The result</h2>
@@ -615,7 +442,7 @@ function Result({ g, result }: { g: GameView; result: (a: string, reason?: strin
 
             {g.status === 'disputed' && <div className="warn">Disputed — {g.dispute}. Fix the log, then submit again.</div>}
             {(g.status === 'live' || g.status === 'disputed') && (g.me.side || g.me.commissioner) && (
-                ready ? <button className="btn pri" onClick={() => result('submit')}>Submit the result</button>
+                ready ? <button className="btn pri" onClick={() => result('submit')}>{g.strict ? 'Submit the result' : 'We agree: that’s the result'}</button>
                     : <div className="sub">The result can be submitted after full time{g.mode === 'table' ? ' (or a concession)' : ''}.</div>
             )}
             {g.status === 'submitted' && (
@@ -641,10 +468,3 @@ function Result({ g, result }: { g: GameView; result: (a: string, reason?: strin
 }
 
 
-/** Take back the last end of turn (a tap too many); only its coach can. */
-function UndoTurn({ g, add }: { g: GameView; add: Add }) {
-    const struck = new Set(g.log.flatMap(e => (e.body.k === 'void' ? [e.body.ref] : [])));
-    const last = [...g.log].reverse().find(e => e.body.k === 'endTurn' && !struck.has(e.id));
-    if (!last || last.author.toLowerCase() !== (g.coaches[g.me.side ?? 'home'] ?? '').toLowerCase()) return null;
-    return <button className="link" onClick={() => add({ k: 'void', ref: last.id })}>Undo the last end of turn</button>;
-}

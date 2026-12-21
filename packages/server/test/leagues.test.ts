@@ -28,6 +28,7 @@ describe('leagues', () => {
     it('join, register, challenge, play on the table, confirm, and the ledgers follow', () => {
         const { L, team, store } = setup();
         const lid = L.create('ann', { name: 'Old World Cup', ruleset: 'bb11', code: 'skull' });
+        L.update('ann', lid, { settings: { strict: true } });
         expect(() => L.join('bob', lid, 'wrong')).toThrow(/code/);
         L.join('bob', lid, 'SKULL');
         expect(() => L.register('bob', lid, 'ta')).toThrow(/your teams/);
@@ -105,6 +106,7 @@ describe('leagues', () => {
     it('a dispute goes back to the coaches', () => {
         const { L } = setup();
         const lid = L.create('ann', { name: 'Dispute League', ruleset: 'bb7' });
+        L.update('ann', lid, { settings: { strict: true } });
         L.join('bob', lid, undefined);
         L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
         L.challenge('bob', lid, { from: 'tb', to: 'ta', mode: 'table' });
@@ -138,6 +140,7 @@ describe('leagues', () => {
     it('an app game: the match makes the highlights, the coaches do the post-game', () => {
         const { L, matches, team } = setup();
         const lid = L.create('ann', { name: 'App League', ruleset: 'bb11' });
+        L.update('ann', lid, { settings: { strict: true } });
         L.join('bob', lid, undefined);
         L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
         L.challenge('ann', lid, { from: 'ta', to: 'tb', mode: 'app' });
@@ -162,6 +165,7 @@ describe('leagues', () => {
     it('Sevens: no SPP; one new skill per team with its value; an offer from a professional team', () => {
         const { L, team, store } = setup();
         const lid = L.create('ann', { name: 'Sevens League', ruleset: 'bb7' });
+        L.update('ann', lid, { settings: { strict: true } });
         expect(L.view('ann', lid).league.settings.advancement).toBe('sevens');
         L.join('bob', lid, undefined);
         L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
@@ -233,5 +237,37 @@ describe('leagues', () => {
         expect(L.view('ann', lid).games).toEqual([]);
         expect(() => L.game('ann', gid)).toThrow(/called off by ann: Nobody moved/);
         expect(() => L.addEvent('ann', gid, { k: 'note', text: 'hello' })).toThrow(/called off/);
+    });
+
+    it('among friends: anyone logs anything in any order, counters, and "we agree" settles it', () => {
+        const { L, team, store } = setup();
+        const lid = L.create('ann', { name: 'Friendly League', ruleset: 'bb7' });
+        expect(L.view('ann', lid).league.settings.strict).toBe(false);
+        L.join('bob', lid, undefined);
+        L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
+        store.appendEntry('tb', { kind: 'staff', rerolls: 2, apothecary: true }, 'bob');
+        L.challenge('ann', lid, { from: 'ta', to: 'tb', mode: 'table' });
+        const gid = L.answer('bob', L.view('bob', lid).challenges[0]!.id, 'accept').gameId!;
+        const add = (u: string, b: unknown) => L.addEvent(u, gid, b);
+        // no fans, no weather, no kick-off: ann just moves the turn marker, bob logs his own team's fans later
+        add('ann', { k: 'endTurn' });
+        expect(L.game('ann', gid).state).toMatchObject({ step: 'play', acting: 'home', turns: { home: 1, away: 0 } });
+        add('ann', { k: 'fans', side: 'away', d3: 2, dedicated: 1 });          // ann logs bob's team: fine among friends
+        add('ann', { k: 'use', side: 'away', what: 'reroll' });
+        add('bob', { k: 'gain', side: 'away', what: 'reroll' });
+        add('bob', { k: 'use', side: 'away', what: 'reroll' });                // the drive re-roll goes first
+        add('bob', { k: 'use', side: 'away', what: 'apo' });
+        expect(L.game('bob', gid).state!.counters.away).toMatchObject({ rerolls: 1, rerollMax: 2, driveRerolls: 0, apo: 0 });
+        // the same entry sent twice (a retry) goes in once
+        const a = add('bob', { k: 'td', side: 'away', player: 'p1', cid: 'retry-123456' });
+        expect(add('bob', { k: 'td', side: 'away', player: 'p1', cid: 'retry-123456' })).toBe(a);
+        expect(L.game('bob', gid).report.score.away).toBe(1);
+        add('ann', { k: 'fullTime' });
+        expect(L.game('ann', gid).state!.step).toBe('postgame');
+        L.transition('ann', gid, 'submit');                                       // "we agree"
+        expect(L.game('bob', gid).status).toBe('confirmed');
+        expect(team('tb')!.players.find(p => p.pid === 'p1')!.spp ?? 0).toBe(0); // Sevens: no SPP
+        L.transition('bob', gid, 'dispute', 'That was my TD on turn 2, not 1');
+        expect(L.game('bob', gid).status).toBe('disputed');
     });
 });

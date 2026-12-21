@@ -71,6 +71,22 @@ describe('the companion', () => {
         expect(who(changing, { k: 'postFans', side: 'away', die: 3 })).toHaveProperty('error');  // not before full time
     });
 
+    it('counters: re-rolls come back at half time, drive re-rolls go, Get the Ref brings a Bribe', () => {
+        const teams = { home: { rerolls: 2, apothecary: true, players: [{ veteran: true }] }, away: { rerolls: 1, apothecary: false, players: [] } };
+        const st = (...b: TableEvent[]) => tableState(log(...b), 'bb7', teams);
+        expect(st().counters.home).toEqual({ rerolls: 2, rerollMax: 2, driveRerolls: 0, bribes: 0, apo: 1, veteran: true });
+        expect(st().counters.away.veteran).toBeNull();
+        const s1 = st({ k: 'kickoff', dice: [1, 1] }, { k: 'use', side: 'home', what: 'reroll' }, { k: 'gain', side: 'home', what: 'reroll' }, { k: 'use', side: 'home', what: 'veteran' });
+        expect(s1.counters.home).toMatchObject({ rerolls: 1, driveRerolls: 1, bribes: 1, veteran: false });
+        expect(s1.counters.away.bribes).toBe(1);
+        const s2 = st({ k: 'kickoff', dice: [1, 1] }, { k: 'use', side: 'home', what: 'reroll' }, { k: 'gain', side: 'home', what: 'reroll' }, ...end(12));
+        expect(s2.step).toBe('halfTime');
+        expect(s2.counters.home).toMatchObject({ rerolls: 2, driveRerolls: 0 });
+        // the turn marker alone starts a drive; full time any time
+        expect(st({ k: 'endTurn' })).toMatchObject({ step: 'play', acting: 'home' });
+        expect(st({ k: 'endTurn' }, { k: 'fullTime' }).step).toBe('postgame');
+    });
+
     it('struck entries no longer count', () => {
         const l = log({ k: 'td', side: 'home', name: 'Grim' }, { k: 'void', ref: 1 });
         expect(tableState(l, 'bb7').score.home).toBe(0);

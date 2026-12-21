@@ -1,15 +1,17 @@
 // ?demo=game: the match report page with a made-up game and no server, to look at the layout.
 
 import { buildReport, foldTeam, leagueSettings, tableState, type EntryBody, type GameView, type LoggedEvent, type TableEvent, type Team } from '@bb/shared';
-import { GameScreen } from './LeagueGame';
+import { useState } from 'react';
+import { GameScreen, Herald } from './LeagueGame';
 
 function team(id: string, owner: string, race: string, name: string, colour: [number, number, number], hires: [string, string][]): Team {
     const e: EntryBody[] = [{ kind: 'create', race, name, colour, awayColour: [230, 230, 230] }, ...hires.map(([position, n], i) => ({ kind: 'hire', pid: `p${i + 1}`, position, name: n, sprite: i } as EntryBody)),
-        { kind: 'staff', fans: race === 'skaven' ? 3 : 2 }, { kind: 'treasury', delta: race === 'skaven' ? 90_000 : 70_000 }];
+        { kind: 'staff', fans: race === 'skaven' ? 3 : 2, rerolls: race === 'skaven' ? 2 : 1, apothecary: race === 'skaven' }, { kind: 'treasury', delta: race === 'skaven' ? 90_000 : 70_000 }];
     return foldTeam(id, owner, e.map((body, i) => ({ id: i + 1, teamId: id, body, author: owner, source: 'manual', at: i })));
 }
 
-export function DemoGame() {
+/** `live`: a game in its first half that can be played with (nothing leaves the page). */
+export function DemoGame({ live = false }: { live?: boolean }) {
     const home = team('a', 'jerem', 'skaven', 'Trash Pandas', [214, 84, 30], [['Gutter Runner', 'Scurry Tenderloin'], ['Gutter Runner', 'Scamper Richmond'], ['Skaven Clanrat', 'Barry Castro'], ['Skaven Clanrat', 'Nibbles'], ['Skaven Thrower', 'Squeak'], ['Skaven Blitzer', 'Gnaw'], ['Skaven Clanrat', 'Buster Sunset']]);
     const away = team('b', 'Meojifo', 'snotling', 'Kaboom Kompany', [46, 160, 60], [['Snotling Lineman', 'Pax'], ['Snotling Lineman', 'Kadel'], ['Snotling Lineman', 'Ikx'], ['Fungus Flinga', 'Jinx'], ['Fungus Flinga', 'Oopsie'], ['Trained Troll', 'Zul\'jin'], ['Snotling Lineman', 'Snik']]);
     const t0 = Date.UTC(2026, 10, 3, 19, 38);
@@ -30,15 +32,24 @@ export function DemoGame() {
         [165, { k: 'advance', side: 'away', player: 'p5', name: 'Oopsie', skill: 'Accurate', cat: 'primary', options: ['Pass', 'Accurate', 'Cannoneer'], d3: 2, app: true }],
         [166, { k: 'postFans', side: 'home', die: 2, app: true }], [166, { k: 'postFans', side: 'away', die: 4, app: true }],
     ];
-    const log: LoggedEvent[] = evs.map(([m, body], i) => ({ id: i + 1, author: i % 2 ? 'Meojifo' : 'jerem', at: t0 + m * 60_000, body }));
-    const st = tableState(log, 'bb7');
+    const start: LoggedEvent[] = (live ? evs.slice(0, 13) : evs).map(([m, body], i) => ({ id: i + 1, author: i % 2 ? 'Meojifo' : 'jerem', at: t0 + m * 60_000, body }));
+    const [log, setLog] = useState(start);
+    const d = (n: number) => 1 + Math.floor(Math.random() * n);
+    const add = (body: { k: string } & Record<string, unknown>, roll?: boolean) => {
+        let b = { ...body } as Record<string, unknown>;
+        if (b.k === 'fans') b = { ...b, d3: roll ? d(3) : b.d3, dedicated: (b.side === 'home' ? home : away).fans };
+        if (roll && (b.k === 'weather' || b.k === 'kickoff')) b.dice = [d(6), d(6)];
+        if (roll && b.k === 'postFans') b.die = d(6);
+        setLog(l => [...l, { id: Math.max(...l.map(e => e.id)) + 1, author: 'jerem', at: Date.now(), body: b as unknown as TableEvent }]);
+    };
+    const st = tableState(log, 'bb7', { home, away });
     const settings = leagueSettings({}, 'bb7');
     const { stamped, ...state } = st;
     const g: GameView = {
-        id: 'demo', leagueId: 'demo', leagueName: 'Regular · Day 8', ruleset: 'bb7', mode: 'table', status: 'confirmed', advancement: 'sevens', matchId: null, matchOver: false,
+        id: 'demo', leagueId: 'demo', leagueName: 'Regular · Day 8', ruleset: 'bb7', mode: 'table', status: live ? 'live' : 'confirmed', advancement: 'sevens', strict: false, matchId: null, matchOver: false,
         teams: { home, away }, coaches: { home: 'jerem', away: 'Meojifo' }, log: stamped, state,
         report: buildReport(log, settings, { home: home.fans, away: away.fans }),
-        submittedBy: 'jerem', confirmedBy: 'Meojifo', dispute: null, me: { side: null, commissioner: false },
+        submittedBy: live ? null : 'jerem', confirmedBy: live ? null : 'Meojifo', dispute: null, me: { side: live ? 'home' : null, commissioner: false },
     };
-    return <GameScreen g={g} err={null} add={() => {}} result={() => {}} />;
+    return <><GameScreen g={g} err={null} add={add} result={() => {}} />{live && <Herald g={g} />}</>;
 }
