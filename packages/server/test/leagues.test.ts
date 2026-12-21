@@ -27,7 +27,7 @@ function setup() {
 describe('leagues', () => {
     it('join, register, challenge, play on the table, confirm, and the ledgers follow', () => {
         const { L, team, store } = setup();
-        const lid = L.create('ann', { name: 'Old World Cup', ruleset: 'bb7', code: 'skull' });
+        const lid = L.create('ann', { name: 'Old World Cup', ruleset: 'bb11', code: 'skull' });
         expect(() => L.join('bob', lid, 'wrong')).toThrow(/code/);
         L.join('bob', lid, 'SKULL');
         expect(() => L.register('bob', lid, 'ta')).toThrow(/your teams/);
@@ -129,7 +129,7 @@ describe('leagues', () => {
 
     it('an app game: the match makes the highlights, the coaches do the post-game', () => {
         const { L, matches, team } = setup();
-        const lid = L.create('ann', { name: 'App League', ruleset: 'bb7' });
+        const lid = L.create('ann', { name: 'App League', ruleset: 'bb11' });
         L.join('bob', lid, undefined);
         L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
         L.challenge('ann', lid, { from: 'ta', to: 'tb', mode: 'app' });
@@ -150,5 +150,39 @@ describe('leagues', () => {
         L.transition('bob', gid, 'confirm');
         expect(team('ta')!.players[0]!.spp).toBe(7);
     });
-});
 
+    it('Sevens: no SPP; one new skill per team with its value; an offer from a professional team', () => {
+        const { L, team, store } = setup();
+        const lid = L.create('ann', { name: 'Sevens League', ruleset: 'bb7' });
+        expect(L.view('ann', lid).league.settings.advancement).toBe('sevens');
+        L.join('bob', lid, undefined);
+        L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
+        store.appendEntry('ta', { kind: 'treasury', delta: 100_000 }, 'ann');
+        L.challenge('ann', lid, { from: 'ta', to: 'tb', mode: 'table' });
+        const gid = L.answer('bob', L.view('bob', lid).challenges[0]!.id, 'accept').gameId!;
+        const add = (u: string, body: unknown) => L.addEvent(u, gid, body);
+        add('ann', { k: 'fans', side: 'home', d3: 1, dedicated: 1 });
+        add('bob', { k: 'fans', side: 'away', d3: 1, dedicated: 1 });
+        add('ann', { k: 'td', side: 'home', player: 'p4', name: 'ann 4' });
+        add('bob', { k: 'concede', side: 'away' });
+        expect(() => add('ann', { k: 'advance', side: 'home', player: 'p3', skill: 'Pro', cat: 'primary' })).toThrow(/Pro/);
+        add('ann', { k: 'advance', side: 'home', player: 'p3', name: 'ann 3', skill: 'Dodge', cat: 'primary' });
+        add('bob', { k: 'advance', side: 'away', player: 'p1', name: 'bob 1', skill: 'Dirty Player', cat: 'secondary' });
+        add('ann', { k: 'drafted', side: 'home', player: 'p3', name: 'ann 3', die: 1, skills: 1, kept: true });
+        add('bob', { k: 'drafted', side: 'away', player: 'p1', name: 'bob 1', die: 1, skills: 1, kept: false });
+        add('ann', { k: 'postFans', side: 'home', die: 6 }); add('bob', { k: 'postFans', side: 'away', die: 6 });
+        const g = L.game('ann', gid);
+        expect(g.state!.step).toBe('done');
+        expect(g.report.spp.home.p4).toMatchObject({ td: 1, spp: 0 });
+        L.transition('ann', gid, 'submit');
+        L.transition('bob', gid, 'confirm');
+        const a = team('ta')!, b = team('tb')!;
+        const p3 = a.players.find(p => p.pid === 'p3')!;
+        expect(p3.skills).toContain('Dodge');
+        expect(p3.spp ?? 0).toBe(0);
+        expect(p3.cost).toBe(85_000 + 10_000 + 15_000);           // Blitzer + first Primary skill + the raise to stay
+        expect(a.treasury).toBe(100_000 + 30_000 + 20_000 - 95_000);   // winnings (attendance 4 → 2, +1 TD; bob conceded: his 2 too), less his value then
+        expect(b.players.some(p => p.pid === 'p1')).toBe(false); // left for a professional team
+        expect(a.fans).toBe(2);
+    });
+});

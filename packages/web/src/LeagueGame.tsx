@@ -7,7 +7,8 @@
 
 import { rulesOf, type Casualty, type KickoffEvent } from '@bb/rules';
 import {
-    describeEvent, gp, kickoffFor, raceName, SIDES, teamValue, weatherFor,
+    describeEvent, gp, kickoffFor, raceName, SEVENS_BANNED_SKILLS, SEVENS_DRAFT_RAISE, SEVENS_MAX_FANS, sevensSkillValue, SIDES, SKILLS, teamValue, weatherFor,
+    type SkillPick,
     type CasHow, type GameView, type LoggedEvent, type Me, type Side, type TableEvent, type Team,
 } from '@bb/shared';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
@@ -25,6 +26,7 @@ const d = (sides: number) => { const a = new Uint32Array(1); crypto.getRandomVal
 /** What each kick-off result asks of the coaches (a reminder: the rulebook has the detail). */
 function kickoffText(ev: KickoffEvent, ruleset: GameView['ruleset']): string {
     const K = rulesOf({ ruleset }).kickoff;
+    if (ruleset === 'bb7') return SEVENS_KICKOFF[ev] ?? '';
     switch (ev) {
         case 'Get the Ref': return 'Each team gets a free Bribe for this game.';
         case 'Time-Out': return `If the kicking team’s turn marker is on turn ${K.timeOutFrom} or later, both markers go back one; otherwise both go forward one.`;
@@ -39,6 +41,21 @@ function kickoffText(ev: KickoffEvent, ruleset: GameView['ruleset']): string {
         case 'Pitch Invasion': return 'Each coach rolls a D6 and adds their fan factor: the lower has players Stunned by the crowd.';
     }
 }
+
+/** The Sevens kick-off table (Spike! Journal 22), in short. */
+const SEVENS_KICKOFF: Partial<Record<KickoffEvent, string>> = {
+    'Get the Ref': 'Each team gets a free Bribe; use it this game or lose it.',
+    'Time-Out': 'Kicking team’s marker on turn 5 or 6: both markers go back one. Otherwise both go forward one.',
+    'Alert Defence': 'The kicking team may move up to D3+1 open players one square each (No Man’s Land allowed).',
+    'High Kick': 'If the ball will land in the receiving half (not No Man’s Land), one open receiving player may be placed under it.',
+    'Cheering Fans': 'Each coach rolls D6 + cheerleaders: the first Block of the higher roller’s next turn gets an extra assist (both on a tie).',
+    'Brilliant Coaching': 'Each coach rolls D6 + assistant coaches: the higher (both on a tie) gets a free re-roll for this drive.',
+    'Changing Weather': 'Roll again for the weather (below). Perfect Conditions: the ball scatters three times before it lands.',
+    'Quick Snap': 'The receiving team may move up to D3+1 open players one square each (No Man’s Land allowed).',
+    'Charge!': 'The kicking team activates up to D3+1 open players for a free Move (one may Blitz, one Throw Team-mate, one Kick Team-mate). A fall ends the Charge.',
+    'Dodgy Snack': 'Each coach rolls a D6: the lower (both on a tie) picks a random player on the pitch and rolls: 2+ −1 MA and AV this drive; 1 he spends the drive in the Reserves.',
+    'Pitch Invasion': 'Each coach rolls D6 + fan factor: the lower (both on a tie) has one random player on the pitch Placed Prone and Stunned.',
+};
 
 export function LeagueGame({ id, me }: { id: string; me: Me }) {
     const [g, setG] = useState<GameView | null>(null);
@@ -198,7 +215,7 @@ function Companion({ g, add }: { g: GameView; add: (b: TableEvent) => void }) {
                 <Step title="3 · Before kick-off">
                     <div className="sub">{s.weather}: {WEATHER_EFFECT[s.weather!] || 'no effect on play.'}</div>
                     <ul className="checklist">
-                        <li><b>Journeymen</b>: {short.length ? short.map(x => `${T(x)} fields only ${g.teams[x].players.length} and takes on ${R.onPitch - g.teams[x].players.length} journeymen (Loner)`).join('; ') : `both teams can field ${R.onPitch}.`}</li>
+                        <li><b>Journeymen</b>: {short.length ? short.map(x => `${T(x)} fields only ${g.teams[x].players.length} and takes on ${R.onPitch - g.teams[x].players.length} journeymen (Loner ${g.ruleset === 'bb7' ? '5+' : '4+'})`).join('; ') : `both teams can field ${R.onPitch}.`}</li>
                         <li><b>Inducements</b>: {under ? `${T(under)} is the underdog by ${gp(Math.abs(tv.home - tv.away))} and gets that much petty cash (the favourite may spend treasury first).` : 'the teams are level: inducements only from the treasury.'}</li>
                         {g.ruleset === 'bb11' && <li><b>Prayers to Nuffle</b>: the underdog rolls on the table for the difference in value.</li>}
                         <li><b>The toss</b>: the winner chooses to kick or receive.</li>
@@ -360,10 +377,10 @@ function EventSheet({ kind, g, add, close }: { kind: Kind; g: GameView; add: (b:
             {victimSide && <PlayerPick team={team} value={victim} onChange={setVictim} label="The player" />}
             {kind === 'cas' && (
                 <>
-                    <div className="field"><span>Result</span><div className="seg wrap">{CAS.map(([k, l]) => <button key={k} className={result === k ? 'on' : ''} onClick={() => setResult(k)}>{l}</button>)}</div></div>
+                    <div className="field"><span>Result{g.ruleset === 'bb7' ? ' (Sevens injury table: 10 badly hurt, 11 seriously hurt, 12 dead)' : ''}</span><div className="seg wrap">{CAS.filter(([k]) => g.ruleset !== 'bb7' || k === 'bh' || k === 'sh' || k === 'dead').map(([k, l]) => <button key={k} className={result === k ? 'on' : ''} onClick={() => setResult(k)}>{l}</button>)}</div></div>
                     <div className="field"><span>How</span><div className="seg four">{HOW.map(([k, l]) => <button key={k} className={how === k ? 'on' : ''} onClick={() => setHow(k)}>{l}</button>)}</div></div>
                     {(how === 'block' || how === 'foul') && <PlayerPick team={opp} value={who} onChange={setWho} label={how === 'block' ? 'Who hit him (gets the SPP)' : 'Who fouled him'} optional />}
-                    {result === 'li' && <div className="sub">Lasting injury: note which characteristic on the team page after the game.</div>}
+                    {result === 'li' && g.ruleset !== 'bb7' && <div className="sub">Lasting injury: note which characteristic on the team page after the game.</div>}
                 </>
             )}
             {!victimSide && kind !== 'note' && <PlayerPick team={team} value={who} onChange={setWho} label="The player" optional={kind !== 'td'} />}
@@ -394,18 +411,119 @@ function PostGame({ g, add }: { g: GameView; add: (b: TableEvent) => void }) {
             {SIDES.filter(x => !fansIn(x)).map(x => (
                 <Dice key={`f${x}`} n={1} sides={3} label={<>Fan factor of <b>{T(x)}</b> (D3 + {g.teams[x].fans}), for the winnings</>} go={([v]) => add({ k: 'fans', side: x, d3: v!, dedicated: g.teams[x].fans })} />
             ))}
-            <div className="sub"><b>Most Valuable Player</b>: each team names its MVP. Nominate up to six players and roll for one, or pick at random below.</div>
-            {SIDES.map(x => <MvpPick key={x} g={g} side={x} done={mvpDone(x)} add={add} />)}
+            {g.advancement === 'sevens' ? (
+                <>
+                    <div className="sub"><b>Player advancement</b> (Sevens: no SPP): one player of each team gains a random skill — never Leader or Pro, and not a player taken out as a casualty this game.</div>
+                    {SIDES.map(x => <AdvancePick key={x} g={g} side={x} add={add} />)}
+                    <Offers g={g} add={add} />
+                </>
+            ) : (
+                <>
+                    <div className="sub"><b>Most Valuable Player</b>: each team names its MVP. Nominate up to six players and roll for one, or pick at random below.</div>
+                    {SIDES.map(x => <MvpPick key={x} g={g} side={x} done={mvpDone(x)} add={add} />)}
+                </>
+            )}
             {r.winnings && (
                 <div className="sub"><b>Winnings</b>: {T('home')} {gp(r.winnings.home)}, {T('away')} {gp(r.winnings.away)} (fan attendance {(r.fanFactor.home ?? 0) + (r.fanFactor.away ?? 0)} ÷ 2, plus touchdowns, ×10k{r.conceded ? '; the conceding team’s go to the other' : ''}).</div>
             )}
-            <div className="sub"><b>Dedicated fans</b>: the winner rolls a D6 and gains one on a roll at least equal to its dedicated fans; the loser loses one if the roll is below them. A draw changes nothing.</div>
+            <div className="sub"><b>Dedicated fans</b>: the winner rolls a D6 and gains one on a roll at least equal to its dedicated fans; the loser loses one if the roll is below them. A draw changes nothing.{g.ruleset === 'bb7' ? ` In Sevens they stay between 1 and ${SEVENS_MAX_FANS}.` : ''}</div>
             {SIDES.filter(x => !logged('postFans', x)).map(x => (
                 <Dice key={`p${x}`} n={1} label={<><b>{T(x)}</b> ({g.teams[x].fans} dedicated fans{r.winner === x ? ', won' : r.winner ? ', lost' : ', drew'})</>} go={([v]) => add({ k: 'postFans', side: x, die: v! })} />
             ))}
-            {SIDES.every(x => logged('postFans', x)) && SIDES.every(mvpDone) && <div className="sub">All done: submit the result below.</div>}
+            {g.state?.step === 'done' && <div className="sub">All done: submit the result below.</div>}
+            {g.advancement === 'sevens' && <div className="sub">No firing after a Sevens game, and no temporary retirement.</div>}
         </Step>
     );
+}
+
+/** Players hurt this game (they can't advance). */
+const hurt = (g: GameView, side: Side) => new Set(g.report.injuries.filter(i => i.side === side && i.player).map(i => i.player!));
+const pickable = SKILLS.filter(k => !SEVENS_BANNED_SKILLS.includes(k));
+
+function AdvancePick({ g, side, add }: { g: GameView; side: Side; add: (b: TableEvent) => void }) {
+    const t = g.teams[side];
+    const done = g.report.advances.find(a => a.side === side);
+    const [cat, setCat] = useState<SkillPick>('primary');
+    const [who, setWho] = useState<{ player?: string; name?: string }>({});
+    const [picks, setPicks] = useState(['', '', '']);
+    const [skill, setSkill] = useState('');
+    if (done) return <div className="sub"><b>{t.name}</b>: {done.name} learns <b>{done.skill}</b> ({done.cat === 'primary' ? 'Primary' : 'Secondary'}).</div>;
+    const out = hurt(g, side);
+    const eligible = t.players.filter(p => !out.has(p.pid));
+    const p = t.players.find(x => x.pid === who.player);
+    const before = p ? p.extra.length : 0;
+    const learn = (k: string) => add({ k: 'advance', side, ...(who.player ? { player: who.player } : {}), ...(who.name ? { name: who.name } : {}), skill: k.trim(), cat });
+    const okSkill = (k: string) => !!k.trim() && !SEVENS_BANNED_SKILLS.includes(k.trim());
+    return (
+        <div className="advance card-inset">
+            <div className="field"><span>{t.name}: a new skill for one player</span>
+                <div className="seg">
+                    <button className={cat === 'primary' ? 'on' : ''} onClick={() => setCat('primary')}>Primary (you choose)</button>
+                    <button className={cat === 'secondary' ? 'on' : ''} onClick={() => setCat('secondary')}>Secondary (random)</button>
+                </div>
+            </div>
+            <datalist id="sevens-skills">{pickable.map(k => <option key={k} value={k} />)}</datalist>
+            {cat === 'primary' ? (
+                <>
+                    <label className="field"><span>The player (not one hurt this game)</span>
+                        <select className="select" value={who.player ?? ''} onChange={e => { const q = eligible.find(x => x.pid === e.target.value); setWho(q ? { player: q.pid, name: q.name } : {}); }}>
+                            <option value="">Pick a player…</option>
+                            {eligible.map(q => <option key={q.pid} value={q.pid}>{q.name} ({q.position})</option>)}
+                        </select>
+                    </label>
+                    <div className="sub">Pick a Primary category. Then three skills from it: thou, thine opponent, thou again. A D3 decides.</div>
+                    {['1 · thy pick', '2 · thine opponent’s pick', '3 · thy pick'].map((l, i) => (
+                        <label key={i} className="field"><span>{l}</span><input list="sevens-skills" value={picks[i]} maxLength={40} onChange={e => setPicks(picks.map((x, j) => (j === i ? e.target.value : x)))} /></label>
+                    ))}
+                    {who.player && picks.every(okSkill) && new Set(picks.map(x => x.trim())).size === 3
+                        ? <Dice n={1} sides={3} label={`Roll the D3 (value +${gp(sevensSkillValue('primary', before))})`} cta="Learn it" go={([v]) => learn(picks[v! - 1]!)} />
+                        : <div className="sub">Name the player and three different skills (never Leader or Pro).</div>}
+                </>
+            ) : (
+                <>
+                    <div className="btns two">
+                        <button className="btn sec small" onClick={() => { const q = eligible[d(eligible.length) - 1]; if (q) setWho({ player: q.pid, name: q.name }); }}>Pick the player at random</button>
+                        <span className="sub">{who.name ? <>The player: <b>{who.name}</b></> : 'Not picked yet'}</span>
+                    </div>
+                    <label className="field"><span>The skill (roll on the Secondary skill table in the rulebook)</span><input list="sevens-skills" value={skill} maxLength={40} onChange={e => setSkill(e.target.value)} /></label>
+                    <button className="btn pri small" disabled={!who.player || !okSkill(skill)} onClick={() => learn(skill)}>Learn it{who.player ? ` (value +${gp(sevensSkillValue('secondary', before))})` : ''}</button>
+                </>
+            )}
+        </div>
+    );
+}
+
+/** Sevens: each player with new skills may get an offer from a professional team (D6 ≤ his new skills). */
+function Offers({ g, add }: { g: GameView; add: (b: TableEvent) => void }) {
+    if (!SIDES.every(x => g.report.advances.some(a => a.side === x))) return null;
+    const rolled = new Set(g.report.drafted.map(o => `${o.side}:${o.player}`));
+    const rows = SIDES.flatMap(side => g.teams[side].players.map(p => {
+        const n = p.extra.length + g.report.advances.filter(a => a.side === side && a.player === p.pid).length;
+        return { side, p, n };
+    })).filter(r => r.n > 0);
+    if (!rows.length) return <div className="sub"><b>Offers</b>: no player has new skills, so no professional team comes calling.</div>;
+    return (
+        <div className="offers">
+            <div className="sub"><b>Offers from professional teams</b>: roll a D6 for each player with new skills. At or under his number of new skills he has an offer: pay his current value from the treasury to keep him (he then costs {gp(SEVENS_DRAFT_RAISE)} more), or he leaves.</div>
+            {g.report.drafted.map((o, i) => <div key={i} className="sub">{o.name}: rolled {o.die} — {!o.offer ? 'no offer' : o.kept ? 'kept' : 'gone'}.</div>)}
+            {rows.filter(r => !rolled.has(`${r.side}:${r.p.pid}`)).map(r => <OfferRoll key={r.side + r.p.pid} g={g} side={r.side} pid={r.p.pid} name={r.p.name} skills={r.n} add={add} />)}
+        </div>
+    );
+}
+
+function OfferRoll({ g, side, pid, name, skills, add }: { g: GameView; side: Side; pid: string; name: string; skills: number; add: (b: TableEvent) => void }) {
+    const [die, setDie] = useState<number | null>(null);
+    const send = (v: number, kept: boolean) => add({ k: 'drafted', side, player: pid, name, die: v, skills, kept });
+    if (die !== null && die <= skills) return (
+        <div className="kickoff-note">
+            <b>{name} ({g.teams[side].name}) has an offer!</b> (rolled {die}, {skills} new skill{skills === 1 ? '' : 's'})
+            <div className="btns two">
+                <button className="btn sec small" onClick={() => send(die, false)}>Let him go</button>
+                <button className="btn pri small" onClick={() => send(die, true)}>Pay his value to keep him</button>
+            </div>
+        </div>
+    );
+    return <Dice n={1} label={<>{name} ({g.teams[side].name}), {skills} new skill{skills === 1 ? '' : 's'}</>} go={([v]) => (v! > skills ? send(v!, true) : setDie(v!))} />;
 }
 
 function MvpPick({ g, side, done, add }: { g: GameView; side: Side; done: boolean; add: (b: TableEvent) => void }) {
@@ -439,13 +557,15 @@ function Result({ g, result }: { g: GameView; result: (a: string, reason?: strin
         <section className="card parchment result-card">
             <h2 className="card-h">The result</h2>
             <div className="res-line"><b>{g.teams.home.name} {r.score.home} – {r.score.away} {g.teams.away.name}</b>{r.conceded ? ` (${g.teams[r.conceded].name} conceded)` : ''} · casualties {r.cas.home}–{r.cas.away}</div>
+            {r.advances.length > 0 && <div className="sub"><b>New skills</b>: {r.advances.map(a => `${a.name} (${g.teams[a.side].name}) ${a.skill}`).join('; ')}.</div>}
+            {r.drafted.some(o => o.offer) && <div className="sub"><b>Offers</b>: {r.drafted.filter(o => o.offer).map(o => `${o.name} ${o.kept ? 'kept' : 'left'}`).join('; ')}.</div>}
             {hasSpp && (
                 <table className="spp-table">
-                    <thead><tr><th className="left">Player</th><th>TD</th><th>CAS</th><th>CP</th><th>INT</th><th>DEF</th><th>MVP</th><th>SPP</th></tr></thead>
+                    <thead><tr><th className="left">Player</th><th>TD</th><th>CAS</th><th>CP</th><th>INT</th><th>DEF</th>{g.advancement === 'spp' && <><th>MVP</th><th>SPP</th></>}</tr></thead>
                     <tbody>
                         {SIDES.flatMap(x => rows(x).map(([k, p]) => (
                             <tr key={x + k}><td className="left">{p.name} <span className="sub">· {g.teams[x].name}</span></td>
-                                <td>{p.td || ''}</td><td>{p.cas || ''}</td><td>{p.comp || ''}</td><td>{p.int || ''}</td><td>{p.defl || ''}</td><td>{p.mvp ? '★' : ''}</td><td><b>{p.spp}</b></td></tr>
+                                <td>{p.td || ''}</td><td>{p.cas || ''}</td><td>{p.comp || ''}</td><td>{p.int || ''}</td><td>{p.defl || ''}</td>{g.advancement === 'spp' && <><td>{p.mvp ? '★' : ''}</td><td><b>{p.spp}</b></td></>}</tr>
                         )))}
                     </tbody>
                 </table>
@@ -472,7 +592,7 @@ function Result({ g, result }: { g: GameView; result: (a: string, reason?: strin
                 </>
             )}
             {g.status === 'confirmed' && (
-                <div className="sub">Confirmed by {g.confirmedBy}. Winnings, dedicated fans and SPP are in the team ledgers{r.injuries.length ? '; injuries and advancements are for each coach to record on the team page' : ''}.
+                <div className="sub">Confirmed by {g.confirmedBy}. Winnings, dedicated fans and {g.advancement === 'sevens' ? 'the new skills (with their value) and offers' : 'SPP'} are in the team ledgers{r.injuries.length ? '; injuries are for each coach to record on the team page' : ''}.
                     {' '}{SIDES.map(x => <a key={x} className="link" {...link(`/teams/${g.teams[x].id}`)}>{g.teams[x].name}</a>).reduce<ReactNode[]>((a, b, i) => (i ? [...a, ' · ', b] : [b]), [])}
                 </div>
             )}

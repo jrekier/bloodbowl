@@ -301,6 +301,7 @@ function Settings({ v, onSave }: { v: LeagueView; onSave: (b: unknown) => void }
     const [name, setName] = useState(v.league.name);
     const [code, setCode] = useState(v.league.code ?? '');
     const [approve, setApprove] = useState(S.approveTeams);
+    const [adv, setAdv] = useState(S.advancement);
     const [pts, setPts] = useState(S.points);
     const [spp, setSpp] = useState(S.spp);
     const [promote, setPromote] = useState('');
@@ -314,10 +315,18 @@ function Settings({ v, onSave }: { v: LeagueView; onSave: (b: unknown) => void }
             <div className="field"><span>Points</span>
                 <div className="num-row">Win {num(pts.win, x => setPts({ ...pts, win: x }))} Draw {num(pts.draw, x => setPts({ ...pts, draw: x }))} Loss {num(pts.loss, x => setPts({ ...pts, loss: x }))}</div>
             </div>
-            <div className="field"><span>Star Player Points</span>
-                <div className="num-row wrap">{SPP.map(([k, label]) => <span key={k}>{label} {num(spp[k], x => setSpp({ ...spp, [k]: x }))}</span>)}</div>
+            <div className="field"><span>Player advancement</span>
+                <div className="seg">
+                    <button className={adv === 'sevens' ? 'on' : ''} onClick={() => setAdv('sevens')}>Sevens: a random skill per game</button>
+                    <button className={adv === 'spp' ? 'on' : ''} onClick={() => setAdv('spp')}>Star Player Points</button>
+                </div>
             </div>
-            <button className="btn pri" onClick={() => onSave({ name, code, settings: { approveTeams: approve, points: pts, spp } })}>Save the settings</button>
+            {adv === 'spp' && (
+                <div className="field"><span>Star Player Points</span>
+                    <div className="num-row wrap">{SPP.map(([k, label]) => <span key={k}>{label} {num(spp[k], x => setSpp({ ...spp, [k]: x }))}</span>)}</div>
+                </div>
+            )}
+            <button className="btn pri" onClick={() => onSave({ name, code, settings: { approveTeams: approve, advancement: adv, points: pts, spp } })}>Save the settings</button>
             <div className="field"><span>Make a member a commissioner</span>
                 <div className="num-row">
                     <select className="select" value={promote} onChange={e => setPromote(e.target.value)}>

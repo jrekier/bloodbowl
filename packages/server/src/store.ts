@@ -32,7 +32,11 @@ export interface StoredChallenge {
     status: ChallengeStatus; created: number; answered: number | null; gameId: string | null;
 }
 /** What a confirmed result has written to the ledgers, so a re-confirmed one writes only the difference. */
-export interface Applied { treasury: Record<string, number>; fans: Record<string, number>; spp: Record<string, Record<string, number>> }
+export interface Applied {
+    treasury: Record<string, number>; fans: Record<string, number>; spp: Record<string, Record<string, number>>;
+    /** Sevens: `side:pid:skill` → the value it added; `side:pid` → what came of an offer. */
+    skills?: Record<string, number>; offers?: Record<string, 'kept' | 'gone'>;
+}
 export interface StoredGame {
     id: string; leagueId: string; home: string; away: string; mode: GameMode; matchId: string | null;
     /** The two teams as they stood when the challenge was accepted. */

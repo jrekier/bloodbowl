@@ -18,24 +18,32 @@ const otherSide = (s: Side): Side => (s === 'home' ? 'away' : 'home');
 // ── leagues ─────────────────────────────────────────────────────────────
 
 export interface SppValues { td: number; cas: number; comp: number; int: number; defl: number; ttm: number; mvp: number }
+/**
+ * How players improve: `spp` (the BB2025 rulebook: Star Player Points, spent on advancements) or `sevens`
+ * (Spike! Journal 22: no SPP; after each game one player per team gains a random skill).
+ */
+export type Advancement = 'spp' | 'sevens';
 export interface LeagueSettings {
     /** New teams wait for the commissioner's approval. */
     approveTeams: boolean;
+    advancement: Advancement;
     points: { win: number; draw: number; loss: number };
     spp: SppValues;
 }
 export const DEFAULT_SETTINGS: LeagueSettings = {
     approveTeams: false,
+    advancement: 'spp',
     points: { win: 3, draw: 1, loss: 0 },
     spp: { td: 3, cas: 2, comp: 1, int: 2, defl: 1, ttm: 1, mvp: 4 },
 };
-/** Settings as stored, with anything missing or out of range back to the defaults. */
-export function leagueSettings(raw: unknown): LeagueSettings {
+/** Settings as stored, with anything missing or out of range back to the defaults (Sevens leagues advance the Sevens way). */
+export function leagueSettings(raw: unknown, ruleset?: RulesetId): LeagueSettings {
     const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<LeagueSettings>;
     const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 99 ? Math.floor(v) : d);
     const P = DEFAULT_SETTINGS.points, S = DEFAULT_SETTINGS.spp;
     return {
         approveTeams: typeof r.approveTeams === 'boolean' ? r.approveTeams : DEFAULT_SETTINGS.approveTeams,
+        advancement: r.advancement === 'spp' || r.advancement === 'sevens' ? r.advancement : ruleset === 'bb7' ? 'sevens' : 'spp',
         points: { win: n(r.points?.win, P.win), draw: n(r.points?.draw, P.draw), loss: n(r.points?.loss, P.loss) },
         spp: Object.fromEntries((Object.keys(S) as (keyof SppValues)[]).map(k => [k, n(r.spp?.[k], S[k])])) as unknown as SppValues,
     };
@@ -80,6 +88,16 @@ export interface LeagueView {
 
 /** How a casualty came about: only a block (or a special action that knocks down) earns its SPP. */
 export type CasHow = 'block' | 'foul' | 'crowd' | 'other';
+export type SkillPick = 'primary' | 'secondary';
+/** Sevens: never learnt as an advancement. */
+export const SEVENS_BANNED_SKILLS = ['Leader', 'Pro'];
+/** Sevens: what a new skill adds to a player's value (Spike! Journal 22), given how many he had gained before. */
+export const sevensSkillValue = (cat: SkillPick, before: number) =>
+    cat === 'primary' ? (before ? 20_000 : 10_000) : (before ? 30_000 : 20_000);
+/** Sevens: a player kept after an offer costs 15k more. */
+export const SEVENS_DRAFT_RAISE = 15_000;
+/** Sevens: dedicated fans stay between 1 and 5. */
+export const SEVENS_MAX_FANS = 5;
 
 /**
  * One thing that happened in a game. `side` is the team that did it (scored, caused the casualty, threw…);
@@ -99,6 +117,10 @@ export type TableEvent =
     | { k: 'note'; text: string; side?: Side; dice?: number[] }
     | { k: 'mvp'; side: Side; player?: string; name?: string }
     | { k: 'postFans'; side: Side; die: number }
+    /** Sevens: the player who gained a skill after the game (a random Primary from three picked, or a random Secondary). */
+    | { k: 'advance'; side: Side; player?: string; name?: string; skill: string; cat: SkillPick }
+    /** Sevens: a player with new skills had an offer from a professional team (D6 ≤ his new skills): kept (paid his value) or gone. */
+    | { k: 'drafted'; side: Side; player?: string; name?: string; die: number; skills: number; kept: boolean }
     | { k: 'concede'; side: Side }
     | { k: 'void'; ref: number }
     /** Fix the clock by hand: the half, and the turn each team is on. */
@@ -131,6 +153,12 @@ export function validTableEvent(b: unknown): string | null {
         case 'note': return typeof e.text === 'string' && e.text.trim().length > 0 && e.text.length <= 200 && (e.side === undefined || side(e.side))
             && (e.dice === undefined || (Array.isArray(e.dice) && e.dice.length <= 6 && e.dice.every(d => die(d, 20)))) ? null : 'A note of 1 to 200 characters.';
         case 'postFans': return side(e.side) && die(e.die) ? null : 'One D6.';
+        case 'advance':
+            if (!side(e.side) || !pid(e.player) || !nm(e.name) || (e.cat !== 'primary' && e.cat !== 'secondary')) return 'Which player, and Primary or Secondary?';
+            if (typeof e.skill !== 'string' || !e.skill.trim() || e.skill.length > 40) return 'Which skill?';
+            return SEVENS_BANNED_SKILLS.includes(e.skill.trim()) ? `No player may learn ${e.skill.trim()} in Sevens.` : null;
+        case 'drafted': return side(e.side) && pid(e.player) && nm(e.name) && die(e.die) && Number.isInteger(e.skills) && (e.skills as number) >= 1 && (e.skills as number) <= 20
+            && typeof e.kept === 'boolean' ? null : 'A D6, his number of new skills, and whether he stays.';
         case 'concede': return side(e.side) ? null : 'Who concedes?';
         case 'void': return Number.isInteger(e.ref) ? null : 'Strike which event?';
         case 'clock': {
@@ -171,6 +199,7 @@ export interface TableState {
     kickoff: KickoffEvent | null;       // this drive's kick-off event
     conceded: Side | null;
     mvp: Partial<Record<Side, true>>;
+    advanced: Partial<Record<Side, true>>;
     postFans: Partial<Record<Side, number>>;
     turnsPerHalf: number;
 }
@@ -193,7 +222,7 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId): TableState &
     const tph = rulesOf({ ruleset }).turnsPerHalf;
     const s: TableState = {
         step: 'fans', half: 1, turns: { home: 0, away: 0 }, acting: null, kicking: null, firstKicker: null,
-        score: { home: 0, away: 0 }, weather: null, fanFactor: {}, kickoff: null, conceded: null, mvp: {}, postFans: {}, turnsPerHalf: tph,
+        score: { home: 0, away: 0 }, weather: null, fanFactor: {}, kickoff: null, conceded: null, mvp: {}, advanced: {}, postFans: {}, turnsPerHalf: tph,
     };
     const halfOver = () => s.turns.home >= tph && s.turns.away >= tph;
     const endDrive = (nextKicker: Side) => {
@@ -249,6 +278,7 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId): TableState &
                 if (s.step === 'play') endDrive(b.side);
                 break;
             case 'mvp': s.mvp[b.side] = true; break;
+            case 'advance': s.advanced[b.side] = true; break;
             case 'postFans': s.postFans[b.side] = b.die; break;
             case 'concede':
                 s.conceded = b.side; s.acting = null; s.half = 3; s.step = 'postgame';
@@ -260,7 +290,7 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId): TableState &
             default: break;
         }
     }
-    if (s.step === 'postgame' && SIDES.every(x => s.mvp[x]) && SIDES.every(x => s.postFans[x] !== undefined)) s.step = 'done';
+    if (s.step === 'postgame' && (SIDES.every(x => s.mvp[x]) || SIDES.every(x => s.advanced[x])) && SIDES.every(x => s.postFans[x] !== undefined)) s.step = 'done';
     return { ...s, stamped };
 }
 
@@ -340,15 +370,20 @@ export interface GameReport {
     winnings: Record<Side, number> | null;
     /** +1, −1 or 0 per team, once both post-game D6 are in. */
     dedicatedFans: Partial<Record<Side, number>>;
+    /** Sevens: the skills gained after the game, and the players who had an offer. */
+    advances: { side: Side; player?: string; name: string; skill: string; cat: SkillPick }[];
+    drafted: { side: Side; player?: string; name: string; die: number; skills: number; offer: boolean; kept: boolean }[];
 }
 
 export function buildReport(log: LoggedEvent[], settings: LeagueSettings, dedicated: Partial<Record<Side, number>> = {}): GameReport {
+    const sevens = settings.advancement === 'sevens';
     const evs = standing(log).map(e => e.body);
     const r: GameReport = {
         score: { home: 0, away: 0 }, cas: { home: 0, away: 0 }, spp: { home: {}, away: {} }, injuries: [], mvp: {},
-        conceded: null, winner: null, fanFactor: {}, winnings: null, dedicatedFans: {},
+        conceded: null, winner: null, fanFactor: {}, winnings: null, dedicatedFans: {}, advances: [], drafted: [],
     };
-    const V = settings.spp;
+    // Sevens players earn no SPP: the tally of what they did stays, at no points
+    const V = sevens ? { td: 0, cas: 0, comp: 0, int: 0, defl: 0, ttm: 0, mvp: 0 } : settings.spp;
     const add = (s: Side, player: string | undefined, name: string | undefined, key: keyof Omit<PlayerSpp, 'name' | 'spp'>, pts: number) => {
         if (!player && !name) return;
         const k = player ?? `?${name}`;
@@ -369,7 +404,9 @@ export function buildReport(log: LoggedEvent[], settings: LeagueSettings, dedica
             case 'interception': add(b.side, b.player, b.name, 'int', V.int); break;
             case 'deflection': add(b.side, b.player, b.name, 'defl', V.defl); break;
             case 'ttm': add(b.side, b.player, b.name, 'ttm', V.ttm); break;
-            case 'mvp': add(b.side, b.player, b.name, 'mvp', V.mvp); r.mvp[b.side] = b.name ?? b.player; break;
+            case 'mvp': if (!sevens) { add(b.side, b.player, b.name, 'mvp', V.mvp); r.mvp[b.side] = b.name ?? b.player; } break;
+            case 'advance': r.advances.push({ side: b.side, ...(b.player ? { player: b.player } : {}), name: b.name ?? b.player ?? '?', skill: b.skill.trim(), cat: b.cat }); break;
+            case 'drafted': r.drafted.push({ side: b.side, ...(b.player ? { player: b.player } : {}), name: b.name ?? b.player ?? '?', die: b.die, skills: b.skills, offer: b.die <= b.skills, kept: b.die > b.skills || b.kept }); break;
             case 'fans': r.fanFactor[b.side] = b.d3 + b.dedicated; break;
             case 'concede': r.conceded = b.side; break;
             case 'postFans': postFans[b.side] = b.die; break;
@@ -386,7 +423,8 @@ export function buildReport(log: LoggedEvent[], settings: LeagueSettings, dedica
     for (const s of SIDES) {
         const d6 = postFans[s], df = dedicated[s];
         if (d6 === undefined || df === undefined) continue;
-        r.dedicatedFans[s] = r.winner === s ? (d6 >= df ? 1 : 0) : r.winner === otherSide(s) ? (d6 < df && df > 1 ? -1 : 0) : 0;
+        const max = sevens ? SEVENS_MAX_FANS : 99;
+        r.dedicatedFans[s] = r.winner === s ? (d6 >= df && df < max ? 1 : 0) : r.winner === otherSide(s) ? (d6 < df && df > 1 ? -1 : 0) : 0;
     }
     return r;
 }
@@ -422,6 +460,7 @@ export function standings(teamIds: string[], results: { home: string; away: stri
 
 export interface GameView {
     id: string; leagueId: string; leagueName: string; ruleset: RulesetId; mode: GameMode; status: GameStatus;
+    advancement: Advancement;
     matchId: string | null;
     /** App games: the match has ended (the post-game can start). */
     matchOver: boolean;
@@ -457,6 +496,8 @@ export function describeEvent(b: TableEvent, teams?: Partial<Record<Side, { name
         case 'note': return b.text + (b.dice?.length && !/\(\d/.test(b.text) ? ` [${b.dice.join(', ')}]` : '');
         case 'mvp': return `MVP for ${T(b.side)}: ${P(b)}.`;
         case 'postFans': return `${T(b.side)} roll ${b.die} for their dedicated fans.`;
+        case 'advance': return `${P(b)} (${T(b.side)}) learns ${b.skill} (${b.cat === 'primary' ? 'Primary' : 'Secondary'}).`;
+        case 'drafted': return b.die > b.skills ? `No offer for ${P(b)} (rolled ${b.die}).` : b.kept ? `${P(b)} had an offer (rolled ${b.die}): ${T(b.side)} pay him to stay.` : `${P(b)} had an offer (rolled ${b.die}) and leaves for a professional team!`;
         case 'concede': return `${T(b.side)} concede.`;
         case 'void': return 'Struck out an entry.';
         case 'clock': return `Clock set: half ${b.half}, turns ${b.turns.home}/${b.turns.away}.`;

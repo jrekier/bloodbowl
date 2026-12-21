@@ -99,6 +99,21 @@ describe('the report', () => {
         expect(r.winner).toBe('away');
         expect(r.winnings).toEqual({ home: 0, away: 90_000 });
     });
+    it('Sevens: no SPP, skills and offers listed, fans capped at 5', () => {
+        const S = leagueSettings({}, 'bb7');
+        expect(S.advancement).toBe('sevens');
+        expect(leagueSettings({}, 'bb11').advancement).toBe('spp');
+        const r = buildReport([...l, ...log(
+            { k: 'advance', side: 'home', player: 'p1', name: 'Grim', skill: 'Block', cat: 'primary' },
+            { k: 'drafted', side: 'home', player: 'p1', name: 'Grim', die: 1, skills: 1, kept: false },
+        ).map(e => ({ ...e, id: e.id + 100 }))], S, { home: 5, away: 1 });
+        expect(r.spp.home.p1).toMatchObject({ td: 2, spp: 0 });
+        expect(r.mvp).toEqual({});
+        expect(r.advances).toEqual([{ side: 'home', player: 'p1', name: 'Grim', skill: 'Block', cat: 'primary' }]);
+        expect(r.drafted[0]).toMatchObject({ offer: true, kept: false });
+        expect(r.dedicatedFans.home).toBe(0);               // already 5
+        expect(validTableEvent({ k: 'advance', side: 'home', player: 'p1', skill: 'Leader', cat: 'primary' })).toMatch(/Leader/);
+    });
     it('makes a table', () => {
         const r = buildReport(l, DEFAULT_SETTINGS);
         const t = standings(['a', 'b', 'c'], [{ home: 'a', away: 'b', report: r }], leagueSettings({ points: { win: 3, draw: 1, loss: 0 } }));

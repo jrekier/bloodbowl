@@ -13,7 +13,7 @@
 import { randomBytes } from 'node:crypto';
 import type { GameEvent as MatchEvent, RulesetId } from '@bb/rules';
 import {
-    buildReport, highlightsFromMatch, leagueSettings, SIDES, standings, standing, tableState, teamValue, validTableEvent,
+    buildReport, highlightsFromMatch, leagueSettings, SEVENS_DRAFT_RAISE, sevensSkillValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
     type EntryBody, type GameReport, type GameView, type LeagueChallenge, type LeagueGameSummary, type LeagueSummary, type LeagueTeam,
     type LeagueView, type LoggedEvent, type Side, type TableEvent, type Team,
 } from '@bb/shared';
@@ -34,7 +34,7 @@ const id = (n = 6) => randomBytes(n).toString('base64url');
 const same = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 /** Kinds the coaches may log in an app game: the engine records the rest. */
-const APP_KINDS = new Set<TableEvent['k']>(['fans', 'mvp', 'postFans', 'note', 'void']);
+const APP_KINDS = new Set<TableEvent['k']>(['fans', 'mvp', 'postFans', 'advance', 'drafted', 'note', 'void']);
 
 export class Leagues {
     constructor(private d: LeagueDeps) {}
@@ -66,13 +66,13 @@ export class Leagues {
         if (b.ruleset !== 'bb7' && b.ruleset !== 'bb11') throw new HttpError(400, 'Sevens or Classic?');
         const code = str(b.code, 20) || null;
         const lid = id();
-        this.s.createLeague({ id: lid, name, ruleset: b.ruleset, code, settings: leagueSettings({}) }, user);
+        this.s.createLeague({ id: lid, name, ruleset: b.ruleset, code, settings: leagueSettings({}, b.ruleset) }, user);
         return lid;
     }
 
     view(user: string, leagueId: string): LeagueView {
         const l = this.need(leagueId);
-        const settings = leagueSettings(l.settings);
+        const settings = leagueSettings(l.settings, l.ruleset);
         const sum = this.summary(l, user);
         const teams: LeagueTeam[] = this.s.leagueTeams(l.id).flatMap(lt => {
             const t = this.d.team(lt.teamId);
@@ -109,7 +109,7 @@ export class Leagues {
         const f: { name?: string; code?: string | null; settings?: unknown } = {};
         if (b.name !== undefined) { const n = str(b.name, 40); if (n.length < 3) throw new HttpError(400, 'Name the league (3 to 40 characters).'); f.name = n; }
         if (b.code !== undefined) f.code = str(b.code, 20) || null;
-        if (b.settings !== undefined) f.settings = leagueSettings(b.settings);
+        if (b.settings !== undefined) f.settings = leagueSettings(b.settings, l.ruleset);
         this.s.updateLeague(l.id, f);
         if (typeof b.promote === 'string') {
             if (!this.s.roleIn(l.id, b.promote)) throw new HttpError(400, 'Not a member of this league.');
@@ -130,7 +130,7 @@ export class Leagues {
         if (elsewhere) throw new HttpError(409, `That team already plays in ${this.s.league(elsewhere.leagueId)?.name ?? 'another league'}.`);
         const now = this.s.leaguesOfTeam(t.id).find(x => x.leagueId === l.id);
         if (now && now.status !== 'withdrawn') throw new HttpError(409, 'That team is already registered.');
-        const settings = leagueSettings(l.settings);
+        const settings = leagueSettings(l.settings, l.ruleset);
         this.s.setLeagueTeam(l.id, t.id, settings.approveTeams && role !== 'commissioner' ? 'pending' : 'active');
     }
 
@@ -225,18 +225,18 @@ export class Leagues {
         return { log: [...fromMatch, ...own.map(e => ({ ...e, half: 3, turn: 0 }))], matchOver: m.over };
     }
 
-    private report(g: StoredGame, settings = leagueSettings(this.s.league(g.leagueId)?.settings)): GameReport {
+    private report(g: StoredGame, settings = (l => leagueSettings(l?.settings, l?.ruleset))(this.s.league(g.leagueId))): GameReport {
         return buildReport(this.log(g).log, settings, { home: g.teams.home.fans, away: g.teams.away.fans });
     }
 
     game(user: string, gameId: string): GameView {
         const g = this.needGame(gameId);
         const l = this.need(g.leagueId);
-        const settings = leagueSettings(l.settings);
+        const settings = leagueSettings(l.settings, l.ruleset);
         const { log, matchOver } = this.log(g);
         const st = g.mode === 'table' ? tableState(log, l.ruleset) : null;
         return {
-            id: g.id, leagueId: l.id, leagueName: l.name, ruleset: l.ruleset, mode: g.mode, status: g.status, matchId: g.matchId, matchOver,
+            id: g.id, leagueId: l.id, leagueName: l.name, ruleset: l.ruleset, mode: g.mode, status: g.status, matchId: g.matchId, matchOver, advancement: settings.advancement,
             teams: g.teams, coaches: { home: g.teams.home.owner, away: g.teams.away.owner },
             log: st ? st.stamped : log,
             state: st ? (({ stamped: _, ...rest }) => rest)(st) : null,
@@ -289,7 +289,7 @@ export class Leagues {
                     throw new HttpError(403, g.status === 'submitted' ? 'The other coach confirms (or a commissioner).' : 'Nothing to confirm.');
                 this.s.transaction(() => {
                     this.s.updateGame(g.id, { status: 'confirmed', confirmedBy: user });
-                    this.apply(g, user, this.report(g, leagueSettings(l.settings)));
+                    this.apply(g, user, this.report(g, leagueSettings(l.settings, l.ruleset)));
                 });
                 break;
             case 'dispute': {
@@ -315,7 +315,7 @@ export class Leagues {
      */
     private apply(g: StoredGame, author: string, r: GameReport) {
         const before: Applied = g.applied ?? { treasury: {}, fans: {}, spp: {} };
-        const now: Applied = { treasury: {}, fans: {}, spp: {} };
+        const now: Applied = { treasury: {}, fans: {}, spp: {}, skills: { ...before.skills }, offers: { ...before.offers } };
         const source = `league:${g.leagueId}:${g.id}`;
         for (const s of SIDES) {
             const teamId = g[s], t = this.d.team(teamId);
@@ -331,6 +331,41 @@ export class Leagues {
             for (const pid of new Set([...Object.keys(now.spp[s]!), ...Object.keys(before.spp[s] ?? {})])) {
                 const d = (now.spp[s]![pid] ?? 0) - (before.spp[s]?.[pid] ?? 0);
                 if (d && t.players.some(p => p.pid === pid)) write({ kind: 'spp', pid, delta: d }, 'Star Player Points');
+            }
+            // Sevens: each skill gained goes on the player with its value (+10k/+20k Primary, +20k/+30k Secondary, more after the first)
+            const gained = new Set<string>();
+            for (const a of r.advances.filter(x => x.side === s && x.player)) {
+                const key = `${s}:${a.player}:${a.skill}`;
+                gained.add(key);
+                if (now.skills![key] !== undefined) continue;
+                const p = this.d.team(teamId)?.players.find(x => x.pid === a.player);
+                if (!p) continue;
+                const earlier = this.s.entries(teamId).filter(e => e.source.startsWith('league:') && e.body.kind === 'skill' && e.body.add && e.body.pid === a.player).length;
+                const v = sevensSkillValue(a.cat, earlier);
+                if (!p.skills.includes(a.skill)) write({ kind: 'skill', pid: p.pid, skill: a.skill, add: true }, `${a.cat === 'primary' ? 'Primary' : 'Secondary'} skill after the game`);
+                write({ kind: 'value', pid: p.pid, delta: v }, 'New skill');
+                now.skills![key] = v;
+            }
+            for (const [key, v] of Object.entries(now.skills!)) {       // struck out after an earlier confirmation: take it back
+                if (!key.startsWith(`${s}:`) || gained.has(key)) continue;
+                const [, pid, skill] = key.split(':') as [string, string, string];
+                if (this.d.team(teamId)?.players.some(p => p.pid === pid)) {
+                    write({ kind: 'skill', pid, skill, add: false }, 'Skill struck from the game report');
+                    write({ kind: 'value', pid, delta: -v }, 'Skill struck from the game report');
+                }
+                delete now.skills![key];
+            }
+            // Sevens: an offer from a professional team: pay his value to keep him (and he costs 15k more), or he goes
+            for (const o of r.drafted.filter(x => x.side === s && x.player && x.offer)) {
+                const key = `${s}:${o.player}`;
+                if (now.offers![key]) continue;
+                const p = this.d.team(teamId)?.players.find(x => x.pid === o.player);
+                if (!p) continue;
+                if (o.kept) {
+                    write({ kind: 'treasury', delta: -p.cost }, `Kept ${p.name} after an offer`);
+                    write({ kind: 'value', pid: p.pid, delta: SEVENS_DRAFT_RAISE }, 'A raise to stay');
+                } else write({ kind: 'fire', pid: p.pid }, 'Left for a professional team');
+                now.offers![key] = o.kept ? 'kept' : 'gone';
             }
         }
         this.s.updateGame(g.id, { applied: now });

@@ -988,3 +988,5 @@ details > summary.card-h { cursor: pointer; list-style: none; }
   .sb-side .tc-banner { display: none; }
   .league-teams { grid-template-columns: 1fr; }
 }
+.card-inset { display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: 4px; border: 1.5px dashed rgba(90,60,30,.4); }
+.offers { display: flex; flex-direction: column; gap: 8px; }
