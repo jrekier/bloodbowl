@@ -990,3 +990,5 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 }
 .card-inset { display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: 4px; border: 1.5px dashed rgba(90,60,30,.4); }
 .offers { display: flex; flex-direction: column; gap: 8px; }
+.access { font: 400 13px var(--sc); color: var(--ink3); }
+.access abbr { text-decoration: none; font-weight: 700; color: var(--ink2); margin-left: 3px; cursor: help; }

@@ -7,3 +7,4 @@ export * from './skills.js';
 export * from './inducements.js';
 export * from './glossary.js';
 export * from './league.js';
+export * from './skillAccess.js';

@@ -7,8 +7,9 @@
 
 import { rulesOf, type Casualty, type KickoffEvent } from '@bb/rules';
 import {
-    describeEvent, gp, kickoffFor, raceName, SEVENS_BANNED_SKILLS, SEVENS_DRAFT_RAISE, SEVENS_MAX_FANS, sevensSkillValue, SIDES, SKILLS, teamValue, weatherFor,
-    type SkillPick,
+    advanceError, CATEGORY_NAME, describeEvent, gp, kickoffFor, raceName, SEVENS_BANNED_SKILLS, SEVENS_DRAFT_RAISE, SEVENS_MAX_FANS, sevensAdvanceValue, SIDES, skillAccess,
+    skillFromRoll, skillTable, teamValue, weatherFor,
+    type Learnable, type SkillPick,
     type CasHow, type GameView, type LoggedEvent, type Me, type Side, type TableEvent, type Team,
 } from '@bb/shared';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
@@ -438,60 +439,103 @@ function PostGame({ g, add }: { g: GameView; add: (b: TableEvent) => void }) {
 
 /** Players hurt this game (they can't advance). */
 const hurt = (g: GameView, side: Side) => new Set(g.report.injuries.filter(i => i.side === side && i.player).map(i => i.player!));
-const pickable = SKILLS.filter(k => !SEVENS_BANNED_SKILLS.includes(k));
-
 function AdvancePick({ g, side, add }: { g: GameView; side: Side; add: (b: TableEvent) => void }) {
     const t = g.teams[side];
     const done = g.report.advances.find(a => a.side === side);
-    const [cat, setCat] = useState<SkillPick>('primary');
-    const [who, setWho] = useState<{ player?: string; name?: string }>({});
+    const [pick, setPick] = useState<SkillPick>('primary');
+    const [pid, setPid] = useState('');
+    const [cat, setCat] = useState<Learnable | null>(null);
     const [picks, setPicks] = useState(['', '', '']);
-    const [skill, setSkill] = useState('');
+    const [rolled, setRolled] = useState<string[] | null>(null);
     if (done) return <div className="sub"><b>{t.name}</b>: {done.name} learns <b>{done.skill}</b> ({done.cat === 'primary' ? 'Primary' : 'Secondary'}).</div>;
     const out = hurt(g, side);
     const eligible = t.players.filter(p => !out.has(p.pid));
-    const p = t.players.find(x => x.pid === who.player);
-    const before = p ? p.extra.length : 0;
-    const learn = (k: string) => add({ k: 'advance', side, ...(who.player ? { player: who.player } : {}), ...(who.name ? { name: who.name } : {}), skill: k.trim(), cat });
-    const okSkill = (k: string) => !!k.trim() && !SEVENS_BANNED_SKILLS.includes(k.trim());
+    const p = t.players.find(x => x.pid === pid);
+    const access = p ? skillAccess(t.race, p.position) : null;
+    const cats = access ? (pick === 'primary' ? access.primary : access.secondary) : [];
+    const ok = (k: string) => !!p && !advanceError(t, p.pid, k, pick, g.advancement === 'sevens');
+    const choices = cat ? skillTable(cat).filter(ok) : [];
+    const value = (k: string) => (p ? ` (value +${gp(sevensAdvanceValue(pick, p.extra.length, k))})` : '');
+    const learn = (k: string) => p && add({ k: 'advance', side, player: p.pid, name: p.name, skill: k, cat: pick });
+    const reset = (x: Partial<{ pick: SkillPick; pid: string }>) => { if (x.pick) setPick(x.pick); if (x.pid !== undefined) setPid(x.pid); setCat(null); setPicks(['', '', '']); setRolled(null); };
+    // two skills from the table (re-rolling any he can't take), of which the coach keeps one
+    const rollTwo = (dice?: number[]) => {
+        if (!cat) return;
+        const one = (d1?: number, d2?: number): string | null => {
+            for (let i = 0; i < 50; i++) {
+                const k = skillFromRoll(cat, d1 ?? d(6), d2 ?? d(6));
+                if (ok(k)) return k;
+                if (d1 !== undefined) return null;          // typed dice: tell the coach to roll that one again
+            }
+            return null;
+        };
+        const a = one(dice?.[0], dice?.[1]), b = one(dice?.[2], dice?.[3]);
+        setRolled([a ?? '', b ?? '']);
+    };
     return (
         <div className="advance card-inset">
             <div className="field"><span>{t.name}: a new skill for one player</span>
                 <div className="seg">
-                    <button className={cat === 'primary' ? 'on' : ''} onClick={() => setCat('primary')}>Primary (you choose)</button>
-                    <button className={cat === 'secondary' ? 'on' : ''} onClick={() => setCat('secondary')}>Secondary (random)</button>
+                    <button className={pick === 'primary' ? 'on' : ''} onClick={() => reset({ pick: 'primary' })}>Primary (choose the player)</button>
+                    <button className={pick === 'secondary' ? 'on' : ''} onClick={() => reset({ pick: 'secondary', pid: '' })}>Secondary (random player)</button>
                 </div>
             </div>
-            <datalist id="sevens-skills">{pickable.map(k => <option key={k} value={k} />)}</datalist>
-            {cat === 'primary' ? (
-                <>
-                    <label className="field"><span>The player (not one hurt this game)</span>
-                        <select className="select" value={who.player ?? ''} onChange={e => { const q = eligible.find(x => x.pid === e.target.value); setWho(q ? { player: q.pid, name: q.name } : {}); }}>
-                            <option value="">Pick a player…</option>
-                            {eligible.map(q => <option key={q.pid} value={q.pid}>{q.name} ({q.position})</option>)}
-                        </select>
-                    </label>
-                    <div className="sub">Pick a Primary category. Then three skills from it: thou, thine opponent, thou again. A D3 decides.</div>
-                    {['1 · thy pick', '2 · thine opponent’s pick', '3 · thy pick'].map((l, i) => (
-                        <label key={i} className="field"><span>{l}</span><input list="sevens-skills" value={picks[i]} maxLength={40} onChange={e => setPicks(picks.map((x, j) => (j === i ? e.target.value : x)))} /></label>
-                    ))}
-                    {who.player && picks.every(okSkill) && new Set(picks.map(x => x.trim())).size === 3
-                        ? <Dice n={1} sides={3} label={`Roll the D3 (value +${gp(sevensSkillValue('primary', before))})`} cta="Learn it" go={([v]) => learn(picks[v! - 1]!)} />
-                        : <div className="sub">Name the player and three different skills (never Leader or Pro).</div>}
-                </>
+            {pick === 'primary' ? (
+                <label className="field"><span>The player (not one hurt this game)</span>
+                    <select className="select" value={pid} onChange={e => reset({ pid: e.target.value })}>
+                        <option value="">Pick a player…</option>
+                        {eligible.map(q => <option key={q.pid} value={q.pid}>{q.name} ({q.position} · Primary {letters(skillAccess(t.race, q.position).primary)})</option>)}
+                    </select>
+                </label>
             ) : (
+                <div className="btns two">
+                    <button className="btn sec small" onClick={() => { const q = eligible[d(eligible.length) - 1]; if (q) reset({ pid: q.pid }); }}>{p ? 'Pick again' : 'Pick the player at random'}</button>
+                    <span className="sub">{p ? <>The player: <b>{p.name}</b> ({p.position})</> : 'Not picked yet'}</span>
+                </div>
+            )}
+            {p && (
+                <div className="field"><span>{pick === 'primary' ? 'Primary' : 'Secondary'} category</span>
+                    {cats.length ? <div className="seg wrap">{cats.map(c => <button key={c} className={cat === c ? 'on' : ''} onClick={() => { setCat(c); setPicks(['', '', '']); setRolled(null); }}>{CATEGORY_NAME[c]}</button>)}</div>
+                        : <div className="sub">{p.position} has no {pick === 'primary' ? 'Primary' : 'Secondary'} category.</div>}
+                </div>
+            )}
+            {p && cat && pick === 'primary' && (
                 <>
-                    <div className="btns two">
-                        <button className="btn sec small" onClick={() => { const q = eligible[d(eligible.length) - 1]; if (q) setWho({ player: q.pid, name: q.name }); }}>Pick the player at random</button>
-                        <span className="sub">{who.name ? <>The player: <b>{who.name}</b></> : 'Not picked yet'}</span>
-                    </div>
-                    <label className="field"><span>The skill (roll on the Secondary skill table in the rulebook)</span><input list="sevens-skills" value={skill} maxLength={40} onChange={e => setSkill(e.target.value)} /></label>
-                    <button className="btn pri small" disabled={!who.player || !okSkill(skill)} onClick={() => learn(skill)}>Learn it{who.player ? ` (value +${gp(sevensSkillValue('secondary', before))})` : ''}</button>
+                    <div className="sub">Three {CATEGORY_NAME[cat]} skills: thou, thine opponent, thou again. Then a D3.</div>
+                    {['1 · thy pick', '2 · thine opponent’s pick', '3 · thy pick'].map((l, i) => (
+                        <label key={i} className="field"><span>{l}</span>
+                            <select className="select" value={picks[i]} onChange={e => setPicks(picks.map((x, j) => (j === i ? e.target.value : x)))}>
+                                <option value="">—</option>
+                                {choices.filter(k => k === picks[i] || !picks.includes(k)).map(k => <option key={k} value={k}>{k}{value(k)}</option>)}
+                            </select>
+                        </label>
+                    ))}
+                    {choices.length < 3 && <div className="sub">Fewer than three {CATEGORY_NAME[cat]} skills left for him: name what there is.</div>}
+                    {picks.filter(Boolean).length >= Math.min(3, choices.length) && picks.filter(Boolean).length > 0
+                        ? <Dice n={1} sides={3} label="Roll the D3" cta="Learn it" go={([v]) => { const opts = picks.filter(Boolean); learn(opts[(v! - 1) % opts.length]!); }} />
+                        : null}
                 </>
+            )}
+            {p && cat && pick === 'secondary' && (
+                rolled ? (
+                    <>
+                        <div className="sub">Rolled on the {CATEGORY_NAME[cat]} table: keep one.</div>
+                        <div className="btns two">
+                            {[...new Set(rolled)].map((k, i) => k
+                                ? <button key={i} className="btn pri small" onClick={() => learn(k)}>{k}{value(k)}</button>
+                                : <span key={i} className="sub">He can’t take that one: roll that pair again.</span>)}
+                        </div>
+                        <button className="link" onClick={() => setRolled(null)}>Roll again</button>
+                    </>
+                ) : (
+                    <Dice n={4} label={<>Two skills from the {CATEGORY_NAME[cat]} table: for each, a D6 for the half (1–3, 4–6) then a D6 for the row</>} cta="Look them up" go={dice => rollTwo(dice)} />
+                )
             )}
         </div>
     );
 }
+
+const letters = (cats: Learnable[]) => cats.map(c => CATEGORY_NAME[c][0]).join('') || '—';
 
 /** Sevens: each player with new skills may get an offer from a professional team (D6 ≤ his new skills). */
 function Offers({ g, add }: { g: GameView; add: (b: TableEvent) => void }) {

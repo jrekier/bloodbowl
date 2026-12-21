@@ -3,7 +3,7 @@
 // limits and the budget as warnings and never stops a coach.
 
 import {
-    better, BUDGET, changes, COLOURS, describeEntry, FAVOUR_RULE, FAVOURS, findRule, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGlance, raceLeague, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
+    better, BUDGET, CATEGORY_NAME, changes, skillAccess, skillCategory, COLOURS, describeEntry, FAVOUR_RULE, FAVOURS, findRule, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGlance, raceLeague, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
     showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, SPECIAL_RULES_OFF_PITCH, STAFF_COSTS, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
     type Changes, type EntryBody, type FormatId, type FormationRole, type Me, type Spot, type RGB, type StatKey, type Team, type TeamEntry,
 } from '@bb/shared';
@@ -187,6 +187,7 @@ function RaceDetail({ race, colour, inline }: { race: string; colour: RGB; inlin
                         <div className="grow">
                             <div className="rb-pos-top"><b>{p.pos}</b> <span className="count">0–{p.limit}</span> <span className="rb-cost">{gp(p.cost)}</span></div>
                             <Stats p={p} />
+                            <Access race={race} pos={p.pos} />
                             {p.skills.length > 0 && <div className="skills">{p.skills.map(s => <RuleChip key={s} name={s} className={`skill ${SKILLS_IN_PLAY.has(s) ? '' : 'idle'}`} />)}</div>}
                         </div>
                     </div>
@@ -333,6 +334,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                                 <div className="grow">
                                     <div className="pr-name">{pd.pos} <span className={`count ${n >= pd.limit ? 'full' : ''}`}>{n} / {pd.limit}</span></div>
                                     <Stats p={pd} />
+                                    <Access race={t.race} pos={pd.pos} />
                                     <div className="skills">{pd.skills.map(s => <RuleChip key={s} name={s} className="skill" />)}</div>
                                 </div>
                                 <div className="hire-buy">
@@ -423,7 +425,10 @@ function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onS
     const baseCost = position(race, p.position)?.cost;
     const valueK = Math.round(Number(k));
     const [q, setQ] = useState('');
-    const options = useMemo(() => SKILLS.filter(s => !p.skills.includes(s) && s.toLowerCase().includes(q.toLowerCase())), [p.skills, q]);
+    // the position's Primary skills first, then its Secondary ones, then the rest (traits and other categories)
+    const access = useMemo(() => skillAccess(race, p.position), [race, p.position]);
+    const kind = (k: string) => { const c = skillCategory(k); return access.primary.includes(c as never) ? 0 : access.secondary.includes(c as never) ? 1 : 2; };
+    const options = useMemo(() => SKILLS.filter(s => !p.skills.includes(s) && s.toLowerCase().includes(q.toLowerCase())).sort((a, b) => kind(a) - kind(b)), [p.skills, q, access]);
     return (
         <div className="player-row card parchment">
             <Sprite sprite={sprite} colour={colour} height={44} />
@@ -435,6 +440,7 @@ function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onS
                     <span className="sub">{p.position} · {gp(p.cost)}{baseCost !== undefined && p.cost !== baseCost ? ` (${gp(baseCost)} ${p.cost > baseCost ? '+' : '−'} ${gp(Math.abs(p.cost - baseCost))})` : ''}</span>
                 </div>
                 <Stats p={p} c={c} />
+                <Access race={race} pos={p.position} />
                 <div className="skills">
                     {p.skills.map(s => {
                         const extra = p.extra.includes(s);
@@ -479,7 +485,7 @@ function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onS
                         <div className="picker-list">
                             {options.map(s => (
                                 <button key={s} disabled={busy} onClick={() => { onSkill(s, true); setPicking(false); setQ(''); }}>
-                                    {s}{!SKILLS_IN_PLAY.has(s) && <small> · no effect yet</small>}{findRule(s) && <small className="pk-sum">{findRule(s)!.summary}</small>}
+                                    {s}{kind(s) < 2 && <small> · {kind(s) === 0 ? 'Primary' : 'Secondary'}</small>}{!SKILLS_IN_PLAY.has(s) && <small> · no effect yet</small>}{findRule(s) && <small className="pk-sum">{findRule(s)!.summary}</small>}
                                 </button>
                             ))}
                         </div>
@@ -578,3 +584,11 @@ function randomName(race: string, pos: string, t: Team) {
     return list[Math.floor(Math.random() * list.length)] ?? 'Rookie';
 }
 
+
+/** A position's skill categories: "Primary G S · Secondary A D", the names on hover. */
+function Access({ race, pos }: { race: string; pos: string }) {
+    const a = skillAccess(race, pos);
+    if (!a.primary.length && !a.secondary.length) return null;
+    const L = (cs: typeof a.primary) => cs.map(c => <abbr key={c} title={CATEGORY_NAME[c]}>{CATEGORY_NAME[c][0]}</abbr>);
+    return <div className="access">Primary {L(a.primary)}{a.secondary.length > 0 && <> · Secondary {L(a.secondary)}</>}</div>;
+}

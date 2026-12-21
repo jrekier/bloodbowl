@@ -13,7 +13,7 @@
 import { randomBytes } from 'node:crypto';
 import type { GameEvent as MatchEvent, RulesetId } from '@bb/rules';
 import {
-    buildReport, highlightsFromMatch, leagueSettings, SEVENS_DRAFT_RAISE, sevensSkillValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
+    advanceError, buildReport, highlightsFromMatch, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
     type EntryBody, type GameReport, type GameView, type LeagueChallenge, type LeagueGameSummary, type LeagueSummary, type LeagueTeam,
     type LeagueView, type LoggedEvent, type Side, type TableEvent, type Team,
 } from '@bb/shared';
@@ -257,6 +257,14 @@ export class Leagues {
             if (!APP_KINDS.has(b.k)) throw new HttpError(400, 'The referee records that in an app match.');
             if (b.k !== 'note' && b.k !== 'void' && !this.log(g).matchOver) throw new HttpError(409, 'The post-game comes after full time.');
         }
+        if (b.k === 'advance') {
+            const l = this.need(g.leagueId), sevens = leagueSettings(l.settings, l.ruleset).advancement === 'sevens';
+            const why = advanceError(g.teams[b.side], b.player, b.skill, b.cat, sevens);
+            if (why) throw new HttpError(400, why);
+            const { log } = this.log(g);
+            if (standing(log).some(e => e.body.k === 'advance' && e.body.side === b.side)) throw new HttpError(409, 'That team has had its new skill for this game.');
+            if (standing(log).some(e => e.body.k === 'cas' && e.body.side !== b.side && e.body.victim === b.player)) throw new HttpError(400, 'A player hurt this game can’t gain a skill.');
+        }
         if (b.k === 'void' && !standing(this.s.gameEvents(g.id)).some(e => e.id === b.ref)) throw new HttpError(400, 'No such entry to strike.');
         // keep only the fields of the event's kind
         const clean = JSON.parse(JSON.stringify(b, (k, v) => (typeof v === 'string' ? v.trim().slice(0, k === 'text' ? 200 : 60) : v))) as TableEvent;
@@ -341,7 +349,7 @@ export class Leagues {
                 const p = this.d.team(teamId)?.players.find(x => x.pid === a.player);
                 if (!p) continue;
                 const earlier = this.s.entries(teamId).filter(e => e.source.startsWith('league:') && e.body.kind === 'skill' && e.body.add && e.body.pid === a.player).length;
-                const v = sevensSkillValue(a.cat, earlier);
+                const v = sevensAdvanceValue(a.cat, earlier, a.skill);
                 if (!p.skills.includes(a.skill)) write({ kind: 'skill', pid: p.pid, skill: a.skill, add: true }, `${a.cat === 'primary' ? 'Primary' : 'Secondary'} skill after the game`);
                 write({ kind: 'value', pid: p.pid, delta: v }, 'New skill');
                 now.skills![key] = v;

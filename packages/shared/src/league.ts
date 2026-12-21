@@ -10,6 +10,8 @@
 
 import { rulesOf, weatherFor, type Casualty, type Coach, type GameEvent as MatchEvent, type KickoffEvent, type RulesetId, type Weather } from '@bb/rules';
 import type { Team } from './ledger.js';
+import { skillAccess, CATEGORY_NAME } from './skillAccess.js';
+import { ELITE_SKILLS, learnableSkills, skillCategory } from './skills.js';
 
 export type Side = Coach;
 export const SIDES: Side[] = ['home', 'away'];
@@ -94,6 +96,29 @@ export const SEVENS_BANNED_SKILLS = ['Leader', 'Pro'];
 /** Sevens: what a new skill adds to a player's value (Spike! Journal 22), given how many he had gained before. */
 export const sevensSkillValue = (cat: SkillPick, before: number) =>
     cat === 'primary' ? (before ? 20_000 : 10_000) : (before ? 30_000 : 20_000);
+/** What a new skill adds in Sevens: the table above, plus 10k for an Elite skill (Block, Dodge, Guard, Mighty Blow). */
+export const sevensAdvanceValue = (cat: SkillPick, before: number, skill: string) =>
+    sevensSkillValue(cat, before) + (ELITE_SKILLS.includes(skill) ? 10_000 : 0);
+
+/**
+ * Why this player can't gain this skill as a Primary or Secondary advancement (null when he can): it must be in one of
+ * his position's categories of that kind, new to him, and (in Sevens) not Leader or Pro.
+ */
+export function advanceError(team: Team, pid: string | undefined, skill: string, pick: SkillPick, sevens = true): string | null {
+    const p = team.players.find(x => x.pid === pid);
+    if (!p) return 'Pick a player of the team.';
+    const k = skill.trim();
+    if (!learnableSkills().includes(k)) return `${k} is not in the skill tables.`;
+    if (sevens && SEVENS_BANNED_SKILLS.includes(k)) return `No player may learn ${k} in Sevens.`;
+    if (p.skills.includes(k)) return `${p.name} already has ${k}.`;
+    const a = skillAccess(team.race, p.position);
+    const cats = pick === 'primary' ? a.primary : a.secondary;
+    const cat = skillCategory(k);
+    if ((a.primary.length || a.secondary.length) && !cats.includes(cat as never))
+        return `${k} is a${cat === 'agility' ? 'n' : ''} ${CATEGORY_NAME[cat as keyof typeof CATEGORY_NAME] ?? cat} skill: not one of ${p.position}'s ${pick === 'primary' ? 'Primary' : 'Secondary'} categories.`;
+    return null;
+}
+
 /** Sevens: a player kept after an offer costs 15k more. */
 export const SEVENS_DRAFT_RAISE = 15_000;
 /** Sevens: dedicated fans stay between 1 and 5. */

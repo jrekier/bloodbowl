@@ -16,6 +16,15 @@ const BY_CATEGORY: Record<Exclude<SkillCategory, 'trait'>, string[]> = {
 const CATEGORY = new Map<string, SkillCategory>();
 for (const [cat, names] of Object.entries(BY_CATEGORY)) for (const n of names) CATEGORY.set(n, cat as SkillCategory);
 
+/** The Skill Table (2025 rulebook): each category's twelve skills in table order. Roll 2D6 one after the other: the first
+ * picks the half (1–3, 4–6), the second the row. */
+export function skillTable(cat: Exclude<SkillCategory, 'trait'>): string[] { return BY_CATEGORY[cat].slice(0, 12); }
+export function skillFromRoll(cat: Exclude<SkillCategory, 'trait'>, first: number, second: number): string {
+    return skillTable(cat)[(first <= 3 ? 0 : 6) + Math.max(1, Math.min(6, second)) - 1]!;
+}
+/** Elite skills: a player who gains one is worth 10,000 more (2025 rulebook). */
+export const ELITE_SKILLS = ['Block', 'Dodge', 'Guard', 'Mighty Blow'];
+
 /** Every skill in the 2025 skill tables (traits aren't learnable, so they aren't here). */
 export const learnableSkills = (): string[] => [...CATEGORY.keys()];
 

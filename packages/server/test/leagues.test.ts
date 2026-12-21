@@ -166,7 +166,10 @@ describe('leagues', () => {
         add('ann', { k: 'td', side: 'home', player: 'p4', name: 'ann 4' });
         add('bob', { k: 'concede', side: 'away' });
         expect(() => add('ann', { k: 'advance', side: 'home', player: 'p3', skill: 'Pro', cat: 'primary' })).toThrow(/Pro/);
-        add('ann', { k: 'advance', side: 'home', player: 'p3', name: 'ann 3', skill: 'Dodge', cat: 'primary' });
+        expect(() => add('ann', { k: 'advance', side: 'home', player: 'p3', skill: 'Dodge', cat: 'primary' })).toThrow(/Agility skill/);   // a Human Blitzer: G S primary
+        expect(() => add('ann', { k: 'advance', side: 'home', player: 'p3', skill: 'Block', cat: 'primary' })).toThrow(/already has/);
+        add('ann', { k: 'advance', side: 'home', player: 'p3', name: 'ann 3', skill: 'Sure Hands', cat: 'primary' });
+        expect(() => add('ann', { k: 'advance', side: 'home', player: 'p1', skill: 'Tackle', cat: 'primary' })).toThrow(/had its new skill/);
         add('bob', { k: 'advance', side: 'away', player: 'p1', name: 'bob 1', skill: 'Dirty Player', cat: 'secondary' });
         add('ann', { k: 'drafted', side: 'home', player: 'p3', name: 'ann 3', die: 1, skills: 1, kept: true });
         add('bob', { k: 'drafted', side: 'away', player: 'p1', name: 'bob 1', die: 1, skills: 1, kept: false });
@@ -178,7 +181,7 @@ describe('leagues', () => {
         L.transition('bob', gid, 'confirm');
         const a = team('ta')!, b = team('tb')!;
         const p3 = a.players.find(p => p.pid === 'p3')!;
-        expect(p3.skills).toContain('Dodge');
+        expect(p3.skills).toContain('Sure Hands');
         expect(p3.spp ?? 0).toBe(0);
         expect(p3.cost).toBe(85_000 + 10_000 + 15_000);           // Blitzer + first Primary skill + the raise to stay
         expect(a.treasury).toBe(100_000 + 30_000 + 20_000 - 95_000);   // winnings (attendance 4 → 2, +1 TD; bob conceded: his 2 too), less his value then
