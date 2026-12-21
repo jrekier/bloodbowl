@@ -47,8 +47,14 @@ const Q = {
     kickoff: ['Let the carnage commence!', 'May the gods have mercy. They shan\'t.'],
     conceded: ['They have fled the field, tails betwixt their legs.', 'Cowardice! The crowd pelts them with turnips.', 'Run away! Run away!'],
     gameOver: ['The final horn soundeth!', 'And so ends another glorious bloodbath.'],
+    dead: ['Lay him in the cold ground. With his boots on.', 'The Undertakers\' Guild sends its thanks.', 'Gone to the great dugout in the sky.'],
+    skill: ['Practice maketh… something.', 'The coach is astonished. So is the player.', 'A miracle of training, or of luck.'],
+    offer: ['A scout from the big leagues waves a purse.', 'Fame calls. And gold. Mostly gold.'],
 };
 const pick = (list: string[], n: number) => list[Math.floor(hash(n) * list.length)]!;
+export type QuipKind = keyof typeof Q;
+/** A herald's line for a moment, the same each time for the same `n`. */
+export const quip = (kind: QuipKind, n: number) => pick(Q[kind], n);
 
 /** The most remarkable thing in a batch of events, if anything deserves a herald. */
 export function proclaim(events: GameEvent[], salt: number): Proclamation | null {

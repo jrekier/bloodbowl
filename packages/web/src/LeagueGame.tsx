@@ -18,6 +18,7 @@ import { link } from './nav';
 import { Logo, Page } from './Shell';
 import { css, light } from './kits';
 import { WEATHER_EFFECT } from './text';
+import { Feed, GameHeader, StatusBanner, useFeed } from './GameFeed';
 
 const other = (s: Side): Side => (s === 'home' ? 'away' : 'home');
 const errText = (x: unknown) => (x instanceof ApiError ? x.message : 'Something went wrong.');
@@ -97,60 +98,30 @@ export function LeagueGame({ id, me }: { id: string; me: Me }) {
     if (missing) return <Page><div className="empty">No such game.</div><a className="btn sec" {...link('/leagues')}>Leagues</a></Page>;
     if (!g) return <Page>{err ? <div className="warn">{err}</div> : <div className="empty">Fetching the game sheet…</div>}</Page>;
 
+    return <GameScreen g={g} err={err} add={add} result={result} />;
+}
+
+/** The match report page: the header, the status, then the feed beside the coaches' controls. */
+export function GameScreen({ g, err, add, result }: { g: GameView; err: string | null; add: Add; result: (a: string, reason?: string) => void }) {
     const canWrite = (!!g.me.side || g.me.commissioner) && (g.status === 'live' || g.status === 'disputed');
+    const feed = useFeed(g);
     return (
         <Page wide>
-            <div>
-                <a className="link back" {...link(`/leagues/${g.leagueId}`)}>← {g.leagueName}</a>
-            </div>
-            <ScoreBug g={g} />
-            {err && <div className="warn sticky">{err}</div>}
-            <div className="game-cols">
-                <div className="game-main">
-                    {g.mode === 'app' && <AppMatch g={g} />}
-                    {canWrite && g.mode === 'table' && g.state && <Companion g={g} add={add} />}
-                    {canWrite && g.mode === 'app' && g.matchOver && <PostGame g={g} add={add} />}
-                    <Result g={g} result={result} />
-                </div>
-                <div className="game-side">
-                    <Timeline g={g} add={add} canWrite={canWrite} />
+            <div className="game-page">
+                <GameHeader g={g} feed={feed} />
+                {err && <div className="warn sticky">{err}</div>}
+                <StatusBanner g={g} />
+                <div className="game-body">
+                    <div className="game-ctl">
+                        {g.mode === 'app' && <AppMatch g={g} />}
+                        {canWrite && g.mode === 'table' && g.state && <Companion g={g} add={add} />}
+                        {canWrite && g.mode === 'app' && g.matchOver && <PostGame g={g} add={add} />}
+                        <Result g={g} result={result} />
+                    </div>
+                    <Feed g={g} feed={feed} strike={canWrite ? id => { if (confirm('Strike this from the log?')) add({ k: 'void', ref: id }); } : undefined} />
                 </div>
             </div>
         </Page>
-    );
-}
-
-// ── the score bug ───────────────────────────────────────────────────────
-
-function ScoreBug({ g }: { g: GameView }) {
-    const s = g.state;
-    const score = s ? s.score : g.report.score;
-    const side = (x: Side) => {
-        const t = g.teams[x];
-        return (
-            <div className={`sb-side ${x} ${s?.acting === x ? 'acting' : ''}`}>
-                <span className={`tc-banner ${light(t.colour) ? 'light' : ''}`} style={{ background: css(t.colour) }}><Logo race={t.race} size={30} /></span>
-                <div>
-                    <div className="sb-team">{t.name}</div>
-                    <div className="sb-coach">{raceName(t.race)} · {g.coaches[x]}{s ? ` · turn ${s.turns[x]}/${s.turnsPerHalf}` : ''}</div>
-                </div>
-            </div>
-        );
-    };
-    const where = !s ? (g.mode === 'app' ? (g.matchOver ? 'Full time' : 'Played in the app') : '')
-        : s.step === 'postgame' || s.step === 'done' ? (s.conceded ? `${g.teams[s.conceded].name} conceded` : 'Full time')
-        : s.step === 'play' && s.acting ? `Half ${s.half} · ${g.teams[s.acting].name} to play`
-        : s.step === 'halfTime' ? 'Half time' : s.half === 1 && s.turns.home + s.turns.away === 0 ? 'Before kick-off' : `Half ${s.half} · kick-off`;
-    return (
-        <div className="scorebug card parchment">
-            {side('home')}
-            <div className="sb-mid">
-                <div className="sb-score">{score.home} – {score.away}</div>
-                <div className="sb-when">{where}</div>
-                {s?.weather && <div className="sb-weather" title={WEATHER_EFFECT[s.weather]}>{s.weather}</div>}
-            </div>
-            {side('away')}
-        </div>
     );
 }
 
@@ -275,6 +246,7 @@ function Companion({ g, add }: { g: GameView; add: Add }) {
                     {owner(g, { k: 'endTurn' }).mine
                         ? <button className="btn pri wide" onClick={() => add({ k: 'endTurn' })}>End of {T(a)}’s turn</button>
                         : <Wait coach={g.coaches[a]} what="end the turn" />}
+                    <UndoTurn g={g} add={add} />
                     <div className="sub">A turnover ends the turn too. A touchdown ends the drive: log it below and the app sets up the next kick-off.</div>
                 </Step>
             );
@@ -666,38 +638,11 @@ function Result({ g, result }: { g: GameView; result: (a: string, reason?: strin
     );
 }
 
-// ── the timeline ────────────────────────────────────────────────────────
 
-function Timeline({ g, add, canWrite }: { g: GameView; add: Add; canWrite: boolean }) {
+/** Take back the last end of turn (a tap too many); only its coach can. */
+function UndoTurn({ g, add }: { g: GameView; add: Add }) {
     const struck = new Set(g.log.flatMap(e => (e.body.k === 'void' ? [e.body.ref] : [])));
-    const shown = g.log.filter(e => e.body.k !== 'void' && e.body.k !== 'endTurn' && !struck.has(e.id)).slice().reverse();
-    const turns = g.log.filter(e => e.body.k === 'endTurn' && !struck.has(e.id));
-    const lastTurn = turns[turns.length - 1];
-    return (
-        <section className="card parchment chronicle">
-            <h2 className="card-h">The chronicle</h2>
-            {shown.length === 0 && <div className="empty">Nothing yet.</div>}
-            {canWrite && lastTurn && g.mode === 'table' && <button className="link" onClick={() => add({ k: 'void', ref: lastTurn.id })}>Undo the last end of turn</button>}
-            <ol className="chron">
-                {shown.map(e => <ChronLine key={e.id} e={e} g={g} strike={canWrite && e.id > 0 ? () => { if (confirm('Strike this from the log?')) add({ k: 'void', ref: e.id }); } : undefined} />)}
-            </ol>
-        </section>
-    );
-}
-
-function ChronLine({ e, g, strike }: { e: LoggedEvent; g: GameView; strike?: () => void }) {
-    const b = e.body;
-    const side = 'side' in b ? b.side : 'kicking' in b ? b.kicking : undefined;
-    const when = e.half && e.half <= 2 && e.turn ? `H${e.half} T${e.turn}` : e.half === 3 ? 'After' : '';
-    const big = b.k === 'td' || b.k === 'cas' || (b.k === 'kickoff') || b.k === 'interception';
-    let extra = '';
-    if (b.k === 'kickoff') extra = ` ${kickoffText(kickoffFor(g.ruleset, b.dice[0] + b.dice[1]), g.ruleset)}`;
-    if (b.k === 'weather') extra = WEATHER_EFFECT[weatherFor(b.dice[0] + b.dice[1])] ? ` ${WEATHER_EFFECT[weatherFor(b.dice[0] + b.dice[1])]}` : '';
-    return (
-        <li className={`chron-line ${b.k} ${big ? 'big' : ''}`} style={side ? { borderLeftColor: css(g.teams[side].colour) } : undefined}>
-            <span className="cl-when">{when}</span>
-            <span className="cl-text">{describeEvent(b, g.teams, g.ruleset)}<span className="sub">{extra}</span>{'app' in b && b.app && <span className="cl-app" title="Rolled by the app"> ⚄ app</span>}{e.id > 0 && <span className="cl-by"> · {e.author}</span>}</span>
-            {strike && <button className="cl-x" title="Strike it out" onClick={strike}>×</button>}
-        </li>
-    );
+    const last = [...g.log].reverse().find(e => e.body.k === 'endTurn' && !struck.has(e.id));
+    if (!last || last.author.toLowerCase() !== (g.coaches[g.me.side ?? 'home'] ?? '').toLowerCase()) return null;
+    return <button className="link" onClick={() => add({ k: 'void', ref: last.id })}>Undo the last end of turn</button>;
 }
