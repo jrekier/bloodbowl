@@ -14,7 +14,8 @@ import {
 } from '@bb/shared';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
-import { link } from './nav';
+import { go, link } from './nav';
+import { askCallOff } from './Leagues';
 import { Logo, Page } from './Shell';
 import { css, light } from './kits';
 import { WEATHER_EFFECT } from './text';
@@ -634,6 +635,7 @@ function Result({ g, result }: { g: GameView; result: (a: string, reason?: strin
                 </div>
             )}
             {g.me.commissioner && g.status !== 'live' && <button className="link" onClick={() => { if (confirm('Reopen the game? The coaches can then change its log and submit again.')) result('reopen'); }}>Reopen (commissioner)</button>}
+            {g.me.callOff && <button className="link" onClick={() => askCallOff(why => api('POST', `/api/games/${g.id}/call-off`, { reason: why }).then(() => go(`/leagues/${g.leagueId}`), x => alert(x instanceof ApiError ? x.message : 'Something went wrong.')))}>Call off this game (commissioner)</button>}
         </section>
     );
 }

@@ -349,6 +349,12 @@ const leagues = new Leagues({
         if (!l) return null;
         return { events: l.events, names: Object.fromEntries(Object.values(l.state.players).map(p => [p.id, p.name])), over: l.state.status === 'over' };
     },
+    dropMatch: id => {
+        const l = live.get(id);
+        if (l) for (const ws of l.sockets) send(ws, { t: 'error', message: 'This match was called off by the league commissioner.' });
+        live.delete(id);
+        store.deleteMatch(id);
+    },
     changed: () => lobbyChanged(),
 });
 const body = readBody;
@@ -364,6 +370,11 @@ route('POST', '/api/leagues/:id/challenges', async (req, res, [id]) => { const u
 route('POST', '/api/league-challenges/:id', async (req, res, [id]) => { const u = needUser(req); json(res, 200, leagues.answer(u, id!, (await body(req)).action)); });
 route('GET', '/api/games/:id', (req, res, [id]) => { json(res, 200, leagues.game(needUser(req), id!)); });
 route('POST', '/api/games/:id/events', async (req, res, [id]) => { const u = needUser(req); leagues.addEvent(u, id!, (await body(req)).body); json(res, 200, leagues.game(u, id!)); });
+route('POST', '/api/games/:id/call-off', async (req, res, [id]) => {
+    const u = needUser(req);
+    leagues.callOff(u, id!, (await body(req)).reason);
+    json(res, 200, { ok: true });
+});
 route('POST', '/api/games/:id/result', async (req, res, [id]) => {
     const u = needUser(req);
     const b = await body(req);
@@ -512,6 +523,7 @@ function onMessage(ws: WebSocket, conn: Conn, msg: ClientMsg) {
         if (msg.t === 'act') {
             const m = conn.match;
             if (!m || conn.seat === undefined || conn.seat === 'spectator') { send(ws, { t: 'error', message: 'You are not playing in this match.' }); return; }
+            if (live.get(m.stored.id) !== m) { send(ws, { t: 'error', message: 'This match was called off.' }); return; }
             if (!msg.action || typeof msg.action !== 'object') return;
             const conceding = msg.action.t === 'concede';
             if (conceding) {

@@ -150,7 +150,7 @@ export function LeaguePage({ id, me }: { id: string; me: Me }) {
                     {v.challenges.map(c => <ChallengeRow key={c.id} c={c} byId={byId} me={meL} onAnswer={a => act('POST', `/api/league-challenges/${c.id}`, { action: a })} />)}
                 </div>
             )}
-            {tab === 'games' && <GamesList v={v} byId={byId} />}
+            {tab === 'games' && <GamesList v={v} byId={byId} onCallOff={comm ? (gid, why) => act('POST', `/api/games/${gid}/call-off`, { reason: why }) : undefined} />}
             {tab === 'settings' && comm && <Settings v={v} onSave={b => act('POST', `/api/leagues/${id}`, b)} />}
         </Page>
     );
@@ -279,7 +279,13 @@ function ChallengeRow({ c, byId, me, onAnswer }: { c: LeagueChallenge; byId: Map
 
 const GAME_STATUS: Record<string, string> = { live: 'in play', submitted: 'result submitted', confirmed: 'confirmed', disputed: 'disputed' };
 
-function GamesList({ v, byId }: { v: LeagueView; byId: Map<string, LeagueTeam> }) {
+/** Asks why, then calls the game off (commissioners). */
+export function askCallOff(go: (why: string) => void) {
+    const why = prompt('Call this game off? It leaves the league (an app match is thrown away). Why?', 'Never finished');
+    if (why?.trim()) go(why.trim());
+}
+
+function GamesList({ v, byId, onCallOff }: { v: LeagueView; byId: Map<string, LeagueTeam>; onCallOff?: (gameId: string, why: string) => void }) {
     if (v.games.length === 0) return <div className="empty">No game yet. A challenge accepted becomes a game.</div>;
     return (
         <div className="chal-list">
@@ -287,8 +293,11 @@ function GamesList({ v, byId }: { v: LeagueView; byId: Map<string, LeagueTeam> }
                 <a key={g.id} className={`chal card parchment game-row ${g.status}`} {...link(`/games/${g.id}`)}>
                     <div className="grow">
                         <div className="chal-team">{byId.get(g.home)?.name ?? '?'} <b className="score">{g.score[0]} – {g.score[1]}</b> {byId.get(g.away)?.name ?? '?'}</div>
-                        <div className="sub">{g.mode === 'app' ? 'In the app' : 'On the table'} · {GAME_STATUS[g.status]} · {ago(g.updated)}</div>
+                        <div className="sub">{g.mode === 'app' ? 'In the app' : 'On the table'} · {GAME_STATUS[g.status]} · last move {ago(g.updated)}</div>
                     </div>
+                    {onCallOff && g.status !== 'confirmed' && (
+                        <button className="btn sec small" title="For a game that will never be finished" onClick={e => { e.preventDefault(); e.stopPropagation(); askCallOff(why => onCallOff(g.id, why)); }}>Call off</button>
+                    )}
                     <span className={`btn ${g.status === 'live' ? 'pri' : 'sec'} small`}>{g.status === 'live' ? 'Open' : 'Report'}</span>
                 </a>
             ))}

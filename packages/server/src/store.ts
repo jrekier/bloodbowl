@@ -43,6 +43,7 @@ export interface StoredGame {
     teams: { home: Team; away: Team };
     status: GameStatus; submittedBy: string | null; confirmedBy: string | null; dispute: string | null;
     applied: Applied | null; created: number; updated: number;
+    calledOff: { by: string; reason: string; at: number } | null;
 }
 
 export class Store {
@@ -120,6 +121,8 @@ export class Store {
         this.addColumn('matches', 'updated', 'INTEGER NOT NULL DEFAULT 0');
         // Challenges name their format: Sevens unless Classic was asked for.
         this.addColumn('challenges', 'ruleset', "TEXT NOT NULL DEFAULT 'bb7'");
+        // A league game called off by a commissioner: kept, with who and why, but out of the league's lists.
+        this.addColumn('league_games', 'called_off', 'TEXT');
     }
 
     private addColumn(table: string, column: string, decl: string) {
@@ -309,9 +312,10 @@ export class Store {
         matchId: (r.match_id as string) ?? null, teams: JSON.parse(r.teams as string), status: r.status as GameStatus,
         submittedBy: (r.submitted_by as string) ?? null, confirmedBy: (r.confirmed_by as string) ?? null, dispute: (r.dispute as string) ?? null,
         applied: r.applied ? JSON.parse(r.applied as string) : null, created: r.created as number, updated: r.updated as number,
+        calledOff: r.called_off ? JSON.parse(r.called_off as string) : null,
     });
     leagueGames(leagueId: string): StoredGame[] {
-        return (this.db.prepare('SELECT * FROM league_games WHERE league_id = ? ORDER BY created DESC').all(leagueId) as Row[]).map(this.gameRow);
+        return (this.db.prepare('SELECT * FROM league_games WHERE league_id = ? AND called_off IS NULL ORDER BY created DESC').all(leagueId) as Row[]).map(this.gameRow);
     }
     leagueGame(id: string): StoredGame | null {
         const r = this.db.prepare('SELECT * FROM league_games WHERE id = ?').get(id) as Row | undefined;
@@ -333,6 +337,16 @@ export class Store {
             this.db.prepare(`UPDATE league_games SET ${cols[k]} = ? WHERE id = ?`).run(k === 'applied' && v !== null ? JSON.stringify(v) : (v as string | null), id);
         }
         this.db.prepare('UPDATE league_games SET updated = ? WHERE id = ?').run(Date.now(), id);
+    }
+
+    callOffGame(id: string, by: string, reason: string) {
+        this.db.prepare('UPDATE league_games SET called_off = ?, updated = ? WHERE id = ?').run(JSON.stringify({ by, reason, at: Date.now() }), Date.now(), id);
+    }
+
+    /** Remove a match and its actions for good (an app match whose league game was called off). */
+    deleteMatch(id: string) {
+        this.db.prepare('DELETE FROM match_actions WHERE match_id = ?').run(id);
+        this.db.prepare('DELETE FROM matches WHERE id = ?').run(id);
     }
 
     gameEvents(gameId: string): LoggedEvent[] {

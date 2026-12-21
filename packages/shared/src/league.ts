@@ -580,7 +580,7 @@ export interface GameView {
     report: GameReport;
     submittedBy: string | null; confirmedBy: string | null; dispute: string | null;
     /** The viewer's part: the side he coaches, or commissioner, or watching. */
-    me: { side: Side | null; commissioner: boolean };
+    me: { side: Side | null; commissioner: boolean; /** May call the game off (a commissioner, the result not confirmed). */ callOff?: boolean };
 }
 
 /** Text for a log line. */

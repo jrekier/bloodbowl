@@ -25,6 +25,8 @@ export interface LeagueDeps {
     team: (id: string) => Team | null;
     /** Start an app match between two teams (snapshots), seats tied to their coaches. Returns its id. */
     createMatch: (home: Team, away: Team, ruleset: RulesetId) => string;
+    /** Throw away an app match (its league game was called off). */
+    dropMatch?: (id: string) => void;
     /** An app match's events and player names, and whether it's over. */
     matchOf: (id: string) => { events: MatchEvent[]; names: Record<string, string>; over: boolean } | null;
     changed?: () => void;
@@ -209,7 +211,24 @@ export class Leagues {
     private needGame(gameId: string): StoredGame {
         const g = this.s.leagueGame(gameId);
         if (!g) throw new HttpError(404, 'No such game.');
+        if (g.calledOff) throw new HttpError(410, `This game was called off by ${g.calledOff.by}: ${g.calledOff.reason}`);
         return g;
+    }
+
+    /**
+     * A commissioner calls off a game that will never be finished. The record stays (who, when, why) but the game
+     * leaves the league's lists; an app match is thrown away. A confirmed result must be reopened first, so a
+     * result already in the table and the ledgers is never removed by accident.
+     */
+    callOff(user: string, gameId: string, reason: unknown) {
+        const g = this.needGame(gameId);
+        if (!this.isCommissioner(g.leagueId, user)) throw new HttpError(403, 'Only a commissioner can call off a game.');
+        if (g.status === 'confirmed') throw new HttpError(409, 'The result is confirmed: reopen it first.');
+        const why = str(reason, 200);
+        if (!why) throw new HttpError(400, 'Say why it is called off.');
+        this.s.callOffGame(g.id, user, why);
+        if (g.matchId) this.d.dropMatch?.(g.matchId);
+        this.d.changed?.();
     }
     private sideOf(g: StoredGame, user: string): Side | null {
         return same(g.teams.home.owner, user) ? 'home' : same(g.teams.away.owner, user) ? 'away' : null;
@@ -244,7 +263,7 @@ export class Leagues {
             state: st ? (({ stamped: _, ...rest }) => rest)(st) : null,
             report: buildReport(log, settings, { home: g.teams.home.fans, away: g.teams.away.fans }),
             submittedBy: g.submittedBy, confirmedBy: g.confirmedBy, dispute: g.dispute,
-            me: { side: this.sideOf(g, user), commissioner: !this.sideOf(g, user) && this.isCommissioner(l.id, user) },
+            me: { side: this.sideOf(g, user), commissioner: !this.sideOf(g, user) && this.isCommissioner(l.id, user), callOff: g.status !== 'confirmed' && this.isCommissioner(l.id, user) },
         };
     }
 

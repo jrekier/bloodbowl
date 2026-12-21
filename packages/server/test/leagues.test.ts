@@ -216,4 +216,22 @@ describe('leagues', () => {
         expect(b.players.some(p => p.pid === sr.player)).toBe(false); // left for a professional team
         expect(a.fans).toBe(2);
     });
+
+    it('a commissioner calls off a stale game (not a confirmed one)', () => {
+        const { L, matches } = setup();
+        const dropped: string[] = [];
+        const lid = L.create('ann', { name: 'Call-off League', ruleset: 'bb7' });
+        L.join('bob', lid, undefined); L.join('cid', lid, undefined);
+        L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
+        L.challenge('ann', lid, { from: 'ta', to: 'tb', mode: 'app' });
+        const gid = L.answer('bob', L.view('bob', lid).challenges[0]!.id, 'accept').gameId!;
+        (L as unknown as { d: { dropMatch: (id: string) => void } }).d.dropMatch = id => { dropped.push(id); matches.delete(id); };
+        expect(() => L.callOff('bob', gid, 'stale')).toThrow(/commissioner/);
+        expect(() => L.callOff('ann', gid, '')).toThrow(/why/);
+        L.callOff('ann', gid, 'Nobody moved for a month');
+        expect(dropped).toEqual(['m1']);
+        expect(L.view('ann', lid).games).toEqual([]);
+        expect(() => L.game('ann', gid)).toThrow(/called off by ann: Nobody moved/);
+        expect(() => L.addEvent('ann', gid, { k: 'note', text: 'hello' })).toThrow(/called off/);
+    });
 });
