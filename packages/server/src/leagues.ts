@@ -13,7 +13,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { GameEvent as MatchEvent, RulesetId } from '@bb/rules';
 import {
-    advanceError, buildReport, CHALLENGE_DAYS, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
+    advanceError, buildReport, CHALLENGE_DAYS, FIXABLE, struckBy, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
     type EntryBody, type GameReport, type GameView, type LeagueChallenge, type LeagueGameSummary, type LeagueSummary, type LeagueTeam,
     type LeagueView, type Learnable, type LoggedEvent, type Side, type SkillPick, type TableEvent, type Team,
 } from '@bb/shared';
@@ -249,7 +249,10 @@ export class Leagues {
      */
     callOff(user: string, gameId: string, reason: unknown) {
         const g = this.needGame(gameId);
-        if (!this.isCommissioner(g.leagueId, user)) throw new HttpError(403, 'Only a commissioner can call off a game.');
+        const lg = this.need(g.leagueId);
+        // a commissioner, or (among friends) either of its coaches: a challenge accepted by mistake
+        if (!this.isCommissioner(g.leagueId, user) && !(this.sideOf(g, user) && !leagueSettings(lg.settings, lg.ruleset).strict))
+            throw new HttpError(403, 'Only a commissioner (or, among friends, one of its coaches) can call off a game.');
         if (g.status === 'confirmed') throw new HttpError(409, 'The result is confirmed: reopen it first.');
         const why = str(reason, 200);
         if (!why) throw new HttpError(400, 'Say why it is called off.');
@@ -286,11 +289,12 @@ export class Leagues {
         return {
             id: g.id, leagueId: l.id, leagueName: l.name, ruleset: l.ruleset, mode: g.mode, status: g.status, matchId: g.matchId, matchOver, advancement: settings.advancement, strict: settings.strict,
             teams: g.teams, coaches: { home: g.teams.home.owner, away: g.teams.away.owner },
-            log: st ? st.stamped : log,
+            // the whole log (struck entries and corrections too, so they can be undone), stamped where it stands
+            log: st ? (stamps => log.map(e => stamps.get(e.id) ?? e))(new Map(st.stamped.map(e => [e.id, e]))) : log,
             state: st ? (({ stamped: _, ...rest }) => rest)(st) : null,
             report: buildReport(log, settings, { home: g.teams.home.fans, away: g.teams.away.fans }),
             submittedBy: g.submittedBy, confirmedBy: g.confirmedBy, dispute: g.dispute,
-            me: { side: this.sideOf(g, user), commissioner: !this.sideOf(g, user) && this.isCommissioner(l.id, user), callOff: g.status !== 'confirmed' && this.isCommissioner(l.id, user) },
+            me: { side: this.sideOf(g, user), commissioner: !this.sideOf(g, user) && this.isCommissioner(l.id, user), callOff: g.status !== 'confirmed' && (this.isCommissioner(l.id, user) || (!!this.sideOf(g, user) && !settings.strict)) },
         };
     }
 
@@ -327,11 +331,21 @@ export class Leagues {
         const err = validTableEvent(b);
         if (err) throw new HttpError(400, err);
         if (b.k === 'void') {
-            const target = standing(own).find(e => e.id === b.ref);
-            if (!target) throw new HttpError(400, 'No such entry to strike.');
+            // any entry not already struck, a strike included (striking a strike restores what it struck)
+            const target = own.find(e => e.id === b.ref);
+            if (!target || struckBy(own).has(target.id)) throw new HttpError(400, 'No such entry to strike.');
             // a roll the app made can't be taken back by the coach it was rolled for (no re-rolling by striking)
             const rolledFor = this.sideOf(g, target.author);
             if (strict && 'app' in target.body && target.body.app && rolledFor && rolledFor === side) throw new HttpError(403, 'Thine opponent (or a commissioner) can strike a roll the app made for thee, not thou.');
+        }
+        if (b.k === 'fix') {
+            const target = standing(own).find(e => e.id === b.ref);
+            const orig = own.find(e => e.id === b.ref);
+            if (!target || !orig) throw new HttpError(400, 'No such entry to correct.');
+            const pair = (k: string) => (k === 'ko' ? 'cas' : k);
+            if (!FIXABLE.has(orig.body.k) || pair(orig.body.k) !== pair(b.body.k)) throw new HttpError(400, 'Strike it and log it again instead.');
+            if (strict && !referee && this.sideOf(g, orig.author) !== side) throw new HttpError(403, 'Only who logged it (or a commissioner) can correct it.');
+            if (b.body.k === 'fans') b.body = { ...b.body, dedicated: g.teams[b.body.side].fans };
         }
         // keep only plain values, trimmed
         const clean = JSON.parse(JSON.stringify(b, (k, v) => (typeof v === 'string' ? v.trim().slice(0, k === 'text' ? 200 : 60) : v))) as TableEvent;
@@ -469,7 +483,8 @@ export class Leagues {
                 break;
             }
             case 'reopen':
-                if (!comm) throw new HttpError(403, 'Only a commissioner can reopen a game.');
+                // among friends either coach may reopen his game to fix it; confirming again writes only the difference
+                if (!comm && !(side && !leagueSettings(l.settings, l.ruleset).strict)) throw new HttpError(403, 'Only a commissioner can reopen a game.');
                 if (g.status === 'live') throw new HttpError(409, 'The game is open.');
                 this.s.updateGame(g.id, { status: 'live', submittedBy: null, confirmedBy: null });
                 break;

@@ -1186,3 +1186,14 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .ro-cols, .tokens { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .ro-col, .tk-team { min-width: 0; }
 @media (max-width: 560px) { .tokens { grid-template-columns: minmax(0, 1fr); } }
+.cl-tools { position: absolute; bottom: 2px; display: flex; gap: 2px; }
+.cl.side.home .cl-tools, .cl.mid .cl-tools { right: 2px; }
+.cl.side.away .cl-tools { left: 2px; }
+.cl-tools button { border: 0; background: none; color: var(--ink3); font-size: 16px; line-height: 1; padding: 6px 7px; opacity: .55; }
+.cl-tools button:hover { opacity: 1; }
+.cl.struck { display: flex; justify-content: center; align-items: baseline; gap: 10px; font-size: 13px; color: var(--ink3); padding: 4px; }
+.cl-fixed { font: italic 400 12px var(--ui); color: var(--ink3); }
+.sheet-back { position: fixed; inset: 0; z-index: 35; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; padding: 10px; }
+.edit-sheet { width: min(560px, 100%); max-height: 85vh; overflow-y: auto; position: static; }
+.hist-line.revoked { opacity: .7; }
+.hist-line .link { margin-left: 8px; white-space: nowrap; }

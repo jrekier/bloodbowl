@@ -3,7 +3,7 @@
 // limits and the budget as warnings and never stops a coach.
 
 import {
-    better, BUDGET, CATEGORY_NAME, changes, skillAccess, skillCategory, COLOURS, describeEntry, FAVOUR_RULE, FAVOURS, findRule, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGlance, raceLeague, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
+    better, BUDGET, CATEGORY_NAME, changes, revokedBy, skillAccess, skillCategory, COLOURS, describeEntry, FAVOUR_RULE, FAVOURS, findRule, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGlance, raceLeague, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
     showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, SPECIAL_RULES_OFF_PITCH, STAFF_COSTS, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
     type Changes, type EntryBody, type FormatId, type FormationRole, type Me, type Spot, type RGB, type StatKey, type Team, type TeamEntry,
 } from '@bb/shared';
@@ -370,7 +370,12 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                 </div>
             )}
 
-            {tab === 'history' && <History entries={v.history ?? []} />}
+            {tab === 'history' && <History entries={v.history ?? []} mine={mine} busy={busy} onRevoke={async eid => {
+                setBusy(true); setErr(null);
+                try { setV(await api<TeamView>('POST', `/api/teams/${id}/entries`, { body: { kind: 'revoke', id: eid } })); }
+                catch (x) { setErr(x instanceof ApiError ? x.message : 'Something went wrong.'); }
+                finally { setBusy(false); }
+            }} />}
 
             {mine && (
                 <div className="team-foot">
@@ -544,18 +549,31 @@ function Staff({ t, mine, busy, add }: { t: Team; mine: boolean; busy: boolean; 
     );
 }
 
-function History({ entries }: { entries: TeamEntry[] }) {
+/**
+ * The team's history, newest first. Any change made on the team page can be taken back (and put back): a misclick
+ * costs one tap, and the history keeps both. Changes from a league game are corrected on the game instead.
+ */
+function History({ entries, mine, busy, onRevoke }: { entries: TeamEntry[]; mine: boolean; busy: boolean; onRevoke: (id: number) => void }) {
+    const revoked = revokedBy(entries);
     // Describe each entry against the team as it stood just before it, so names read right.
-    const lines = entries.map((e, i) => ({ e, text: describeEntry(e, foldTeam(e.teamId, '', entries.slice(0, i + 1))) })).reverse();
+    const lines = entries.map((e, i) => ({ e, text: describeEntry(e, foldTeam(e.teamId, '', entries.slice(0, i + 1))) }))
+        .filter(({ e }) => e.body.kind !== 'revoke').reverse();
     return (
         <div className="history card parchment">
-            {lines.map(({ e, text }) => (
-                <div key={e.id} className="hist-line">
-                    <span className="hist-when">{ago(e.at)}</span>
-                    <span className="grow">{text}{e.reason && <i> “{e.reason}”</i>}</span>
-                    <span className="hist-who">{e.author}{e.source !== 'manual' ? ` · ${e.source}` : ''}</span>
-                </div>
-            ))}
+            {lines.map(({ e, text }) => {
+                const by = revoked.get(e.id), undoable = mine && e.source === 'manual' && e.body.kind !== 'create';
+                const byEntry = by ? entries.find(x => x.id === by) : undefined;
+                return (
+                    <div key={e.id} className={`hist-line ${by ? 'revoked' : ''}`}>
+                        <span className="hist-when">{ago(e.at)}</span>
+                        <span className="grow">{by ? <s>{text}</s> : text}{e.reason && <i> “{e.reason}”</i>}{byEntry && <span className="sub"> taken back by {byEntry.author}, {ago(byEntry.at)}</span>}</span>
+                        <span className="hist-who">{e.author}{e.source !== 'manual' ? ` · ${e.source.startsWith('league:') ? 'league game' : e.source}` : ''}</span>
+                        {undoable && (by
+                            ? <button className="link" disabled={busy} onClick={() => onRevoke(by)}>Put back</button>
+                            : <button className="link" disabled={busy} onClick={() => onRevoke(e.id)}>Undo</button>)}
+                    </div>
+                );
+            })}
         </div>
     );
 }

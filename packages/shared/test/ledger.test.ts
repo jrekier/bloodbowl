@@ -223,4 +223,12 @@ describe('Chaos Renegades: three Big Guys, and an Ogre at Loner (3+)', () => {
         expect(teamDef(t).players.map(p => p.loner)).toEqual([3, undefined]);
         expect(teamRoster(t).players.map(p => p.loner)).toEqual([3, undefined]);
     });
+
+    it('a change taken back (and put back again)', () => {
+        const e = ledger(create, { kind: 'hire', pid: 'p1', position: 'Orc Lineman', name: 'Grub', sprite: 0 }, { kind: 'treasury', delta: 50_000 }, { kind: 'revoke', id: 3 });
+        expect(foldTeam('t1', 'j', e).treasury).toBe(0);
+        expect(foldTeam('t1', 'j', [...e, ...ledger({ kind: 'revoke', id: 4 }).map(x => ({ ...x, id: 5 }))]).treasury).toBe(50_000);
+        expect(foldTeam('t1', 'j', ledger(create, { kind: 'hire', pid: 'p1', position: 'Orc Lineman', name: 'Grub', sprite: 0 }, { kind: 'revoke', id: 2 })).players).toEqual([]);
+        expect(validEntry({ kind: 'revoke', id: 0 }, foldTeam('t1', 'j', e))).not.toBeNull();
+    });
 });

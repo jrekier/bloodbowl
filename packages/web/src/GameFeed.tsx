@@ -4,7 +4,7 @@
 // the herald's quip beside the great moments.
 
 import { rulesOf } from '@bb/rules';
-import { describeEvent, gp, raceName, SIDES, teamRoster, teamValue, weatherFor, type GameView, type LoggedEvent, type Side, type SpriteRef, type TableEvent } from '@bb/shared';
+import { describeEvent, FIXABLE, gp, raceName, SIDES, standing, struckBy, teamRoster, teamValue, weatherFor, type GameView, type LoggedEvent, type Side, type SpriteRef, type TableEvent } from '@bb/shared';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { quip, type QuipKind } from './decor';
 import { css, light, LOGOS } from './kits';
@@ -70,6 +70,9 @@ interface Line {
     minute?: number;
     turn?: string;               // "T7"
     strike?: number;             // the log entry a coach may strike out
+    edit?: number;               // …or correct
+    fixed?: boolean;             // corrected since
+    restore?: number;            // a struck entry: the strike that a tap takes back
     great?: boolean;             // illuminated
     quip?: string;               // the herald's
     body?: ReactNode;
@@ -88,20 +91,27 @@ export function useFeed(g: GameView) {
     };
     const own = g.log.filter(e => e.id > 0 && e.at > 0);
     const start = own.length ? Math.min(...own.map(e => e.at)) : 0;
-    const struck = new Set(g.log.flatMap(e => (e.body.k === 'void' ? [e.body.ref] : [])));
-    const live = g.log.filter(e => e.body.k !== 'void' && !struck.has(e.id));
+    // every entry in its place: as last corrected, or crossed out (with the strike that a tap undoes)
+    const struck = struckBy(g.log);
+    const current = new Map(standing(g.log).map(e => [e.id, e]));
     const T = (s: Side) => g.teams[s].name;
     const lines: Line[] = [];
     const score = { home: 0, away: 0 };
     let kicked = false, ended = false, lastAt = 0, firstKick = true;
     const Q = (k: QuipKind, id: number) => quip(k, id * 7 + g.id.length);
-    for (const e of live) {
+    for (const raw of g.log) {
+        if (raw.body.k === 'void' || raw.body.k === 'fix') continue;
+        if (struck.has(raw.id)) {
+            if (raw.body.k !== 'endTurn') lines.push({ key: `x${raw.id}`, chapter: ended ? 'post' : !kicked ? 'pre' : (raw.half ?? 1) >= 2 ? 'h2' : 'h1', icon: 'quill', title: describeEvent(raw.body, g.teams, g.ruleset), restore: struck.get(raw.id) });
+            continue;
+        }
+        const e = current.get(raw.id) ?? raw;
         const b = e.body as TableEvent;
         const post = POST.has(b.k) || ended;
         if (b.k === 'kickoff') kicked = true;
         const chapter: Chapter = post ? 'post' : !kicked ? 'pre' : (e.half ?? 1) >= 2 ? 'h2' : 'h1';
         const base = {
-            key: `e${e.id}`, chapter, strike: e.id > 0 ? e.id : undefined,
+            key: `e${e.id}`, chapter, strike: e.id > 0 ? e.id : undefined, edit: e.id > 0 && FIXABLE.has(b.k) ? e.id : undefined, fixed: 'fixed' in e && !!e.fixed,
             minute: e.at > 0 && start ? Math.floor((e.at - start) / 60_000) : undefined,
             turn: e.half && e.half <= 2 && e.turn && !post ? `T${(e.half - 1) * tph + e.turn}` : undefined,
         };
@@ -278,7 +288,7 @@ function Seal({ colour, icon }: { colour: [number, number, number]; icon: IconNa
     );
 }
 
-export function Feed({ g, feed, strike }: { g: GameView; feed: ReturnType<typeof useFeed>; strike?: (id: number) => void }) {
+export function Feed({ g, feed, strike, edit }: { g: GameView; feed: ReturnType<typeof useFeed>; strike?: (id: number) => void; edit?: (id: number) => void }) {
     let chapter: Chapter | null = null;
     return (
         <div className="chron-scroll">
@@ -286,13 +296,25 @@ export function Feed({ g, feed, strike }: { g: GameView; feed: ReturnType<typeof
             {feed.lines.map(l => {
                 const head = l.chapter !== chapter ? <h3 className="chron-chap">{CHAPTER[l.chapter]}</h3> : null;
                 chapter = l.chapter;
-                const x = strike && l.strike ? <button className="cl-x" title="Strike it out" onClick={() => strike(l.strike!)}>×</button> : null;
+                if (l.restore) return (
+                    <Fragment key={l.key}>
+                        {head}
+                        <div className="cl struck"><s>{l.title}</s>{strike && <button className="link" onClick={() => strike(l.restore!)}>Restore</button>}</div>
+                    </Fragment>
+                );
+                const x = (strike && l.strike) || (edit && l.edit) ? (
+                    <span className="cl-tools">
+                        {edit && l.edit && <button title="Correct it" onClick={() => edit(l.edit!)}>✎</button>}
+                        {strike && l.strike && <button title="Strike it out" onClick={() => strike(l.strike!)}>×</button>}
+                    </span>
+                ) : null;
+                const fixedMark = l.fixed ? <span className="cl-fixed"> (corrected)</span> : null;
                 const when = (l.turn || l.minute !== undefined) && <span className="cl-when">{l.turn}{l.turn && l.minute !== undefined ? ' · ' : ''}{l.minute !== undefined ? `${l.minute}′` : ''}</span>;
                 if (!l.side) return (
                     <Fragment key={l.key}>
                         {head}
                         <div className={`cl mid ${l.great ? 'great' : ''}`}>
-                            <div className="cl-title"><Icon name={l.icon} size={17} className="cl-ico" /> {l.title}</div>
+                            <div className="cl-title"><Icon name={l.icon} size={17} className="cl-ico" /> {l.title}{fixedMark}</div>
                             {l.sub && <div className="cl-sub">{l.sub}</div>}
                             {l.body && <div className="cl-body">{l.body}</div>}
                             {l.quip && <div className="cl-quip">“{l.quip}”</div>}
@@ -307,7 +329,7 @@ export function Feed({ g, feed, strike }: { g: GameView; feed: ReturnType<typeof
                         <div className={`cl side ${l.side} ${l.great ? 'great' : ''}`}>
                             <Seal colour={t.colour} icon={l.icon} />
                             <div className="cl-text">
-                                <div className="cl-title">{l.title}</div>
+                                <div className="cl-title">{l.title}{fixedMark}</div>
                                 {l.who && (
                                     <div className="cl-who">
                                         {l.who.sprite && <Sprite sprite={l.who.sprite} colour={t.colour} height={26} />}

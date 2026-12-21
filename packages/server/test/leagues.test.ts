@@ -230,7 +230,7 @@ describe('leagues', () => {
         L.challenge('ann', lid, { from: 'ta', to: 'tb', mode: 'app' });
         const gid = L.answer('bob', L.view('bob', lid).challenges[0]!.id, 'accept').gameId!;
         (L as unknown as { d: { dropMatch: (id: string) => void } }).d.dropMatch = id => { dropped.push(id); matches.delete(id); };
-        expect(() => L.callOff('bob', gid, 'stale')).toThrow(/commissioner/);
+        expect(() => L.callOff('cid', gid, 'stale')).toThrow(/commissioner/);   // not one of its coaches
         expect(() => L.callOff('ann', gid, '')).toThrow(/why/);
         L.callOff('ann', gid, 'Nobody moved for a month');
         expect(dropped).toEqual(['m1']);
@@ -291,5 +291,48 @@ describe('leagues', () => {
         expect(c.status).toBe('expired');
         expect(() => L.answer('bob', c.id, 'accept')).toThrow(/lapsed/);
         expect(() => L.answer('cid', c.id, 'cancel')).toThrow();
+    });
+
+    it('every misclick can be taken back: corrections keep their place, strikes can be restored, results reopened', () => {
+        const { L, team } = setup();
+        const lid = L.create('ann', { name: 'Fix League', ruleset: 'bb11' });
+        L.join('bob', lid, undefined);
+        L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
+        L.challenge('ann', lid, { from: 'ta', to: 'tb', mode: 'table' });
+        const gid = L.answer('bob', L.view('bob', lid).challenges[0]!.id, 'accept').gameId!;
+        const add = (u: string, b: unknown) => L.addEvent(u, gid, b);
+        add('ann', { k: 'endTurn' });
+        const td = add('ann', { k: 'td', side: 'home', player: 'p1', name: 'ann 1' });   // it was p4 who scored
+        add('ann', { k: 'endTurn' });
+        add('bob', { k: 'fix', ref: td, body: { k: 'td', side: 'home', player: 'p4', name: 'ann 4' } });
+        let g = L.game('ann', gid);
+        expect(g.report.spp.home.p4!.td).toBe(1);
+        expect(g.report.spp.home.p1).toBeUndefined();
+        expect(g.log.find(e => e.id === td)).toMatchObject({ fixed: true, turn: 1 });   // still on turn 1, where it happened
+        expect(() => add('ann', { k: 'fix', ref: td, body: { k: 'completion', side: 'home', player: 'p4' } })).toThrow(/Strike it/);
+        // strike, then restore by striking the strike
+        const cas = add('bob', { k: 'cas', side: 'away', player: 'p2', victim: 'p3', result: 'dead', how: 'block' });
+        const strike = add('ann', { k: 'void', ref: cas });
+        expect(L.game('ann', gid).report.injuries).toEqual([]);
+        add('ann', { k: 'void', ref: strike });
+        expect(L.game('ann', gid).report.injuries.map(i => i.result)).toEqual(['dead']);
+        expect(() => add('ann', { k: 'void', ref: strike })).toThrow(/No such entry/);   // already struck
+        // the dead man was only KO'd after all: a casualty becomes a KO and keeps its place
+        add('ann', { k: 'fix', ref: cas, body: { k: 'ko', side: 'away', victim: 'p3' } });
+        g = L.game('ann', gid);
+        expect(g.report.injuries).toEqual([]);
+        // finished, agreed, then reopened by a coach to fix the score: only the difference reaches the ledger
+        add('bob', { k: 'fullTime' });
+        L.transition('bob', gid, 'submit');
+        expect(team('ta')!.players.find(p => p.pid === 'p4')!.spp).toBe(3);
+        L.transition('ann', gid, 'reopen');
+        add('ann', { k: 'fix', ref: td, body: { k: 'td', side: 'home', player: 'p5', name: 'ann 5' } });
+        L.transition('ann', gid, 'submit');
+        expect(team('ta')!.players.find(p => p.pid === 'p4')!.spp ?? 0).toBe(0);
+        expect(team('ta')!.players.find(p => p.pid === 'p5')!.spp).toBe(3);
+        // a coach may call off his own unfinished game among friends
+        L.challenge('bob', lid, { from: 'tb', to: 'ta', mode: 'table' });
+        const g2 = L.answer('ann', L.view('ann', lid).challenges.find(c => c.status === 'open')!.id, 'accept').gameId!;
+        L.callOff('bob', g2, 'Accepted by mistake');
     });
 });

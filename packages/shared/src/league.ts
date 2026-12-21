@@ -184,6 +184,8 @@ export type TableEvent =
     | { k: 'fullTime' }
     | { k: 'concede'; side: Side }
     | { k: 'void'; ref: number }
+    /** A correction: entry `ref` now reads `body` (same kind, or a KO turned casualty and back). */
+    | { k: 'fix'; ref: number; body: TableEvent }
     /** Fix the clock by hand: the half, and the turn each team is on. */
     | { k: 'clock'; half: number; turns: Record<Side, number>; acting: Side | null };
 
@@ -232,6 +234,12 @@ export function validTableEvent(b: unknown): string | null {
             && e.options.every(o => typeof o === 'string' && o.length <= 40) ? null : 'Four D6 and the skills they give.';
         case 'concede': return side(e.side) ? null : 'Who concedes?';
         case 'void': return Number.isInteger(e.ref) ? null : 'Strike which event?';
+        case 'fix': {
+            if (!Number.isInteger(e.ref)) return 'Correct which entry?';
+            const b = e.body as Record<string, unknown> | undefined;
+            if (!b || !FIXABLE.has(b.k as TableEvent['k'])) return 'That entry can’t be corrected: strike it and log it again.';
+            return validTableEvent(b);
+        }
         case 'clock': {
             const t = e.turns as Record<string, unknown> | undefined;
             return Number.isInteger(e.half) && (e.half as number) >= 1 && (e.half as number) <= 3 && t && SIDES.every(s => Number.isInteger(t[s]) && (t[s] as number) >= 0 && (t[s] as number) <= 16)
@@ -243,10 +251,36 @@ export function validTableEvent(b: unknown): string | null {
     }
 }
 
-/** The events still standing: those not struck out by a later `void`. */
-export function standing<T extends { id: number; body: TableEvent }>(log: T[]): T[] {
-    const struck = new Set(log.flatMap(e => (e.body.k === 'void' ? [e.body.ref] : [])));
-    return log.filter(e => e.body.k !== 'void' && !struck.has(e.id));
+/**
+ * Which entries are struck out, and by which `void`. A `void` can itself be struck (that restores what it struck),
+ * so the log is read from the end: a later word always wins.
+ */
+export function struckBy<T extends { id: number; body: TableEvent }>(log: T[]): Map<number, number> {
+    const struck = new Map<number, number>();
+    for (let i = log.length - 1; i >= 0; i--) {
+        const e = log[i]!;
+        if (struck.has(e.id)) continue;
+        if (e.body.k === 'void' && !struck.has(e.body.ref)) struck.set(e.body.ref, e.id);
+    }
+    return struck;
+}
+
+/** Kinds an entry can be corrected to (keeping its place in the game); the rest are struck and logged again. */
+export const FIXABLE = new Set<TableEvent['k']>(['td', 'cas', 'ko', 'completion', 'interception', 'deflection', 'ttm', 'sentOff', 'note', 'mvp', 'fans', 'weather', 'kickoff', 'postFans', 'toss']);
+
+/**
+ * The events still standing: not struck out, and as last corrected (a `fix` replaces an entry's content but keeps
+ * its place, its time and its id; the latest standing fix wins).
+ */
+export function standing<T extends { id: number; body: TableEvent }>(log: T[]): (T & { fixed?: true })[] {
+    const struck = struckBy(log);
+    const fixed = new Map<number, TableEvent>();
+    for (let i = log.length - 1; i >= 0; i--) {
+        const e = log[i]!;
+        if (e.body.k === 'fix' && !struck.has(e.id) && !fixed.has(e.body.ref)) fixed.set(e.body.ref, e.body.body);
+    }
+    return log.filter(e => e.body.k !== 'void' && e.body.k !== 'fix' && !struck.has(e.id))
+        .map(e => (fixed.has(e.id) ? { ...e, body: fixed.get(e.id)!, fixed: true as const } : e));
 }
 
 // ── the companion: where the game is ────────────────────────────────────
@@ -688,6 +722,7 @@ export function describeEvent(b: TableEvent, teams?: Partial<Record<Side, { name
         case 'skillRoll': return `${P(b)} rolls on the ${b.category} table: ${b.options.join(' or ')} [${b.dice.join(', ')}].`;
         case 'concede': return `${T(b.side)} concede.`;
         case 'void': return 'Struck out an entry.';
+        case 'fix': return `Corrected: ${describeEvent(b.body, teams, ruleset)}`;
         case 'use': return `${T(b.side)} use ${COUNTER_NAME[b.what]}.`;
         case 'gain': return `${T(b.side)} gain ${COUNTER_NAME[b.what]}${b.what === 'reroll' ? ' for this drive' : ''}.`;
         case 'fullTime': return 'Full time.';

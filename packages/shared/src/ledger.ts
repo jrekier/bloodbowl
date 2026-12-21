@@ -37,7 +37,9 @@ export type EntryBody =
      */
     | { kind: 'formation'; format: FormatId; role: FormationRole; spots: Spot[] }
     | { kind: 'retire' }
-    | { kind: 'restore' };
+    | { kind: 'restore' }
+    /** Take back an earlier entry (a misclick). Taking back a `revoke` puts the entry back. */
+    | { kind: 'revoke'; id: number };
 
 /** The formats a team keeps formations for: Sevens and Classic. */
 export type FormatId = 'bb7' | 'bb11';
@@ -92,6 +94,17 @@ export interface Team {
 
 const clampInt = (n: unknown, lo = 0, hi = 99) => Math.max(lo, Math.min(hi, Math.floor(Number(n) || 0)));
 
+/** Entries taken back, and by which `revoke` (read from the end: a later word wins). */
+export function revokedBy(entries: TeamEntry[]): Map<number, number> {
+    const out = new Map<number, number>();
+    for (let i = entries.length - 1; i >= 0; i--) {
+        const e = entries[i]!;
+        if (out.has(e.id)) continue;
+        if (e.body.kind === 'revoke' && !out.has(e.body.id)) out.set(e.body.id, e.id);
+    }
+    return out;
+}
+
 /** The team as it stands after its entries, oldest first. */
 export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team {
     const t: Team = {
@@ -99,7 +112,9 @@ export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team 
         rerolls: 0, apothecary: false, assistantCoaches: 0, cheerleaders: 0, fans: 1, treasury: 0, formations: {}, retired: false,
         created: entries[0]?.at ?? 0, updated: entries[entries.length - 1]?.at ?? 0,
     };
-    for (const { body: b } of entries) {
+    const revoked = revokedBy(entries.filter(e => e.id > 0));
+    for (const { id: eid, body: b } of entries) {
+        if (eid > 0 && revoked.has(eid)) continue;
         switch (b.kind) {
             case 'create': t.race = b.race; t.name = b.name; t.colour = b.colour; t.awayColour = b.awayColour; break;
             case 'rename': t.name = b.name; break;
@@ -305,6 +320,7 @@ export function describeEntry(e: TeamEntry, t?: Team): string {
         case 'formation': return b.spots.length
             ? `Set the ${FORMAT_NAME[b.format]} ${ROLE_NAME[b.role]} formation (${b.spots.length} player${b.spots.length === 1 ? '' : 's'}).`
             : `Back to the default ${FORMAT_NAME[b.format]} ${ROLE_NAME[b.role]} formation.`;
+        case 'revoke': return 'Took back an earlier change.';
         case 'retire': return 'Retired the team.';
         case 'restore': return 'Brought the team back.';
     }
@@ -369,6 +385,7 @@ export function validEntry(b: unknown, t: Team | null): string | null {
             return null;      // the set-up rules (the line, the wide zones) are the coach's business: a match falls back to the default
         }
         case 'retire': case 'restore': return null;
+        case 'revoke': return Number.isInteger(e.id) && e.id > 0 ? null : 'Take back which change?';
         default: return 'Unknown entry.';
     }
 }

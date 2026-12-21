@@ -9,7 +9,7 @@
 // - cards to glance at: the pre-game, the kick-off (a 2–12 keypad, then what the result asks), the weather, half time
 
 import { rulesOf, type Casualty, type KickoffEvent } from '@bb/rules';
-import { gp, kickoffFor, mayLog, SIDES, teamRoster, teamValue, weatherFor, type CasHow, type GameView, type Side, type TableEvent, type TeamCounters } from '@bb/shared';
+import { gp, kickoffFor, mayLog, SIDES, standing, struckBy, teamRoster, teamValue, weatherFor, type CasHow, type GameView, type Side, type TableEvent, type TeamCounters } from '@bb/shared';
 import { useState, type ReactNode } from 'react';
 import { Icon } from './GameFeed';
 import { css, light } from './kits';
@@ -77,7 +77,7 @@ const SEVENS_KICKOFF: Partial<Record<KickoffEvent, string>> = {
 function TurnMarker({ g, add }: { g: GameView; add: Add }) {
     const s = g.state!;
     const tph = rulesOf({ ruleset: g.ruleset }).turnsPerHalf;
-    const struck = new Set(g.log.flatMap(e => (e.body.k === 'void' ? [e.body.ref] : [])));
+    const struck = struckBy(g.log);
     const lastTurn = [...g.log].reverse().find(e => e.body.k === 'endTurn' && !struck.has(e.id));
     const mayTurn = owner(g, { k: 'endTurn' });
     if (s.step === 'play' && s.acting) {
@@ -332,6 +332,90 @@ function TableCards({ g, add }: { g: GameView; add: Add }) {
                 {wx && <TotalPad onTotal={n => { add({ k: 'weather', dice: split(n) }); setWx(false); }} onRoll={() => { add({ k: 'weather' }, true); setWx(false); }} />}
             </div>
         </>
+    );
+}
+
+// ── correcting an entry ─────────────────────────────────────────────────
+
+/**
+ * Correct a logged entry: another player, another result, other dice. The correction keeps the entry's place in the
+ * game (its turn, its time); striking it out is one tap away, and both can be undone.
+ */
+export function EditSheet({ g, id, add, close }: { g: GameView; id: number; add: Add; close: () => void }) {
+    const e = standing(g.log).find(x => x.id === id);
+    const [draft, setDraft] = useState<Record<string, unknown> | null>(e ? { ...e.body } : null);
+    if (!e || !draft) return null;
+    const b = draft as Record<string, unknown> & { k: TableEvent['k'] };
+    const set = (x: Record<string, unknown>) => setDraft({ ...b, ...x });
+    const save = () => {
+        const { cid: _c, app: _a, ...clean } = b as Record<string, unknown>;
+        add({ k: 'fix', ref: id, body: clean });
+        close();
+    };
+    const side = (b.side as Side | undefined) ?? 'home';
+    const tiles = (s: Side, value: string | undefined, pick: (pid: string, name: string) => void) => {
+        const t = g.teams[s], r = teamRoster(t);
+        return (
+            <div className="dd-row small">
+                {t.players.map((p, i) => (
+                    <button key={p.pid} className={`chip mini ${value === p.pid ? 'on' : ''}`} onClick={() => pick(p.pid, p.name)}>
+                        {r.players[i] && <Sprite sprite={r.players[i]!.sprite} colour={t.colour} height={20} />}{p.name}
+                    </button>
+                ))}
+            </div>
+        );
+    };
+    const sideSeg = (value: Side, onPick: (s: Side) => void) => (
+        <div className="seg">{SIDES.map(x => <button key={x} className={value === x ? 'on' : ''} onClick={() => onPick(x)}>{g.teams[x].name}</button>)}</div>
+    );
+    let body: ReactNode = null;
+    switch (b.k) {
+        case 'td': case 'completion': case 'interception': case 'deflection': case 'ttm': case 'sentOff': case 'mvp':
+            body = <>{sideSeg(side, x => set({ side: x, player: undefined, name: undefined }))}{tiles(side, b.player as string, (pid, name) => set({ player: pid, name }))}</>;
+            break;
+        case 'cas': case 'ko': {
+            const vs = other(side);   // the victim's team (side is the team that caused it)
+            const result = b.k === 'ko' ? 'ko' : (b.result as string);
+            body = (
+                <>
+                    <div className="dd-label">Who went down</div>
+                    {sideSeg(vs, x => set({ side: other(x), victim: undefined, victimName: undefined, player: undefined, name: undefined }))}
+                    {tiles(vs, b.victim as string, (pid, name) => set({ victim: pid, victimName: name }))}
+                    <div className="dd-label">Result</div>
+                    <div className="dd-row">{HURT[g.ruleset === 'bb11' ? 'bb11' : 'bb7']!.map(([r, l]) => (
+                        <button key={r} className={`chip ${result === r ? 'on' : ''}`} onClick={() => setDraft(r === 'ko'
+                            ? { k: 'ko', side: b.side, victim: b.victim, victimName: b.victimName }
+                            : { k: 'cas', side: b.side, victim: b.victim, victimName: b.victimName, player: b.player, name: b.name, how: b.how ?? 'other', result: r })}>{l}</button>
+                    ))}</div>
+                    {b.k === 'cas' && (
+                        <>
+                            <div className="dd-label">By</div>
+                            {tiles(side, b.player as string, (pid, name) => set(b.player === pid ? { player: undefined, name: undefined, how: 'other' } : { player: pid, name, how: b.how === 'other' ? 'block' : b.how }))}
+                            <div className="dd-row small">{(['block', 'foul', 'crowd', 'other'] as CasHow[]).map(h => <button key={h} className={`chip mini ${b.how === h ? 'on' : ''}`} onClick={() => set({ how: h })}>{h === 'other' ? 'something else' : h === 'crowd' ? 'the crowd' : `a ${h}`}</button>)}</div>
+                        </>
+                    )}
+                </>
+            );
+            break;
+        }
+        case 'note': body = <label className="field"><span>The note</span><input value={String(b.text ?? '')} maxLength={200} onChange={x => set({ text: x.target.value })} /></label>; break;
+        case 'fans': body = <div className="dd-row">D3: {[1, 2, 3].map(n => <button key={n} className={`chip ${b.d3 === n ? 'on' : ''}`} onClick={() => set({ d3: n })}>{n}</button>)}</div>; break;
+        case 'postFans': body = <div className="dd-row">D6: {[1, 2, 3, 4, 5, 6].map(n => <button key={n} className={`chip ${b.die === n ? 'on' : ''}`} onClick={() => set({ die: n })}>{n}</button>)}</div>; break;
+        case 'weather': case 'kickoff': body = <TotalPad label={`Now ${((b.dice as number[])[0] ?? 0) + ((b.dice as number[])[1] ?? 0)}: the right total`} onTotal={n => set({ dice: split(n) })} />; break;
+        case 'toss': body = <><div className="dd-label">Who kicked first</div>{sideSeg(b.kicking as Side, x => set({ kicking: x }))}</>; break;
+        default: body = <div className="sub">This one can only be struck out and logged again.</div>;
+    }
+    return (
+        <div className="sheet-back" onClick={close}>
+            <div className="deeds card parchment edit-sheet" onClick={x => x.stopPropagation()}>
+                <div className="dd-head"><b>Correct the entry</b><button className="dd-x" onClick={close} aria-label="Close">×</button></div>
+                {body}
+                <div className="btns two">
+                    <button className="btn sec" onClick={() => { add({ k: 'void', ref: id }); close(); }}>Strike it out</button>
+                    <button className="btn pri" onClick={save}>Correct it</button>
+                </div>
+            </div>
+        </div>
     );
 }
 

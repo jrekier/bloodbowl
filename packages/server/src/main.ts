@@ -15,7 +15,7 @@ import {
     type Coach, type GameEvent, type MatchState, type RulesetId,
 } from '@bb/rules';
 import {
-    foldTeam, rosterByKey, teamCost, teamDef, teamRoster, teamValue, teamWarnings, toTeamDef, validEntry,
+    foldTeam, revokedBy, rosterByKey, teamCost, teamDef, teamRoster, teamValue, teamWarnings, toTeamDef, validEntry,
     type Challenge, type ClientMsg, type CreateMatchRequest, type EntryBody, type LobbyState, type MatchInfo, type MatchSummary,
     type Roster, type Seat, type ServerMsg, type Team,
 } from '@bb/shared';
@@ -264,6 +264,13 @@ route('POST', '/api/teams/:id/entries', async (req, res, [id]) => {
             body = { ...body, pid: `p${hires}`, name: String(body.name ?? '').trim() };
         }
         if (body?.kind === 'rename' || body?.kind === 'renamePlayer') body = { ...body, name: String(body.name ?? '').trim() };
+        if (body?.kind === 'revoke') {
+            // only a change made on the team page (a league result's entries change with the game), and not twice
+            const target = past.find(e => e.id === (body as { id: number }).id);
+            if (!target || target.body.kind === 'create') throw new HttpError(400, 'No such change to take back.');
+            if (target.source !== 'manual') throw new HttpError(400, 'That came from a league game: correct the game instead.');
+            if (revokedBy(past).has(target.id)) throw new HttpError(409, 'That change was already taken back.');
+        }
         const err = validEntry(body, t);
         if (err) throw new HttpError(400, err);
         bodies.push(body);

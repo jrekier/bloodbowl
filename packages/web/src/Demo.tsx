@@ -47,7 +47,7 @@ export function DemoGame({ live = false }: { live?: boolean }) {
     const { stamped, ...state } = st;
     const g: GameView = {
         id: 'demo', leagueId: 'demo', leagueName: 'Regular · Day 8', ruleset: 'bb7', mode: 'table', status: live ? 'live' : 'confirmed', advancement: 'sevens', strict: false, matchId: null, matchOver: false,
-        teams: { home, away }, coaches: { home: 'jerem', away: 'Meojifo' }, log: stamped, state,
+        teams: { home, away }, coaches: { home: 'jerem', away: 'Meojifo' }, log: (m => log.map(e => m.get(e.id) ?? e))(new Map(stamped.map(e => [e.id, e]))), state,
         report: buildReport(log, settings, { home: home.fans, away: away.fans }),
         submittedBy: live ? null : 'jerem', confirmedBy: live ? null : 'Meojifo', dispute: null, me: { side: live ? 'home' : null, commissioner: false },
     };

@@ -8,7 +8,7 @@
 import { rulesOf, type Casualty, type KickoffEvent } from '@bb/rules';
 import {
     advanceError, CATEGORY_NAME, describeEvent, mayLog, gp, kickoffFor, raceName, SEVENS_BANNED_SKILLS, SEVENS_DRAFT_RAISE, SEVENS_MAX_FANS, sevensAdvanceValue, SIDES, skillAccess,
-    skillTable, teamValue, weatherFor,
+    skillTable, standing, struckBy, teamValue, weatherFor,
     type Learnable, type SkillPick,
     type CasHow, type GameView, type LoggedEvent, type Me, type Side, type TableEvent, type Team,
 } from '@bb/shared';
@@ -20,7 +20,7 @@ import { Logo, Page } from './Shell';
 import { css, light } from './kits';
 import { WEATHER_EFFECT } from './text';
 import { Feed, GameHeader, StatusBanner, useFeed } from './GameFeed';
-import { owner, TableCompanion, Wait, type Add, type Ev } from './Companion';
+import { EditSheet, owner, TableCompanion, Wait, type Add, type Ev } from './Companion';
 import { quip } from './decor';
 
 const other = (s: Side): Side => (s === 'home' ? 'away' : 'home');
@@ -48,7 +48,7 @@ export function LeagueGame({ id, me }: { id: string; me: Me }) {
         const ev = { ...body, ...(roll ? { roll: true } : {}), cid: newCid() } as Ev;
         try {
             await send(ev);
-            if (body.k !== 'void') setToast({ text: describeEvent(body as TableEvent, g?.teams, g?.ruleset).replace(/\.$/, ''), cid: ev.cid as string, at: Date.now() });
+            setToast({ text: body.k === 'void' ? 'Struck out' : describeEvent(body as TableEvent, g?.teams, g?.ruleset).replace(/\.$/, ''), cid: ev.cid as string, at: Date.now() });
         } catch (x) {
             if (x instanceof ApiError && x.status === 0) keep([...pending, ev]);
             else setErr(errText(x));
@@ -109,7 +109,7 @@ export function Herald({ g }: { g: GameView }) {
         if (seen.current === null) { seen.current = max; return; }
         const fresh = g.log.filter(e => e.id > seen.current!);
         seen.current = Math.max(seen.current, max);
-        const struck = new Set(g.log.flatMap(e => (e.body.k === 'void' ? [e.body.ref] : [])));
+        const struck = struckBy(g.log);
         for (const e of fresh.reverse()) {
             if (struck.has(e.id)) continue;
             const b = e.body;
@@ -137,6 +137,7 @@ export function Herald({ g }: { g: GameView }) {
 export function GameScreen({ g, err, add, result }: { g: GameView; err: string | null; add: Add; result: (a: string, reason?: string) => void }) {
     const canWrite = (!!g.me.side || g.me.commissioner) && (g.status === 'live' || g.status === 'disputed');
     const feed = useFeed(g);
+    const [editing, setEditing] = useState<number | null>(null);
     return (
         <Page wide>
             <div className="game-page">
@@ -150,7 +151,8 @@ export function GameScreen({ g, err, add, result }: { g: GameView; err: string |
                         {canWrite && g.mode === 'app' && g.matchOver && <PostGame g={g} add={add} />}
                         <Result g={g} result={result} />
                     </div>
-                    <Feed g={g} feed={feed} strike={canWrite ? id => { if (confirm('Strike this from the log?')) add({ k: 'void', ref: id }); } : undefined} />
+                    <Feed g={g} feed={feed} strike={canWrite ? id => add({ k: 'void', ref: id }) : undefined} edit={canWrite && g.mode === 'table' ? setEditing : undefined} />
+                    {editing !== null && <EditSheet g={g} id={editing} add={add} close={() => setEditing(null)} />}
                 </div>
             </div>
         </Page>
@@ -240,7 +242,7 @@ function PostGame({ g, add }: { g: GameView; add: Add }) {
     const r = g.report;
     const T = (x: Side) => g.teams[x].name;
     const mvpDone = (x: Side) => r.mvp[x] !== undefined;
-    const logged = (k: TableEvent['k'], x: Side) => g.log.some(e => e.body.k === k && 'side' in e.body && e.body.side === x && e.id > 0);
+    const logged = (k: TableEvent['k'], x: Side) => standing(g.log).some(e => e.body.k === k && 'side' in e.body && e.body.side === x && e.id > 0);
     const fansIn = (x: Side) => r.fanFactor[x] !== undefined;
     return (
         <Step title="After the game">
@@ -284,7 +286,7 @@ function AdvancePick({ g, side, add }: { g: GameView; side: Side; add: Add }) {
     const out = hurt(g, side);
     const eligible = t.players.filter(p => !out.has(p.pid));
     // the Secondary path: the server picks the player, then rolls his two skills
-    const own = [...g.log].reverse().filter(e => e.id > 0);
+    const own = [...standing(g.log)].reverse().filter(e => e.id > 0);
     const rp = own.find(e => e.body.k === 'randomPlayer' && e.body.side === side)?.body as Extract<TableEvent, { k: 'randomPlayer' }> | undefined;
     const sr = own.find(e => e.body.k === 'skillRoll' && e.body.side === side)?.body as Extract<TableEvent, { k: 'skillRoll' }> | undefined;
     const p = t.players.find(x => x.pid === (pick === 'primary' ? pid : rp?.player));
@@ -462,6 +464,7 @@ function Result({ g, result }: { g: GameView; result: (a: string, reason?: strin
                 </div>
             )}
             {g.me.commissioner && g.status !== 'live' && <button className="link" onClick={() => { if (confirm('Reopen the game? The coaches can then change its log and submit again.')) result('reopen'); }}>Reopen (commissioner)</button>}
+            {!g.strict && g.me.side && g.status !== 'live' && <button className="btn sec small" onClick={() => result('reopen')}>Something’s wrong: reopen to fix it</button>}
             {g.me.callOff && <button className="link" onClick={() => askCallOff(why => api('POST', `/api/games/${g.id}/call-off`, { reason: why }).then(() => go(`/leagues/${g.leagueId}`), x => alert(x instanceof ApiError ? x.message : 'Something went wrong.')))}>Call off this game (commissioner)</button>}
         </section>
     );
