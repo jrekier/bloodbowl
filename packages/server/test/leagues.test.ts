@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import { foldTeam, type EntryBody, type Team } from '@bb/shared';
+import type { GameEvent as MatchEvent } from '@bb/rules';
+import { Leagues } from '../src/leagues';
+import { Store } from '../src/store';
+
+function setup() {
+    const store = new Store(':memory:');
+    const team = (id: string): Team | null => { const o = store.teamOwner(id); return o ? foldTeam(id, o, store.entries(id)) : null; };
+    const mk = (id: string, owner: string, race: string, positions: string[]) => {
+        store.createTeam(id, owner);
+        store.appendEntry(id, { kind: 'create', race, name: `${owner}'s ${race}`, colour: [200, 0, 0], awayColour: [255, 255, 255] }, owner);
+        positions.forEach((position, i) => store.appendEntry(id, { kind: 'hire', pid: `p${i + 1}`, position, name: `${owner} ${i + 1}`, sprite: 0 } as EntryBody, owner));
+    };
+    mk('ta', 'ann', 'humans', ['Lineman', 'Lineman', 'Blitzer', 'Catcher', 'Thrower', 'Lineman', 'Lineman']);
+    mk('tb', 'bob', 'orcs', Array(7).fill('Orc Lineman'));
+    mk('tc', 'cid', 'humans', ['Lineman']);
+    const matches = new Map<string, { events: MatchEvent[]; over: boolean }>();
+    const L = new Leagues({
+        store, team,
+        createMatch: () => { const id = `m${matches.size + 1}`; matches.set(id, { events: [], over: false }); return id; },
+        matchOf: id => { const m = matches.get(id); return m ? { ...m, names: { h1: 'ann 1', a2: 'bob 2' } } : null; },
+    });
+    return { store, team, L, matches };
+}
+
+describe('leagues', () => {
+    it('join, register, challenge, play on the table, confirm, and the ledgers follow', () => {
+        const { L, team, store } = setup();
+        const lid = L.create('ann', { name: 'Old World Cup', ruleset: 'bb7', code: 'skull' });
+        expect(() => L.join('bob', lid, 'wrong')).toThrow(/code/);
+        L.join('bob', lid, 'SKULL');
+        expect(() => L.register('bob', lid, 'ta')).toThrow(/your teams/);
+        L.register('ann', lid, 'ta');
+        L.register('bob', lid, 'tb');
+        expect(L.view('bob', lid).league.code).toBeNull();          // only commissioners see the code
+        expect(L.view('ann', lid).league.code).toBe('skull');
+
+        // a team plays in one league at a time
+        const other = L.create('bob', { name: 'Badlands', ruleset: 'bb7' });
+        expect(() => L.register('bob', other, 'tb')).toThrow(/already plays/);
+
+        expect(() => L.challenge('ann', lid, { from: 'ta', to: 'ta', mode: 'table' })).toThrow();
+        L.challenge('ann', lid, { from: 'ta', to: 'tb', mode: 'table', note: 'Thursday?' });
+        const c = L.view('ann', lid).challenges[0]!;
+        expect(() => L.challenge('bob', lid, { from: 'tb', to: 'ta', mode: 'app' })).toThrow(/already/);
+        expect(() => L.answer('ann', c.id, 'accept')).toThrow(/not for thee/);
+        const { gameId } = L.answer('bob', c.id, 'accept');
+        const gid = gameId!;
+
+        const add = (u: string, body: unknown) => L.addEvent(u, gid, body);
+        add('ann', { k: 'fans', side: 'home', d3: 2, dedicated: 1 });
+        add('bob', { k: 'fans', side: 'away', d3: 1, dedicated: 1 });
+        add('ann', { k: 'weather', dice: [3, 4] });
+        add('ann', { k: 'toss', kicking: 'away' });
+        add('ann', { k: 'kickoff', dice: [4, 4] });
+        add('ann', { k: 'td', side: 'home', player: 'p4', name: 'ann 4' });
+        const wrong = add('ann', { k: 'td', side: 'home', player: 'p4', name: 'ann 4' });
+        add('ann', { k: 'void', ref: wrong });
+        expect(() => add('cid', { k: 'endTurn' })).toThrow(/two coaches/);
+        expect(() => L.transition('ann', gid, 'submit')).toThrow(/Finish/);
+        add('bob', { k: 'concede', side: 'away' });
+        add('ann', { k: 'mvp', side: 'home', player: 'p3', name: 'ann 3' });
+        add('ann', { k: 'postFans', side: 'home', die: 6 });
+
+        let g = L.game('ann', gid);
+        expect(g.state!.step).toBe('postgame');
+        expect(g.report.score).toEqual({ home: 1, away: 0 });
+        expect(g.me).toEqual({ side: 'home', commissioner: true });
+
+        L.transition('ann', gid, 'submit');
+        expect(() => L.transition('ann', gid, 'confirm')).not.toThrow();   // ann is also the commissioner
+        g = L.game('bob', gid);
+        expect(g.status).toBe('confirmed');
+        const a = team('ta')!, b = team('tb')!;
+        expect(a.treasury).toBe(Math.floor((3 + 2) / 2 + 1) * 10_000 + Math.floor((3 + 2) / 2) * 10_000);   // bob conceded: his winnings go to ann
+        expect(b.treasury).toBe(0);
+        expect(a.fans).toBe(2);
+        expect(a.players.find(p => p.pid === 'p4')!.spp).toBe(3);
+        expect(a.players.find(p => p.pid === 'p3')!.spp).toBe(4);
+        expect(store.entries('ta').filter(e => e.source.startsWith('league:')).every(e => e.author === 'ann')).toBe(true);
+
+        // standings from confirmed games
+        const v = L.view('bob', lid);
+        expect(v.standings.map(s => [s.teamId, s.points])).toEqual([['ta', 3], ['tb', 0]]);
+
+        // reopened and confirmed again: only the difference is written
+        L.transition('ann', gid, 'reopen');
+        add('ann', { k: 'deflection', side: 'home', player: 'p4', name: 'ann 4' });
+        L.transition('bob', gid, 'submit');
+        expect(() => L.transition('bob', gid, 'confirm')).toThrow();
+        L.transition('ann', gid, 'confirm');
+        expect(team('ta')!.players.find(p => p.pid === 'p4')!.spp).toBe(4);
+        expect(team('ta')!.treasury).toBe(a.treasury);
+    });
+
+    it('a dispute goes back to the coaches', () => {
+        const { L } = setup();
+        const lid = L.create('ann', { name: 'Dispute League', ruleset: 'bb7' });
+        L.join('bob', lid, undefined);
+        L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
+        L.challenge('bob', lid, { from: 'tb', to: 'ta', mode: 'table' });
+        const gid = L.answer('ann', L.view('ann', lid).challenges[0]!.id, 'accept').gameId!;
+        L.addEvent('bob', gid, { k: 'concede', side: 'away' });
+        L.transition('bob', gid, 'submit');
+        expect(() => L.transition('bob', gid, 'dispute', 'no')).toThrow();
+        L.transition('ann', gid, 'dispute', 'He never conceded!');
+        const g = L.game('bob', gid);
+        expect(g.status).toBe('disputed');
+        expect(g.dispute).toMatch(/never conceded/);
+        L.addEvent('bob', gid, { k: 'note', text: 'Sorry, wrong button.' });
+    });
+
+    it('commissioner approval and withdrawing', () => {
+        const { L } = setup();
+        const lid = L.create('ann', { name: 'Strict League', ruleset: 'bb7' });
+        L.update('ann', lid, { settings: { approveTeams: true } });
+        expect(() => L.update('bob', lid, { name: 'Mine now' })).toThrow();
+        L.join('bob', lid, undefined);
+        L.register('bob', lid, 'tb');
+        expect(L.view('ann', lid).teams[0]!.status).toBe('pending');
+        expect(() => L.setTeam('bob', lid, 'tb', 'approve')).toThrow();
+        L.setTeam('ann', lid, 'tb', 'approve');
+        expect(L.view('ann', lid).teams[0]!.status).toBe('active');
+        L.setTeam('bob', lid, 'tb', 'withdraw');
+        expect(L.view('ann', lid).teams[0]!.status).toBe('withdrawn');
+        expect(L.view('ann', lid).standings).toEqual([]);
+    });
+
+    it('an app game: the match makes the highlights, the coaches do the post-game', () => {
+        const { L, matches, team } = setup();
+        const lid = L.create('ann', { name: 'App League', ruleset: 'bb7' });
+        L.join('bob', lid, undefined);
+        L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
+        L.challenge('ann', lid, { from: 'ta', to: 'tb', mode: 'app' });
+        const gid = L.answer('bob', L.view('bob', lid).challenges[0]!.id, 'accept').gameId!;
+        const g0 = L.game('bob', gid);
+        expect(g0.matchId).toBe('m1');
+        expect(() => L.addEvent('ann', gid, { k: 'td', side: 'home' })).toThrow(/referee/);
+        expect(() => L.addEvent('ann', gid, { k: 'mvp', side: 'home', player: 'p1' })).toThrow(/full time/);
+        const m = matches.get('m1')!;
+        m.events.push({ e: 'turnStart', coach: 'home', half: 1, turn: 1 }, { e: 'touchdown', player: 'h1', coach: 'home' }, { e: 'gameOver', score: { home: 1, away: 0 } });
+        m.over = true;
+        L.addEvent('ann', gid, { k: 'mvp', side: 'home', player: 'p1', name: 'ann 1' });
+        const g = L.game('ann', gid);
+        expect(g.matchOver).toBe(true);
+        expect(g.log[0]).toMatchObject({ id: -1, body: { k: 'td', player: 'p1', name: 'ann 1' } });
+        expect(g.report.spp.home.p1!.spp).toBe(7);
+        L.transition('ann', gid, 'submit');
+        L.transition('bob', gid, 'confirm');
+        expect(team('ta')!.players[0]!.spp).toBe(7);
+    });
+});
+

@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Action, Coach, MatchSetup } from '@bb/rules';
-import type { ChatLine, EntryBody, MatchSummary, Roster, TeamEntry } from '@bb/shared';
+import type { ChatLine, ChallengeStatus, EntryBody, GameMode, GameStatus, LeagueTeamStatus, LoggedEvent, MatchSummary, Role, Roster, TableEvent, Team, TeamEntry } from '@bb/shared';
 import type { DatabaseSync as DB } from 'node:sqlite';
 
 // Loaded via require: bundlers (vitest) don't know node:sqlite is a builtin yet.
@@ -25,6 +25,21 @@ export interface StoredMatch {
 }
 
 type Row = Record<string, string | number | null>;
+
+export interface StoredLeague { id: string; name: string; ruleset: 'bb7' | 'bb11'; code: string | null; settings: unknown; created: number }
+export interface StoredChallenge {
+    id: string; leagueId: string; from: string; to: string; mode: GameMode; note: string | null;
+    status: ChallengeStatus; created: number; answered: number | null; gameId: string | null;
+}
+/** What a confirmed result has written to the ledgers, so a re-confirmed one writes only the difference. */
+export interface Applied { treasury: Record<string, number>; fans: Record<string, number>; spp: Record<string, Record<string, number>> }
+export interface StoredGame {
+    id: string; leagueId: string; home: string; away: string; mode: GameMode; matchId: string | null;
+    /** The two teams as they stood when the challenge was accepted. */
+    teams: { home: Team; away: Team };
+    status: GameStatus; submittedBy: string | null; confirmedBy: string | null; dispute: string | null;
+    applied: Applied | null; created: number; updated: number;
+}
 
 export class Store {
     private db: DB;
@@ -61,6 +76,31 @@ export class Store {
             CREATE TABLE IF NOT EXISTS challenges (
                 id TEXT PRIMARY KEY, username TEXT NOT NULL, team_id TEXT NOT NULL, created INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS leagues (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, ruleset TEXT NOT NULL, code TEXT, settings TEXT NOT NULL, created INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS league_members (
+                league_id TEXT NOT NULL, username TEXT NOT NULL COLLATE NOCASE, role TEXT NOT NULL, joined INTEGER NOT NULL,
+                PRIMARY KEY (league_id, username)
+            );
+            CREATE TABLE IF NOT EXISTS league_teams (
+                league_id TEXT NOT NULL, team_id TEXT NOT NULL, status TEXT NOT NULL, joined INTEGER NOT NULL,
+                PRIMARY KEY (league_id, team_id)
+            );
+            CREATE TABLE IF NOT EXISTS league_challenges (
+                id TEXT PRIMARY KEY, league_id TEXT NOT NULL, from_team TEXT NOT NULL, to_team TEXT NOT NULL, mode TEXT NOT NULL, note TEXT,
+                status TEXT NOT NULL, created INTEGER NOT NULL, answered INTEGER, game_id TEXT
+            );
+            CREATE TABLE IF NOT EXISTS league_games (
+                id TEXT PRIMARY KEY, league_id TEXT NOT NULL, home_team TEXT NOT NULL, away_team TEXT NOT NULL, mode TEXT NOT NULL,
+                match_id TEXT, teams TEXT NOT NULL, status TEXT NOT NULL, submitted_by TEXT, confirmed_by TEXT, dispute TEXT,
+                applied TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS league_games_match ON league_games (match_id);
+            CREATE TABLE IF NOT EXISTS league_game_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, game_id TEXT NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS league_game_events_game ON league_game_events (game_id, id);
             CREATE TABLE IF NOT EXISTS chat (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL
             );
@@ -187,6 +227,125 @@ export class Store {
                 ruleset: r.ruleset === 'bb11' ? 'bb11' as const : 'bb7' as const }));
     }
     removeChallenge(id: string) { this.db.prepare('DELETE FROM challenges WHERE id = ?').run(id); }
+
+    // ── leagues ──────────────────────────────────────────────────────────
+
+    createLeague(l: Omit<StoredLeague, 'created'>, commissioner: string) {
+        const now = Date.now();
+        this.db.prepare('INSERT INTO leagues (id, name, ruleset, code, settings, created) VALUES (?, ?, ?, ?, ?, ?)')
+            .run(l.id, l.name, l.ruleset, l.code, JSON.stringify(l.settings), now);
+        this.addMember(l.id, commissioner, 'commissioner');
+    }
+    private leagueRow = (r: Row): StoredLeague => ({
+        id: r.id as string, name: r.name as string, ruleset: r.ruleset === 'bb11' ? 'bb11' : 'bb7', code: (r.code as string) ?? null,
+        settings: JSON.parse(r.settings as string), created: r.created as number,
+    });
+    leagues(): StoredLeague[] { return (this.db.prepare('SELECT * FROM leagues ORDER BY created DESC').all() as Row[]).map(this.leagueRow); }
+    league(id: string): StoredLeague | null {
+        const r = this.db.prepare('SELECT * FROM leagues WHERE id = ?').get(id) as Row | undefined;
+        return r ? this.leagueRow(r) : null;
+    }
+    updateLeague(id: string, f: { name?: string; code?: string | null; settings?: unknown }) {
+        if (f.name !== undefined) this.db.prepare('UPDATE leagues SET name = ? WHERE id = ?').run(f.name, id);
+        if (f.code !== undefined) this.db.prepare('UPDATE leagues SET code = ? WHERE id = ?').run(f.code, id);
+        if (f.settings !== undefined) this.db.prepare('UPDATE leagues SET settings = ? WHERE id = ?').run(JSON.stringify(f.settings), id);
+    }
+
+    members(leagueId: string): { username: string; role: Role; joined: number }[] {
+        return (this.db.prepare('SELECT * FROM league_members WHERE league_id = ? ORDER BY joined').all(leagueId) as Row[])
+            .map(r => ({ username: r.username as string, role: r.role === 'commissioner' ? 'commissioner' : 'coach', joined: r.joined as number }));
+    }
+    addMember(leagueId: string, username: string, role: Role) {
+        this.db.prepare('INSERT OR IGNORE INTO league_members (league_id, username, role, joined) VALUES (?, ?, ?, ?)').run(leagueId, username, role, Date.now());
+    }
+    setRole(leagueId: string, username: string, role: Role) {
+        this.db.prepare('UPDATE league_members SET role = ? WHERE league_id = ? AND username = ?').run(role, leagueId, username);
+    }
+    roleIn(leagueId: string, username: string): Role | null {
+        const r = this.db.prepare('SELECT role FROM league_members WHERE league_id = ? AND username = ?').get(leagueId, username) as Row | undefined;
+        return r ? (r.role === 'commissioner' ? 'commissioner' : 'coach') : null;
+    }
+
+    leagueTeams(leagueId: string): { teamId: string; status: LeagueTeamStatus; joined: number }[] {
+        return (this.db.prepare('SELECT * FROM league_teams WHERE league_id = ? ORDER BY joined').all(leagueId) as Row[])
+            .map(r => ({ teamId: r.team_id as string, status: r.status as LeagueTeamStatus, joined: r.joined as number }));
+    }
+    /** The leagues a team is in (any status). */
+    leaguesOfTeam(teamId: string): { leagueId: string; status: LeagueTeamStatus }[] {
+        return (this.db.prepare('SELECT league_id, status FROM league_teams WHERE team_id = ?').all(teamId) as Row[])
+            .map(r => ({ leagueId: r.league_id as string, status: r.status as LeagueTeamStatus }));
+    }
+    setLeagueTeam(leagueId: string, teamId: string, status: LeagueTeamStatus) {
+        this.db.prepare(`INSERT INTO league_teams (league_id, team_id, status, joined) VALUES (?, ?, ?, ?)
+                         ON CONFLICT (league_id, team_id) DO UPDATE SET status = excluded.status`).run(leagueId, teamId, status, Date.now());
+    }
+
+    private chalRow = (r: Row): StoredChallenge => ({
+        id: r.id as string, leagueId: r.league_id as string, from: r.from_team as string, to: r.to_team as string, mode: r.mode as GameMode,
+        note: (r.note as string) ?? null, status: r.status as ChallengeStatus, created: r.created as number,
+        answered: (r.answered as number) ?? null, gameId: (r.game_id as string) ?? null,
+    });
+    leagueChallenges(leagueId: string): StoredChallenge[] {
+        return (this.db.prepare('SELECT * FROM league_challenges WHERE league_id = ? ORDER BY created DESC').all(leagueId) as Row[]).map(this.chalRow);
+    }
+    leagueChallenge(id: string): StoredChallenge | null {
+        const r = this.db.prepare('SELECT * FROM league_challenges WHERE id = ?').get(id) as Row | undefined;
+        return r ? this.chalRow(r) : null;
+    }
+    addLeagueChallenge(c: Omit<StoredChallenge, 'status' | 'created' | 'answered' | 'gameId'>) {
+        this.db.prepare('INSERT INTO league_challenges (id, league_id, from_team, to_team, mode, note, status, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(c.id, c.leagueId, c.from, c.to, c.mode, c.note, 'open', Date.now());
+    }
+    answerChallenge(id: string, status: ChallengeStatus, gameId: string | null = null) {
+        this.db.prepare('UPDATE league_challenges SET status = ?, answered = ?, game_id = ? WHERE id = ?').run(status, Date.now(), gameId, id);
+    }
+
+    private gameRow = (r: Row): StoredGame => ({
+        id: r.id as string, leagueId: r.league_id as string, home: r.home_team as string, away: r.away_team as string, mode: r.mode as GameMode,
+        matchId: (r.match_id as string) ?? null, teams: JSON.parse(r.teams as string), status: r.status as GameStatus,
+        submittedBy: (r.submitted_by as string) ?? null, confirmedBy: (r.confirmed_by as string) ?? null, dispute: (r.dispute as string) ?? null,
+        applied: r.applied ? JSON.parse(r.applied as string) : null, created: r.created as number, updated: r.updated as number,
+    });
+    leagueGames(leagueId: string): StoredGame[] {
+        return (this.db.prepare('SELECT * FROM league_games WHERE league_id = ? ORDER BY created DESC').all(leagueId) as Row[]).map(this.gameRow);
+    }
+    leagueGame(id: string): StoredGame | null {
+        const r = this.db.prepare('SELECT * FROM league_games WHERE id = ?').get(id) as Row | undefined;
+        return r ? this.gameRow(r) : null;
+    }
+    gameOfMatch(matchId: string): StoredGame | null {
+        const r = this.db.prepare('SELECT * FROM league_games WHERE match_id = ?').get(matchId) as Row | undefined;
+        return r ? this.gameRow(r) : null;
+    }
+    createGame(g: Pick<StoredGame, 'id' | 'leagueId' | 'home' | 'away' | 'mode' | 'matchId' | 'teams'>) {
+        const now = Date.now();
+        this.db.prepare(`INSERT INTO league_games (id, league_id, home_team, away_team, mode, match_id, teams, status, created, updated)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, 'live', ?, ?)`).run(g.id, g.leagueId, g.home, g.away, g.mode, g.matchId, JSON.stringify(g.teams), now, now);
+    }
+    updateGame(id: string, f: Partial<Pick<StoredGame, 'status' | 'submittedBy' | 'confirmedBy' | 'dispute' | 'applied'>>) {
+        const cols: Record<string, string> = { status: 'status', submittedBy: 'submitted_by', confirmedBy: 'confirmed_by', dispute: 'dispute', applied: 'applied' };
+        for (const [k, v] of Object.entries(f)) {
+            if (v === undefined) continue;
+            this.db.prepare(`UPDATE league_games SET ${cols[k]} = ? WHERE id = ?`).run(k === 'applied' && v !== null ? JSON.stringify(v) : (v as string | null), id);
+        }
+        this.db.prepare('UPDATE league_games SET updated = ? WHERE id = ?').run(Date.now(), id);
+    }
+
+    gameEvents(gameId: string): LoggedEvent[] {
+        return (this.db.prepare('SELECT * FROM league_game_events WHERE game_id = ? ORDER BY id').all(gameId) as Row[])
+            .map(r => ({ id: r.id as number, author: r.author as string, at: r.at as number, body: JSON.parse(r.body as string) as TableEvent }));
+    }
+    addGameEvent(gameId: string, author: string, body: TableEvent): number {
+        const r = this.db.prepare('INSERT INTO league_game_events (game_id, author, body, at) VALUES (?, ?, ?, ?)').run(gameId, author, JSON.stringify(body), Date.now());
+        this.db.prepare('UPDATE league_games SET updated = ? WHERE id = ?').run(Date.now(), gameId);
+        return Number(r.lastInsertRowid);
+    }
+
+    /** Several writes that stand or fall together. */
+    transaction<T>(f: () => T): T {
+        this.db.exec('BEGIN');
+        try { const r = f(); this.db.exec('COMMIT'); return r; } catch (e) { this.db.exec('ROLLBACK'); throw e; }
+    }
 
     addChat(username: string, text: string): ChatLine {
         const at = Date.now();

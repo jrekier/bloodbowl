@@ -1,0 +1,339 @@
+// Leagues: membership, teams, directed challenges, and the games they lead to
+// (played in the app or on the table), up to a confirmed result written into
+// both teams' ledgers. HTTP-free so it can be tested: main.ts routes to it.
+//
+// Who may do what:
+// - anyone signed in sees a league; joining needs its code if it has one;
+// - a member registers his own teams (one league at a time); the commissioner approves them if the league asks;
+// - a team's coach challenges another coach's team; that coach accepts or declines; the challenger may withdraw;
+// - the two coaches (and the commissioners) write a game's log; one submits the result, the other confirms or
+//   disputes; a commissioner may confirm, or reopen a game. Nothing is edited in place: the log is append-only,
+//   and the ledgers get entries authored by whoever confirmed.
+
+import { randomBytes } from 'node:crypto';
+import type { GameEvent as MatchEvent, RulesetId } from '@bb/rules';
+import {
+    buildReport, highlightsFromMatch, leagueSettings, SIDES, standings, standing, tableState, teamValue, validTableEvent,
+    type EntryBody, type GameReport, type GameView, type LeagueChallenge, type LeagueGameSummary, type LeagueSummary, type LeagueTeam,
+    type LeagueView, type LoggedEvent, type Side, type TableEvent, type Team,
+} from '@bb/shared';
+import { HttpError } from './errors.js';
+import type { Applied, Store, StoredGame, StoredLeague } from './store.js';
+
+export interface LeagueDeps {
+    store: Store;
+    team: (id: string) => Team | null;
+    /** Start an app match between two teams (snapshots), seats tied to their coaches. Returns its id. */
+    createMatch: (home: Team, away: Team, ruleset: RulesetId) => string;
+    /** An app match's events and player names, and whether it's over. */
+    matchOf: (id: string) => { events: MatchEvent[]; names: Record<string, string>; over: boolean } | null;
+    changed?: () => void;
+}
+
+const id = (n = 6) => randomBytes(n).toString('base64url');
+const same = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+/** Kinds the coaches may log in an app game: the engine records the rest. */
+const APP_KINDS = new Set<TableEvent['k']>(['fans', 'mvp', 'postFans', 'note', 'void']);
+
+export class Leagues {
+    constructor(private d: LeagueDeps) {}
+    private get s() { return this.d.store; }
+
+    // ── leagues ──────────────────────────────────────────────────────────
+
+    private need(leagueId: string): StoredLeague {
+        const l = this.s.league(leagueId);
+        if (!l) throw new HttpError(404, 'No such league.');
+        return l;
+    }
+    private isCommissioner(leagueId: string, user: string) { return this.s.roleIn(leagueId, user) === 'commissioner'; }
+    private summary(l: StoredLeague, user: string): LeagueSummary {
+        const members = this.s.members(l.id);
+        return {
+            id: l.id, name: l.name, ruleset: l.ruleset, created: l.created,
+            commissioners: members.filter(m => m.role === 'commissioner').map(m => m.username),
+            coaches: members.length, teams: this.s.leagueTeams(l.id).filter(t => t.status === 'active').length,
+            closed: !!l.code, myRole: members.find(m => same(m.username, user))?.role ?? null,
+        };
+    }
+
+    list(user: string): LeagueSummary[] { return this.s.leagues().map(l => this.summary(l, user)); }
+
+    create(user: string, b: { name?: unknown; ruleset?: unknown; code?: unknown }): string {
+        const name = str(b.name, 40);
+        if (name.length < 3) throw new HttpError(400, 'Name the league (3 to 40 characters).');
+        if (b.ruleset !== 'bb7' && b.ruleset !== 'bb11') throw new HttpError(400, 'Sevens or Classic?');
+        const code = str(b.code, 20) || null;
+        const lid = id();
+        this.s.createLeague({ id: lid, name, ruleset: b.ruleset, code, settings: leagueSettings({}) }, user);
+        return lid;
+    }
+
+    view(user: string, leagueId: string): LeagueView {
+        const l = this.need(leagueId);
+        const settings = leagueSettings(l.settings);
+        const sum = this.summary(l, user);
+        const teams: LeagueTeam[] = this.s.leagueTeams(l.id).flatMap(lt => {
+            const t = this.d.team(lt.teamId);
+            return t ? [{ teamId: t.id, name: t.name, race: t.race, coach: t.owner, colour: t.colour, tv: teamValue(t), status: lt.status, joined: lt.joined }] : [];
+        });
+        const challenges: LeagueChallenge[] = this.s.leagueChallenges(l.id).map(c => ({
+            id: c.id, from: c.from, to: c.to, mode: c.mode, note: c.note, status: c.status, created: c.created, answered: c.answered, gameId: c.gameId,
+        }));
+        const stored = this.s.leagueGames(l.id);
+        const reports = new Map(stored.map(g => [g.id, this.report(g, settings)]));
+        const games: LeagueGameSummary[] = stored.map(g => ({
+            id: g.id, mode: g.mode, home: g.home, away: g.away, status: g.status, matchId: g.matchId,
+            score: [reports.get(g.id)!.score.home, reports.get(g.id)!.score.away], created: g.created, updated: g.updated,
+        }));
+        const table = standings(teams.filter(t => t.status === 'active').map(t => t.teamId),
+            stored.filter(g => g.status === 'confirmed').map(g => ({ home: g.home, away: g.away, report: reports.get(g.id)! })), settings);
+        return {
+            league: { ...sum, settings, code: sum.myRole === 'commissioner' ? l.code : null },
+            members: this.s.members(l.id).map(m => ({ username: m.username, role: m.role })),
+            teams, challenges, games, standings: table,
+        };
+    }
+
+    join(user: string, leagueId: string, code: unknown) {
+        const l = this.need(leagueId);
+        if (this.s.roleIn(l.id, user)) return;
+        if (l.code && str(code, 40).toLowerCase() !== l.code.toLowerCase()) throw new HttpError(403, 'That is not the league’s code.');
+        this.s.addMember(l.id, user, 'coach');
+    }
+
+    update(user: string, leagueId: string, b: { name?: unknown; code?: unknown; settings?: unknown; promote?: unknown }) {
+        const l = this.need(leagueId);
+        if (!this.isCommissioner(l.id, user)) throw new HttpError(403, 'Only a commissioner can change the league.');
+        const f: { name?: string; code?: string | null; settings?: unknown } = {};
+        if (b.name !== undefined) { const n = str(b.name, 40); if (n.length < 3) throw new HttpError(400, 'Name the league (3 to 40 characters).'); f.name = n; }
+        if (b.code !== undefined) f.code = str(b.code, 20) || null;
+        if (b.settings !== undefined) f.settings = leagueSettings(b.settings);
+        this.s.updateLeague(l.id, f);
+        if (typeof b.promote === 'string') {
+            if (!this.s.roleIn(l.id, b.promote)) throw new HttpError(400, 'Not a member of this league.');
+            this.s.setRole(l.id, b.promote, 'commissioner');
+        }
+    }
+
+    // ── teams ────────────────────────────────────────────────────────────
+
+    register(user: string, leagueId: string, teamId: unknown) {
+        const l = this.need(leagueId);
+        const role = this.s.roleIn(l.id, user);
+        if (!role) throw new HttpError(403, 'Join the league first.');
+        const t = typeof teamId === 'string' ? this.d.team(teamId) : null;
+        if (!t || !same(t.owner, user) || t.retired) throw new HttpError(400, 'Pick one of your teams.');
+        if (t.players.length === 0) throw new HttpError(400, 'That team has no players yet.');
+        const elsewhere = this.s.leaguesOfTeam(t.id).find(x => x.leagueId !== l.id && x.status !== 'withdrawn');
+        if (elsewhere) throw new HttpError(409, `That team already plays in ${this.s.league(elsewhere.leagueId)?.name ?? 'another league'}.`);
+        const now = this.s.leaguesOfTeam(t.id).find(x => x.leagueId === l.id);
+        if (now && now.status !== 'withdrawn') throw new HttpError(409, 'That team is already registered.');
+        const settings = leagueSettings(l.settings);
+        this.s.setLeagueTeam(l.id, t.id, settings.approveTeams && role !== 'commissioner' ? 'pending' : 'active');
+    }
+
+    setTeam(user: string, leagueId: string, teamId: string, action: unknown) {
+        const l = this.need(leagueId);
+        const lt = this.s.leagueTeams(l.id).find(x => x.teamId === teamId);
+        if (!lt) throw new HttpError(404, 'That team is not in this league.');
+        const comm = this.isCommissioner(l.id, user);
+        const t = this.d.team(teamId);
+        if (action === 'approve') {
+            if (!comm) throw new HttpError(403, 'Only a commissioner can approve teams.');
+            if (lt.status !== 'pending') throw new HttpError(400, 'That team is not waiting for approval.');
+            this.s.setLeagueTeam(l.id, teamId, 'active');
+        } else if (action === 'withdraw') {
+            if (!comm && !(t && same(t.owner, user))) throw new HttpError(403, 'Only its coach or a commissioner can withdraw a team.');
+            this.s.transaction(() => {
+                this.s.setLeagueTeam(l.id, teamId, 'withdrawn');
+                for (const c of this.s.leagueChallenges(l.id)) if (c.status === 'open' && (c.from === teamId || c.to === teamId)) this.s.answerChallenge(c.id, 'withdrawn');
+            });
+        } else throw new HttpError(400, 'Approve or withdraw?');
+    }
+
+    // ── challenges ───────────────────────────────────────────────────────
+
+    challenge(user: string, leagueId: string, b: { from?: unknown; to?: unknown; mode?: unknown; note?: unknown }): string {
+        const l = this.need(leagueId);
+        const active = new Set(this.s.leagueTeams(l.id).filter(x => x.status === 'active').map(x => x.teamId));
+        const from = typeof b.from === 'string' ? this.d.team(b.from) : null;
+        const to = typeof b.to === 'string' ? this.d.team(b.to) : null;
+        if (!from || !same(from.owner, user) || !active.has(from.id)) throw new HttpError(400, 'Challenge with one of thy teams in this league.');
+        if (!to || !active.has(to.id) || to.id === from.id) throw new HttpError(400, 'Pick a team of this league to challenge.');
+        if (same(to.owner, user)) throw new HttpError(400, 'Thou canst not challenge thine own team.');
+        if (b.mode !== 'app' && b.mode !== 'table') throw new HttpError(400, 'In the app or on the table?');
+        const open = this.s.leagueChallenges(l.id).some(c => c.status === 'open' && ((c.from === from.id && c.to === to.id) || (c.from === to.id && c.to === from.id)));
+        if (open) throw new HttpError(409, 'There is already a challenge between these two teams.');
+        const cid = id();
+        this.s.addLeagueChallenge({ id: cid, leagueId: l.id, from: from.id, to: to.id, mode: b.mode, note: str(b.note, 200) || null });
+        this.d.changed?.();
+        return cid;
+    }
+
+    /** Accept (the challenged coach), decline (the same) or withdraw (the challenger). Accepting returns the new game. */
+    answer(user: string, challengeId: string, action: unknown): { gameId: string | null } {
+        const c = this.s.leagueChallenge(challengeId);
+        if (!c) throw new HttpError(404, 'No such challenge.');
+        if (c.status !== 'open') throw new HttpError(409, 'That challenge has been answered.');
+        const l = this.need(c.leagueId);
+        const from = this.d.team(c.from), to = this.d.team(c.to);
+        if (action === 'withdraw') {
+            if (!from || !same(from.owner, user)) throw new HttpError(403, 'Not thy challenge.');
+            this.s.answerChallenge(c.id, 'withdrawn');
+            return { gameId: null };
+        }
+        if (!to || !same(to.owner, user)) throw new HttpError(403, 'That challenge is not for thee.');
+        if (action === 'decline') { this.s.answerChallenge(c.id, 'declined'); return { gameId: null }; }
+        if (action !== 'accept') throw new HttpError(400, 'Accept, decline or withdraw?');
+        const active = new Set(this.s.leagueTeams(l.id).filter(x => x.status === 'active').map(x => x.teamId));
+        if (!from || from.retired || !active.has(from.id)) throw new HttpError(410, 'The challenging team has left the league.');
+        if (to.retired || !active.has(to.id)) throw new HttpError(400, 'Thy team is no longer in the league.');
+        if (!from.players.length || !to.players.length) throw new HttpError(400, 'Both teams need players.');
+        // the challenger is the home team; both teams play as they stand now
+        const gid = id();
+        const matchId = c.mode === 'app' ? this.d.createMatch(from, to, l.ruleset) : null;
+        this.s.transaction(() => {
+            this.s.createGame({ id: gid, leagueId: l.id, home: from.id, away: to.id, mode: c.mode, matchId, teams: { home: from, away: to } });
+            this.s.answerChallenge(c.id, 'accepted', gid);
+        });
+        this.d.changed?.();
+        return { gameId: gid };
+    }
+
+    // ── games ────────────────────────────────────────────────────────────
+
+    private needGame(gameId: string): StoredGame {
+        const g = this.s.leagueGame(gameId);
+        if (!g) throw new HttpError(404, 'No such game.');
+        return g;
+    }
+    private sideOf(g: StoredGame, user: string): Side | null {
+        return same(g.teams.home.owner, user) ? 'home' : same(g.teams.away.owner, user) ? 'away' : null;
+    }
+
+    /** The whole log: the app match's highlights (negative ids) then what the coaches typed in. */
+    private log(g: StoredGame): { log: LoggedEvent[]; matchOver: boolean } {
+        const own = this.s.gameEvents(g.id);
+        if (g.mode !== 'app' || !g.matchId) return { log: own, matchOver: false };
+        const m = this.d.matchOf(g.matchId);
+        if (!m) return { log: own, matchOver: false };
+        const pids: Record<string, string> = {};
+        for (const s of SIDES) g.teams[s].players.forEach((p, i) => { pids[`${s[0]}${i + 1}`] = p.pid; });
+        const fromMatch = highlightsFromMatch(m.events, m.names, pids).map(e => ({ ...e, id: -e.id }));
+        return { log: [...fromMatch, ...own.map(e => ({ ...e, half: 3, turn: 0 }))], matchOver: m.over };
+    }
+
+    private report(g: StoredGame, settings = leagueSettings(this.s.league(g.leagueId)?.settings)): GameReport {
+        return buildReport(this.log(g).log, settings, { home: g.teams.home.fans, away: g.teams.away.fans });
+    }
+
+    game(user: string, gameId: string): GameView {
+        const g = this.needGame(gameId);
+        const l = this.need(g.leagueId);
+        const settings = leagueSettings(l.settings);
+        const { log, matchOver } = this.log(g);
+        const st = g.mode === 'table' ? tableState(log, l.ruleset) : null;
+        return {
+            id: g.id, leagueId: l.id, leagueName: l.name, ruleset: l.ruleset, mode: g.mode, status: g.status, matchId: g.matchId, matchOver,
+            teams: g.teams, coaches: { home: g.teams.home.owner, away: g.teams.away.owner },
+            log: st ? st.stamped : log,
+            state: st ? (({ stamped: _, ...rest }) => rest)(st) : null,
+            report: buildReport(log, settings, { home: g.teams.home.fans, away: g.teams.away.fans }),
+            submittedBy: g.submittedBy, confirmedBy: g.confirmedBy, dispute: g.dispute,
+            me: { side: this.sideOf(g, user), commissioner: this.isCommissioner(l.id, user) },
+        };
+    }
+
+    addEvent(user: string, gameId: string, body: unknown): number {
+        const g = this.needGame(gameId);
+        if (!this.sideOf(g, user) && !this.isCommissioner(g.leagueId, user)) throw new HttpError(403, 'Only the two coaches can write this game’s log.');
+        if (g.status !== 'live' && g.status !== 'disputed') throw new HttpError(409, g.status === 'confirmed' ? 'The result is confirmed: a commissioner can reopen it.' : 'The result is waiting for confirmation.');
+        const err = validTableEvent(body);
+        if (err) throw new HttpError(400, err);
+        const b = body as TableEvent;
+        if (g.mode === 'app') {
+            if (!APP_KINDS.has(b.k)) throw new HttpError(400, 'The referee records that in an app match.');
+            if (b.k !== 'note' && b.k !== 'void' && !this.log(g).matchOver) throw new HttpError(409, 'The post-game comes after full time.');
+        }
+        if (b.k === 'void' && !standing(this.s.gameEvents(g.id)).some(e => e.id === b.ref)) throw new HttpError(400, 'No such entry to strike.');
+        // keep only the fields of the event's kind
+        const clean = JSON.parse(JSON.stringify(b, (k, v) => (typeof v === 'string' ? v.trim().slice(0, k === 'text' ? 200 : 60) : v))) as TableEvent;
+        const n = this.s.addGameEvent(g.id, user, clean);
+        this.d.changed?.();
+        return n;
+    }
+
+    transition(user: string, gameId: string, action: unknown, reason?: unknown) {
+        const g = this.needGame(gameId);
+        const l = this.need(g.leagueId);
+        const side = this.sideOf(g, user), comm = this.isCommissioner(l.id, user);
+        const submitterSide = g.submittedBy ? this.sideOf(g, g.submittedBy) : null;
+        const otherCoach = !!side && side !== submitterSide;
+        switch (action) {
+            case 'submit': {
+                if (!side && !comm) throw new HttpError(403, 'Only the coaches submit a result.');
+                if (g.status !== 'live' && g.status !== 'disputed') throw new HttpError(409, 'Already submitted.');
+                const { log, matchOver } = this.log(g);
+                if (g.mode === 'app' && !matchOver) throw new HttpError(409, 'The match isn’t over yet.');
+                if (g.mode === 'table') {
+                    const st = tableState(log, l.ruleset);
+                    if (st.step !== 'postgame' && st.step !== 'done') throw new HttpError(409, 'Finish the game first (or record a concession).');
+                }
+                this.s.updateGame(g.id, { status: 'submitted', submittedBy: user, dispute: null });
+                break;
+            }
+            case 'confirm':
+                if (!(g.status === 'submitted' && otherCoach) && !(comm && (g.status === 'submitted' || g.status === 'disputed')))
+                    throw new HttpError(403, g.status === 'submitted' ? 'The other coach confirms (or a commissioner).' : 'Nothing to confirm.');
+                this.s.transaction(() => {
+                    this.s.updateGame(g.id, { status: 'confirmed', confirmedBy: user });
+                    this.apply(g, user, this.report(g, leagueSettings(l.settings)));
+                });
+                break;
+            case 'dispute': {
+                if (g.status !== 'submitted' || !(otherCoach || comm)) throw new HttpError(403, 'Only the other coach can dispute a submitted result.');
+                const why = str(reason, 300);
+                if (!why) throw new HttpError(400, 'Say what is wrong.');
+                this.s.updateGame(g.id, { status: 'disputed', dispute: `${user}: ${why}` });
+                break;
+            }
+            case 'reopen':
+                if (!comm) throw new HttpError(403, 'Only a commissioner can reopen a game.');
+                if (g.status === 'live') throw new HttpError(409, 'The game is open.');
+                this.s.updateGame(g.id, { status: 'live', submittedBy: null, confirmedBy: null });
+                break;
+            default: throw new HttpError(400, 'Submit, confirm, dispute or reopen?');
+        }
+        this.d.changed?.();
+    }
+
+    /**
+     * Write the result into both ledgers: winnings to the treasury, the dedicated fans' change, and each player's SPP.
+     * A game confirmed again (after a reopen) writes only what changed since.
+     */
+    private apply(g: StoredGame, author: string, r: GameReport) {
+        const before: Applied = g.applied ?? { treasury: {}, fans: {}, spp: {} };
+        const now: Applied = { treasury: {}, fans: {}, spp: {} };
+        const source = `league:${g.leagueId}:${g.id}`;
+        for (const s of SIDES) {
+            const teamId = g[s], t = this.d.team(teamId);
+            now.treasury[s] = r.winnings?.[s] ?? 0;
+            now.fans[s] = r.dedicatedFans[s] ?? 0;
+            now.spp[s] = Object.fromEntries(Object.entries(r.spp[s]).filter(([k]) => !k.startsWith('?')).map(([k, v]) => [k, v.spp]));
+            if (!t) continue;
+            const write = (body: EntryBody, reason: string) => this.s.appendEntry(teamId, body, author, source, reason);
+            const dt = now.treasury[s]! - (before.treasury[s] ?? 0);
+            if (dt) write({ kind: 'treasury', delta: dt }, 'Winnings');
+            const df = now.fans[s]! - (before.fans[s] ?? 0);
+            if (df) write({ kind: 'staff', fans: Math.max(1, t.fans + df) }, 'Dedicated fans after the game');
+            for (const pid of new Set([...Object.keys(now.spp[s]!), ...Object.keys(before.spp[s] ?? {})])) {
+                const d = (now.spp[s]![pid] ?? 0) - (before.spp[s]?.[pid] ?? 0);
+                if (d && t.players.some(p => p.pid === pid)) write({ kind: 'spp', pid, delta: d }, 'Star Player Points');
+            }
+        }
+        this.s.updateGame(g.id, { applied: now });
+    }
+}
+

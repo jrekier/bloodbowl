@@ -29,6 +29,8 @@ export type EntryBody =
     | { kind: 'favour'; god: string }
     | { kind: 'staff'; rerolls?: number; apothecary?: boolean; assistantCoaches?: number; cheerleaders?: number; fans?: number }
     | { kind: 'treasury'; delta: number }
+    /** Star Player Points earned (a league game) or spent (an advancement): `delta` is added to the player's SPP. */
+    | { kind: 'spp'; pid: string; delta: number }
     /**
      * The coach's own Kicking or Receiving set-up for a format: who stands where, `d` rows behind the line of scrimmage
      * (0 = on it). No spots: back to the default formation. The formation button in a match uses it.
@@ -62,6 +64,7 @@ export interface TeamPlayer {
     cost: number;            // the position's cost plus any value entries
     veteran?: boolean;       // Sevens: the team's Veteran (his MA −1 is in `ma`)
     captain?: boolean;       // Team Captain: plays with Pro (not in `skills`, not in value)
+    spp?: number;            // Star Player Points (league games)
 }
 
 export interface Team {
@@ -156,6 +159,7 @@ export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team 
                 if (b.fans !== undefined) t.fans = clampInt(b.fans);
                 break;
             case 'treasury': t.treasury = Math.max(0, t.treasury + Math.floor(Number(b.delta) || 0)); break;
+            case 'spp': { const p = t.players.find(x => x.pid === b.pid); if (p) p.spp = Math.max(0, (p.spp ?? 0) + Math.trunc(Number(b.delta) || 0)); break; }
             case 'formation': {
                 const spots = b.spots.filter(q => t.players.some(p => p.pid === q.pid)).map(q => ({ pid: q.pid, x: q.x, d: q.d }));
                 const f = (t.formations[b.format] ??= {});
@@ -297,6 +301,7 @@ export function describeEntry(e: TeamEntry, t?: Team): string {
             return `Staff: ${parts.join(', ')}.`;
         }
         case 'treasury': return `${b.delta >= 0 ? '+' : '−'}${gp(Math.abs(b.delta))} to the treasury.`;
+        case 'spp': return `${who(b.pid)}: ${b.delta >= 0 ? '+' : '−'}${Math.abs(b.delta)} SPP.`;
         case 'formation': return b.spots.length
             ? `Set the ${FORMAT_NAME[b.format]} ${ROLE_NAME[b.role]} formation (${b.spots.length} player${b.spots.length === 1 ? '' : 's'}).`
             : `Back to the default ${FORMAT_NAME[b.format]} ${ROLE_NAME[b.role]} formation.`;
@@ -353,6 +358,7 @@ export function validEntry(b: unknown, t: Team | null): string | null {
         case 'staff': return ['rerolls', 'assistantCoaches', 'cheerleaders', 'fans'].every(k => (e as Record<string, unknown>)[k] === undefined || Number.isInteger((e as Record<string, unknown>)[k]))
             && (e.apothecary === undefined || typeof e.apothecary === 'boolean') ? null : 'Bad staff.';
         case 'treasury': return Number.isInteger(e.delta) && Math.abs(e.delta) <= 10_000_000 ? null : 'Bad amount.';
+        case 'spp': return hasP(e.pid) && Number.isInteger(e.delta) && e.delta !== 0 && Math.abs(e.delta) <= 200 ? null : 'Bad SPP.';
         case 'formation': {
             if (!(e.format === 'bb7' || e.format === 'bb11') || !(e.role === 'kick' || e.role === 'receive') || !Array.isArray(e.spots)) return 'Bad formation.';
             const r = rulesOf({ ruleset: e.format }), depth = setupDepth(e.format);

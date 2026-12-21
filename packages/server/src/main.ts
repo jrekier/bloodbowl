@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
     apply, awaiting, IllegalAction, newMatch, RULES_VERSION, viewFor,
-    type Coach, type GameEvent, type MatchState,
+    type Coach, type GameEvent, type MatchState, type RulesetId,
 } from '@bb/rules';
 import {
     foldTeam, rosterByKey, teamCost, teamDef, teamRoster, teamValue, teamWarnings, toTeamDef, validEntry,
@@ -21,6 +21,8 @@ import {
 } from '@bb/shared';
 import { checkPassword, hashPassword, readCookie, sessionCookie, validPassword, validUsername } from './auth.js';
 import { Store, type StoredMatch } from './store.js';
+import { HttpError } from './errors.js';
+import { Leagues } from './leagues.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -131,7 +133,6 @@ const SECURITY_HEADERS = {
     'Referrer-Policy': 'same-origin',         // match links carry a seat token: keep it off other sites
 };
 
-class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
 
 const json = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) =>
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers }).end(JSON.stringify(body));
@@ -319,18 +320,55 @@ route('POST', '/api/challenges/:id/accept', async (req, res, [id]) => {
     if (!away || away.owner.toLowerCase() !== u.toLowerCase() || away.retired) throw new HttpError(400, 'Pick one of your teams.');
     if (away.players.length === 0) throw new HttpError(400, 'That team has no players yet.');
     store.removeChallenge(c.id);
-    // The match plays from a snapshot of both teams as they stand now (later changes don't reach it).
+    const matchId = startMatch(home, away, c.ruleset);
+    lobbyChanged();
+    json(res, 200, { matchId });
+});
+
+/** A lobby match between two teams, from a snapshot of both as they stand now (later changes don't reach it). */
+function startMatch(home: Team, away: Team, ruleset: RulesetId) {
     const m: StoredMatch = {
         id: token(6), created: Date.now(), homeKey: home.race, awayKey: away.race,
         rosters: { home: teamRoster(home), away: teamRoster(away) },
         users: { home: home.owner, away: away.owner },
-        setup: { seed: token(12), home: teamDef(home), away: teamDef(away), ruleset: c.ruleset, rules: RULES_VERSION },
+        setup: { seed: token(12), home: teamDef(home), away: teamDef(away), ruleset, rules: RULES_VERSION },
         tokens: { home: token(), away: token() },
     };
     store.createMatch({ ...m, teams: { home: home.id, away: away.id } });
     store.setSummary(m.id, summary(load(m.id)!));
-    lobbyChanged();
-    json(res, 200, { matchId: m.id });
+    return m.id;
+}
+
+// ── leagues ─────────────────────────────────────────────────────────────
+
+const leagues = new Leagues({
+    store, team,
+    createMatch: startMatch,
+    matchOf: id => {
+        const l = load(id);
+        if (!l) return null;
+        return { events: l.events, names: Object.fromEntries(Object.values(l.state.players).map(p => [p.id, p.name])), over: l.state.status === 'over' };
+    },
+    changed: () => lobbyChanged(),
+});
+const body = readBody;
+
+route('GET', '/api/leagues', (req, res) => { json(res, 200, { leagues: leagues.list(needUser(req)) }); });
+route('POST', '/api/leagues', async (req, res) => { const u = needUser(req); json(res, 200, { id: leagues.create(u, await body(req)) }); });
+route('GET', '/api/leagues/:id', (req, res, [id]) => { json(res, 200, leagues.view(needUser(req), id!)); });
+route('POST', '/api/leagues/:id', async (req, res, [id]) => { const u = needUser(req); leagues.update(u, id!, await body(req)); json(res, 200, leagues.view(u, id!)); });
+route('POST', '/api/leagues/:id/join', async (req, res, [id]) => { const u = needUser(req); leagues.join(u, id!, (await body(req)).code); json(res, 200, leagues.view(u, id!)); });
+route('POST', '/api/leagues/:id/teams', async (req, res, [id]) => { const u = needUser(req); leagues.register(u, id!, (await body(req)).teamId); json(res, 200, leagues.view(u, id!)); });
+route('POST', '/api/leagues/:id/teams/:tid', async (req, res, [id, tid]) => { const u = needUser(req); leagues.setTeam(u, id!, tid!, (await body(req)).action); json(res, 200, leagues.view(u, id!)); });
+route('POST', '/api/leagues/:id/challenges', async (req, res, [id]) => { const u = needUser(req); leagues.challenge(u, id!, await body(req)); json(res, 200, leagues.view(u, id!)); });
+route('POST', '/api/league-challenges/:id', async (req, res, [id]) => { const u = needUser(req); json(res, 200, leagues.answer(u, id!, (await body(req)).action)); });
+route('GET', '/api/games/:id', (req, res, [id]) => { json(res, 200, leagues.game(needUser(req), id!)); });
+route('POST', '/api/games/:id/events', async (req, res, [id]) => { const u = needUser(req); leagues.addEvent(u, id!, (await body(req)).body); json(res, 200, leagues.game(u, id!)); });
+route('POST', '/api/games/:id/result', async (req, res, [id]) => {
+    const u = needUser(req);
+    const b = await body(req);
+    leagues.transition(u, id!, b.action, b.reason);
+    json(res, 200, leagues.game(u, id!));
 });
 
 route('POST', '/api/matches', async (req, res) => { needUser(req); json(res, 200, createLinkMatch((await readBody(req)) as unknown as CreateMatchRequest)); });

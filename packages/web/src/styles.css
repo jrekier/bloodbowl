@@ -906,3 +906,85 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .credits { margin: 6px 0 10px; display: flex; flex-direction: column; gap: 8px; }
 .credits dt { font-weight: 700; }
 .credits dd { margin: 0; }
+
+/* ── leagues ── */
+.card-h { font: 400 22px var(--display); color: var(--ink); margin: 0; }
+.card-h::first-letter { color: var(--rubric); }
+details > summary.card-h { cursor: pointer; list-style: none; }
+.sub.light { color: var(--parch3); }
+.link.back { color: var(--parch3); font-size: 14px; display: inline-block; margin-bottom: 6px; }
+.league-list { display: flex; flex-direction: column; gap: 10px; }
+.league-card { flex-direction: row !important; align-items: center; color: inherit; text-decoration: none; }
+.lc-name { font-family: var(--display); font-size: 22px; }
+.grow { flex: 1; min-width: 0; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 15px; color: var(--ink); }
+.num-row { display: flex; gap: 10px; align-items: center; color: var(--ink); font-size: 15px; }
+.num-row.wrap { flex-wrap: wrap; }
+.num-row input { width: 56px; height: 34px; border-radius: 4px; border: 1.5px solid var(--ink3); background: var(--parch2); color: var(--ink); font: 700 15px var(--ui); padding: 0 6px; }
+.tc-banner.small { width: 40px; height: 46px; margin: 0; border-radius: 3px 3px 50% 50% / 3px 3px 22% 22%; flex: none; }
+.league-teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.league-team .lt-top { display: flex; gap: 12px; align-items: center; }
+.lt-name { font-family: var(--display); font-size: 20px; color: var(--ink); text-decoration: none; }
+.challenge-form { display: flex; flex-direction: column; gap: 10px; border-top: 1px dashed rgba(90,60,30,.4); padding-top: 10px; }
+.chal.faded { opacity: .7; }
+.chal .vs { font: 400 15px var(--sc); color: var(--ink3); }
+.chal-note { font-style: italic; color: var(--ink2); font-size: 14px; }
+.game-row { color: inherit; text-decoration: none; }
+.game-row .score { font-family: var(--display); margin: 0 6px; }
+.standings-card { overflow-x: auto; }
+.standings, .spp-table { width: 100%; border-collapse: collapse; color: var(--ink); font-size: 15px; }
+.standings th, .spp-table th { font: 400 14px var(--sc); color: var(--ink2); padding: 4px 6px; border-bottom: 1.5px solid rgba(90,60,30,.4); }
+.standings td, .spp-table td { text-align: center; padding: 6px; border-bottom: 1px solid rgba(90,60,30,.18); }
+.standings .left, .spp-table .left { text-align: left; }
+.st-team { display: inline-flex; align-items: center; gap: 10px; }
+.standings tr:first-child td { background: rgba(224,172,58,.18); }
+
+/* a game: score bug, companion, chronicle */
+.scorebug { flex-direction: row !important; align-items: center; justify-content: space-between; gap: 10px; }
+.sb-side { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 4px; border-radius: 4px; }
+.sb-side.away { flex-direction: row-reverse; text-align: right; }
+.sb-side.acting { box-shadow: 0 0 0 2px var(--gold); background: rgba(224,172,58,.15); }
+.sb-side .tc-banner { width: 44px; height: 52px; margin: 0; flex: none; border-radius: 3px 3px 50% 50% / 3px 3px 22% 22%; }
+.sb-team { font-family: var(--display); font-size: 20px; line-height: 1.1; }
+.sb-coach { font-size: 13px; color: var(--ink2); }
+.sb-mid { text-align: center; flex: none; }
+.sb-score { font: 400 40px var(--display); line-height: 1; }
+.sb-when { font: 400 14px var(--sc); color: var(--ink2); }
+.sb-weather { font-size: 12px; color: var(--rubric); font-weight: 800; }
+.game-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.game-main, .game-side { display: flex; flex-direction: column; gap: 16px; }
+.warn.sticky { position: sticky; top: 8px; z-index: 5; }
+.step-card .checklist { margin: 0; padding-left: 20px; color: var(--ink); font-size: 15px; line-height: 1.5; }
+.turn-now { font: 400 26px var(--display); color: var(--ink); text-align: center; }
+.kickoff-note { padding: 10px 12px; border-radius: 4px; background: rgba(224,172,58,.2); border: 1.5px solid rgba(138,100,20,.5); color: var(--ink); font-size: 15px; display: flex; flex-direction: column; gap: 8px; }
+.dice-pick { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 4px; background: rgba(90,60,30,.08); }
+.dp-label { color: var(--ink); font-size: 15px; }
+.dp-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.die-btn { width: 40px; height: 40px; border-radius: 6px; border: 2px solid var(--ink2); background: #F6EBD0; color: var(--ink); font: 800 18px var(--ui); box-shadow: 0 2px 0 rgba(42,26,13,.5); }
+.die-btn.on { background: var(--rubric); color: #F6E7C1; border-color: var(--rubric-dark); }
+.quick { display: flex; flex-wrap: wrap; gap: 8px; }
+.sheet-card { gap: 12px !important; }
+.seg.wrap { display: flex; flex-wrap: wrap; }
+.seg.wrap button { flex: 1 1 auto; padding: 0 10px; }
+.seg.four { grid-template-columns: repeat(4, 1fr); }
+.fix { color: var(--parch3); font-size: 14px; }
+.fix summary { cursor: pointer; margin-bottom: 8px; }
+.fix .num-row { color: var(--parch); }
+.mvp-pick { display: flex; flex-direction: column; gap: 8px; }
+.result-card .res-line { color: var(--ink); font-size: 17px; }
+.chronicle { max-height: 80vh; overflow-y: auto; }
+.chron { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.chron-line { display: flex; gap: 8px; align-items: baseline; padding: 4px 6px; border-left: 4px solid rgba(90,60,30,.3); color: var(--ink); font-size: 14px; }
+.chron-line.big { font-weight: 700; background: rgba(224,172,58,.12); }
+.chron-line.td { font-size: 16px; }
+.cl-when { font: 400 12px var(--sc); color: var(--ink3); min-width: 42px; }
+.cl-text { flex: 1; }
+.cl-text .sub { font-size: 13px; font-weight: 400; }
+.cl-x { border: 0; background: none; color: var(--ink3); font-size: 18px; line-height: 1; padding: 0 4px; }
+@media (max-width: 760px) {
+  .game-cols { grid-template-columns: 1fr; }
+  .sb-team { font-size: 16px; }
+  .sb-score { font-size: 32px; }
+  .sb-side .tc-banner { display: none; }
+  .league-teams { grid-template-columns: 1fr; }
+}

@@ -6,3 +6,4 @@ export * from './stats.js';
 export * from './skills.js';
 export * from './inducements.js';
 export * from './glossary.js';
+export * from './league.js';

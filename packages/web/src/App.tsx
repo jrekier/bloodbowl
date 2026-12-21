@@ -15,6 +15,8 @@ import { useOnline } from './online';
 import { Page, SignIn, TopBar } from './Shell';
 import { Credits } from './Credits';
 import { NewTeam, TeamPage, TeamsList, type TeamView } from './Teams';
+import { LeaguePage, LeaguesList } from './Leagues';
+import { LeagueGame } from './LeagueGame';
 import { kitColours, toTeamDef } from './kits';
 
 export function App() {
@@ -32,13 +34,18 @@ export function App() {
     if (!me) return <SignIn onSignedIn={setMe} />;
 
     const t = pathname.match(/^\/teams\/([\w-]+)$/);
-    const here = pathname.startsWith('/teams') ? 'teams' : 'lobby';
+    const lg = pathname.match(/^\/leagues\/([\w-]+)$/);
+    const gm = pathname.match(/^\/games\/([\w-]+)$/);
+    const here = pathname.startsWith('/teams') ? 'teams' : pathname.startsWith('/leagues') || gm ? 'leagues' : 'lobby';
     return (
         <>
             <TopBar me={me} onSignOut={async () => { await signOut(); go('/'); }} here={here} />
             {pathname === '/teams' ? <TeamsList />
                 : pathname === '/teams/new' ? <NewTeam />
                 : t ? <TeamPage key={t[1]} id={t[1]!} me={me} />
+                : pathname === '/leagues' ? <LeaguesList />
+                : lg ? <LeaguePage key={lg[1]} id={lg[1]!} me={me} />
+                : gm ? <LeagueGame key={gm[1]} id={gm[1]!} me={me} />
                 : <Lobby me={me} />}
         </>
     );

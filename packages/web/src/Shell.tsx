@@ -8,13 +8,14 @@ import { spriteUrl, useSpritesReady } from './sprites';
 import { LOGOS } from './kits';
 import { openRules } from './Rules';
 
-export function TopBar({ me, onSignOut, here }: { me: Me | null; onSignOut: () => void; here: 'lobby' | 'teams' | 'practice' | 'credits' }) {
+export function TopBar({ me, onSignOut, here }: { me: Me | null; onSignOut: () => void; here: 'lobby' | 'teams' | 'leagues' | 'practice' | 'credits' }) {
     return (
         <header className="topbar">
             <a className="tb-mark" {...link('/')}>Blood Bowl <span>Sevens</span></a>
             <nav className="tb-nav">
                 {me && <a className={here === 'lobby' ? 'on' : ''} {...link('/')}>Lobby</a>}
                 {me && <a className={here === 'teams' ? 'on' : ''} {...link('/teams')}>Teams</a>}
+                {me && <a className={here === 'leagues' ? 'on' : ''} {...link('/leagues')}>Leagues</a>}
                 <a className={here === 'practice' ? 'on' : ''} {...link('/practice')}>Practice</a>
                 <button className="tb-rules" onClick={() => openRules()} title="Look up a rule (?)">Rules</button>
             </nav>

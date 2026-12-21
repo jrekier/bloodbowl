@@ -1,0 +1,332 @@
+// Leagues: the list (join or found one), a league's page (standings, teams,
+// challenges, games, settings) and the challenge flow. Games themselves are on
+// LeagueGame.tsx. Everything the page shows comes from the server's LeagueView.
+
+import { gp, raceName, type GameMode, type LeagueChallenge, type LeagueSummary, type LeagueTeam, type LeagueView, type Me } from '@bb/shared';
+import { useCallback, useEffect, useState } from 'react';
+import { api, ApiError } from './api';
+import { go, link } from './nav';
+import { ago, Logo, Page } from './Shell';
+import { css, light } from './kits';
+import type { TeamView } from './Teams';
+
+const FORMAT: Record<string, string> = { bb7: 'Sevens', bb11: 'Classic' };
+const errText = (x: unknown) => (x instanceof ApiError ? x.message : 'Something went wrong.');
+
+// ── the list ────────────────────────────────────────────────────────────
+
+export function LeaguesList() {
+    const [leagues, setLeagues] = useState<LeagueSummary[] | null>(null);
+    const [err, setErr] = useState<string | null>(null);
+    useEffect(() => { api<{ leagues: LeagueSummary[] }>('GET', '/api/leagues').then(r => setLeagues(r.leagues), x => { setErr(errText(x)); setLeagues([]); }); }, []);
+    if (!leagues) return <Page><div className="empty">Unrolling the league tables…</div></Page>;
+    const mine = leagues.filter(l => l.myRole), others = leagues.filter(l => !l.myRole);
+    return (
+        <Page>
+            <h1 className="page-h">Leagues</h1>
+            {err && <div className="warn">{err}</div>}
+            <section className="section">
+                <h2 className="section-h">Thy leagues</h2>
+                {mine.length === 0 && <div className="empty">Thou art in no league yet. Join one below, or found thine own.</div>}
+                <div className="league-list">{mine.map(l => <LeagueCard key={l.id} l={l} />)}</div>
+            </section>
+            <NewLeague />
+            {others.length > 0 && (
+                <section className="section">
+                    <h2 className="section-h">Other leagues</h2>
+                    <div className="league-list">{others.map(l => <LeagueCard key={l.id} l={l} />)}</div>
+                </section>
+            )}
+        </Page>
+    );
+}
+
+function LeagueCard({ l }: { l: LeagueSummary }) {
+    return (
+        <a className="league-card card parchment" {...link(`/leagues/${l.id}`)}>
+            <div className="grow">
+                <div className="lc-name">{l.name}</div>
+                <div className="sub">{FORMAT[l.ruleset]} · {l.teams} team{l.teams === 1 ? '' : 's'} · {l.coaches} coach{l.coaches === 1 ? '' : 'es'} · run by {l.commissioners.join(', ')}</div>
+            </div>
+            <span className="sub">{l.myRole === 'commissioner' ? 'Commissioner' : l.myRole ? 'Member' : l.closed ? 'Needs a code' : 'Open'}</span>
+        </a>
+    );
+}
+
+function NewLeague() {
+    const [open, setOpen] = useState(false);
+    const [name, setName] = useState('');
+    const [ruleset, setRuleset] = useState<'bb7' | 'bb11'>('bb7');
+    const [code, setCode] = useState('');
+    const [err, setErr] = useState<string | null>(null);
+    const [busy, setBusy] = useState(false);
+    if (!open) return <button className="btn sec" onClick={() => setOpen(true)}>Found a league</button>;
+    const create = async () => {
+        setBusy(true); setErr(null);
+        try { const r = await api<{ id: string }>('POST', '/api/leagues', { name: name.trim(), ruleset, code: code.trim() }); go(`/leagues/${r.id}`); }
+        catch (x) { setErr(errText(x)); setBusy(false); }
+    };
+    return (
+        <section className="section card parchment form-card">
+            <h2 className="card-h">Found a league</h2>
+            <label className="field"><span>Name of the league</span><input value={name} onChange={e => setName(e.target.value)} maxLength={40} placeholder="The Old World Cup" /></label>
+            <div className="seg">
+                <button className={ruleset === 'bb7' ? 'on' : ''} onClick={() => setRuleset('bb7')}>Sevens</button>
+                <button className={ruleset === 'bb11' ? 'on' : ''} onClick={() => setRuleset('bb11')}>Classic</button>
+            </div>
+            <label className="field"><span>Join code (leave empty for an open league)</span><input value={code} onChange={e => setCode(e.target.value)} maxLength={20} placeholder="skulls" /></label>
+            {err && <div className="warn">{err}</div>}
+            <div className="btns two">
+                <button className="btn sec" onClick={() => setOpen(false)}>Cancel</button>
+                <button className="btn pri" disabled={busy || name.trim().length < 3} onClick={create}>Found it</button>
+            </div>
+        </section>
+    );
+}
+
+// ── a league ────────────────────────────────────────────────────────────
+
+type Tab = 'table' | 'teams' | 'challenges' | 'games' | 'settings';
+
+export function LeaguePage({ id, me }: { id: string; me: Me }) {
+    const [v, setV] = useState<LeagueView | null>(null);
+    const [missing, setMissing] = useState(false);
+    const [err, setErr] = useState<string | null>(null);
+    const [tab, setTab] = useState<Tab>('table');
+    const [teams, setTeams] = useState<TeamView[]>([]);
+    const load = useCallback(() => api<LeagueView>('GET', `/api/leagues/${id}`).then(setV, x => { if (x instanceof ApiError && x.status === 404) setMissing(true); else setErr(errText(x)); }), [id]);
+    useEffect(() => { load(); }, [load]);
+    useEffect(() => { api<{ teams: TeamView[] }>('GET', '/api/teams').then(r => setTeams(r.teams.filter(t => !t.team.retired)), () => {}); }, []);
+    const act = async (method: string, path: string, body?: unknown) => {
+        setErr(null);
+        try {
+            const r = await api<LeagueView | { gameId?: string | null }>(method, path, body);
+            if ('league' in r) setV(r); else { if (r.gameId) { go(`/games/${r.gameId}`); return; } await load(); }
+        } catch (x) { setErr(errText(x)); }
+    };
+    if (missing) return <Page><div className="empty">No such league. Perhaps it was never founded.</div><a className="btn sec" {...link('/leagues')}>All leagues</a></Page>;
+    if (!v) return <Page>{err ? <div className="warn">{err}</div> : <div className="empty">Unrolling the league table…</div>}</Page>;
+
+    const L = v.league;
+    const meL = me.username.toLowerCase();
+    const isMe = (u: string) => u.toLowerCase() === meL;
+    const byId = new Map(v.teams.map(t => [t.teamId, t]));
+    const mineIn = v.teams.filter(t => isMe(t.coach) && t.status === 'active');
+    const forMe = v.challenges.filter(c => c.status === 'open' && byId.get(c.to) && isMe(byId.get(c.to)!.coach));
+    const comm = L.myRole === 'commissioner';
+    const tabs: [Tab, string][] = [['table', 'Standings'], ['teams', 'Teams'], ['challenges', `Challenges${forMe.length ? ` (${forMe.length})` : ''}`], ['games', 'Games'], ...(comm ? [['settings', 'Settings'] as [Tab, string]] : [])];
+
+    return (
+        <Page wide>
+            <div>
+                <a className="link back" {...link('/leagues')}>← Leagues</a>
+                <h1 className="page-h">{L.name}</h1>
+                <div className="sub light">{FORMAT[L.ruleset]} · run by {L.commissioners.join(', ')}{comm && L.code ? ` · join code “${L.code}”` : ''}</div>
+            </div>
+            {err && <div className="warn">{err}</div>}
+            {!L.myRole && <JoinLeague closed={L.closed} onJoin={code => act('POST', `/api/leagues/${id}/join`, { code })} />}
+            {L.myRole && <RegisterTeam teams={teams} league={v} me={meL} onRegister={teamId => act('POST', `/api/leagues/${id}/teams`, { teamId })} />}
+            {forMe.length > 0 && (
+                <section className="section">
+                    <h2 className="section-h">Challenges for thee</h2>
+                    {forMe.map(c => <ChallengeRow key={c.id} c={c} byId={byId} me={meL} onAnswer={a => act('POST', `/api/league-challenges/${c.id}`, { action: a })} />)}
+                </section>
+            )}
+            <div className="tabs">{tabs.map(([k, label]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}</div>
+            {tab === 'table' && <Standings v={v} byId={byId} />}
+            {tab === 'teams' && (
+                <div className="league-teams">
+                    {v.teams.length === 0 && <div className="empty">No team has signed up yet.</div>}
+                    {v.teams.filter(t => t.status !== 'withdrawn').map(t => (
+                        <TeamRow key={t.teamId} t={t} me={meL} comm={comm} mine={mineIn}
+                            onChallenge={(from, mode, note) => act('POST', `/api/leagues/${id}/challenges`, { from, to: t.teamId, mode, note })}
+                            onStatus={a => act('POST', `/api/leagues/${id}/teams/${t.teamId}`, { action: a })} />
+                    ))}
+                </div>
+            )}
+            {tab === 'challenges' && (
+                <div className="chal-list">
+                    {v.challenges.length === 0 && <div className="empty">No challenge yet. Pick a team on the Teams tab and throw down the gauntlet.</div>}
+                    {v.challenges.map(c => <ChallengeRow key={c.id} c={c} byId={byId} me={meL} onAnswer={a => act('POST', `/api/league-challenges/${c.id}`, { action: a })} />)}
+                </div>
+            )}
+            {tab === 'games' && <GamesList v={v} byId={byId} />}
+            {tab === 'settings' && comm && <Settings v={v} onSave={b => act('POST', `/api/leagues/${id}`, b)} />}
+        </Page>
+    );
+}
+
+function JoinLeague({ closed, onJoin }: { closed: boolean; onJoin: (code: string) => void }) {
+    const [code, setCode] = useState('');
+    return (
+        <section className="card parchment form-card">
+            <div className="sub">Join this league to register a team and play.</div>
+            {closed && <label className="field"><span>The league’s code</span><input value={code} onChange={e => setCode(e.target.value)} maxLength={40} /></label>}
+            <button className="btn pri" disabled={closed && !code.trim()} onClick={() => onJoin(code.trim())}>Join the league</button>
+        </section>
+    );
+}
+
+function RegisterTeam({ teams, league, me, onRegister }: { teams: TeamView[]; league: LeagueView; me: string; onRegister: (teamId: string) => void }) {
+    const inLeague = new Set(league.teams.filter(t => t.status !== 'withdrawn').map(t => t.teamId));
+    const free = teams.filter(t => !inLeague.has(t.team.id) && t.team.players.length > 0);
+    const [pick, setPick] = useState('');
+    const has = league.teams.some(t => t.coach.toLowerCase() === me && t.status !== 'withdrawn');
+    if (free.length === 0) return has ? null : <div className="empty">Raise a team on the Teams page to sign it up here.</div>;
+    return (
+        <details className="card parchment form-card register" open={!has}>
+            <summary className="card-h">Register a team</summary>
+            <select className="select" value={pick} onChange={e => setPick(e.target.value)}>
+                <option value="">Pick one of thy teams…</option>
+                {free.map(t => <option key={t.team.id} value={t.team.id}>{t.team.name} ({raceName(t.team.race)}, TV {gp(t.tv)})</option>)}
+            </select>
+            {league.league.settings.approveTeams && <div className="sub">The commissioner approves new teams.</div>}
+            <button className="btn pri" disabled={!pick} onClick={() => onRegister(pick)}>Sign it up</button>
+        </details>
+    );
+}
+
+function Banner({ t }: { t: Pick<LeagueTeam, 'race' | 'colour'> }) {
+    return <span className={`tc-banner small ${light(t.colour) ? 'light' : ''}`} style={{ background: css(t.colour) }}><Logo race={t.race} size={26} /></span>;
+}
+
+function Standings({ v, byId }: { v: LeagueView; byId: Map<string, LeagueTeam> }) {
+    if (v.standings.length === 0) return <div className="empty">No team yet: the table is bare.</div>;
+    return (
+        <div className="card parchment standings-card">
+            <table className="standings">
+                <thead><tr><th>#</th><th className="left">Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th title="Touchdowns for and against">TD</th><th title="Casualties caused and suffered">CAS</th><th>Pts</th></tr></thead>
+                <tbody>
+                    {v.standings.map((s, i) => {
+                        const t = byId.get(s.teamId);
+                        return (
+                            <tr key={s.teamId}>
+                                <td>{i + 1}</td>
+                                <td className="left"><span className="st-team">{t && <Banner t={t} />}<span><b>{t?.name ?? '?'}</b><span className="sub"> {t ? `${raceName(t.race)} · ${t.coach}` : ''}</span></span></span></td>
+                                <td>{s.played}</td><td>{s.won}</td><td>{s.drawn}</td><td>{s.lost}</td>
+                                <td>{s.tdFor}–{s.tdAgainst}</td><td>{s.casFor}–{s.casAgainst}</td><td><b>{s.points}</b></td>
+                            </tr>
+                        );
+                    })}
+                </tbody>
+            </table>
+            <div className="sub">Win {v.league.settings.points.win}, draw {v.league.settings.points.draw}, loss {v.league.settings.points.loss}. Ties: touchdown difference, then casualty difference. Only confirmed results count.</div>
+        </div>
+    );
+}
+
+function TeamRow({ t, me, comm, mine, onChallenge, onStatus }: {
+    t: LeagueTeam; me: string; comm: boolean; mine: LeagueTeam[];
+    onChallenge: (from: string, mode: GameMode, note: string) => void; onStatus: (a: 'approve' | 'withdraw') => void;
+}) {
+    const [open, setOpen] = useState(false);
+    const [from, setFrom] = useState(mine[0]?.teamId ?? '');
+    const [mode, setMode] = useState<GameMode>('table');
+    const [note, setNote] = useState('');
+    const own = t.coach.toLowerCase() === me;
+    return (
+        <div className="card parchment league-team">
+            <div className="lt-top">
+                <Banner t={t} />
+                <div className="grow">
+                    <a className="lt-name" {...link(`/teams/${t.teamId}`)}>{t.name}</a>
+                    <div className="sub">{raceName(t.race)} · TV {gp(t.tv)} · {own ? 'thine' : t.coach}{t.status === 'pending' ? ' · awaiting approval' : ''}</div>
+                </div>
+                {t.status === 'active' && !own && mine.length > 0 && !open && <button className="btn pri small" onClick={() => setOpen(true)}>Challenge</button>}
+                {t.status === 'pending' && comm && <button className="btn sec small" onClick={() => onStatus('approve')}>Approve</button>}
+                {(own || comm) && <button className="link" onClick={() => { if (confirm(`Withdraw ${t.name} from the league? Its results stay in the table's history.`)) onStatus('withdraw'); }}>Withdraw</button>}
+            </div>
+            {open && (
+                <div className="challenge-form">
+                    {mine.length > 1 && (
+                        <label className="field"><span>With</span>
+                            <select className="select" value={from} onChange={e => setFrom(e.target.value)}>{mine.map(m => <option key={m.teamId} value={m.teamId}>{m.name}</option>)}</select>
+                        </label>
+                    )}
+                    <div className="seg">
+                        <button className={mode === 'table' ? 'on' : ''} onClick={() => setMode('table')}>On the table</button>
+                        <button className={mode === 'app' ? 'on' : ''} onClick={() => setMode('app')}>In the app</button>
+                    </div>
+                    <label className="field"><span>A word to the other coach (optional)</span><input value={note} onChange={e => setNote(e.target.value)} maxLength={200} placeholder="Thursday at the Griffon?" /></label>
+                    <div className="btns two">
+                        <button className="btn sec" onClick={() => setOpen(false)}>Cancel</button>
+                        <button className="btn pri" disabled={!from} onClick={() => { onChallenge(from, mode, note.trim()); setOpen(false); }}>Throw down</button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+const STATUS: Record<LeagueChallenge['status'], string> = { open: 'waiting for an answer', accepted: 'accepted', declined: 'declined', withdrawn: 'withdrawn' };
+
+function ChallengeRow({ c, byId, me, onAnswer }: { c: LeagueChallenge; byId: Map<string, LeagueTeam>; me: string; onAnswer: (a: 'accept' | 'decline' | 'withdraw') => void }) {
+    const f = byId.get(c.from), t = byId.get(c.to);
+    const mineFrom = f?.coach.toLowerCase() === me, mineTo = t?.coach.toLowerCase() === me;
+    return (
+        <div className={`chal card parchment ${c.status !== 'open' ? 'faded' : ''}`}>
+            <div className="grow">
+                <div className="chal-team">{f?.name ?? '?'} <span className="vs">v</span> {t?.name ?? '?'}</div>
+                <div className="sub">{c.mode === 'app' ? 'In the app' : 'On the table'} · {STATUS[c.status]} · {ago(c.answered ?? c.created)}</div>
+                {c.note && <div className="chal-note">“{c.note}”</div>}
+            </div>
+            {c.status === 'open' && mineTo && <><button className="btn sec small" onClick={() => onAnswer('decline')}>Decline</button><button className="btn pri small" onClick={() => onAnswer('accept')}>Accept</button></>}
+            {c.status === 'open' && mineFrom && <button className="btn sec small" onClick={() => onAnswer('withdraw')}>Withdraw</button>}
+            {c.status === 'accepted' && c.gameId && <a className="btn sec small" {...link(`/games/${c.gameId}`)}>The game</a>}
+        </div>
+    );
+}
+
+const GAME_STATUS: Record<string, string> = { live: 'in play', submitted: 'result submitted', confirmed: 'confirmed', disputed: 'disputed' };
+
+function GamesList({ v, byId }: { v: LeagueView; byId: Map<string, LeagueTeam> }) {
+    if (v.games.length === 0) return <div className="empty">No game yet. A challenge accepted becomes a game.</div>;
+    return (
+        <div className="chal-list">
+            {v.games.map(g => (
+                <a key={g.id} className={`chal card parchment game-row ${g.status}`} {...link(`/games/${g.id}`)}>
+                    <div className="grow">
+                        <div className="chal-team">{byId.get(g.home)?.name ?? '?'} <b className="score">{g.score[0]} – {g.score[1]}</b> {byId.get(g.away)?.name ?? '?'}</div>
+                        <div className="sub">{g.mode === 'app' ? 'In the app' : 'On the table'} · {GAME_STATUS[g.status]} · {ago(g.updated)}</div>
+                    </div>
+                    <span className={`btn ${g.status === 'live' ? 'pri' : 'sec'} small`}>{g.status === 'live' ? 'Open' : 'Report'}</span>
+                </a>
+            ))}
+        </div>
+    );
+}
+
+function Settings({ v, onSave }: { v: LeagueView; onSave: (b: unknown) => void }) {
+    const S = v.league.settings;
+    const [name, setName] = useState(v.league.name);
+    const [code, setCode] = useState(v.league.code ?? '');
+    const [approve, setApprove] = useState(S.approveTeams);
+    const [pts, setPts] = useState(S.points);
+    const [spp, setSpp] = useState(S.spp);
+    const [promote, setPromote] = useState('');
+    const num = (n: number, f: (x: number) => void) => <input type="number" min={0} max={99} value={n} onChange={e => f(Math.max(0, Math.min(99, Number(e.target.value) || 0)))} />;
+    const SPP: [keyof typeof spp, string][] = [['td', 'Touchdown'], ['cas', 'Casualty'], ['comp', 'Completion'], ['int', 'Interception'], ['defl', 'Deflection'], ['ttm', 'Superb throw'], ['mvp', 'MVP']];
+    return (
+        <section className="card parchment form-card settings">
+            <label className="field"><span>Name</span><input value={name} onChange={e => setName(e.target.value)} maxLength={40} /></label>
+            <label className="field"><span>Join code (empty: anyone may join)</span><input value={code} onChange={e => setCode(e.target.value)} maxLength={20} /></label>
+            <label className="check"><input type="checkbox" checked={approve} onChange={e => setApprove(e.target.checked)} /> New teams wait for a commissioner’s approval</label>
+            <div className="field"><span>Points</span>
+                <div className="num-row">Win {num(pts.win, x => setPts({ ...pts, win: x }))} Draw {num(pts.draw, x => setPts({ ...pts, draw: x }))} Loss {num(pts.loss, x => setPts({ ...pts, loss: x }))}</div>
+            </div>
+            <div className="field"><span>Star Player Points</span>
+                <div className="num-row wrap">{SPP.map(([k, label]) => <span key={k}>{label} {num(spp[k], x => setSpp({ ...spp, [k]: x }))}</span>)}</div>
+            </div>
+            <button className="btn pri" onClick={() => onSave({ name, code, settings: { approveTeams: approve, points: pts, spp } })}>Save the settings</button>
+            <div className="field"><span>Make a member a commissioner</span>
+                <div className="num-row">
+                    <select className="select" value={promote} onChange={e => setPromote(e.target.value)}>
+                        <option value="">Pick a coach…</option>
+                        {v.members.filter(m => m.role === 'coach').map(m => <option key={m.username} value={m.username}>{m.username}</option>)}
+                    </select>
+                    <button className="btn sec small" disabled={!promote} onClick={() => onSave({ promote })}>Promote</button>
+                </div>
+            </div>
+        </section>
+    );
+}
