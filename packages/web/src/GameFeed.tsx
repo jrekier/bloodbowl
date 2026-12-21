@@ -225,7 +225,7 @@ export function GameHeader({ g, feed }: { g: GameView; feed: ReturnType<typeof u
     const hurt = (x: Side) => r.injuries.filter(i => i.side === x && i.result !== 'dead').length;
     const when = !s ? (g.matchOver ? 'Full time' : 'Played in the app')
         : s.step === 'postgame' || s.step === 'done' ? (s.conceded ? `${g.teams[s.conceded].name} conceded` : 'Full time')
-        : s.step === 'play' && s.acting ? `Half ${s.half} · turn ${(s.half - 1) * tph + s.turns[s.acting]} · ${g.teams[s.acting].name}`
+        : s.step === 'play' && s.acting ? `Half ${s.half} · turn ${(s.half - 1) * tph + s.turns[s.acting]}`
         : s.step === 'halfTime' ? 'Half time' : s.turns.home + s.turns.away === 0 && s.half === 1 ? 'Before kick-off' : `Half ${s.half} · kick-off`;
     const weather = s?.weather ?? null;
     return (
@@ -240,6 +240,7 @@ export function GameHeader({ g, feed }: { g: GameView; feed: ReturnType<typeof u
                     <div className="gh-plaque">
                         <div className="gp-score">{score.home}<span>–</span>{score.away}</div>
                         <div className="gp-when">{when}</div>
+                        <div className="gp-who">{s?.step === 'play' && s.acting ? <>{g.teams[s.acting].name} to play</> : '\u00a0'}</div>
                         {weather && <div className="gp-wx"><Icon name="sun" size={15} /> {weather}</div>}
                         <div className="gp-tally" title="Casualties caused · hurt · dead">
                             <span>{tally(r.cas.home)}</span><Icon name="helmet" size={17} /><span>{tally(r.cas.away)}</span>

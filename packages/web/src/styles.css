@@ -1025,7 +1025,11 @@ details > summary.card-h { cursor: pointer; list-style: none; }
              border: 2px solid var(--gold-dark); box-shadow: 0 6px 12px rgba(0,0,0,.55); }
 .gp-score { font: 400 clamp(44px, 11vw, 64px) var(--display); line-height: 1; color: var(--gold); text-shadow: 0 3px 0 #000; display: flex; gap: 10px; }
 .gp-score span { color: #7d6a50; font-size: .55em; align-self: center; }
-.gp-when { font: 400 14px var(--sc); color: var(--parch); text-align: center; }
+.gp-when { font: 400 14px var(--sc); color: var(--parch); text-align: center; white-space: nowrap; }
+.gp-who { font-size: 13px; color: var(--parch3); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the plaque keeps one width whatever the phase: the banners don't shuffle as the game goes on */
+.gh-plaque { width: clamp(150px, 30vw, 200px); min-width: 0; box-sizing: border-box; }
+.gp-when, .gp-wx { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gp-wx { font-size: 13px; color: var(--gold); display: flex; align-items: center; gap: 4px; }
 .gp-tally { display: grid; grid-template-columns: 22px 20px 22px; gap: 2px 6px; align-items: center; justify-items: center; color: var(--parch3); font: 700 14px var(--ui); margin-top: 4px; }
 .gp-tally .gi { color: #9a8a74; }
