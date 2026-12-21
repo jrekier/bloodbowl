@@ -70,7 +70,7 @@ describe('leagues', () => {
         let g = L.game('ann', gid);
         expect(g.state!.step).toBe('postgame');
         expect(g.report.score).toEqual({ home: 1, away: 0 });
-        expect(g.me).toEqual({ side: 'home', commissioner: false });     // a commissioner who plays is a coach here
+        expect(g.me).toEqual({ side: 'home', commissioner: false, callOff: true });     // a commissioner who plays is a coach here, but may still call the game off
 
         L.transition('ann', gid, 'submit');
         expect(() => L.transition('ann', gid, 'confirm')).toThrow();
