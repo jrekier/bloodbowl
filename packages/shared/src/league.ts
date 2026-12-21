@@ -61,7 +61,9 @@ export function leagueSettings(raw: unknown, ruleset?: RulesetId): LeagueSetting
 export type Role = 'commissioner' | 'coach';
 export type GameMode = 'app' | 'table';
 export type LeagueTeamStatus = 'pending' | 'active' | 'withdrawn';
-export type ChallengeStatus = 'open' | 'accepted' | 'declined' | 'withdrawn';
+export type ChallengeStatus = 'open' | 'accepted' | 'declined' | 'withdrawn' | 'expired' | 'cancelled';
+/** An open challenge nobody answers lapses after this many days. */
+export const CHALLENGE_DAYS = 14;
 export type GameStatus = 'live' | 'submitted' | 'confirmed' | 'disputed';
 
 export interface LeagueSummary {

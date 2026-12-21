@@ -2,7 +2,7 @@
 // challenges, games, settings) and the challenge flow. Games themselves are on
 // LeagueGame.tsx. Everything the page shows comes from the server's LeagueView.
 
-import { gp, raceName, type GameMode, type LeagueChallenge, type LeagueSummary, type LeagueTeam, type LeagueView, type Me } from '@bb/shared';
+import { CHALLENGE_DAYS, gp, raceName, type GameMode, type LeagueChallenge, type LeagueSummary, type LeagueTeam, type LeagueView, type Me } from '@bb/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from './api';
 import { go, link } from './nav';
@@ -145,10 +145,7 @@ export function LeaguePage({ id, me }: { id: string; me: Me }) {
                 </div>
             )}
             {tab === 'challenges' && (
-                <div className="chal-list">
-                    {v.challenges.length === 0 && <div className="empty">No challenge yet. Pick a team on the Teams tab and throw down the gauntlet.</div>}
-                    {v.challenges.map(c => <ChallengeRow key={c.id} c={c} byId={byId} me={meL} onAnswer={a => act('POST', `/api/league-challenges/${c.id}`, { action: a })} />)}
-                </div>
+                <Challenges v={v} byId={byId} me={meL} comm={comm} onAnswer={(id, a) => act('POST', `/api/league-challenges/${id}`, { action: a })} />
             )}
             {tab === 'games' && <GamesList v={v} byId={byId} onCallOff={comm ? (gid, why) => act('POST', `/api/games/${gid}/call-off`, { reason: why }) : undefined} />}
             {tab === 'settings' && comm && <Settings v={v} onSave={b => act('POST', `/api/leagues/${id}`, b)} />}
@@ -258,20 +255,35 @@ function TeamRow({ t, me, comm, mine, onChallenge, onStatus }: {
     );
 }
 
-const STATUS: Record<LeagueChallenge['status'], string> = { open: 'waiting for an answer', accepted: 'accepted', declined: 'declined', withdrawn: 'withdrawn' };
+const STATUS: Record<LeagueChallenge['status'], string> = { open: 'waiting for an answer', accepted: 'accepted', declined: 'declined', withdrawn: 'withdrawn', expired: `lapsed (no answer in ${CHALLENGE_DAYS} days)`, cancelled: 'cancelled' };
 
-function ChallengeRow({ c, byId, me, onAnswer }: { c: LeagueChallenge; byId: Map<string, LeagueTeam>; me: string; onAnswer: (a: 'accept' | 'decline' | 'withdraw') => void }) {
+/** Open challenges first; the answered ones folded away. */
+function Challenges({ v, byId, me, comm, onAnswer }: { v: LeagueView; byId: Map<string, LeagueTeam>; me: string; comm: boolean; onAnswer: (id: string, a: 'accept' | 'decline' | 'withdraw' | 'cancel') => void }) {
+    const [old, setOld] = useState(false);
+    const open = v.challenges.filter(c => c.status === 'open'), done = v.challenges.filter(c => c.status !== 'open');
+    return (
+        <div className="chal-list">
+            {open.length === 0 && <div className="empty">No open challenge. Pick a team on the Teams tab and throw down the gauntlet.</div>}
+            {open.map(c => <ChallengeRow key={c.id} c={c} byId={byId} me={me} comm={comm} onAnswer={a => onAnswer(c.id, a)} />)}
+            {done.length > 0 && <button className="link retired-toggle" onClick={() => setOld(!old)}>{old ? 'Hide' : 'Show'} {done.length} older challenge{done.length === 1 ? '' : 's'}</button>}
+            {old && done.map(c => <ChallengeRow key={c.id} c={c} byId={byId} me={me} comm={comm} onAnswer={a => onAnswer(c.id, a)} />)}
+        </div>
+    );
+}
+
+function ChallengeRow({ c, byId, me, onAnswer, comm }: { c: LeagueChallenge; byId: Map<string, LeagueTeam>; me: string; comm?: boolean; onAnswer: (a: 'accept' | 'decline' | 'withdraw' | 'cancel') => void }) {
     const f = byId.get(c.from), t = byId.get(c.to);
     const mineFrom = f?.coach.toLowerCase() === me, mineTo = t?.coach.toLowerCase() === me;
     return (
         <div className={`chal card parchment ${c.status !== 'open' ? 'faded' : ''}`}>
             <div className="grow">
                 <div className="chal-team">{f?.name ?? '?'} <span className="vs">v</span> {t?.name ?? '?'}</div>
-                <div className="sub">{c.mode === 'app' ? 'In the app' : 'On the table'} · {STATUS[c.status]} · {ago(c.answered ?? c.created)}</div>
+                <div className="sub">{c.mode === 'app' ? 'In the app' : 'On the table'} · {STATUS[c.status]} · {ago(c.answered ?? c.created)}{c.status === 'open' ? ` · lapses in ${Math.max(0, Math.ceil(CHALLENGE_DAYS - (Date.now() - c.created) / 86_400_000))} d` : ''}</div>
                 {c.note && <div className="chal-note">“{c.note}”</div>}
             </div>
             {c.status === 'open' && mineTo && <><button className="btn sec small" onClick={() => onAnswer('decline')}>Decline</button><button className="btn pri small" onClick={() => onAnswer('accept')}>Accept</button></>}
             {c.status === 'open' && mineFrom && <button className="btn sec small" onClick={() => onAnswer('withdraw')}>Withdraw</button>}
+            {c.status === 'open' && comm && !mineFrom && !mineTo && <button className="btn sec small" title="For a challenge left dangling" onClick={() => onAnswer('cancel')}>Cancel</button>}
             {c.status === 'accepted' && c.gameId && <a className="btn sec small" {...link(`/games/${c.gameId}`)}>The game</a>}
         </div>
     );

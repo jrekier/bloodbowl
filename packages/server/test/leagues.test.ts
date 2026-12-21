@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { foldTeam, type EntryBody, type Team } from '@bb/shared';
 import type { GameEvent as MatchEvent } from '@bb/rules';
 import { Leagues } from '../src/leagues';
@@ -269,5 +269,27 @@ describe('leagues', () => {
         expect(team('tb')!.players.find(p => p.pid === 'p1')!.spp ?? 0).toBe(0); // Sevens: no SPP
         L.transition('bob', gid, 'dispute', 'That was my TD on turn 2, not 1');
         expect(L.game('bob', gid).status).toBe('disputed');
+    });
+
+    it('open challenges do not dangle: they lapse, follow a team out, or a commissioner cancels them', () => {
+        const { L, store } = setup();
+        const lid = L.create('ann', { name: 'Tidy League', ruleset: 'bb7' });
+        L.join('bob', lid, undefined); L.join('cid', lid, undefined);
+        L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb'); L.register('cid', lid, 'tc');
+        L.challenge('bob', lid, { from: 'tb', to: 'tc', mode: 'table' });
+        expect(() => L.answer('ann', L.view('ann', lid).challenges[0]!.id, 'cancel')).not.toThrow();   // ann is the commissioner
+        expect(L.view('bob', lid).challenges[0]!.status).toBe('cancelled');
+        L.challenge('bob', lid, { from: 'tb', to: 'tc', mode: 'table' });
+        L.challenge('ann', lid, { from: 'ta', to: 'tb', mode: 'table' });
+        store.appendEntry('tc', { kind: 'retire' }, 'cid');                                 // cid's team retires
+        expect(L.view('bob', lid).challenges.find(c => c.to === 'tc' && c.status !== 'cancelled' || false)).toBeUndefined();
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(Date.now() + 15 * 86_400_000);
+        const v = L.view('bob', lid);
+        vi.useRealTimers();
+        const c = v.challenges.find(x => x.from === 'ta')!;
+        expect(c.status).toBe('expired');
+        expect(() => L.answer('bob', c.id, 'accept')).toThrow(/lapsed/);
+        expect(() => L.answer('cid', c.id, 'cancel')).toThrow();
     });
 });

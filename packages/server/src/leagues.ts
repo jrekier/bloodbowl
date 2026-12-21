@@ -13,7 +13,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { GameEvent as MatchEvent, RulesetId } from '@bb/rules';
 import {
-    advanceError, buildReport, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
+    advanceError, buildReport, CHALLENGE_DAYS, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
     type EntryBody, type GameReport, type GameView, type LeagueChallenge, type LeagueGameSummary, type LeagueSummary, type LeagueTeam,
     type LeagueView, type Learnable, type LoggedEvent, type Side, type SkillPick, type TableEvent, type Team,
 } from '@bb/shared';
@@ -82,6 +82,7 @@ export class Leagues {
             const t = this.d.team(lt.teamId);
             return t ? [{ teamId: t.id, name: t.name, race: t.race, coach: t.owner, colour: t.colour, tv: teamValue(t), status: lt.status, joined: lt.joined }] : [];
         });
+        this.tidyChallenges(l.id);
         const challenges: LeagueChallenge[] = this.s.leagueChallenges(l.id).map(c => ({
             id: c.id, from: c.from, to: c.to, mode: c.mode, note: c.note, status: c.status, created: c.created, answered: c.answered, gameId: c.gameId,
         }));
@@ -176,13 +177,39 @@ export class Leagues {
         return cid;
     }
 
-    /** Accept (the challenged coach), decline (the same) or withdraw (the challenger). Accepting returns the new game. */
+    /**
+     * Open challenges don't dangle: one nobody answered for CHALLENGE_DAYS lapses, and one whose team has left the
+     * league (or retired) is cancelled. Done whenever the league is looked at.
+     */
+    private tidyChallenges(leagueId: string) {
+        const active = new Set(this.s.leagueTeams(leagueId).filter(x => x.status === 'active').map(x => x.teamId));
+        const now = Date.now();
+        for (const c of this.s.leagueChallenges(leagueId)) {
+            if (c.status !== 'open') continue;
+            const gone = [c.from, c.to].some(t => !active.has(t) || this.d.team(t)?.retired);
+            if (gone) this.s.answerChallenge(c.id, 'cancelled');
+            else if (now - c.created > CHALLENGE_DAYS * 86_400_000) this.s.answerChallenge(c.id, 'expired');
+        }
+    }
+
+    /**
+     * Accept (the challenged coach), decline (the same), withdraw (the challenger), or cancel (a commissioner, for one
+     * left dangling). Accepting returns the new game.
+     */
     answer(user: string, challengeId: string, action: unknown): { gameId: string | null } {
-        const c = this.s.leagueChallenge(challengeId);
-        if (!c) throw new HttpError(404, 'No such challenge.');
+        const c0 = this.s.leagueChallenge(challengeId);
+        if (!c0) throw new HttpError(404, 'No such challenge.');
+        this.tidyChallenges(c0.leagueId);
+        const c = this.s.leagueChallenge(challengeId)!;
+        if (c.status === 'expired') throw new HttpError(409, `That challenge lapsed after ${CHALLENGE_DAYS} days.`);
         if (c.status !== 'open') throw new HttpError(409, 'That challenge has been answered.');
         const l = this.need(c.leagueId);
         const from = this.d.team(c.from), to = this.d.team(c.to);
+        if (action === 'cancel') {
+            if (!this.isCommissioner(c.leagueId, user)) throw new HttpError(403, 'Only a commissioner can cancel someone’s challenge.');
+            this.s.answerChallenge(c.id, 'cancelled');
+            return { gameId: null };
+        }
         if (action === 'withdraw') {
             if (!from || !same(from.owner, user)) throw new HttpError(403, 'Not thy challenge.');
             this.s.answerChallenge(c.id, 'withdrawn');
