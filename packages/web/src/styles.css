@@ -1011,9 +1011,7 @@ details > summary.card-h { cursor: pointer; list-style: none; }
             clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
             background-image: linear-gradient(90deg, rgba(0,0,0,.25), rgba(255,255,255,.12) 45%, rgba(0,0,0,.22)), var(--noise);
             box-shadow: inset 0 0 0 3px rgba(224,172,58,.85), inset 0 0 0 6px rgba(0,0,0,.25);
-            filter: drop-shadow(0 6px 6px rgba(0,0,0,.6)); animation: sway 7s ease-in-out infinite alternate; transform-origin: top center; }
-.hb.away .hb-cloth { animation-delay: -3s; }
-@keyframes sway { from { transform: rotate(-1.2deg); } to { transform: rotate(1.2deg); } }
+            filter: drop-shadow(0 6px 6px rgba(0,0,0,.6)); }
 .hb-cloth { overflow: hidden; }
 .hb-cloth img { width: 62%; margin-top: 20%; height: auto; aspect-ratio: 1; object-fit: contain; filter: brightness(0) invert(1) drop-shadow(0 2px 0 rgba(0,0,0,.5)); }
 .hb-cloth.light img { filter: brightness(0) saturate(100%) invert(9%) sepia(30%) saturate(900%) hue-rotate(350deg); }
@@ -1101,6 +1099,5 @@ details > summary.card-h { cursor: pointer; list-style: none; }
   .cl.side.home { padding-right: 8%; } .cl.side.away { padding-left: 8%; }
   .gh-plaque { min-width: 0; padding: 10px 10px 8px; margin-top: 12px; }
 }
-@media (prefers-reduced-motion: reduce) { .hb-cloth { animation: none; } }
 .gh-compact .bug-name { font-size: 18px; }
 @media (min-width: 1000px) { .hb-cloth { width: 140px; } .hb-pole { width: 175px; } }
