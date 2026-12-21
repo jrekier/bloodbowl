@@ -1235,7 +1235,7 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .fx-pennant .race-logo { filter: brightness(0) invert(1) drop-shadow(0 1px 0 rgba(0,0,0,.5)); width: 24px; height: 24px; }
 .fx-pennant.light .race-logo { filter: brightness(0) saturate(100%) invert(9%) sepia(30%) saturate(900%) hue-rotate(350deg); }
 .fx-names { min-width: 0; }
-.fx-team { font: 400 var(--fx-fs) var(--display); overflow-wrap: anywhere; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.fx-team { font: 400 var(--fx-fs) var(--display); overflow-wrap: break-word; hyphens: auto; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .fx-coach { font: 400 13px var(--sc); color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fx-mid { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .fx-plaque { min-width: 74px; padding: 4px 10px; text-align: center; border-radius: 3px; border: 1.5px solid var(--gold-dark);
@@ -1267,3 +1267,68 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .mc-team.long { font-size: 16px; } .mc-team.xlong { font-size: 14px; }
 .hb-name.long { font-size: clamp(17px, 3.8vw, 26px); } .hb-name.xlong { font-size: clamp(15px, 3.2vw, 23px); }
 .hb-sub { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* play-offs: the bracket, the setup, the champion */
+.fx-side.lost { opacity: .45; filter: grayscale(.6); }
+.fx-side.tbd .fx-team { font-family: var(--sc); font-size: 14px; color: var(--ink3); }
+.fx-side.tbd .fx-pennant { background: repeating-linear-gradient(135deg, rgba(90,60,30,.12) 0 6px, rgba(90,60,30,.04) 6px 12px); border-style: dashed; }
+.fx-seed { font: 700 12px var(--ui); color: var(--rubric); margin-right: 5px; }
+.fx-stage { font: 400 13px var(--sc); color: var(--rubric); margin-right: 6px; }
+.fx-stage::after { content: ' ·'; color: var(--ink3); }
+.gh-stage { font: 400 15px var(--sc); color: var(--gold); margin-right: 8px; }
+.gh-stage::after { content: ' ·'; color: var(--parch3); }
+.lc-name .fx-status { margin-left: 8px; vertical-align: 2px; }
+.league-card.finished { opacity: .85; }
+
+.playoffs { display: flex; flex-direction: column; gap: 14px; }
+.po-rules { margin: 0; }
+.bracket { display: grid; gap: 14px; }
+.br-round { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.br-round .section-h { margin: 0; }
+.br-games { display: flex; flex-direction: column; gap: 10px; flex: 1; justify-content: space-around; }
+.br-sub { font: 400 15px var(--sc); color: var(--parch3); margin: 6px 0; }
+.tie.final { box-shadow: inset 0 0 26px rgba(110,65,20,.3), 0 0 0 2.5px var(--gold), 0 6px 18px rgba(224,172,58,.25); }
+@media (min-width: 1000px) {
+  .bracket { grid-template-columns: repeat(var(--rounds), minmax(0, 1fr)); align-items: stretch; }
+  .bracket .fx-race { display: none; }
+  .bracket .fx-pennant { width: 32px; height: 42px; padding-top: 5px; }
+  .bracket .fx-pennant .race-logo { width: 20px; height: 20px; }
+  .bracket .fx-side { gap: 7px; }
+  .bracket .fixture { gap: 7px; }
+  .bracket .fx-plaque { min-width: 58px; padding: 3px 6px; }
+  .bracket .fx-score { font-size: 22px; }
+}
+.po-comm { display: flex !important; flex-direction: row !important; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.po-setup .seg { flex-wrap: wrap; }
+.po-quals { list-style: none; margin: 0; padding: 0; counter-reset: q; display: flex; flex-direction: column; gap: 4px; }
+.po-quals li { counter-increment: q; display: flex; align-items: center; gap: 10px; color: var(--ink); }
+.po-quals li::before { content: counter(q); font: 700 14px var(--ui); color: var(--rubric); width: 18px; text-align: right; }
+.po-quals .fx-pennant { width: 24px; height: 31px; padding-top: 3px; }
+.po-quals .fx-pennant .race-logo { width: 15px; height: 15px; }
+.po-or { border-top: 1px dotted rgba(90,60,30,.35); padding-top: 8px; }
+
+.champion { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 18px 16px 16px;
+  border-radius: 6px; border: 1.5px solid var(--gold-dark); background: radial-gradient(ellipse at 50% 0%, rgba(224,172,58,.25), transparent 70%), linear-gradient(#2b1d12, #1a110a);
+  box-shadow: inset 0 0 30px rgba(0,0,0,.5), 0 6px 18px rgba(0,0,0,.35); }
+.ch-pennant { width: 74px; height: 96px; display: flex; justify-content: center; padding-top: 10px; border: 2px solid var(--gold-dark); border-top: none;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); box-shadow: inset 0 -8px 16px rgba(0,0,0,.25); }
+.ch-pennant .race-logo { width: 46px; height: 46px; filter: brightness(0) invert(1) drop-shadow(0 2px 0 rgba(0,0,0,.5)); }
+.ch-pennant .light .race-logo { filter: brightness(0) saturate(100%) invert(9%) sepia(30%) saturate(900%) hue-rotate(350deg); }
+.ch-label { font: 400 15px var(--sc); color: var(--gold); letter-spacing: .08em; margin-top: 6px; }
+.ch-name { font: 400 clamp(24px, 6vw, 36px) var(--display); color: var(--parch); text-shadow: 0 2px 0 rgba(0,0,0,.6); line-height: 1.05; overflow-wrap: anywhere; }
+.ch-sub { font-size: 14px; color: var(--parch3); }
+.ch-podium { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; margin-top: 8px; font-size: 15px; color: var(--parch2, var(--parch)); }
+.ch-podium b { font: 400 14px var(--sc); color: var(--gold); margin-right: 4px; }
+.ch-podium small { color: var(--parch3); }
+.ch-reopen { margin-top: 6px; color: var(--parch3) !important; }
+
+/* the penalty shoot-out on the companion */
+.so-score { display: flex; align-items: baseline; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.so-score small { font: 400 14px var(--sc); color: var(--parch3); }
+.so-score b { font: 400 30px var(--display); color: var(--gold); text-shadow: 0 2px 0 #000; }
+.shootout .tp-label { color: var(--parch3); }
+.so-rolls { display: flex; gap: 6px; justify-content: center; }
+.so-roll { min-width: 46px; padding: 4px 6px; text-align: center; border-radius: 4px; background: rgba(255,240,210,.08); border: 1px solid rgba(255,240,210,.15); font: 700 15px var(--ui); color: var(--parch3); }
+.so-roll.h, .so-roll.a { color: var(--parch); background: rgba(224,172,58,.22); border-color: rgba(224,172,58,.5); }
+.btns.six { grid-template-columns: repeat(6, 1fr); }
+.shootout .tm-now { flex-direction: column; align-items: center; gap: 2px; }

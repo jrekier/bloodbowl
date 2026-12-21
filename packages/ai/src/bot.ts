@@ -38,7 +38,7 @@ const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
 
 /** Where the game stands, from this coach's side. */
 export interface Situation {
-    half: 1 | 2;
+    half: 1 | 2 | 3;
     /** Our turns left in this half, this one included (1 = our last). */
     turnsLeft: number;
     /** Our turns left in the game, this one included. */
@@ -62,7 +62,7 @@ export function situation(s: MatchState, me: Coach): Situation {
 /** The playbook bent to the situation. */
 export function adjustStyle(base: Style, sit: Situation, myBall: boolean): Style {
     const st = { ...base };
-    const late = sit.half === 2;
+    const late = sit.half >= 2;
     if (late && sit.lead < 0 && sit.turnsLeft <= 2 * -sit.lead + 1) {
         // behind with the clock running out: go for it
         st.scoreMin -= 0.25; st.handoffMin -= 0.15; st.passScoreMin -= 0.15; st.passForwardMin -= 0.15;
@@ -1180,7 +1180,7 @@ export class Bot {
         const caughtCost = (ra: number) => pArgue * 0.3 + (1 - pArgue) * (1 - pBribe) * (0.3 + 0.6 * ra);
         for (const a of foulers) {
             const key = !this.worthInBlocks(s) ? a.st >= 5 || has(a, 'Catch') || has(a, 'Sure Hands') || a.ma >= 8 : this.worth(s, a).rel > 1.1;
-            const free = this.sit.lastTurn && this.sit.half === 2;      // a sending-off on the game's last turn costs nothing
+            const free = this.sit.lastTurn && this.sit.half >= 2;      // a sending-off on the game's last turn costs nothing
             if (key && !has(a, 'Dirty Player') && !free) continue;   // don't risk the stars
             const here: MoveOption = { to: a.at!, path: [], rolls: [], p: 1, pReroll: 1, rush: false, marked: false };
             for (const d of this.theirs(s)) {
@@ -1820,7 +1820,7 @@ export class Bot {
         const sit = this.sit;
         if (sit.turnsLeft < 2 || sit.turnsLeft > this.st.stallTurns + 1) return false;
         // two touchdowns or more behind in the second half: no time to waste
-        if (sit.half === 2 && sit.lead <= -2) return false;
+        if (sit.half >= 2 && sit.lead <= -2) return false;
         // their Secret Weapons are sent off when the drive ends: score and be rid of them
         if (this.theirs(s).some(e => has(e, 'Secret Weapon'))) return false;
         if (!carrier.at || markers(s, carrier.at, other(this.me)).length) return false;

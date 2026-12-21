@@ -271,9 +271,10 @@ export const Toss: Proc<TossFrame> = {
     handle(s, f, a, ctx) {
         if (a.t !== 'tossChoice') return;
         const kicker = a.kick ? f.winner : other(f.winner);
-        ctx.events.push({ e: 'toss', winner: f.winner, kick: a.kick });
-        s.receivingFirst = other(kicker);
+        ctx.events.push({ e: 'toss', winner: f.winner, kick: a.kick, ...(f.extra ? { extra: true as const } : {}) });
         popFrame(s, f);
+        if (f.extra) { startDrive(s, ctx, kicker); return; }
+        s.receivingFirst = other(kicker);
         if (!s.weather) { s.weather = rollWeather(s, ctx); ctx.events.push({ e: 'weather', weather: s.weather }); }
         startHalf(s, ctx);
         startDrive(s, ctx, kicker);

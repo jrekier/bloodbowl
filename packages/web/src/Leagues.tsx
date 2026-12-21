@@ -3,6 +3,8 @@
 // LeagueGame.tsx. Everything the page shows comes from the server's LeagueView.
 
 import { nameFit } from './decor';
+import { Fixture } from './Fixtures';
+import { Champion, PlayoffsTab } from './Playoffs';
 import { CHALLENGE_DAYS, gp, raceName, type GameMode, type LeagueChallenge, type LeagueSummary, type LeagueTeam, type LeagueView, type Me } from '@bb/shared';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
@@ -21,7 +23,8 @@ export function LeaguesList() {
     const [err, setErr] = useState<string | null>(null);
     useEffect(() => { api<{ leagues: LeagueSummary[] }>('GET', '/api/leagues').then(r => setLeagues(r.leagues), x => { setErr(errText(x)); setLeagues([]); }); }, []);
     if (!leagues) return <Page><div className="empty">Unrolling the league tables…</div></Page>;
-    const mine = leagues.filter(l => l.myRole), others = leagues.filter(l => !l.myRole);
+    const done = leagues.filter(l => l.phase === 'finished');
+    const mine = leagues.filter(l => l.myRole && l.phase !== 'finished'), others = leagues.filter(l => !l.myRole && l.phase !== 'finished');
     return (
         <Page>
             <h1 className="page-h">Leagues</h1>
@@ -38,18 +41,24 @@ export function LeaguesList() {
                     <div className="league-list">{others.map(l => <LeagueCard key={l.id} l={l} />)}</div>
                 </section>
             )}
+            {done.length > 0 && (
+                <section className="section">
+                    <h2 className="section-h">Finished leagues</h2>
+                    <div className="league-list">{done.map(l => <LeagueCard key={l.id} l={l} />)}</div>
+                </section>
+            )}
         </Page>
     );
 }
 
 function LeagueCard({ l }: { l: LeagueSummary }) {
     return (
-        <a className="league-card card parchment" {...link(`/leagues/${l.id}`)}>
+        <a className={`league-card card parchment ${l.phase}`} {...link(`/leagues/${l.id}`)}>
             <div className="grow">
-                <div className="lc-name">{l.name}</div>
-                <div className="sub">{FORMAT[l.ruleset]} · {l.teams} team{l.teams === 1 ? '' : 's'} · {l.coaches} coach{l.coaches === 1 ? '' : 'es'} · run by {l.commissioners.join(', ')}</div>
+                <div className="lc-name">{l.name}{l.phase === 'playoffs' && <span className="fx-status live">Play-offs</span>}</div>
+                <div className="sub">{l.phase === 'finished' ? <>{l.champion ? <>Champions: <b>{l.champion.name}</b> · </> : null}{FORMAT[l.ruleset]} · {l.teams} teams</> : <>{FORMAT[l.ruleset]} · {l.teams} team{l.teams === 1 ? '' : 's'} · {l.coaches} coach{l.coaches === 1 ? '' : 'es'} · run by {l.commissioners.join(', ')}</>}</div>
             </div>
-            <span className="sub">{l.myRole === 'commissioner' ? 'Commissioner' : l.myRole ? 'Member' : l.closed ? 'Needs a code' : 'Open'}</span>
+            <span className="sub">{l.phase === 'finished' ? 'Finished' : l.myRole === 'commissioner' ? 'Commissioner' : l.myRole ? 'Member' : l.closed ? 'Needs a code' : 'Open'}</span>
         </a>
     );
 }
@@ -87,13 +96,13 @@ function NewLeague() {
 
 // ── a league ────────────────────────────────────────────────────────────
 
-type Tab = 'table' | 'teams' | 'challenges' | 'games' | 'settings';
+type Tab = 'table' | 'playoffs' | 'teams' | 'challenges' | 'games' | 'settings';
 
 export function LeaguePage({ id, me }: { id: string; me: Me }) {
     const [v, setV] = useState<LeagueView | null>(null);
     const [missing, setMissing] = useState(false);
     const [err, setErr] = useState<string | null>(null);
-    const [tab, setTab] = useState<Tab>('table');
+    const [tab, setTab] = useState<Tab | null>(null);
     const [teams, setTeams] = useState<TeamView[]>([]);
     const load = useCallback(() => api<LeagueView>('GET', `/api/leagues/${id}`).then(setV, x => { if (x instanceof ApiError && x.status === 404) setMissing(true); else setErr(errText(x)); }), [id]);
     useEffect(() => { load(); }, [load]);
@@ -115,7 +124,17 @@ export function LeaguePage({ id, me }: { id: string; me: Me }) {
     const mineIn = v.teams.filter(t => isMe(t.coach) && t.status === 'active');
     const forMe = v.challenges.filter(c => c.status === 'open' && byId.get(c.to) && isMe(byId.get(c.to)!.coach));
     const comm = L.myRole === 'commissioner';
-    const tabs: [Tab, string][] = [['table', 'Standings'], ['teams', 'Teams'], ['challenges', `Challenges${forMe.length ? ` (${forMe.length})` : ''}`], ['games', 'Games'], ...(comm ? [['settings', 'Settings'] as [Tab, string]] : [])];
+    const regular = L.phase === 'regular';
+    const tabs: [Tab, string][] = [
+        ['table', regular ? 'Standings' : 'Table'],
+        ...((!regular || comm) ? [['playoffs', 'Play-offs'] as [Tab, string]] : []),
+        ['teams', 'Teams'],
+        ...(regular || v.challenges.length ? [['challenges', `Challenges${forMe.length ? ` (${forMe.length})` : ''}`] as [Tab, string]] : []),
+        ['games', 'Games'],
+        ...(comm ? [['settings', 'Settings'] as [Tab, string]] : []),
+    ];
+    // the play-offs are the news while they're on
+    const shown: Tab = tab ?? (L.phase === 'playoffs' || (L.phase === 'finished' && v.playoffs) ? 'playoffs' : 'table');
 
     return (
         <Page wide>
@@ -125,31 +144,33 @@ export function LeaguePage({ id, me }: { id: string; me: Me }) {
                 <div className="sub light">{FORMAT[L.ruleset]} · run by {L.commissioners.join(', ')}{comm && L.code ? ` · join code “${L.code}”` : ''}</div>
             </div>
             {err && <div className="warn">{err}</div>}
-            {!L.myRole && <JoinLeague closed={L.closed} onJoin={code => act('POST', `/api/leagues/${id}/join`, { code })} />}
-            {L.myRole && <RegisterTeam teams={teams} league={v} me={meL} onRegister={teamId => act('POST', `/api/leagues/${id}/teams`, { teamId })} />}
+            {L.phase === 'finished' && <Champion v={v} byId={byId} comm={comm} act={act} />}
+            {!L.myRole && L.phase !== 'finished' && <JoinLeague closed={L.closed} onJoin={code => act('POST', `/api/leagues/${id}/join`, { code })} />}
+            {L.myRole && L.phase !== 'finished' && <RegisterTeam teams={teams} league={v} me={meL} onRegister={teamId => act('POST', `/api/leagues/${id}/teams`, { teamId })} />}
             {forMe.length > 0 && (
                 <section className="section">
                     <h2 className="section-h">Challenges for thee</h2>
                     {forMe.map(c => <ChallengeRow key={c.id} c={c} byId={byId} me={meL} onAnswer={a => act('POST', `/api/league-challenges/${c.id}`, { action: a })} />)}
                 </section>
             )}
-            <div className="tabs">{tabs.map(([k, label]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}</div>
-            {tab === 'table' && <Standings v={v} byId={byId} />}
-            {tab === 'teams' && (
+            <div className="tabs">{tabs.map(([k, label]) => <button key={k} className={shown === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}</div>
+            {shown === 'table' && <>{!regular && <div className="sub light">The regular season’s final table.</div>}<Standings v={v} byId={byId} /></>}
+            {shown === 'playoffs' && <PlayoffsTab v={v} byId={byId} me={meL} comm={comm} act={act} />}
+            {shown === 'teams' && (
                 <div className="league-teams">
                     {v.teams.length === 0 && <div className="empty">No team has signed up yet.</div>}
                     {v.teams.filter(t => t.status !== 'withdrawn').map(t => (
-                        <TeamRow key={t.teamId} t={t} me={meL} comm={comm} mine={mineIn}
+                        <TeamRow key={t.teamId} t={t} me={meL} comm={comm} mine={regular ? mineIn : []}
                             onChallenge={(from, mode, note) => act('POST', `/api/leagues/${id}/challenges`, { from, to: t.teamId, mode, note })}
                             onStatus={a => act('POST', `/api/leagues/${id}/teams/${t.teamId}`, { action: a })} />
                     ))}
                 </div>
             )}
-            {tab === 'challenges' && (
+            {shown === 'challenges' && (
                 <Challenges v={v} byId={byId} me={meL} comm={comm} onAnswer={(id, a) => act('POST', `/api/league-challenges/${id}`, { action: a })} />
             )}
-            {tab === 'games' && <GamesList v={v} byId={byId} me={meL} onCallOff={comm ? (gid, why) => act('POST', `/api/games/${gid}/call-off`, { reason: why }) : undefined} />}
-            {tab === 'settings' && comm && <Settings v={v} onSave={b => act('POST', `/api/leagues/${id}`, b)} />}
+            {shown === 'games' && <GamesList v={v} byId={byId} me={meL} onCallOff={comm ? (gid, why) => act('POST', `/api/games/${gid}/call-off`, { reason: why }) : undefined} />}
+            {shown === 'settings' && comm && <Settings v={v} onSave={b => act('POST', `/api/leagues/${id}`, b)} />}
         </Page>
     );
 }
@@ -273,43 +294,10 @@ export function Challenges({ v, byId, me, comm, onAnswer }: { v: LeagueView; byI
     const open = v.challenges.filter(c => c.status === 'open'), done = v.challenges.filter(c => c.status !== 'open');
     return (
         <div className="chal-list">
-            {open.length === 0 && <div className="empty">No open challenge. Pick a team on the Teams tab and throw down the gauntlet.</div>}
+            {open.length === 0 && <div className="empty">{v.league.phase === 'regular' ? 'No open challenge. Pick a team on the Teams tab and throw down the gauntlet.' : 'The regular season is over: no more challenges.'}</div>}
             {open.map(c => <ChallengeRow key={c.id} c={c} byId={byId} me={me} comm={comm} onAnswer={a => onAnswer(c.id, a)} />)}
             {done.length > 0 && <button className="link retired-toggle" onClick={() => setOld(!old)}>{old ? 'Hide' : 'Show'} {done.length} older challenge{done.length === 1 ? '' : 's'}</button>}
             {old && done.map(c => <ChallengeRow key={c.id} c={c} byId={byId} me={me} comm={comm} onAnswer={a => onAnswer(c.id, a)} />)}
-        </div>
-    );
-}
-
-/** A team's little pennant, as hung over the game page, flush to its edge of a fixture. */
-function Pennant({ t }: { t?: Pick<LeagueTeam, 'race' | 'colour'> }) {
-    if (!t) return <span className="fx-pennant" />;
-    return (
-        <span className={`fx-pennant ${light(t.colour) ? 'light' : ''}`} style={{ backgroundColor: css(t.colour) }}>
-            <Logo race={t.race} size={30} />
-        </span>
-    );
-}
-
-/** Two teams face to face: pennants at the edges, names inside, the plaque between (a score, or "v"). */
-function Fixture({ home, away, me, middle, sub }: { home?: LeagueTeam; away?: LeagueTeam; me: string; middle: ReactNode; sub?: ReactNode }) {
-    const side = (t: LeagueTeam | undefined, x: 'home' | 'away') => (
-        <div className={`fx-side ${x}`}>
-            <Pennant t={t} />
-            <div className="fx-names">
-                <div className={'fx-team' + nameFit(t?.name)}>{t?.name ?? '?'}</div>
-                <div className="fx-coach">{t && <><span className="fx-race">{raceName(t.race)} · </span>{t.coach.toLowerCase() === me ? 'thee' : t.coach}</>}</div>
-            </div>
-        </div>
-    );
-    return (
-        <div className="fixture">
-            {side(home, 'home')}
-            <div className="fx-mid">
-                <div className="fx-plaque">{middle}</div>
-                {sub && <div className="fx-sub">{sub}</div>}
-            </div>
-            {side(away, 'away')}
         </div>
     );
 }
@@ -354,9 +342,9 @@ export function GamesList({ v, byId, me, onCallOff }: { v: LeagueView; byId: Map
                 <a key={g.id} className={`fx-card card parchment game-row ${g.status}`} {...link(`/games/${g.id}`)}>
                     <Fixture home={byId.get(g.home)} away={byId.get(g.away)} me={me}
                         middle={<span className="fx-score">{g.score[0]}<i>–</i>{g.score[1]}</span>}
-                        sub={<span className={`fx-status ${g.status}`}>{GAME_STATUS[g.status]}</span>} />
+                        sub={<span className={`fx-status ${g.status}`}>{g.status === 'confirmed' && g.winner && g.score[0] === g.score[1] ? 'On penalties' : GAME_STATUS[g.status]}</span>} />
                     <div className="fx-foot">
-                        <span className="sub">{g.mode === 'app' ? 'In the app' : 'On the table'} · last move {ago(g.updated)}</span>
+                        <span className="sub">{g.playoff && <b className="fx-stage">{g.playoff.name}</b>}{g.mode === 'app' ? 'In the app' : 'On the table'} · last move {ago(g.updated)}</span>
                         <span className="fx-actions">
                             {onCallOff && g.status !== 'confirmed' && (
                                 <button className="link" title="For a game that will never be finished" onClick={e => { e.preventDefault(); e.stopPropagation(); askCallOff(why => onCallOff(g.id, why)); }}>Call off</button>

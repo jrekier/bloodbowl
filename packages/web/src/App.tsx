@@ -17,7 +17,7 @@ import { Credits } from './Credits';
 import { NewTeam, TeamPage, TeamsList, type TeamView } from './Teams';
 import { LeaguePage, LeaguesList } from './Leagues';
 import { LeagueGame } from './LeagueGame';
-import { DemoGame, DemoLeague } from './Demo';
+import { DemoGame, DemoLeague, DemoPlayoffs } from './Demo';
 import { kitColours, toTeamDef } from './kits';
 
 export function App() {
@@ -28,6 +28,10 @@ export function App() {
     if (new URLSearchParams(location.search).get('demo') === 'game' || location.hash === '#demo-game') return <DemoGame />;
     if (new URLSearchParams(location.search).get('demo') === 'table' || location.hash === '#demo-table') return <DemoGame live />;
     if (location.hash === '#demo-league') return <DemoLeague />;
+    if (location.hash === '#demo-et') return <DemoGame playoff="et" />;
+    if (location.hash === '#demo-pens') return <DemoGame playoff="pens" />;
+    if (location.hash === '#demo-playoffs') return <DemoPlayoffs />;
+    if (location.hash === '#demo-finished') return <DemoPlayoffs finished />;
     // A match fills the screen; anyone with the link may watch, coaches play their seat.
     const m = pathname.match(/^\/m\/([\w-]+)/);
     if (m) return <OnlineMatch id={m[1]!} token={new URLSearchParams(location.search).get('t')} />;

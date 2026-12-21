@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Action, Coach, MatchSetup } from '@bb/rules';
-import type { ChatLine, ChallengeStatus, EntryBody, GameMode, GameStatus, LeagueTeamStatus, LoggedEvent, MatchSummary, Role, Roster, TableEvent, Team, TeamEntry } from '@bb/shared';
+import type { ChatLine, ChallengeStatus, Finish, LeaguePhase, Playoffs, EntryBody, GameMode, GameStatus, LeagueTeamStatus, LoggedEvent, MatchSummary, Role, Roster, TableEvent, Team, TeamEntry } from '@bb/shared';
 import type { DatabaseSync as DB } from 'node:sqlite';
 
 // Loaded via require: bundlers (vitest) don't know node:sqlite is a builtin yet.
@@ -26,7 +26,10 @@ export interface StoredMatch {
 
 type Row = Record<string, string | number | null>;
 
-export interface StoredLeague { id: string; name: string; ruleset: 'bb7' | 'bb11'; code: string | null; settings: unknown; created: number }
+export interface StoredLeague {
+    id: string; name: string; ruleset: 'bb7' | 'bb11'; code: string | null; settings: unknown; created: number;
+    phase: LeaguePhase; playoffs: Playoffs | null; finish: Finish | null;
+}
 export interface StoredChallenge {
     id: string; leagueId: string; from: string; to: string; mode: GameMode; note: string | null;
     status: ChallengeStatus; created: number; answered: number | null; gameId: string | null;
@@ -44,6 +47,8 @@ export interface StoredGame {
     status: GameStatus; submittedBy: string | null; confirmedBy: string | null; dispute: string | null;
     applied: Applied | null; created: number; updated: number;
     calledOff: { by: string; reason: string; at: number } | null;
+    /** A play-off game: its fixture in the league's bracket. */
+    fixture: string | null;
 }
 
 export class Store {
@@ -123,6 +128,11 @@ export class Store {
         this.addColumn('challenges', 'ruleset', "TEXT NOT NULL DEFAULT 'bb7'");
         // A league game called off by a commissioner: kept, with who and why, but out of the league's lists.
         this.addColumn('league_games', 'called_off', 'TEXT');
+        // Play-offs and the end of a league: the phase, the bracket, the podium and prizes; a game's fixture.
+        this.addColumn('leagues', 'phase', "TEXT NOT NULL DEFAULT 'regular'");
+        this.addColumn('leagues', 'playoffs', 'TEXT');
+        this.addColumn('leagues', 'finish', 'TEXT');
+        this.addColumn('league_games', 'fixture', 'TEXT');
     }
 
     private addColumn(table: string, column: string, decl: string) {
@@ -237,7 +247,7 @@ export class Store {
 
     // ── leagues ──────────────────────────────────────────────────────────
 
-    createLeague(l: Omit<StoredLeague, 'created'>, commissioner: string) {
+    createLeague(l: Omit<StoredLeague, 'created' | 'phase' | 'playoffs' | 'finish'>, commissioner: string) {
         const now = Date.now();
         this.db.prepare('INSERT INTO leagues (id, name, ruleset, code, settings, created) VALUES (?, ?, ?, ?, ?, ?)')
             .run(l.id, l.name, l.ruleset, l.code, JSON.stringify(l.settings), now);
@@ -246,13 +256,17 @@ export class Store {
     private leagueRow = (r: Row): StoredLeague => ({
         id: r.id as string, name: r.name as string, ruleset: r.ruleset === 'bb11' ? 'bb11' : 'bb7', code: (r.code as string) ?? null,
         settings: JSON.parse(r.settings as string), created: r.created as number,
+        phase: (r.phase as LeaguePhase) ?? 'regular', playoffs: r.playoffs ? JSON.parse(r.playoffs as string) : null, finish: r.finish ? JSON.parse(r.finish as string) : null,
     });
     leagues(): StoredLeague[] { return (this.db.prepare('SELECT * FROM leagues ORDER BY created DESC').all() as Row[]).map(this.leagueRow); }
     league(id: string): StoredLeague | null {
         const r = this.db.prepare('SELECT * FROM leagues WHERE id = ?').get(id) as Row | undefined;
         return r ? this.leagueRow(r) : null;
     }
-    updateLeague(id: string, f: { name?: string; code?: string | null; settings?: unknown }) {
+    updateLeague(id: string, f: { name?: string; code?: string | null; settings?: unknown; phase?: LeaguePhase; playoffs?: Playoffs | null; finish?: Finish | null }) {
+        if (f.phase !== undefined) this.db.prepare('UPDATE leagues SET phase = ? WHERE id = ?').run(f.phase, id);
+        if (f.playoffs !== undefined) this.db.prepare('UPDATE leagues SET playoffs = ? WHERE id = ?').run(f.playoffs && JSON.stringify(f.playoffs), id);
+        if (f.finish !== undefined) this.db.prepare('UPDATE leagues SET finish = ? WHERE id = ?').run(f.finish && JSON.stringify(f.finish), id);
         if (f.name !== undefined) this.db.prepare('UPDATE leagues SET name = ? WHERE id = ?').run(f.name, id);
         if (f.code !== undefined) this.db.prepare('UPDATE leagues SET code = ? WHERE id = ?').run(f.code, id);
         if (f.settings !== undefined) this.db.prepare('UPDATE leagues SET settings = ? WHERE id = ?').run(JSON.stringify(f.settings), id);
@@ -313,6 +327,7 @@ export class Store {
         submittedBy: (r.submitted_by as string) ?? null, confirmedBy: (r.confirmed_by as string) ?? null, dispute: (r.dispute as string) ?? null,
         applied: r.applied ? JSON.parse(r.applied as string) : null, created: r.created as number, updated: r.updated as number,
         calledOff: r.called_off ? JSON.parse(r.called_off as string) : null,
+        fixture: (r.fixture as string) ?? null,
     });
     leagueGames(leagueId: string): StoredGame[] {
         return (this.db.prepare('SELECT * FROM league_games WHERE league_id = ? AND called_off IS NULL ORDER BY created DESC').all(leagueId) as Row[]).map(this.gameRow);
@@ -325,10 +340,10 @@ export class Store {
         const r = this.db.prepare('SELECT * FROM league_games WHERE match_id = ?').get(matchId) as Row | undefined;
         return r ? this.gameRow(r) : null;
     }
-    createGame(g: Pick<StoredGame, 'id' | 'leagueId' | 'home' | 'away' | 'mode' | 'matchId' | 'teams'>) {
+    createGame(g: Pick<StoredGame, 'id' | 'leagueId' | 'home' | 'away' | 'mode' | 'matchId' | 'teams'> & { fixture?: string | null }) {
         const now = Date.now();
-        this.db.prepare(`INSERT INTO league_games (id, league_id, home_team, away_team, mode, match_id, teams, status, created, updated)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, 'live', ?, ?)`).run(g.id, g.leagueId, g.home, g.away, g.mode, g.matchId, JSON.stringify(g.teams), now, now);
+        this.db.prepare(`INSERT INTO league_games (id, league_id, home_team, away_team, mode, match_id, teams, status, created, updated, fixture)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?)`).run(g.id, g.leagueId, g.home, g.away, g.mode, g.matchId, JSON.stringify(g.teams), now, now, g.fixture ?? null);
     }
     updateGame(id: string, f: Partial<Pick<StoredGame, 'status' | 'submittedBy' | 'confirmedBy' | 'dispute' | 'applied'>>) {
         const cols: Record<string, string> = { status: 'status', submittedBy: 'submitted_by', confirmedBy: 'confirmed_by', dispute: 'dispute', applied: 'applied' };

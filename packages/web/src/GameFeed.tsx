@@ -56,8 +56,9 @@ const Dice = ({ d, sides }: { d: number[]; sides?: number }) => <span className=
 
 // ── what the chronicle is made of ───────────────────────────────────────
 
-type Chapter = 'pre' | 'h1' | 'h2' | 'post';
-const CHAPTER: Record<Chapter, string> = { pre: 'Before the Game', h1: 'The First Half', h2: 'The Second Half', post: 'After the Game' };
+type Chapter = 'pre' | 'h1' | 'h2' | 'et' | 'post';
+const CHAPTER: Record<Chapter, string> = { pre: 'Before the Game', h1: 'The First Half', h2: 'The Second Half', et: 'Extra Time', post: 'After the Game' };
+const halfChapter = (half: number | undefined): Chapter => ((half ?? 1) >= 3 ? 'et' : (half ?? 1) >= 2 ? 'h2' : 'h1');
 interface Who { num: string; name: string; pos: string; sprite?: SpriteRef }
 interface Line {
     key: string;
@@ -102,24 +103,30 @@ export function useFeed(g: GameView) {
     for (const raw of g.log) {
         if (raw.body.k === 'void' || raw.body.k === 'fix') continue;
         if (struck.has(raw.id)) {
-            if (raw.body.k !== 'endTurn') lines.push({ key: `x${raw.id}`, chapter: ended ? 'post' : !kicked ? 'pre' : (raw.half ?? 1) >= 2 ? 'h2' : 'h1', icon: 'quill', title: describeEvent(raw.body, g.teams, g.ruleset), restore: struck.get(raw.id) });
+            if (raw.body.k !== 'endTurn') lines.push({ key: `x${raw.id}`, chapter: ended ? 'post' : !kicked ? 'pre' : halfChapter(raw.half), icon: 'quill', title: describeEvent(raw.body, g.teams, g.ruleset), restore: struck.get(raw.id) });
             continue;
         }
         const e = current.get(raw.id) ?? raw;
         const b = e.body as TableEvent;
         const post = POST.has(b.k) || ended;
         if (b.k === 'kickoff') kicked = true;
-        const chapter: Chapter = post ? 'post' : !kicked ? 'pre' : (e.half ?? 1) >= 2 ? 'h2' : 'h1';
+        const chapter: Chapter = post ? 'post' : !kicked ? 'pre' : halfChapter(e.half);
         const base = {
             key: `e${e.id}`, chapter, strike: e.id > 0 ? e.id : undefined, edit: e.id > 0 && FIXABLE.has(b.k) ? e.id : undefined, fixed: 'fixed' in e && !!e.fixed,
             minute: e.at > 0 && start ? Math.floor((e.at - start) / 60_000) : undefined,
-            turn: e.half && e.half <= 2 && e.turn && !post ? `T${(e.half - 1) * tph + e.turn}` : undefined,
+            turn: e.half && e.turn && !post ? (e.half >= 3 ? `ET${e.turn}` : `T${(e.half - 1) * tph + e.turn}`) : undefined,
         };
         const add = (l: Partial<Line> & Pick<Line, 'icon' | 'title'>) => lines.push({ ...base, ...l });
         switch (b.k) {
             case 'fans': add({ icon: 'crowd', title: <>{T(b.side)}: fan factor <b>{b.d3 + b.dedicated}</b></>, sub: <>D3 <b>{b.d3}</b> + {b.dedicated} dedicated fans</> }); break;
             case 'weather': add({ icon: 'sun', title: <>The heavens send <b>{weatherFor(b.dice[0] + b.dice[1])}</b></>, body: <Dice d={b.dice} /> }); break;
-            case 'toss': add({ icon: 'coin', title: <>{T(b.kicking)} shall kick</> }); break;
+            case 'toss': add({ icon: 'coin', title: <>{T(b.kicking)} shall kick{(e.half ?? 1) >= 3 ? ' in extra time' : ''}</> }); break;
+            case 'penalties': {
+                const won = (s: Side) => b.rolls.filter(([h, a]) => (s === 'home' ? h > a : a > h)).length;
+                add({ side: b.winner, icon: 'trophy', title: <>Penalties: <b>{won('home')} – {won('away')}</b></>, sub: <>{b.rolls.map(([h, a]) => `${h}–${a}`).join(' · ')}</>, who: undefined, great: true, quip: Q('td', e.id) });
+                add({ side: b.winner, icon: 'flag', title: <>{T(b.winner)} go through</> });
+                break;
+            }
             case 'kickoff': {
                 const ev = describeEvent(b, g.teams, g.ruleset).replace(/^Kick-off: /, '').replace(/ \(\d+\+\d+\)\.$/, '');
                 add({ icon: 'whistle', title: <>Kick-off: <b>{ev}</b></>, body: <Dice d={b.dice} />, ...(firstKick ? { quip: Q('kickoff', e.id) } : {}) });
@@ -172,7 +179,7 @@ export function useFeed(g: GameView) {
     if (over) {
         // the final horn goes between the last play and the post-game
         const at = lines.findIndex(l => l.chapter === 'post');
-        const horn: Line = { key: 'end', chapter: 'post', icon: 'flag', title: <>The final horn: <b>{g.report.score.home} – {g.report.score.away}</b></>, sub: lastAt ? `at ${clock(lastAt)}` : undefined, quip: quip('gameOver', g.id.length), great: true };
+        const horn: Line = { key: 'end', chapter: 'post', icon: 'flag', title: <>The final horn: <b>{g.report.score.home} – {g.report.score.away}</b>{g.report.penalties ? <>, {T(g.report.penalties.winner)} on penalties</> : null}</>, sub: lastAt ? `at ${clock(lastAt)}` : undefined, quip: quip('gameOver', g.id.length), great: true };
         if (at < 0) lines.push(horn); else lines.splice(at, 0, horn);
         const w = g.report.winnings;
         if (w) lines.push({ key: 'winnings', chapter: 'post', icon: 'purse', title: 'Winnings', body: <span className="cl-pair">{SIDES.map(s => <span key={s}>{T(s)} <b>+{gp(w[s])}</b></span>)}</span> });
@@ -223,9 +230,11 @@ export function GameHeader({ g, feed }: { g: GameView; feed: ReturnType<typeof u
     const tally = (n: number) => (n ? n : '–');
     const dead = (x: Side) => r.injuries.filter(i => i.side === x && i.result === 'dead').length;
     const hurt = (x: Side) => r.injuries.filter(i => i.side === x && i.result !== 'dead').length;
-    const when = !s ? (g.matchOver ? 'Full time' : 'Played in the app')
-        : s.step === 'postgame' || s.step === 'done' ? (s.conceded ? `${g.teams[s.conceded].name} conceded` : 'Full time')
-        : s.step === 'play' && s.acting ? `Half ${s.half} · turn ${(s.half - 1) * tph + s.turns[s.acting]}`
+    const when = !s ? (g.matchOver ? (r.penalties ? 'After penalties' : 'Full time') : 'Played in the app')
+        : s.step === 'postgame' || s.step === 'done' ? (s.conceded ? `${g.teams[s.conceded].name} conceded` : r.penalties ? 'After penalties' : 'Full time')
+        : s.step === 'penalties' ? 'Penalties'
+        : s.step === 'play' && s.acting ? (s.extra ? `Extra time · turn ${s.turns[s.acting]}` : `Half ${s.half} · turn ${(s.half - 1) * tph + s.turns[s.acting]}`)
+        : s.extra ? 'Extra time'
         : s.step === 'halfTime' ? 'Half time' : s.turns.home + s.turns.away === 0 && s.half === 1 ? 'Before kick-off' : `Half ${s.half} · kick-off`;
     const weather = s?.weather ?? null;
     return (
@@ -233,7 +242,7 @@ export function GameHeader({ g, feed }: { g: GameView; feed: ReturnType<typeof u
             <div className="gh" ref={ref}>
                 <div className="gh-top">
                     <a className="gh-back" {...link(`/leagues/${g.leagueId}`)}>← {g.leagueName}</a>
-                    <span className="gh-where">{g.ruleset === 'bb7' ? 'Sevens' : 'Classic'} · {g.mode === 'app' ? 'in the app' : 'on the table'}</span>
+                    <span className="gh-where">{g.playoff ? <b className="gh-stage">{g.playoff}</b> : null}{g.ruleset === 'bb7' ? 'Sevens' : 'Classic'} · {g.mode === 'app' ? 'in the app' : 'on the table'}</span>
                 </div>
                 <div className="gh-stand">
                     <Banner g={g} side="home" />

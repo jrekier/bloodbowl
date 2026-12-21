@@ -154,9 +154,36 @@ function endTurn(s: MatchState, ctx: Ctx, f: TurnFrame) {
     s.scoredBy = null;
     const halfOver = s.turn.home >= rulesOf(s).turnsPerHalf && s.turn.away >= rulesOf(s).turnsPerHalf;
     if (halfOver) {
-        if (s.half === 2) {
+        const tied = s.score.home === s.score.away;
+        if (s.half === 2 && s.mustWin && tied) {
+            // Extra time (BB2025 p.83): one more period, the coaches roll off for the kick, team re-rolls aren't replenished
+            s.half = 3;
+            s.turn = { home: 0, away: 0 };
+            delete s.driveRerolls;
+            ctx.events.push({ e: 'extraTime' });
+            let h = 0, a = 0;
+            while (h === a) { h = roll(s, ctx); a = roll(s, ctx); }
+            const winner: Coach = h > a ? 'home' : 'away';
+            ctx.events.push({ e: 'toss', winner, extra: true, rolls: [h, a] });
+            pushFrame(s, { kind: 'toss', winner, extra: true });
+            return;
+        }
+        if (s.half >= 2) {
+            if (s.half === 3 && tied) {
+                // Penalties: five roll-offs, ties rolled again, no re-rolls; the coach who wins the most wins the game
+                const rolls: [number, number][] = [];
+                let won = 0;
+                for (let i = 0; i < 5; i++) {
+                    let h = 0, a = 0;
+                    while (h === a) { h = roll(s, ctx); a = roll(s, ctx); }
+                    rolls.push([h, a]);
+                    if (h > a) won++;
+                }
+                s.winner = won >= 3 ? 'home' : 'away';
+                ctx.events.push({ e: 'penalties', rolls, winner: s.winner });
+            }
             s.status = 'over';
-            ctx.events.push({ e: 'gameOver', score: { ...s.score } });
+            ctx.events.push({ e: 'gameOver', score: { ...s.score }, ...(s.winner ? { winner: s.winner } : {}) });
             return;
         }
         s.half = 2;

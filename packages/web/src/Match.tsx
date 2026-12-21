@@ -864,7 +864,7 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, endLabel, armed, ca
                 {side('away')}
             </div>
             <div className="bug-info">
-                <span><b>{s.turn[s.active] ? `Turn ${s.turn[s.active]}` : 'Kick-off'}</b> · {desktop ? `Half ${s.half}` : `H${s.half}`}</span>
+                <span><b>{s.turn[s.active] ? `Turn ${s.turn[s.active]}` : 'Kick-off'}</b> · {s.half === 3 ? (desktop ? 'Extra time' : 'ET') : desktop ? `Half ${s.half}` : `H${s.half}`}</span>
                 {desktop && <span className="pips">{pips.map((p, i) => <span key={i} className={`pip ${p}`} />)}</span>}
                 {s.status === 'over'
                     ? <span className="to-play">Full time</span>

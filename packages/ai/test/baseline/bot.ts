@@ -36,7 +36,7 @@ const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
 
 /** Where the game stands, from this coach's side. */
 export interface Situation {
-    half: 1 | 2;
+    half: 1 | 2 | 3;
     /** Our turns left in this half, this one included (1 = our last). */
     turnsLeft: number;
     /** Our turns left in the game, this one included. */

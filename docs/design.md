@@ -128,3 +128,12 @@ v1 keeps running until v2 reaches parity for BB7.
 - Throw Team-Mate follows v1 (quick ≤3 / short ≤6, modified ≤1 fumbles, landing −1 unless superb, crowd always a turnover). v2 change: after a crash landing the thrown player keeps bouncing until he finds an empty square, then is placed prone (v1 could leave two players on one square).
 - Thick Skull: v1 turns injury 8 **and 9** into Stunned; v2 turns only 8 into Stunned (9 stays KO). Confirm which matches BB2020/2025.
 - Placeholder scoring/turn accounting after a touchdown and at half time.
+
+## Play-offs and the end of a league (22 Dec 2026)
+
+From the BB2025 rulebook, "Running a League" (Spike! Journal 22 leaves these to the core rules for Sevens):
+- A league is `regular`, then `playoffs`, then `finished` (`leagues.phase`). Challenges are only made in the regular season.
+- **Play-offs**: the commissioner takes the top 2, 4, 8 or 16 of the table (every game settled first; open challenges are cancelled), seeded (1 v N; 1 and 2 meet only in the final) or drawn at random. The bracket is `leagues.playoffs` (`shared/src/playoffs.ts`: `makeBracket`, `recordWinner`, `undoWinner`, `podium`). Either coach (or a commissioner) starts a fixture, in the app or on the table; the better seed is at home. Play-off games don't count in the table. The semi-final losers play for third place. Cancelling is possible until a play-off game has been started.
+- **Extra time and penalties** (p.83): a play-off game level after two halves gets one more period (turns per half), the coaches roll off for the kick, team re-rolls aren't replenished; still level, five D6 roll-offs (ties rolled again, no re-rolls), the most won wins. In the engine (`MatchSetup.mustWin`, `half: 3`, events `extraTime`, `penalties`, `gameOver.winner`) and on the table companion (`tableState(..., { mustWin })`: steps `extraTime`, `penalties`; event `penalties`). A confirmed play-off result sends its winner on; reopening it takes him back out while the next round hasn't started. A finished league can't be changed.
+- **Finish**: the podium (play-offs, or the table without them), the Glittering Prizes (100k, 60k, 30k) into the treasuries as ledger entries, the champion holds the League Trophy, the league goes to "Finished leagues". A commissioner can reopen it: the prizes are taken back.
+- Not built: divisions, the League Trophy's extra re-roll next season, re-drafting.

@@ -333,12 +333,12 @@ route('POST', '/api/challenges/:id/accept', async (req, res, [id]) => {
 });
 
 /** A lobby match between two teams, from a snapshot of both as they stand now (later changes don't reach it). */
-function startMatch(home: Team, away: Team, ruleset: RulesetId) {
+function startMatch(home: Team, away: Team, ruleset: RulesetId, opts: { mustWin?: boolean } = {}) {
     const m: StoredMatch = {
         id: token(6), created: Date.now(), homeKey: home.race, awayKey: away.race,
         rosters: { home: teamRoster(home), away: teamRoster(away) },
         users: { home: home.owner, away: away.owner },
-        setup: { seed: token(12), home: teamDef(home), away: teamDef(away), ruleset, rules: RULES_VERSION },
+        setup: { seed: token(12), home: teamDef(home), away: teamDef(away), ruleset, rules: RULES_VERSION, ...(opts.mustWin ? { mustWin: true } : {}) },
         tokens: { home: token(), away: token() },
     };
     store.createMatch({ ...m, teams: { home: home.id, away: away.id } });
@@ -374,6 +374,17 @@ route('POST', '/api/leagues/:id/join', async (req, res, [id]) => { const u = nee
 route('POST', '/api/leagues/:id/teams', async (req, res, [id]) => { const u = needUser(req); leagues.register(u, id!, (await body(req)).teamId); json(res, 200, leagues.view(u, id!)); });
 route('POST', '/api/leagues/:id/teams/:tid', async (req, res, [id, tid]) => { const u = needUser(req); leagues.setTeam(u, id!, tid!, (await body(req)).action); json(res, 200, leagues.view(u, id!)); });
 route('POST', '/api/leagues/:id/challenges', async (req, res, [id]) => { const u = needUser(req); leagues.challenge(u, id!, await body(req)); json(res, 200, leagues.view(u, id!)); });
+route('POST', '/api/leagues/:id/playoffs', async (req, res, [id]) => {
+    const u = needUser(req), b = await body(req);
+    if (b.action === 'cancel') leagues.cancelPlayoffs(u, id!); else leagues.startPlayoffs(u, id!, b);
+    json(res, 200, leagues.view(u, id!));
+});
+route('POST', '/api/leagues/:id/fixtures/:fid', async (req, res, [id, fid]) => { const u = needUser(req); json(res, 200, leagues.playFixture(u, id!, fid!, (await body(req)).mode)); });
+route('POST', '/api/leagues/:id/finish', async (req, res, [id]) => {
+    const u = needUser(req), b = await body(req);
+    if (b.action === 'reopen') leagues.unfinish(u, id!); else leagues.finish(u, id!);
+    json(res, 200, leagues.view(u, id!));
+});
 route('POST', '/api/league-challenges/:id', async (req, res, [id]) => { const u = needUser(req); json(res, 200, leagues.answer(u, id!, (await body(req)).action)); });
 route('GET', '/api/games/:id', (req, res, [id]) => { json(res, 200, leagues.game(needUser(req), id!)); });
 route('POST', '/api/games/:id/events', async (req, res, [id]) => { const u = needUser(req); leagues.addEvent(u, id!, (await body(req)).body); json(res, 200, leagues.game(u, id!)); });

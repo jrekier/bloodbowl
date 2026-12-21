@@ -9,7 +9,7 @@
 // - cards to glance at: the pre-game, the kick-off (a 2–12 keypad, then what the result asks), the weather, half time
 
 import { rulesOf, type Casualty, type KickoffEvent } from '@bb/rules';
-import { gp, kickoffFor, mayLog, SIDES, standing, struckBy, teamRoster, teamValue, weatherFor, type CasHow, type GameView, type Side, type TableEvent, type TeamCounters } from '@bb/shared';
+import { gp, kickoffFor, mayLog, penaltyWinner, SIDES, standing, struckBy, teamRoster, teamValue, weatherFor, type CasHow, type GameView, type Side, type TableEvent, type TeamCounters } from '@bb/shared';
 import { useState, type ReactNode } from 'react';
 import { Icon } from './GameFeed';
 import { css, light } from './kits';
@@ -80,14 +80,15 @@ function TurnMarker({ g, add }: { g: GameView; add: Add }) {
     const struck = struckBy(g.log);
     const lastTurn = [...g.log].reverse().find(e => e.body.k === 'endTurn' && !struck.has(e.id));
     const mayTurn = owner(g, { k: 'endTurn' });
+    if (s.step === 'penalties') return <Shootout g={g} add={add} />;
     if (s.step === 'play' && s.acting) {
-        const t = g.teams[s.acting], n = (s.half - 1) * tph + s.turns[s.acting];
+        const t = g.teams[s.acting], n = s.extra ? s.turns[s.acting] : (s.half - 1) * tph + s.turns[s.acting];
         return (
             <section className="turn-marker" style={{ '--tc': css(t.colour) } as React.CSSProperties}>
                 <div className="tm-now">
-                    <span className="tm-half">Half {s.half}</span>
+                    <span className="tm-half">{s.extra ? 'Extra time' : `Half ${s.half}`}</span>
                     <span className={`tm-team ${light(t.colour) ? 'light' : ''}`}>{t.name}</span>
-                    <span className="tm-turn">Turn <b>{n}</b> <small>of {s.half * tph}</small></span>
+                    <span className="tm-turn">Turn <b>{n}</b> <small>of {s.extra ? tph : s.half * tph}</small></span>
                 </div>
                 {mayTurn.mine
                     ? <button className="btn pri wide tm-next" onClick={() => add({ k: 'endTurn' })}>Next turn ▸</button>
@@ -104,13 +105,47 @@ function TurnMarker({ g, add }: { g: GameView; add: Add }) {
     return (
         <section className="turn-marker idle">
             <div className="tm-now">
-                <span className="tm-half">{s.step === 'halfTime' ? 'Half time' : s.half === 2 ? 'Half 2' : s.turns.home + s.turns.away ? 'Half 1' : 'Before kick-off'}</span>
+                <span className="tm-half">{s.extra ? 'Extra time' : s.step === 'halfTime' ? 'Half time' : s.half === 2 ? 'Half 2' : s.turns.home + s.turns.away ? 'Half 1' : 'Before kick-off'}</span>
                 <span className="tm-team">{kicker ? `${g.teams[other(kicker)].name} receive` : 'Who receives?'}</span>
             </div>
             {kicker
                 ? <button className="btn pri wide tm-next" onClick={() => add({ k: 'endTurn' })}>{g.teams[other(kicker)].name} play ▸</button>
                 : <div className="btns two">{SIDES.map(x => <button key={x} className="btn sec" onClick={() => { add({ k: 'toss', kicking: other(x) }); }}>{g.teams[x].name}</button>)}</div>}
-            <div className="tm-foot"><span className="sub">The receiving team plays first.</span><button className="link" onClick={() => add({ k: 'fullTime' })}>Full time</button></div>
+            <div className="tm-foot"><span className="sub">{s.step === 'extraTime' && !kicker ? 'The roll-off winner picks: tap who receives.' : 'The receiving team plays first.'}</span><button className="link" onClick={() => add({ k: 'fullTime' })}>Full time</button></div>
+        </section>
+    );
+}
+
+/**
+ * Still level after extra time: a penalty shoot-out (BB2025 p.83). Five roll-offs, each a D6 apiece (ties rolled
+ * again, no re-rolls of any kind); whoever wins the most wins the game. Typed in from real dice, or rolled here.
+ */
+function Shootout({ g, add }: { g: GameView; add: Add }) {
+    const [rolls, setRolls] = useState<[number, number][]>([]);
+    const [cur, setCur] = useState<number | null>(null);
+    const won = (x: Side) => rolls.filter(([h, a]) => (x === 'home' ? h > a : a > h)).length;
+    const tap = (d: number) => {
+        if (cur === null) { setCur(d); return; }
+        if (d === cur) { setCur(null); return; }          // a tie: roll that one again
+        const next = [...rolls, [cur, d] as [number, number]];
+        setCur(null);
+        if (next.length === 5) { add({ k: 'penalties', rolls: next, winner: penaltyWinner(next) }); setRolls([]); }
+        else setRolls(next);
+    };
+    return (
+        <section className="turn-marker idle shootout">
+            <div className="tm-now">
+                <span className="tm-half">Penalties</span>
+                <span className="so-score"><small>{g.teams.home.name}</small><b>{won('home')}</b><b>–</b><b>{won('away')}</b><small>{g.teams.away.name}</small></span>
+            </div>
+            <div className="sub">Still level after extra time. Five roll-offs, a D6 each, ties rolled again, no re-rolls of any kind: whoever wins the most wins the game.</div>
+            <div className="so-rolls">{[0, 1, 2, 3, 4].map(i => <span key={i} title={rolls[i] ? `${g.teams[rolls[i]![0] > rolls[i]![1] ? 'home' : 'away'].name} win it` : undefined} className={`so-roll ${rolls[i] ? (rolls[i]![0] > rolls[i]![1] ? 'h' : 'a') : ''}`}>{rolls[i] ? `${rolls[i]![0]}–${rolls[i]![1]}` : i === rolls.length && cur !== null ? `${cur}–?` : '·'}</span>)}</div>
+            <div className="tp-label">{cur === null ? `Roll-off ${rolls.length + 1}: ${g.teams.home.name}’s die` : `${g.teams.away.name}’s die`}</div>
+            <div className="btns six">{[1, 2, 3, 4, 5, 6].map(d => <button key={d} className="btn sec small" onClick={() => tap(d)}>{d}</button>)}</div>
+            <div className="tm-foot">
+                {rolls.length || cur !== null ? <button className="link" onClick={() => { setRolls([]); setCur(null); }}>Start again</button> : <span />}
+                <button className="btn pri small" onClick={() => add({ k: 'penalties' }, true)}><Icon name="die" size={15} /> Roll them all for us</button>
+            </div>
         </section>
     );
 }
@@ -303,7 +338,19 @@ function TableCards({ g, add }: { g: GameView; add: Add }) {
             </Card>,
         );
     }
-    const between = s.step !== 'play' && s.step !== 'postgame' && s.step !== 'done';
+    if (s.step === 'extraTime' && !s.kicking && !hidden.et) {
+        cards.push(
+            <Card key="et" title="All square: extra time" onClose={hide('et')}>
+                <ul className="checklist small">
+                    <li>A play-off game must have a winner: one more period of {R.turnsPerHalf} turns each.</li>
+                    <li>The coaches roll off: the winner kicks or receives (tap who receives above).</li>
+                    <li>Team re-rolls are not replenished: what is left carries over.</li>
+                    <li>Still level at the end: penalties.</li>
+                </ul>
+            </Card>,
+        );
+    }
+    const between = s.step !== 'play' && s.step !== 'postgame' && s.step !== 'done' && s.step !== 'penalties' && !(s.step === 'extraTime' && !s.kicking);
     const kickedThisDrive = s.kickoff !== null;
     if (between && !kickedThisDrive && !hidden[`ko${s.half}-${s.turns.home + s.turns.away}`]) {
         cards.push(

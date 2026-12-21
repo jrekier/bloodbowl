@@ -192,7 +192,7 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
         };
         case 'throwMate': return { text: `${n(ev.player)} ${ev.kick ? 'kicks' : 'throws'} ${n(ev.missile)} (${ev.target}+): rolled ${ev.die} — ${ev.result}.`, kind: ev.result === 'fumble' ? 'bad' : ev.result === 'superb' ? 'good' : undefined };
         case 'crashLanding': return { text: `${n(ev.missile)} crash-lands on ${n(ev.onto)}!`, kind: 'bad' };
-        case 'toss': return ev.kick === undefined ? { text: `${team(ev.winner)} win the toss.` } : { text: `${team(ev.winner)} choose to ${ev.kick ? 'kick' : 'receive'}.` };
+        case 'toss': return ev.kick === undefined ? { text: ev.extra && ev.rolls ? `Roll-off for extra time, ${ev.rolls[0]} against ${ev.rolls[1]}: ${team(ev.winner)} win it.` : `${team(ev.winner)} win the toss.` } : { text: `${team(ev.winner)} choose to ${ev.kick ? 'kick' : 'receive'}.` };
         case 'weather': return { text: `Weather: ${ev.weather}.${WEATHER_EFFECT[ev.weather] && rulesOf(s).weatherEffects ? ` ${WEATHER_EFFECT[ev.weather]}` : ''}` };
         case 'heat': return {
             text: `Sweltering Heat (D3: ${ev.die}): ${ev.players.length ? `${ev.players.map(n).join(', ')} collapse${ev.players.length === 1 ? 's' : ''} in the heat and miss${ev.players.length === 1 ? 'es' : ''} the next drive.` : 'nobody collapses.'}`,
@@ -234,7 +234,9 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
         case 'vomit': return { text: `${n(ev.player)} vomits: rolled ${ev.die} — ${ev.ok ? `all over ${n(ev.target)}` : 'all over themselves'}.` };
         case 'halfTime': return { text: 'Half time.', kind: 'turn' };
         case 'conceded': return { text: `${team(ev.coach)} concede the match.`, kind: 'turn' };
-        case 'gameOver': return { text: `Full time: ${ev.score.home}–${ev.score.away}.`, kind: 'turn' };
+        case 'extraTime': return { text: 'All square at full time: extra time! Re-rolls stay as they are.', kind: 'turn' };
+        case 'penalties': return { text: `Still level: penalties! ${ev.rolls.map(([h, a]) => `${h}–${a}`).join(', ')}. ${team(ev.winner)} win the shoot-out.`, kind: 'turn' };
+        case 'gameOver': return { text: `Full time: ${ev.score.home}–${ev.score.away}${ev.winner ? `, ${team(ev.winner)} through on penalties` : ''}.`, kind: 'turn' };
     }
 }
 

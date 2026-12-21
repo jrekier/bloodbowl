@@ -62,6 +62,8 @@ export interface MatchSetup {
      * 3: a pass whose roll ends up below 1 after modifiers is a Fumbled Pass, not only a natural 1 (Nov 2026 errata).
      */
     rules?: number;
+    /** A play-off game: a draw after two halves goes to extra time, then to penalties (BB2025 p.83). */
+    mustWin?: boolean;
 }
 /** What `rules` new matches get. */
 export const RULES_VERSION = 3;
@@ -166,6 +168,7 @@ export function newMatch(setup: MatchSetup, forced: number[] = [], opts: NewMatc
         players, ball: { at: null, carrier: null },
         stack: [], ret: null, status: 'play', seq: 0,
         kicker: null, weather: null, fansBonus: null, apothecaryUsed: { home: false, away: false }, diver: null,
+        ...(setup.mustWin ? { mustWin: true } : {}),
         ...(setup.home.bribes || setup.away.bribes ? { bribes: { home: setup.home.bribes ?? 0, away: setup.away.bribes ?? 0 } } : {}),
     };
     state.rerolls = { home: state.teams.home.rerolls, away: state.teams.away.rerolls };

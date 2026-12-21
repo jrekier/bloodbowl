@@ -104,7 +104,7 @@ function MatchCard({ m, me, cta, hot }: { m: MatchSummary; me: string; cta: stri
             </div>
         </div>
     );
-    const when = m.status === 'over' ? (m.conceded ? `${m[m.conceded].team} conceded` : 'Full time') : m.turn === 0 ? 'Before kick-off' : `Half ${m.half} · turn ${m.turn}`;
+    const when = m.status === 'over' ? (m.conceded ? `${m[m.conceded].team} conceded` : 'Full time') : m.turn === 0 ? 'Before kick-off' : m.half === 3 ? `Extra time · turn ${m.turn}` : `Half ${m.half} · turn ${m.turn}`;
     return (
         <a className={`match-card card parchment ${hot ? 'hot' : ''}`} {...link(`/m/${m.id}`)}>
             {side(m.home)}

@@ -12,6 +12,7 @@ import { rulesOf, weatherFor, type Casualty, type Coach, type GameEvent as Match
 import type { Team } from './ledger.js';
 import { skillAccess, CATEGORY_NAME } from './skillAccess.js';
 import { ELITE_SKILLS, learnableSkills, skillCategory } from './skills.js';
+import type { Finish, LeaguePhase, Playoffs } from './playoffs.js';
 
 export type Side = Coach;
 export const SIDES: Side[] = ['home', 'away'];
@@ -72,6 +73,9 @@ export interface LeagueSummary {
     /** Whether a code is needed to join. */
     closed: boolean;
     myRole: Role | null;
+    /** The regular season, the play-offs, or finished (then archived, with its champion). */
+    phase: LeaguePhase;
+    champion: { teamId: string; name: string } | null;
 }
 
 export interface LeagueTeam {
@@ -85,6 +89,9 @@ export interface LeagueChallenge {
 export interface LeagueGameSummary {
     id: string; mode: GameMode; home: string; away: string; status: GameStatus;
     matchId: string | null; score: [number, number]; created: number; updated: number;
+    /** A play-off game: its fixture and name ("Semi-final"); `winner` (a team id) when penalties decided it. */
+    playoff?: { fixture: string; name: string };
+    winner?: string | null;
 }
 export interface LeagueView {
     league: LeagueSummary & { settings: LeagueSettings; code: string | null };
@@ -92,7 +99,10 @@ export interface LeagueView {
     teams: LeagueTeam[];
     challenges: LeagueChallenge[];
     games: LeagueGameSummary[];
+    /** The regular season's table (play-off games don't count in it). */
     standings: Standing[];
+    playoffs: Playoffs | null;
+    finish: Finish | null;
 }
 
 // ── the log of a game ───────────────────────────────────────────────────
@@ -180,8 +190,10 @@ export type TableEvent =
     | { k: 'keep'; side: Side; player: string; kept: boolean }
     /** The tokens beside the pitch: a team spends or gains a re-roll (a gained one lasts the drive), a Bribe, an apothecary, its Veteran's re-roll. */
     | { k: 'use' | 'gain'; side: Side; what: Counter }
-    /** The game is over (whatever the turn marker says). */
+    /** The game is over (whatever the turn marker says). A drawn play-off game goes on to extra time, then penalties. */
     | { k: 'fullTime' }
+    /** A play-off game still level after extra time: five roll-offs (ties rolled again), the most won wins (BB2025 p.83). */
+    | { k: 'penalties'; rolls: [number, number][]; winner: Side; app?: true }
     | { k: 'concede'; side: Side }
     | { k: 'void'; ref: number }
     /** A correction: entry `ref` now reads `body` (same kind, or a KO turned casualty and back). */
@@ -208,6 +220,11 @@ export function validTableEvent(b: unknown): string | null {
     switch (e.k) {
         case 'use': case 'gain': return side(e.side) && COUNTERS.includes(e.what as Counter) ? null : 'Which team, and what?';
         case 'fullTime': return null;
+        case 'penalties': {
+            const r = e.rolls;
+            if (!Array.isArray(r) || r.length !== 5 || !r.every(x => Array.isArray(x) && x.length === 2 && die(x[0]) && die(x[1]) && x[0] !== x[1])) return 'Five roll-offs, ties rolled again.';
+            return e.winner === penaltyWinner(r as [number, number][]) ? null : 'The coach who won the most roll-offs wins.';
+        }
         case 'fans': return side(e.side) && die(e.d3, 3) && Number.isInteger(e.dedicated) && (e.dedicated as number) >= 0 && (e.dedicated as number) <= 20 ? null : 'Fans: a D3 and the dedicated fans.';
         case 'weather': case 'kickoff': return Array.isArray(e.dice) && e.dice.length === 2 && e.dice.every(d => die(d)) ? null : 'Two D6, please.';
         case 'toss': return side(e.kicking) ? null : 'Who kicks?';
@@ -283,17 +300,28 @@ export function standing<T extends { id: number; body: TableEvent }>(log: T[]): 
         .map(e => (fixed.has(e.id) ? { ...e, body: fixed.get(e.id)!, fixed: true as const } : e));
 }
 
+/** Who wins a penalty shoot-out: the coach who won the most of its five roll-offs. */
+export const penaltyWinner = (rolls: [number, number][]): Side => (rolls.filter(([h, a]) => h > a).length * 2 > rolls.length ? 'home' : 'away');
+
 // ── the companion: where the game is ────────────────────────────────────
 
 export type Step =
     | 'fans' | 'weather' | 'pregame' | 'toss'       // pre-game
     | 'kickoff'                                      // set up, kick, roll on the kick-off table
     | 'play'                                         // turns
-    | 'halfTime' | 'postgame' | 'done';
+    | 'halfTime'
+    | 'extraTime' | 'penalties'                      // a play-off game level at full time, then after extra time
+    | 'postgame' | 'done';
 
 export interface TableState {
     step: Step;
-    half: number;                       // 1, 2 (3 after full time)
+    half: number;                       // 1, 2 (3 after full time; extra time is played with `extra` set, half still 2)
+    /** A play-off game: it must have a winner (extra time, then penalties). */
+    mustWin: boolean;
+    /** Extra time is being (or has been) played. */
+    extra: boolean;
+    /** Who won the penalty shoot-out. */
+    shootout: Side | null;
     turns: Record<Side, number>;        // the turn each team is on this half (0 = not started)
     acting: Side | null;                // whose turn it is
     kicking: Side | null;               // who kicks this drive
@@ -329,14 +357,14 @@ export { weatherFor };
  * timeline can show them. Drives: the receiving team acts first; turns alternate; a touchdown ends the drive and the
  * scorer kicks next; when both teams have had their turns the half ends; the team that received first kicks the second half.
  */
-export function tableState(log: LoggedEvent[], ruleset: RulesetId, teams?: Partial<Record<Side, CounterTeam>>): TableState & { stamped: LoggedEvent[] } {
+export function tableState(log: LoggedEvent[], ruleset: RulesetId, teams?: Partial<Record<Side, CounterTeam>>, opts: { mustWin?: boolean } = {}): TableState & { stamped: LoggedEvent[] } {
     const tph = rulesOf({ ruleset }).turnsPerHalf;
     const counters = (t?: CounterTeam): TeamCounters => ({
         rerolls: t?.rerolls ?? 0, rerollMax: t?.rerolls ?? 0, driveRerolls: 0, bribes: 0, apo: t?.apothecary ? 1 : 0,
         veteran: t?.players.some(p => p.veteran) ? true : null,
     });
     const s: TableState = {
-        step: 'fans', half: 1, turns: { home: 0, away: 0 }, acting: null, kicking: null, firstKicker: null,
+        step: 'fans', half: 1, mustWin: !!opts.mustWin, extra: false, shootout: null, turns: { home: 0, away: 0 }, acting: null, kicking: null, firstKicker: null,
         score: { home: 0, away: 0 }, weather: null, fanFactor: {}, kickoff: null, weatherDue: false, conceded: null, mvp: {}, advanced: {}, postFans: {}, turnsPerHalf: tph,
         counters: { home: counters(teams?.home), away: counters(teams?.away) },
     };
@@ -347,9 +375,19 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId, teams?: Parti
         if (halfOver()) { endHalf(); return; }
         s.kicking = nextKicker; s.step = 'kickoff';
     };
+    // the end of the game, or (a play-off game still level) extra time, then penalties
+    const fullTime = () => {
+        s.acting = null; s.kickoff = null; endOfDrive();
+        if (s.mustWin && !s.conceded && s.score.home === s.score.away && !s.shootout) {
+            // extra time: one more period; the coaches roll off for the kick; re-rolls are not replenished
+            if (!s.extra) { s.extra = true; s.half = 2; s.turns = { home: 0, away: 0 }; s.kicking = null; s.step = 'extraTime'; return; }
+            s.step = 'penalties'; return;
+        }
+        s.half = 3; s.step = 'postgame';
+    };
     const endHalf = () => {
         s.acting = null; s.kickoff = null; endOfDrive();
-        if (s.half >= 2) { s.half = 3; s.step = 'postgame'; return; }
+        if (s.half >= 2) { fullTime(); return; }
         s.half = 2; s.turns = { home: 0, away: 0 };
         for (const x of SIDES) s.counters[x].rerolls = s.counters[x].rerollMax;   // re-rolls come back at half time
         s.kicking = s.firstKicker ? otherSide(s.firstKicker) : null;
@@ -358,7 +396,7 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId, teams?: Parti
     const stamped: LoggedEvent[] = [];
     for (const ev of standing(log)) {
         const b = ev.body;
-        stamped.push({ ...ev, half: Math.min(s.half, 2), turn: s.acting ? s.turns[s.acting] : 0 });
+        stamped.push({ ...ev, half: s.extra && s.half < 3 ? 3 : Math.min(s.half, 2), turn: s.acting ? s.turns[s.acting] : 0 });
         switch (b.k) {
             case 'fans':
                 s.fanFactor[b.side] = b.d3 + b.dedicated;
@@ -370,6 +408,7 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId, teams?: Parti
                 if (s.step === 'fans' || s.step === 'weather') s.step = 'pregame';
                 break;
             case 'toss':
+                if (s.extra) { s.kicking = b.kicking; if (s.step === 'extraTime') s.step = 'kickoff'; break; }
                 s.firstKicker = b.kicking; s.kicking = b.kicking;
                 if (s.half === 1 && s.turns.home === 0 && s.turns.away === 0) s.step = 'kickoff';
                 break;
@@ -421,7 +460,8 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId, teams?: Parti
                 else c.veteran = true;
                 break;
             }
-            case 'fullTime': s.acting = null; s.half = 3; s.step = 'postgame'; endOfDrive(); break;
+            case 'fullTime': if (s.step !== 'postgame' && s.step !== 'done') fullTime(); break;
+            case 'penalties': s.shootout = b.winner; if (s.step !== 'done') { s.half = 3; s.step = 'postgame'; } break;
             case 'advance': s.advanced[b.side] = true; break;
             case 'postFans': s.postFans[b.side] = b.die; break;
             case 'concede':
@@ -441,7 +481,7 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId, teams?: Parti
 // ── who logs what, and when ─────────────────────────────────────────────
 
 /** Events whose dice the app may roll on the server (`roll: true` in the request). */
-export const ROLLABLE = new Set<TableEvent['k']>(['fans', 'weather', 'kickoff', 'postFans', 'drafted', 'randomPlayer', 'skillRoll', 'advance']);
+export const ROLLABLE = new Set<TableEvent['k']>(['fans', 'weather', 'kickoff', 'postFans', 'drafted', 'randomPlayer', 'skillRoll', 'advance', 'penalties']);
 
 /**
  * Whose coach may log this event now (a side, or `either`), or why it can't go in at all. Each roll belongs to one
@@ -452,6 +492,8 @@ export const ROLLABLE = new Set<TableEvent['k']>(['fans', 'weather', 'kickoff', 
  */
 export function mayLog(b: TableEvent, state: TableState | null, log: LoggedEvent[], over = true, strict = true): { by: Side | 'either' } | { error: string } {
     const live = standing(log);
+    if (b.k === 'penalties' && (!state || state.step !== 'penalties')) return { error: 'Penalties come after a drawn extra time.' };
+    if (b.k === 'toss' && state?.step === 'extraTime') return { by: 'either' };   // the roll-off for extra time
     if (!strict && (state || over)) {
         // among friends: anyone, any order; only what would make the result wrong is refused
         const once = (k: TableEvent['k'], s: Side, extra?: (e: TableEvent) => boolean) =>
@@ -479,7 +521,7 @@ export function mayLog(b: TableEvent, state: TableState | null, log: LoggedEvent
             if (!state || state.step !== 'pregame') return no('The toss comes before the first kick-off.');
             return { by: 'home' };
         case 'kickoff':
-            if (!state || (state.step !== 'kickoff' && state.step !== 'halfTime')) return no('No kick-off is due.');
+            if (!state || (state.step !== 'kickoff' && state.step !== 'halfTime' && state.step !== 'extraTime')) return no('No kick-off is due.');
             return { by: state.kicking ?? 'home' };
         case 'endTurn':
             if (!state || state.step !== 'play' || !state.acting) return no('No turn is being played.');
@@ -522,7 +564,7 @@ export function highlightsFromMatch(events: MatchEvent[], names: Record<string, 
     const sideOf = (id: string): Side => (id.startsWith('a') ? 'away' : 'home');
     const who = (id: string | null | undefined) => (id ? { ...(pids[id] ? { player: pids[id] } : {}), name: names[id] ?? id } : {});
     const vic = (id: string) => ({ ...(pids[id] ? { victim: pids[id] } : {}), victimName: names[id] ?? id });
-    const push = (body: TableEvent) => out.push({ id: out.length + 1, author: 'the referee', at: 0, body, half: Math.min(half, 2), turn });
+    const push = (body: TableEvent) => out.push({ id: out.length + 1, author: 'the referee', at: 0, body, half: Math.min(half, 3), turn });
     for (const e of events) {
         switch (e.e) {
             case 'turnStart': half = e.half; turn = e.turn; break;
@@ -560,6 +602,8 @@ export function highlightsFromMatch(events: MatchEvent[], names: Record<string, 
                 else if (e.ok && e.target - e.mod >= 6 && e.die === 6) push({ k: 'note', side: sideOf(e.player), text: `${names[e.player] ?? e.player} made a 6+ ${e.test}!`, dice: [e.die] });
                 break;
             case 'conceded': push({ k: 'concede', side: e.coach }); break;
+            case 'extraTime': half = 3; turn = 0; push({ k: 'note', text: 'All square at full time: extra time.' }); break;
+            case 'penalties': push({ k: 'penalties', rolls: e.rolls.map(([h, a]) => [h, a] as [number, number]), winner: e.winner, app: true }); break;
             default: break;
         }
         if (e.e === 'turnEnd') lastHit = null;
@@ -578,7 +622,9 @@ export interface GameReport {
     injuries: Injury[];
     mvp: Partial<Record<Side, string>>;     // names
     conceded: Side | null;
+    /** By the score; a play-off game level after extra time goes to whoever won the penalties. */
     winner: Side | null;
+    penalties?: { rolls: [number, number][]; winner: Side };
     fanFactor: Partial<Record<Side, number>>;
     /** 10k × (fan attendance / 2 + own TDs), rounded down to 10k; none for a team that conceded. */
     winnings: Record<Side, number> | null;
@@ -606,6 +652,7 @@ export function buildReport(log: LoggedEvent[], settings: LeagueSettings, dedica
         p[key] += 1; p.spp += pts;
     };
     const postFans: Partial<Record<Side, number>> = {};
+    let shootout: Side | null = null;
     for (const b of evs) {
         switch (b.k) {
             case 'td': r.score[b.side] += 1; add(b.side, b.player, b.name, 'td', V.td); break;
@@ -625,10 +672,11 @@ export function buildReport(log: LoggedEvent[], settings: LeagueSettings, dedica
             case 'fans': r.fanFactor[b.side] = b.d3 + b.dedicated; break;
             case 'concede': r.conceded = b.side; break;
             case 'postFans': postFans[b.side] = b.die; break;
+            case 'penalties': shootout = b.winner; r.penalties = { rolls: b.rolls, winner: b.winner }; break;
             default: break;
         }
     }
-    r.winner = r.conceded ? otherSide(r.conceded) : r.score.home > r.score.away ? 'home' : r.score.away > r.score.home ? 'away' : null;
+    r.winner = r.conceded ? otherSide(r.conceded) : r.score.home > r.score.away ? 'home' : r.score.away > r.score.home ? 'away' : shootout;
     if (r.fanFactor.home !== undefined && r.fanFactor.away !== undefined) {
         const att = r.fanFactor.home + r.fanFactor.away;
         const w = (s: Side) => (r.conceded === s ? 0 : Math.floor(att / 2 + r.score[s]) * 10_000);
@@ -679,6 +727,8 @@ export interface GameView {
     /** Strict table rules (each coach his own rolls, in order); off among friends. */
     strict: boolean;
     matchId: string | null;
+    /** A play-off game ("Semi-final"): it must have a winner, so a draw goes to extra time, then penalties. */
+    playoff: string | null;
     /** App games: the match has ended (the post-game can start). */
     matchOver: boolean;
     teams: Record<Side, Team>;
@@ -726,6 +776,7 @@ export function describeEvent(b: TableEvent, teams?: Partial<Record<Side, { name
         case 'use': return `${T(b.side)} use ${COUNTER_NAME[b.what]}.`;
         case 'gain': return `${T(b.side)} gain ${COUNTER_NAME[b.what]}${b.what === 'reroll' ? ' for this drive' : ''}.`;
         case 'fullTime': return 'Full time.';
+        case 'penalties': return `Penalties: ${b.rolls.map(([h, a]) => `${h}–${a}`).join(', ')}. ${T(b.winner)} win the shoot-out.`;
         case 'clock': return `Clock set: half ${b.half}, turns ${b.turns.home}/${b.turns.away}.`;
     }
 }

@@ -256,7 +256,8 @@ export interface TtmFrame {
     kick?: boolean;
 }
 
-export interface TossFrame { kind: 'toss'; winner: Coach }
+/** `extra`: the roll-off for extra time (BB2025 p.83): no weather, no new half for the inducements, re-rolls as they are. */
+export interface TossFrame { kind: 'toss'; winner: Coach; extra?: true }
 /**
  * 'quickSnap' and 'alertDefence' move chosen players one square each; 'solidDefence' sets some up again; 'swarming'
  * (after both set-ups) puts up to D3 more Linemen from the reserves on the pitch (`limit` is rolled when it starts).
@@ -376,7 +377,12 @@ export interface MatchState {
     ruleset: RulesetId;
     /** PRNG state. Server-only: stripped from every view sent to a client. */
     rng: [number, number, number, number];
-    half: 1 | 2;
+    /** 3 is extra time, played only when the game must have a winner (`mustWin`) and is tied after two halves. */
+    half: 1 | 2 | 3;
+    /** A play-off game: a draw goes to extra time, then to penalties (BB2025 p.83). */
+    mustWin?: boolean;
+    /** Who won, when the score can't say: a penalty shoot-out. */
+    winner?: Coach;
     turn: Record<Coach, number>;       // turns started this half
     active: Coach;
     receivingFirst: Coach;
@@ -536,7 +542,7 @@ export type GameEvent =
     | { e: 'alwaysHungry'; player: string; die: number; eatDie?: number; eaten?: boolean; missile: string }
     | { e: 'throwMate'; player: string; missile: string; to: Sq; die: number; target: number; result: 'superb' | 'subpar' | 'fumble'; kick?: boolean }
     | { e: 'crashLanding'; missile: string; onto: string }
-    | { e: 'toss'; winner: Coach; kick?: boolean }
+    | { e: 'toss'; winner: Coach; kick?: boolean; extra?: true; rolls?: [number, number] }
     | { e: 'kick'; kicker: Coach; aim: Sq; spot: Sq; dir: number; dist: number; d6s?: number[] }   // d6s: the distance dice (one, or two when the lower counts)
     | { e: 'kickoffEvent'; event: KickoffEvent; dice: [number, number]; detail: string; drift?: number[] }   // drift: the D8s of a ball blown further (Changing Weather)
     | { e: 'weather'; weather: Weather }
@@ -560,6 +566,8 @@ export type GameEvent =
     | { e: 'inducement'; coach: Coach; what: string; detail: string; player?: string; good?: boolean }
     | { e: 'halfTime' }
     | { e: 'conceded'; coach: Coach }
-    | { e: 'gameOver'; score: Record<Coach, number> };
+    | { e: 'gameOver'; score: Record<Coach, number>; winner?: Coach }
+    | { e: 'extraTime' }
+    | { e: 'penalties'; rolls: [number, number][]; winner: Coach };
 
 export interface Awaiting { coach: Coach; prompt: Frame['kind'] }

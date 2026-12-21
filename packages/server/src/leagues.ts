@@ -13,9 +13,9 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { GameEvent as MatchEvent, RulesetId } from '@bb/rules';
 import {
-    advanceError, buildReport, CHALLENGE_DAYS, FIXABLE, struckBy, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
+    advanceError, buildReport, fixtureName, makeBracket, penaltyWinner, podium, PRIZES, QUALIFIERS, recordWinner, undoBlocked, undoWinner, CHALLENGE_DAYS, FIXABLE, struckBy, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
     type EntryBody, type GameReport, type GameView, type LeagueChallenge, type LeagueGameSummary, type LeagueSummary, type LeagueTeam,
-    type LeagueView, type Learnable, type LoggedEvent, type Side, type SkillPick, type TableEvent, type Team,
+    type Finish, type Playoffs, type LeagueView, type Learnable, type LoggedEvent, type Side, type SkillPick, type TableEvent, type Team,
 } from '@bb/shared';
 import { HttpError } from './errors.js';
 import type { Applied, Store, StoredGame, StoredLeague } from './store.js';
@@ -24,7 +24,7 @@ export interface LeagueDeps {
     store: Store;
     team: (id: string) => Team | null;
     /** Start an app match between two teams (snapshots), seats tied to their coaches. Returns its id. */
-    createMatch: (home: Team, away: Team, ruleset: RulesetId) => string;
+    createMatch: (home: Team, away: Team, ruleset: RulesetId, opts?: { mustWin?: boolean }) => string;
     /** Throw away an app match (its league game was called off). */
     dropMatch?: (id: string) => void;
     /** An app match's events and player names, and whether it's over. */
@@ -59,6 +59,8 @@ export class Leagues {
             commissioners: members.filter(m => m.role === 'commissioner').map(m => m.username),
             coaches: members.length, teams: this.s.leagueTeams(l.id).filter(t => t.status === 'active').length,
             closed: !!l.code, myRole: members.find(m => same(m.username, user))?.role ?? null,
+            phase: l.phase,
+            champion: (c => (c ? { teamId: c, name: this.d.team(c)?.name ?? '?' } : null))(l.finish?.places[0] ?? null),
         };
     }
 
@@ -88,16 +90,22 @@ export class Leagues {
         }));
         const stored = this.s.leagueGames(l.id);
         const reports = new Map(stored.map(g => [g.id, this.report(g, settings)]));
-        const games: LeagueGameSummary[] = stored.map(g => ({
-            id: g.id, mode: g.mode, home: g.home, away: g.away, status: g.status, matchId: g.matchId,
-            score: [reports.get(g.id)!.score.home, reports.get(g.id)!.score.away], created: g.created, updated: g.updated,
-        }));
+        const fixtures = new Map((l.playoffs?.fixtures ?? []).map(f => [f.id, f]));
+        const games: LeagueGameSummary[] = stored.map(g => {
+            const r = reports.get(g.id)!, f = g.fixture ? fixtures.get(g.fixture) : undefined;
+            return {
+                id: g.id, mode: g.mode, home: g.home, away: g.away, status: g.status, matchId: g.matchId,
+                score: [r.score.home, r.score.away], created: g.created, updated: g.updated,
+                ...(f && l.playoffs ? { playoff: { fixture: f.id, name: fixtureName(f, l.playoffs.rounds) }, winner: r.winner ? g[r.winner] : null } : {}),
+            };
+        });
+        // the regular season's table: play-off games don't count in it
         const table = standings(teams.filter(t => t.status === 'active').map(t => t.teamId),
-            stored.filter(g => g.status === 'confirmed').map(g => ({ home: g.home, away: g.away, report: reports.get(g.id)! })), settings);
+            stored.filter(g => g.status === 'confirmed' && !g.fixture).map(g => ({ home: g.home, away: g.away, report: reports.get(g.id)! })), settings);
         return {
             league: { ...sum, settings, code: sum.myRole === 'commissioner' ? l.code : null },
             members: this.s.members(l.id).map(m => ({ username: m.username, role: m.role })),
-            teams, challenges, games, standings: table,
+            teams, challenges, games, standings: table, playoffs: l.playoffs, finish: l.finish,
         };
     }
 
@@ -128,6 +136,7 @@ export class Leagues {
         const l = this.need(leagueId);
         const role = this.s.roleIn(l.id, user);
         if (!role) throw new HttpError(403, 'Join the league first.');
+        if (l.phase === 'finished') throw new HttpError(409, 'The league is finished.');
         const t = typeof teamId === 'string' ? this.d.team(teamId) : null;
         if (!t || !same(t.owner, user) || t.retired) throw new HttpError(400, 'Pick one of your teams.');
         if (t.players.length === 0) throw new HttpError(400, 'That team has no players yet.');
@@ -162,6 +171,7 @@ export class Leagues {
 
     challenge(user: string, leagueId: string, b: { from?: unknown; to?: unknown; mode?: unknown; note?: unknown }): string {
         const l = this.need(leagueId);
+        if (l.phase !== 'regular') throw new HttpError(409, l.phase === 'finished' ? 'The league is finished.' : 'The regular season is over: the play-offs are on.');
         const active = new Set(this.s.leagueTeams(l.id).filter(x => x.status === 'active').map(x => x.teamId));
         const from = typeof b.from === 'string' ? this.d.team(b.from) : null;
         const to = typeof b.to === 'string' ? this.d.team(b.to) : null;
@@ -218,6 +228,7 @@ export class Leagues {
         if (!to || !same(to.owner, user)) throw new HttpError(403, 'That challenge is not for thee.');
         if (action === 'decline') { this.s.answerChallenge(c.id, 'declined'); return { gameId: null }; }
         if (action !== 'accept') throw new HttpError(400, 'Accept, decline or withdraw?');
+        if (l.phase !== 'regular') throw new HttpError(409, 'The regular season is over.');
         const active = new Set(this.s.leagueTeams(l.id).filter(x => x.status === 'active').map(x => x.teamId));
         if (!from || from.retired || !active.has(from.id)) throw new HttpError(410, 'The challenging team has left the league.');
         if (to.retired || !active.has(to.id)) throw new HttpError(400, 'Thy team is no longer in the league.');
@@ -231,6 +242,138 @@ export class Leagues {
         });
         this.d.changed?.();
         return { gameId: gid };
+    }
+
+    // ── play-offs and the end of the league ─────────────────────────────
+
+    /** Regular games still open (being played, or a result waiting): the season can't move on with them. */
+    private unsettled(leagueId: string) {
+        return this.s.leagueGames(leagueId).filter(g => g.status !== 'confirmed');
+    }
+    private cancelOpenChallenges(leagueId: string) {
+        for (const c of this.s.leagueChallenges(leagueId)) if (c.status === 'open') this.s.answerChallenge(c.id, 'cancelled');
+    }
+    private needCommissioner(l: { id: string }, user: string) {
+        if (!this.isCommissioner(l.id, user)) throw new HttpError(403, 'Only a commissioner can do that.');
+    }
+
+    /**
+     * The regular season is over: the best `qualifiers` teams of the table go into knockout rounds (BB2025: 4, 8 or 16
+     * recommended; 2 is a final). Seeded (1 plays the last qualifier, 1 and 2 can only meet in the final) or drawn at
+     * random, as the commissioner likes. Every regular game must be settled first; open challenges are cancelled.
+     */
+    startPlayoffs(user: string, leagueId: string, b: { qualifiers?: unknown; draw?: unknown }) {
+        const l = this.need(leagueId);
+        this.needCommissioner(l, user);
+        if (l.phase !== 'regular') throw new HttpError(409, 'The play-offs have already started.');
+        const n = Number(b.qualifiers);
+        if (!(QUALIFIERS as readonly number[]).includes(n)) throw new HttpError(400, 'How many teams qualify: 2, 4, 8 or 16?');
+        const open = this.unsettled(l.id).length;
+        if (open) throw new HttpError(409, `${open} game${open === 1 ? ' is' : 's are'} not settled: finish ${open === 1 ? 'it' : 'them'} or call ${open === 1 ? 'it' : 'them'} off first.`);
+        const table = this.view(user, l.id).standings;
+        if (table.length < n) throw new HttpError(400, `Only ${table.length} teams in the league.`);
+        const seeds = table.slice(0, n).map(s => s.teamId);
+        const random = b.draw === 'random';
+        const shuffle = (k: number) => { const a = [...Array(k).keys()]; for (let i = k - 1; i > 0; i--) { const j = randomInt(0, i + 1); [a[i], a[j]] = [a[j]!, a[i]!]; } return a; };
+        const p: Playoffs = { seeds, rounds: Math.log2(n), fixtures: makeBracket(seeds, () => id(), random ? shuffle : undefined), draw: random ? 'random' : 'seeded', started: Date.now() };
+        this.s.transaction(() => {
+            this.cancelOpenChallenges(l.id);
+            this.s.updateLeague(l.id, { phase: 'playoffs', playoffs: p });
+        });
+        this.d.changed?.();
+    }
+
+    /** Back to the regular season, while no play-off game has been started. */
+    cancelPlayoffs(user: string, leagueId: string) {
+        const l = this.need(leagueId);
+        this.needCommissioner(l, user);
+        if (l.phase !== 'playoffs' || !l.playoffs) throw new HttpError(409, 'No play-offs to cancel.');
+        if (l.playoffs.fixtures.some(f => f.gameId)) throw new HttpError(409, 'Play-off games have been played: call them off first.');
+        this.s.updateLeague(l.id, { phase: 'regular', playoffs: null });
+        this.d.changed?.();
+    }
+
+    /** Start a play-off fixture: either of its coaches (or a commissioner), in the app or on the table. */
+    playFixture(user: string, leagueId: string, fixtureId: string, mode: unknown): { gameId: string } {
+        const l = this.need(leagueId);
+        const f = l.playoffs?.fixtures.find(x => x.id === fixtureId);
+        if (l.phase !== 'playoffs' || !l.playoffs || !f) throw new HttpError(404, 'No such play-off game.');
+        if (!f.home || !f.away) throw new HttpError(409, 'Both teams aren’t known yet.');
+        if (f.gameId || f.winner) throw new HttpError(409, 'That game has been started.');
+        const home = this.d.team(f.home), away = this.d.team(f.away);
+        if (!home || !away) throw new HttpError(410, 'A team has gone.');
+        if (!same(home.owner, user) && !same(away.owner, user) && !this.isCommissioner(l.id, user)) throw new HttpError(403, 'Only its coaches (or a commissioner) start it.');
+        if (mode !== 'app' && mode !== 'table') throw new HttpError(400, 'In the app or on the table?');
+        const gid = id();
+        const matchId = mode === 'app' ? this.d.createMatch(home, away, l.ruleset, { mustWin: true }) : null;
+        const p = structuredClone(l.playoffs);
+        p.fixtures.find(x => x.id === f.id)!.gameId = gid;
+        this.s.transaction(() => {
+            this.s.createGame({ id: gid, leagueId: l.id, home: home.id, away: away.id, mode, matchId, teams: { home, away }, fixture: f.id });
+            this.s.updateLeague(l.id, { playoffs: p });
+        });
+        this.d.changed?.();
+        return { gameId: gid };
+    }
+
+    /** A play-off game's result is confirmed: its winner goes through. */
+    private settleFixture(g: StoredGame, r: GameReport) {
+        if (!g.fixture) return;
+        const l = this.need(g.leagueId);
+        if (!l.playoffs || !r.winner) return;
+        const f = l.playoffs.fixtures.find(x => x.id === g.fixture);
+        if (!f || f.winner === g[r.winner]) return;
+        const p = f.winner ? undoWinner(l.playoffs, f.id) : l.playoffs;
+        this.s.updateLeague(l.id, { playoffs: recordWinner(p, f.id, g[r.winner]) });
+    }
+    /** A confirmed play-off result is taken back (reopened, disputed): only while the next round hasn't started. */
+    private unsettleFixture(g: StoredGame) {
+        if (!g.fixture) return;
+        const l = this.need(g.leagueId);
+        if (l.phase === 'finished') throw new HttpError(409, 'The league is finished: reopen the league first.');
+        if (!l.playoffs) return;
+        const why = undoBlocked(l.playoffs, g.fixture);
+        if (why) throw new HttpError(409, `${why} Call it off first.`);
+        this.s.updateLeague(l.id, { playoffs: undoWinner(l.playoffs, g.fixture) });
+    }
+
+    /**
+     * The league is over: the champion and the podium (from the play-offs, or the table when there were none), the
+     * Glittering Prizes into the top three's treasuries (100k, 60k, 30k; after the last post-game, so no Expensive
+     * Mistakes), and the league goes to the archive. Every game must be settled first.
+     */
+    finish(user: string, leagueId: string) {
+        const l = this.need(leagueId);
+        this.needCommissioner(l, user);
+        if (l.phase === 'finished') throw new HttpError(409, 'The league is already finished.');
+        const open = this.unsettled(l.id).length;
+        if (open) throw new HttpError(409, `${open} game${open === 1 ? ' is' : 's are'} not settled: finish ${open === 1 ? 'it' : 'them'} or call ${open === 1 ? 'it' : 'them'} off first.`);
+        const table = this.view(user, l.id).standings.filter(s => s.played > 0);
+        const places = l.playoffs ? podium(l.playoffs) : [0, 1, 2].map(i => table[i]?.teamId ?? null);
+        const prizes: Record<string, number> = {};
+        places.forEach((t, i) => { if (t) prizes[t] = PRIZES[i]!; });
+        const fin: Finish = { at: Date.now(), by: user, places, prizes };
+        this.s.transaction(() => {
+            for (const [t, v] of Object.entries(prizes))
+                if (this.d.team(t)) this.s.appendEntry(t, { kind: 'treasury', delta: v }, user, `league:${l.id}:prizes`, `${l.name}: ${['the champion’s', 'second place', 'third place'][places.indexOf(t)]} prize`);
+            this.cancelOpenChallenges(l.id);
+            this.s.updateLeague(l.id, { phase: 'finished', finish: fin });
+        });
+        this.d.changed?.();
+    }
+
+    /** Undo `finish` (a mistake, or a game to fix): the prizes are taken back and the league goes on where it was. */
+    unfinish(user: string, leagueId: string) {
+        const l = this.need(leagueId);
+        this.needCommissioner(l, user);
+        if (l.phase !== 'finished' || !l.finish) throw new HttpError(409, 'The league isn’t finished.');
+        const fin = l.finish;
+        this.s.transaction(() => {
+            for (const [t, v] of Object.entries(fin.prizes))
+                if (this.d.team(t)) this.s.appendEntry(t, { kind: 'treasury', delta: -v }, user, `league:${l.id}:prizes`, `${l.name} reopened: prize taken back`);
+            this.s.updateLeague(l.id, { phase: l.playoffs ? 'playoffs' : 'regular', finish: null });
+        });
+        this.d.changed?.();
     }
 
     // ── games ────────────────────────────────────────────────────────────
@@ -256,7 +399,15 @@ export class Leagues {
         if (g.status === 'confirmed') throw new HttpError(409, 'The result is confirmed: reopen it first.');
         const why = str(reason, 200);
         if (!why) throw new HttpError(400, 'Say why it is called off.');
-        this.s.callOffGame(g.id, user, why);
+        if (lg.phase === 'finished') throw new HttpError(409, 'The league is finished.');
+        this.s.transaction(() => {
+            this.s.callOffGame(g.id, user, why);
+            if (g.fixture && lg.playoffs) {
+                const p = structuredClone(lg.playoffs);
+                const f = p.fixtures.find(x => x.id === g.fixture);
+                if (f?.gameId === g.id) { f.gameId = null; this.s.updateLeague(lg.id, { playoffs: p }); }
+            }
+        });
         if (g.matchId) this.d.dropMatch?.(g.matchId);
         this.d.changed?.();
     }
@@ -285,9 +436,11 @@ export class Leagues {
         const l = this.need(g.leagueId);
         const settings = leagueSettings(l.settings, l.ruleset);
         const { log, matchOver } = this.log(g);
-        const st = g.mode === 'table' ? tableState(log, l.ruleset, g.teams) : null;
+        const st = g.mode === 'table' ? tableState(log, l.ruleset, g.teams, { mustWin: !!g.fixture }) : null;
+        const f = g.fixture ? l.playoffs?.fixtures.find(x => x.id === g.fixture) : undefined;
         return {
-            id: g.id, leagueId: l.id, leagueName: l.name, ruleset: l.ruleset, mode: g.mode, status: g.status, matchId: g.matchId, matchOver, advancement: settings.advancement, strict: settings.strict,
+            id: g.id, leagueId: l.id, leagueName: l.name, ruleset: l.ruleset, mode: g.mode, status: g.status, matchId: g.matchId, matchOver,
+            playoff: f && l.playoffs ? fixtureName(f, l.playoffs.rounds) : null, advancement: settings.advancement, strict: settings.strict,
             teams: g.teams, coaches: { home: g.teams.home.owner, away: g.teams.away.owner },
             // the whole log (struck entries and corrections too, so they can be undone), stamped where it stands
             log: st ? (stamps => log.map(e => stamps.get(e.id) ?? e))(new Map(st.stamped.map(e => [e.id, e]))) : log,
@@ -309,13 +462,14 @@ export class Leagues {
         const side = this.sideOf(g, user);
         const referee = !side && this.isCommissioner(l.id, user);
         if (!side && !referee) throw new HttpError(403, 'Only the two coaches can write this game’s log.');
+        if (l.phase === 'finished') throw new HttpError(409, 'The league is finished.');
         if (g.status !== 'live' && g.status !== 'disputed') throw new HttpError(409, g.status === 'confirmed' ? 'The result is confirmed: a commissioner can reopen it.' : 'The result is waiting for confirmation.');
         if (!raw || typeof raw !== 'object') throw new HttpError(400, 'No event.');
         const { roll, ...rest } = raw as Record<string, unknown>;
         const sevens = leagueSettings(l.settings, l.ruleset).advancement === 'sevens';
         const { log, matchOver } = this.log(g);
         const own = this.s.gameEvents(g.id);
-        const st = g.mode === 'table' ? tableState(log, l.ruleset, g.teams) : null;
+        const st = g.mode === 'table' ? tableState(log, l.ruleset, g.teams, { mustWin: !!g.fixture }) : null;
         if (g.mode === 'app' && !APP_KINDS.has(rest.k as TableEvent['k'])) throw new HttpError(400, 'The referee records that in an app match.');
 
         // who may log it, before any dice are rolled
@@ -367,6 +521,12 @@ export class Leagues {
             case 'fans': return { ...e, ...(roll ? { d3: die(3) } : {}), dedicated: team?.fans ?? 1, ...app } as TableEvent;
             case 'weather': case 'kickoff': return { ...e, ...(roll ? { dice: [die(6), die(6)] } : {}), ...app } as TableEvent;
             case 'postFans': return { ...e, ...(roll ? { die: die(6) } : {}), ...app } as TableEvent;
+            case 'penalties': {
+                if (!roll) return e as TableEvent;
+                const rolls: [number, number][] = [];
+                for (let i = 0; i < 5; i++) { let h = 0, a = 0; while (h === a) { h = die(6); a = die(6); } rolls.push([h, a]); }
+                return { k: 'penalties', rolls, winner: penaltyWinner(rolls), app: true };
+            }
             case 'drafted': {
                 const p = team?.players.find(x => x.pid === e.player);
                 if (!p) throw new HttpError(400, 'Which player?');
@@ -441,6 +601,7 @@ export class Leagues {
         const l = this.need(g.leagueId);
         // a commissioner who plays in the game is just a coach for it
         const side = this.sideOf(g, user), comm = !side && this.isCommissioner(l.id, user);
+        if (l.phase === 'finished') throw new HttpError(409, 'The league is finished: a commissioner can reopen it.');
         const submitterSide = g.submittedBy ? this.sideOf(g, g.submittedBy) : null;
         const otherCoach = !!side && side !== submitterSide;
         switch (action) {
@@ -450,15 +611,19 @@ export class Leagues {
                 const { log, matchOver } = this.log(g);
                 if (g.mode === 'app' && !matchOver) throw new HttpError(409, 'The match isn’t over yet.');
                 if (g.mode === 'table') {
-                    const st = tableState(log, l.ruleset, g.teams);
+                    const st = tableState(log, l.ruleset, g.teams, { mustWin: !!g.fixture });
+                    if (st.step === 'extraTime' || st.step === 'penalties') throw new HttpError(409, 'A play-off game needs a winner: extra time, then penalties.');
                     if (st.step !== 'postgame' && st.step !== 'done') throw new HttpError(409, 'Finish the game first (or record a concession).');
                 }
+                if (g.fixture && !buildReport(log, leagueSettings(l.settings, l.ruleset)).winner) throw new HttpError(409, 'A play-off game needs a winner: extra time, then penalties.');
                 if (buildReport(log, leagueSettings(l.settings, l.ruleset)).drafted.some(o => o.pending)) throw new HttpError(409, 'An offer from a professional team waits for an answer.');
                 if (!leagueSettings(l.settings, l.ruleset).strict) {
                     // among friends "we agree" settles it at once; the other coach may still dispute it afterwards
                     this.s.transaction(() => {
                         this.s.updateGame(g.id, { status: 'confirmed', submittedBy: user, confirmedBy: user, dispute: null });
-                        this.apply(g, user, this.report(g, leagueSettings(l.settings, l.ruleset)));
+                        const r = this.report(g, leagueSettings(l.settings, l.ruleset));
+                        this.apply(g, user, r);
+                        this.settleFixture(g, r);
                     });
                     break;
                 }
@@ -470,7 +635,9 @@ export class Leagues {
                     throw new HttpError(403, g.status === 'submitted' ? 'The other coach confirms (or a commissioner).' : 'Nothing to confirm.');
                 this.s.transaction(() => {
                     this.s.updateGame(g.id, { status: 'confirmed', confirmedBy: user });
-                    this.apply(g, user, this.report(g, leagueSettings(l.settings, l.ruleset)));
+                    const r = this.report(g, leagueSettings(l.settings, l.ruleset));
+                    this.apply(g, user, r);
+                    this.settleFixture(g, r);
                 });
                 break;
             case 'dispute': {
@@ -479,14 +646,20 @@ export class Leagues {
                     throw new HttpError(403, friendly ? 'Only the coaches can dispute a result.' : 'Only the other coach can dispute a submitted result.');
                 const why = str(reason, 300);
                 if (!why) throw new HttpError(400, 'Say what is wrong.');
-                this.s.updateGame(g.id, { status: 'disputed', dispute: `${user}: ${why}` });
+                this.s.transaction(() => {
+                    if (g.status === 'confirmed') this.unsettleFixture(g);
+                    this.s.updateGame(g.id, { status: 'disputed', dispute: `${user}: ${why}` });
+                });
                 break;
             }
             case 'reopen':
                 // among friends either coach may reopen his game to fix it; confirming again writes only the difference
                 if (!comm && !(side && !leagueSettings(l.settings, l.ruleset).strict)) throw new HttpError(403, 'Only a commissioner can reopen a game.');
                 if (g.status === 'live') throw new HttpError(409, 'The game is open.');
-                this.s.updateGame(g.id, { status: 'live', submittedBy: null, confirmedBy: null });
+                this.s.transaction(() => {
+                    if (g.status === 'confirmed') this.unsettleFixture(g);
+                    this.s.updateGame(g.id, { status: 'live', submittedBy: null, confirmedBy: null });
+                });
                 break;
             default: throw new HttpError(400, 'Submit, confirm, dispute or reopen?');
         }
