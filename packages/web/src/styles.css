@@ -914,7 +914,7 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .sub.light { color: var(--parch3); }
 .link.back { color: var(--parch3); font-size: 14px; display: inline-block; margin-bottom: 6px; }
 .league-list { display: flex; flex-direction: column; gap: 10px; }
-.league-card { flex-direction: row !important; align-items: center; color: inherit; text-decoration: none; }
+.league-card { flex-direction: row !important; align-items: center; color: var(--ink); text-decoration: none; }
 .lc-name { font-family: var(--display); font-size: 22px; }
 .grow { flex: 1; min-width: 0; }
 .check { display: flex; gap: 8px; align-items: center; font-size: 15px; color: var(--ink); }
@@ -929,7 +929,7 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .chal.faded { opacity: .7; }
 .chal .vs { font: 400 15px var(--sc); color: var(--ink3); }
 .chal-note { font-style: italic; color: var(--ink2); font-size: 14px; }
-.game-row { color: inherit; text-decoration: none; }
+.game-row { color: var(--ink); text-decoration: none; }
 .game-row .score { font-family: var(--display); margin: 0 6px; }
 .standings-card { overflow-x: auto; }
 .standings, .spp-table { width: 100%; border-collapse: collapse; color: var(--ink); font-size: 15px; }
