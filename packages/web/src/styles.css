@@ -937,7 +937,24 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .standings th, .spp-table th { font: 400 14px var(--sc); color: var(--ink2); padding: 4px 6px; border-bottom: 1.5px solid rgba(90,60,30,.4); }
 .standings td, .spp-table td { text-align: center; padding: 6px; border-bottom: 1px solid rgba(90,60,30,.18); }
 .standings .left, .spp-table .left { text-align: left; }
-.st-team { display: inline-flex; align-items: center; gap: 10px; }
+.st-team { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.standings .st-cell { width: 100%; max-width: 0; } /* the team takes what the numbers leave, and no more */
+.st-names { display: flex; flex-direction: column; min-width: 0; }
+.st-name { font-weight: 700; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.st-sub { font-size: 13px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.standings td:not(.left), .standings th:not(.left) { white-space: nowrap; }
+.st-pts { font-weight: 800; }
+.st-narrow { display: none; }
+@media (max-width: 600px) {
+  .standings { font-size: 14px; }
+  .standings td, .standings th { padding: 6px 3px; }
+  .standings th { font-size: 12px; }
+  .standings .st-cell { padding-right: 6px; }
+  .st-team { gap: 7px; }
+  .st-team .tc-banner { transform: scale(.85); margin: 0 -3px; }
+  .st-wide, .st-race { display: none; } .st-narrow { display: inline; }
+  .st-name.long { font-size: 13px; } .st-name.xlong { font-size: 12px; }
+}
 .standings tr:first-child td { background: rgba(224,172,58,.18); }
 
 /* a game: score bug, companion, chronicle */

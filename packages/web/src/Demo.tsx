@@ -3,7 +3,7 @@
 import { buildReport, foldTeam, leagueSettings, tableState, type EntryBody, type GameView, type LoggedEvent, type TableEvent, type Team } from '@bb/shared';
 import { useState } from 'react';
 import type { LeagueTeam, LeagueView } from '@bb/shared';
-import { Challenges, GamesList } from './Leagues';
+import { Challenges, GamesList, Standings } from './Leagues';
 import { Page } from './Shell';
 import { GameScreen, Herald } from './LeagueGame';
 
@@ -66,7 +66,13 @@ export function DemoLeague() {
     const now = Date.now();
     const v = {
         league: { id: 'demo', name: 'Jus Pierre', ruleset: 'bb7', created: 0, commissioners: ['jerem'], teams: 4, coaches: 4, closed: false, myRole: 'commissioner', settings: leagueSettings({}, 'bb7'), code: null },
-        members: [], teams, standings: [],
+        members: [], teams,
+        standings: [
+            { teamId: 'c', played: 2, won: 1, drawn: 0, lost: 1, tdFor: 3, tdAgainst: 2, casFor: 4, casAgainst: 1, points: 3 },
+            { teamId: 'a', played: 1, won: 0, drawn: 1, lost: 0, tdFor: 1, tdAgainst: 1, casFor: 3, casAgainst: 0, points: 1 },
+            { teamId: 'b', played: 2, won: 0, drawn: 1, lost: 0, tdFor: 1, tdAgainst: 3, casFor: 0, casAgainst: 3, points: 1 },
+            { teamId: 'd', played: 1, won: 0, drawn: 0, lost: 1, tdFor: 0, tdAgainst: 1, casFor: 0, casAgainst: 0, points: 0 },
+        ],
         games: [
             { id: 'g1', mode: 'table', home: 'c', away: 'd', status: 'live', matchId: null, score: [1, 0], created: now - 3600_000, updated: now - 600_000 },
             { id: 'g2', mode: 'table', home: 'a', away: 'b', status: 'confirmed', matchId: null, score: [1, 1], created: now - 9 * 86_400_000, updated: now - 8 * 86_400_000 },
@@ -79,6 +85,8 @@ export function DemoLeague() {
     } as unknown as LeagueView;
     return (
         <Page wide>
+            <h2 className="section-h">Standings</h2>
+            <Standings v={v} byId={byId} />
             <h2 className="section-h">Challenges</h2>
             <Challenges v={v} byId={byId} me="jerem" comm onAnswer={() => {}} />
             <h2 className="section-h">Games</h2>

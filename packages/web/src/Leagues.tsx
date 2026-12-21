@@ -188,7 +188,7 @@ function Banner({ t }: { t: Pick<LeagueTeam, 'race' | 'colour'> }) {
     return <span className={`tc-banner small ${light(t.colour) ? 'light' : ''}`} style={{ background: css(t.colour) }}><Logo race={t.race} size={26} /></span>;
 }
 
-function Standings({ v, byId }: { v: LeagueView; byId: Map<string, LeagueTeam> }) {
+export function Standings({ v, byId }: { v: LeagueView; byId: Map<string, LeagueTeam> }) {
     if (v.standings.length === 0) return <div className="empty">No team yet: the table is bare.</div>;
     return (
         <div className="card parchment standings-card">
@@ -197,12 +197,21 @@ function Standings({ v, byId }: { v: LeagueView; byId: Map<string, LeagueTeam> }
                 <tbody>
                     {v.standings.map((s, i) => {
                         const t = byId.get(s.teamId);
+                        // on a phone the tie-breakers shrink to a difference: +1 says as much as 3–2
+                        const both = (f: number, a: number) => <><span className="st-wide">{f}–{a}</span><span className="st-narrow">{f - a > 0 ? '+' : f - a < 0 ? '−' : ''}{Math.abs(f - a)}</span></>;
                         return (
                             <tr key={s.teamId}>
                                 <td>{i + 1}</td>
-                                <td className="left"><span className="st-team">{t && <Banner t={t} />}<span><b>{t?.name ?? '?'}</b><span className="sub"> {t ? `${raceName(t.race)} · ${t.coach}` : ''}</span></span></span></td>
+                                <td className="left st-cell">
+                                    <span className="st-team">{t && <Banner t={t} />}
+                                        <span className="st-names">
+                                            <span className={'st-name' + nameFit(t?.name)}>{t?.name ?? '?'}</span>
+                                            <span className="st-sub">{t && <><span className="st-race">{raceName(t.race)} · </span>{t.coach}</>}</span>
+                                        </span>
+                                    </span>
+                                </td>
                                 <td>{s.played}</td><td>{s.won}</td><td>{s.drawn}</td><td>{s.lost}</td>
-                                <td>{s.tdFor}–{s.tdAgainst}</td><td>{s.casFor}–{s.casAgainst}</td><td><b>{s.points}</b></td>
+                                <td>{both(s.tdFor, s.tdAgainst)}</td><td>{both(s.casFor, s.casAgainst)}</td><td className="st-pts">{s.points}</td>
                             </tr>
                         );
                     })}
