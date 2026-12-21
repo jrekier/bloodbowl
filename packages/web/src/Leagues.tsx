@@ -3,7 +3,7 @@
 // LeagueGame.tsx. Everything the page shows comes from the server's LeagueView.
 
 import { CHALLENGE_DAYS, gp, raceName, type GameMode, type LeagueChallenge, type LeagueSummary, type LeagueTeam, type LeagueView, type Me } from '@bb/shared';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { go, link } from './nav';
 import { ago, Logo, Page } from './Shell';
@@ -147,7 +147,7 @@ export function LeaguePage({ id, me }: { id: string; me: Me }) {
             {tab === 'challenges' && (
                 <Challenges v={v} byId={byId} me={meL} comm={comm} onAnswer={(id, a) => act('POST', `/api/league-challenges/${id}`, { action: a })} />
             )}
-            {tab === 'games' && <GamesList v={v} byId={byId} onCallOff={comm ? (gid, why) => act('POST', `/api/games/${gid}/call-off`, { reason: why }) : undefined} />}
+            {tab === 'games' && <GamesList v={v} byId={byId} me={meL} onCallOff={comm ? (gid, why) => act('POST', `/api/games/${gid}/call-off`, { reason: why }) : undefined} />}
             {tab === 'settings' && comm && <Settings v={v} onSave={b => act('POST', `/api/leagues/${id}`, b)} />}
         </Page>
     );
@@ -255,10 +255,10 @@ function TeamRow({ t, me, comm, mine, onChallenge, onStatus }: {
     );
 }
 
-const STATUS: Record<LeagueChallenge['status'], string> = { open: 'waiting for an answer', accepted: 'accepted', declined: 'declined', withdrawn: 'withdrawn', expired: `lapsed (no answer in ${CHALLENGE_DAYS} days)`, cancelled: 'cancelled' };
+const STATUS: Record<LeagueChallenge['status'], string> = { open: 'Awaiting an answer', accepted: 'Accepted', declined: 'Declined', withdrawn: 'Withdrawn', expired: 'Lapsed', cancelled: 'Cancelled' };
 
 /** Open challenges first; the answered ones folded away. */
-function Challenges({ v, byId, me, comm, onAnswer }: { v: LeagueView; byId: Map<string, LeagueTeam>; me: string; comm: boolean; onAnswer: (id: string, a: 'accept' | 'decline' | 'withdraw' | 'cancel') => void }) {
+export function Challenges({ v, byId, me, comm, onAnswer }: { v: LeagueView; byId: Map<string, LeagueTeam>; me: string; comm: boolean; onAnswer: (id: string, a: 'accept' | 'decline' | 'withdraw' | 'cancel') => void }) {
     const [old, setOld] = useState(false);
     const open = v.challenges.filter(c => c.status === 'open'), done = v.challenges.filter(c => c.status !== 'open');
     return (
@@ -271,25 +271,64 @@ function Challenges({ v, byId, me, comm, onAnswer }: { v: LeagueView; byId: Map<
     );
 }
 
-function ChallengeRow({ c, byId, me, onAnswer, comm }: { c: LeagueChallenge; byId: Map<string, LeagueTeam>; me: string; comm?: boolean; onAnswer: (a: 'accept' | 'decline' | 'withdraw' | 'cancel') => void }) {
-    const f = byId.get(c.from), t = byId.get(c.to);
-    const mineFrom = f?.coach.toLowerCase() === me, mineTo = t?.coach.toLowerCase() === me;
+/** A team's little pennant, as hung over the game page, flush to its edge of a fixture. */
+function Pennant({ t }: { t?: Pick<LeagueTeam, 'race' | 'colour'> }) {
+    if (!t) return <span className="fx-pennant" />;
     return (
-        <div className={`chal card parchment ${c.status !== 'open' ? 'faded' : ''}`}>
-            <div className="grow">
-                <div className="chal-team">{f?.name ?? '?'} <span className="vs">v</span> {t?.name ?? '?'}</div>
-                <div className="sub">{c.mode === 'app' ? 'In the app' : 'On the table'} · {STATUS[c.status]} · {ago(c.answered ?? c.created)}{c.status === 'open' ? ` · lapses in ${Math.max(0, Math.ceil(CHALLENGE_DAYS - (Date.now() - c.created) / 86_400_000))} d` : ''}</div>
-                {c.note && <div className="chal-note">“{c.note}”</div>}
+        <span className={`fx-pennant ${light(t.colour) ? 'light' : ''}`} style={{ backgroundColor: css(t.colour) }}>
+            <Logo race={t.race} size={30} />
+        </span>
+    );
+}
+
+/** Two teams face to face: pennants at the edges, names inside, the plaque between (a score, or "v"). */
+function Fixture({ home, away, me, middle, sub }: { home?: LeagueTeam; away?: LeagueTeam; me: string; middle: ReactNode; sub?: ReactNode }) {
+    const side = (t: LeagueTeam | undefined, x: 'home' | 'away') => (
+        <div className={`fx-side ${x}`}>
+            <Pennant t={t} />
+            <div className="fx-names">
+                <div className="fx-team">{t?.name ?? '?'}</div>
+                <div className="fx-coach">{t && <><span className="fx-race">{raceName(t.race)} · </span>{t.coach.toLowerCase() === me ? 'thee' : t.coach}</>}</div>
             </div>
-            {c.status === 'open' && mineTo && <><button className="btn sec small" onClick={() => onAnswer('decline')}>Decline</button><button className="btn pri small" onClick={() => onAnswer('accept')}>Accept</button></>}
-            {c.status === 'open' && mineFrom && <button className="btn sec small" onClick={() => onAnswer('withdraw')}>Withdraw</button>}
-            {c.status === 'open' && comm && !mineFrom && !mineTo && <button className="btn sec small" title="For a challenge left dangling" onClick={() => onAnswer('cancel')}>Cancel</button>}
-            {c.status === 'accepted' && c.gameId && <a className="btn sec small" {...link(`/games/${c.gameId}`)}>The game</a>}
+        </div>
+    );
+    return (
+        <div className="fixture">
+            {side(home, 'home')}
+            <div className="fx-mid">
+                <div className="fx-plaque">{middle}</div>
+                {sub && <div className="fx-sub">{sub}</div>}
+            </div>
+            {side(away, 'away')}
         </div>
     );
 }
 
-const GAME_STATUS: Record<string, string> = { live: 'in play', submitted: 'result submitted', confirmed: 'confirmed', disputed: 'disputed' };
+function ChallengeRow({ c, byId, me, onAnswer, comm }: { c: LeagueChallenge; byId: Map<string, LeagueTeam>; me: string; comm?: boolean; onAnswer: (a: 'accept' | 'decline' | 'withdraw' | 'cancel') => void }) {
+    const f = byId.get(c.from), t = byId.get(c.to);
+    const mineFrom = f?.coach.toLowerCase() === me, mineTo = t?.coach.toLowerCase() === me;
+    const lapses = Math.max(0, Math.ceil(CHALLENGE_DAYS - (Date.now() - c.created) / 86_400_000));
+    const actions = (
+        <>
+            {c.status === 'open' && mineTo && <><button className="btn sec small" onClick={() => onAnswer('decline')}>Decline</button><button className="btn pri small" onClick={() => onAnswer('accept')}>Accept</button></>}
+            {c.status === 'open' && mineFrom && <button className="btn sec small" onClick={() => onAnswer('withdraw')}>Withdraw</button>}
+            {c.status === 'open' && comm && !mineFrom && !mineTo && <button className="btn sec small" title="For a challenge left dangling" onClick={() => onAnswer('cancel')}>Cancel</button>}
+            {c.status === 'accepted' && c.gameId && <a className="btn sec small" {...link(`/games/${c.gameId}`)}>The game</a>}
+        </>
+    );
+    return (
+        <div className={`fx-card card parchment ${c.status !== 'open' ? 'faded' : ''}`}>
+            <Fixture home={f} away={t} me={me} middle={<span className="fx-v">v</span>} sub={<span className={`fx-status ${c.status}`}>{STATUS[c.status]}</span>} />
+            {c.note && <div className="chal-note">“{c.note}”</div>}
+            <div className="fx-foot">
+                <span className="sub">{c.mode === 'app' ? 'In the app' : 'On the table'} · {ago(c.answered ?? c.created)}{c.status === 'open' ? ` · lapses in ${lapses} d` : ''}</span>
+                <span className="fx-actions">{actions}</span>
+            </div>
+        </div>
+    );
+}
+
+const GAME_STATUS: Record<string, string> = { live: 'In play', submitted: 'Submitted', confirmed: 'Full time', disputed: 'Disputed' };
 
 /** Asks why, then calls the game off (commissioners). */
 export function askCallOff(go: (why: string) => void) {
@@ -297,20 +336,24 @@ export function askCallOff(go: (why: string) => void) {
     if (why?.trim()) go(why.trim());
 }
 
-function GamesList({ v, byId, onCallOff }: { v: LeagueView; byId: Map<string, LeagueTeam>; onCallOff?: (gameId: string, why: string) => void }) {
+export function GamesList({ v, byId, me, onCallOff }: { v: LeagueView; byId: Map<string, LeagueTeam>; me: string; onCallOff?: (gameId: string, why: string) => void }) {
     if (v.games.length === 0) return <div className="empty">No game yet. A challenge accepted becomes a game.</div>;
     return (
         <div className="chal-list">
             {v.games.map(g => (
-                <a key={g.id} className={`chal card parchment game-row ${g.status}`} {...link(`/games/${g.id}`)}>
-                    <div className="grow">
-                        <div className="chal-team">{byId.get(g.home)?.name ?? '?'} <b className="score">{g.score[0]} – {g.score[1]}</b> {byId.get(g.away)?.name ?? '?'}</div>
-                        <div className="sub">{g.mode === 'app' ? 'In the app' : 'On the table'} · {GAME_STATUS[g.status]} · last move {ago(g.updated)}</div>
+                <a key={g.id} className={`fx-card card parchment game-row ${g.status}`} {...link(`/games/${g.id}`)}>
+                    <Fixture home={byId.get(g.home)} away={byId.get(g.away)} me={me}
+                        middle={<span className="fx-score">{g.score[0]}<i>–</i>{g.score[1]}</span>}
+                        sub={<span className={`fx-status ${g.status}`}>{GAME_STATUS[g.status]}</span>} />
+                    <div className="fx-foot">
+                        <span className="sub">{g.mode === 'app' ? 'In the app' : 'On the table'} · last move {ago(g.updated)}</span>
+                        <span className="fx-actions">
+                            {onCallOff && g.status !== 'confirmed' && (
+                                <button className="link" title="For a game that will never be finished" onClick={e => { e.preventDefault(); e.stopPropagation(); askCallOff(why => onCallOff(g.id, why)); }}>Call off</button>
+                            )}
+                            <span className={`btn ${g.status === 'live' ? 'pri' : 'sec'} small`}>{g.status === 'live' ? 'Open' : 'Report'}</span>
+                        </span>
                     </div>
-                    {onCallOff && g.status !== 'confirmed' && (
-                        <button className="btn sec small" title="For a game that will never be finished" onClick={e => { e.preventDefault(); e.stopPropagation(); askCallOff(why => onCallOff(g.id, why)); }}>Call off</button>
-                    )}
-                    <span className={`btn ${g.status === 'live' ? 'pri' : 'sec'} small`}>{g.status === 'live' ? 'Open' : 'Report'}</span>
                 </a>
             ))}
         </div>

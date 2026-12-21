@@ -2,6 +2,9 @@
 
 import { buildReport, foldTeam, leagueSettings, tableState, type EntryBody, type GameView, type LoggedEvent, type TableEvent, type Team } from '@bb/shared';
 import { useState } from 'react';
+import type { LeagueTeam, LeagueView } from '@bb/shared';
+import { Challenges, GamesList } from './Leagues';
+import { Page } from './Shell';
 import { GameScreen, Herald } from './LeagueGame';
 
 function team(id: string, owner: string, race: string, name: string, colour: [number, number, number], hires: [string, string][]): Team {
@@ -52,4 +55,34 @@ export function DemoGame({ live = false }: { live?: boolean }) {
         submittedBy: live ? null : 'jerem', confirmedBy: live ? null : 'Meojifo', dispute: null, me: { side: live ? 'home' : null, commissioner: false },
     };
     return <><GameScreen g={g} err={null} add={add} result={() => {}} />{live && <Herald g={g} />}</>;
+}
+
+/** #demo-league: a league's games and challenges with made-up teams, no server. */
+export function DemoLeague() {
+    const T = (teamId: string, name: string, race: string, coach: string, colour: [number, number, number]): LeagueTeam => ({ teamId, name, race, coach, colour, tv: 600_000, status: 'active', joined: 0 });
+    const teams = [T('a', 'Trash Pandas', 'skaven', 'jerem', [214, 84, 30]), T('b', 'Kaboom Kompany', 'snotling', 'Meojifo', [46, 160, 60]),
+        T('c', 'The africans swallows', 'bretonnian', 'Jerem', [120, 30, 60]), T('d', 'The guys', 'humans', 'Jerem2', [200, 40, 40])];
+    const byId = new Map(teams.map(t => [t.teamId, t]));
+    const now = Date.now();
+    const v = {
+        league: { id: 'demo', name: 'Jus Pierre', ruleset: 'bb7', created: 0, commissioners: ['jerem'], teams: 4, coaches: 4, closed: false, myRole: 'commissioner', settings: leagueSettings({}, 'bb7'), code: null },
+        members: [], teams, standings: [],
+        games: [
+            { id: 'g1', mode: 'table', home: 'c', away: 'd', status: 'live', matchId: null, score: [1, 0], created: now - 3600_000, updated: now - 600_000 },
+            { id: 'g2', mode: 'table', home: 'a', away: 'b', status: 'confirmed', matchId: null, score: [1, 1], created: now - 9 * 86_400_000, updated: now - 8 * 86_400_000 },
+            { id: 'g3', mode: 'app', home: 'b', away: 'c', status: 'submitted', matchId: 'm', score: [2, 0], created: now - 3 * 86_400_000, updated: now - 2 * 86_400_000 },
+        ],
+        challenges: [
+            { id: 'c1', from: 'b', to: 'a', mode: 'table', note: 'Thursday at the Griffon?', status: 'open', created: now - 2 * 86_400_000, answered: null, gameId: null },
+            { id: 'c2', from: 'd', to: 'b', mode: 'app', note: null, status: 'open', created: now - 10 * 86_400_000, answered: null, gameId: null },
+        ],
+    } as unknown as LeagueView;
+    return (
+        <Page wide>
+            <h2 className="section-h">Challenges</h2>
+            <Challenges v={v} byId={byId} me="jerem" comm onAnswer={() => {}} />
+            <h2 className="section-h">Games</h2>
+            <GamesList v={v} byId={byId} me="jerem" onCallOff={() => {}} />
+        </Page>
+    );
 }
