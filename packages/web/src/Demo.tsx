@@ -61,7 +61,7 @@ export function DemoGame({ live = false }: { live?: boolean }) {
 export function DemoLeague() {
     const T = (teamId: string, name: string, race: string, coach: string, colour: [number, number, number]): LeagueTeam => ({ teamId, name, race, coach, colour, tv: 600_000, status: 'active', joined: 0 });
     const teams = [T('a', 'Trash Pandas', 'skaven', 'jerem', [214, 84, 30]), T('b', 'Kaboom Kompany', 'snotling', 'Meojifo', [46, 160, 60]),
-        T('c', 'The africans swallows', 'bretonnian', 'Jerem', [120, 30, 60]), T('d', 'The guys', 'humans', 'Jerem2', [200, 40, 40])];
+        T('c', 'The Unstoppable African Swallows of Bastonne', 'bretonnian', 'Jerem', [120, 30, 60]), T('d', 'The guys', 'humans', 'Jerem2', [200, 40, 40])];
     const byId = new Map(teams.map(t => [t.teamId, t]));
     const now = Date.now();
     const v = {

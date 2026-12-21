@@ -1,6 +1,7 @@
 // The lobby: matches waiting on you, open challenges, who's in the tavern, chat,
 // and games in progress to watch. Kept live over the lobby WebSocket.
 
+import { nameFit } from './decor';
 import { gp, raceName, type Me, type MatchSummary } from '@bb/shared';
 import { TeamChooser, type Choice } from './TeamChooser';
 import { useEffect, useRef, useState } from 'react';
@@ -97,8 +98,8 @@ function MatchCard({ m, me, cta, hot }: { m: MatchSummary; me: string; cta: stri
     const side = (s: MatchSummary['home']) => (
         <div className="mc-side">
             <Logo race={s.race} size={26} />
-            <div>
-                <div className="mc-team">{s.team}</div>
+            <div style={{ minWidth: 0 }}>
+                <div className={'mc-team' + nameFit(s.team)}>{s.team}</div>
                 <div className="mc-coach">{s.coach?.toLowerCase() === me ? 'thee' : s.coach ?? '—'}</div>
             </div>
         </div>

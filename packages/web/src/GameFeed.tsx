@@ -6,7 +6,7 @@
 import { rulesOf } from '@bb/rules';
 import { describeEvent, FIXABLE, gp, raceName, SIDES, standing, struckBy, teamRoster, teamValue, weatherFor, type GameView, type LoggedEvent, type Side, type SpriteRef, type TableEvent } from '@bb/shared';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { quip, type QuipKind } from './decor';
+import { nameFit, quip, type QuipKind } from './decor';
 import { css, light, LOGOS } from './kits';
 import { link } from './nav';
 import { Sprite } from './Shell';
@@ -198,7 +198,7 @@ function Banner({ g, side }: { g: GameView; side: Side }) {
             <div className={`hb-cloth ${light(t.colour) ? 'light' : ''}`} style={{ backgroundColor: css(t.colour) }}>
                 {LOGOS[t.race] && <img src={LOGOS[t.race]} alt="" />}
             </div>
-            <div className="hb-name">{t.name}</div>
+            <div className={"hb-name" + nameFit(t.name)}>{t.name}</div>
             <div className="hb-sub">{raceName(t.race)} · {g.coaches[side]}{g.me.side === side ? ' (thee)' : ''}</div>
         </div>
     );

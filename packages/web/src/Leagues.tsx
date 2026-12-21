@@ -2,6 +2,7 @@
 // challenges, games, settings) and the challenge flow. Games themselves are on
 // LeagueGame.tsx. Everything the page shows comes from the server's LeagueView.
 
+import { nameFit } from './decor';
 import { CHALLENGE_DAYS, gp, raceName, type GameMode, type LeagueChallenge, type LeagueSummary, type LeagueTeam, type LeagueView, type Me } from '@bb/shared';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
@@ -287,7 +288,7 @@ function Fixture({ home, away, me, middle, sub }: { home?: LeagueTeam; away?: Le
         <div className={`fx-side ${x}`}>
             <Pennant t={t} />
             <div className="fx-names">
-                <div className="fx-team">{t?.name ?? '?'}</div>
+                <div className={'fx-team' + nameFit(t?.name)}>{t?.name ?? '?'}</div>
                 <div className="fx-coach">{t && <><span className="fx-race">{raceName(t.race)} · </span>{t.coach.toLowerCase() === me ? 'thee' : t.coach}</>}</div>
             </div>
         </div>

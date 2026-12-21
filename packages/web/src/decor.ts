@@ -74,3 +74,9 @@ export function proclaim(events: GameEvent[], salt: number): Proclamation | null
     if (has(e => e.e === 'kick')) return { title: 'Kick-off!', quip: pick(Q.kickoff, salt), tone: 'glory' };
     return null;
 }
+
+/** A class that shrinks a long team name a step or two, so it fits the space kept for it on two lines. */
+export function nameFit(name: string | undefined): string {
+    const n = (name ?? '').length;
+    return n > 28 ? ' xlong' : n > 17 ? ' long' : '';
+}
