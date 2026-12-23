@@ -274,13 +274,12 @@ function Deeds({ g, pick, add, close }: { g: GameView; pick: NonNullable<Pick>; 
                 <button className="tchip" onClick={() => did('completion')}><Icon name="hands" size={16} /> Pass caught</button>
                 <button className="tchip" onClick={() => did('interception')}><Icon name="shield" size={16} /> Interception</button>
                 <button className="tchip" onClick={() => did('deflection')}><Icon name="deflect" size={16} /> Deflection</button>
-                <button className="tchip" onClick={() => did('ttm')}><Icon name="rocket" size={16} /> Superb throw</button>
                 <button className="tchip" onClick={() => did('sentOff')}><Icon name="door" size={16} /> Sent off</button>
                 <button className="tchip" onClick={() => { const n = prompt(`What did ${pick.name} do? (a roll to remember)`); if (n?.trim()) add({ k: 'note', side: pick.side, text: `${pick.name}: ${n.trim()}`.slice(0, 200) }); }}><Icon name="quill" size={16} /> Note…</button>
             </div>
             <div className="dd-row">
-                <button className={`tchip ${mode === 'hurt' ? 'on' : ''}`} onClick={() => { setMode(mode === 'hurt' ? null : 'hurt'); setVictim(null); }}><Icon name="hit" size={16} /> Hurt someone…</button>
-                <button className={`tchip ${mode === 'self' ? 'on' : ''}`} onClick={() => setMode(mode === 'self' ? null : 'self')}><Icon name="fall" size={16} /> Went down on his own…</button>
+                <button className={`tchip ${mode === 'hurt' ? 'on' : ''}`} onClick={() => { setMode(mode === 'hurt' ? null : 'hurt'); setVictim(null); }}><Icon name="cross" size={16} /> Hurt someone…</button>
+                <button className={`tchip ${mode === 'self' ? 'on' : ''}`} onClick={() => setMode(mode === 'self' ? null : 'self')}><Icon name="cross" size={16} /> Went down on his own…</button>
             </div>
             {mode === 'hurt' && (
                 <>

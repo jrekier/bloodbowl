@@ -32,16 +32,16 @@ const PATHS: Record<IconName, ReactNode | ((id: string) => ReactNode)> = {
     purse: <path d="M9 3h6l-1.5 3h-3zM8 7h8c3 3 5 6 5 9a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5c0-3 2-6 5-9z" />,
     sun: <><circle cx="12" cy="12" r="4.5" /><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="currentColor" strokeWidth="2" /></>,
     kick: <path d="M4 20c3-1 5-4 6-8l2-6 4 1-2 6c3 0 6 1 7 3l-1 2H9c-2 0-3 1-5 2zM15 3a2 2 0 1 1 0 .1z" />,
-    hands: <><g transform="translate(12 6.5) rotate(-40) scale(0.42) translate(-12 -12)"><path fillRule="evenodd" d="M1.5 12C5 4.5 19 4.5 22.5 12 19 19.5 5 19.5 1.5 12zM7 10.6v2.8h10v-2.8z"/></g><path d="M2 11.5h3.2l2.6 4.6h8.4l2.6-4.6H22l-3.6 8.5H5.6z"/></>,
-    shield: <><g transform="translate(16.5 6.5) rotate(-40) scale(0.42) translate(-12 -12)"><path fillRule="evenodd" d="M1.5 12C5 4.5 19 4.5 22.5 12 19 19.5 5 19.5 1.5 12zM7 10.6v2.8h10v-2.8z"/></g><path d="M4 20V12a5 5 0 0 1 5-5h1.5V4l5 4.5-5 4.5V10H9a2 2 0 0 0-2 2v8z"/></>,
-    deflect: <><path d="M5 21v-6.5L3.2 9.8a1 1 0 0 1 1.8-.9L6.5 12V4.5a1 1 0 0 1 2 0V11V3.5a1 1 0 0 1 2 0V11V4.5a1 1 0 0 1 2 0V12l1-1.5a1 1 0 0 1 1.7 1L12 16.5V21z"/><g transform="translate(19 7) rotate(-40) scale(0.38) translate(-12 -12)"><path fillRule="evenodd" d="M1.5 12C5 4.5 19 4.5 22.5 12 19 19.5 5 19.5 1.5 12zM7 10.6v2.8h10v-2.8z"/></g><path d="M15.2 10.8l2.2-1.2.5 1-2.2 1.2z"/></>,
+    hands: <><path d="M9 22c-3-.6-5-3.2-5-6.2V10a1.5 1.5 0 0 1 3 0v3.5h.6V4.5a1.5 1.5 0 0 1 3 0v8.2h.6V3a1.5 1.5 0 0 1 3 0v9.7h.6V5a1.5 1.5 0 0 1 3 0v10.5c0 3.8-2.7 6.5-6.3 6.5z"/></>,
+    shield: <><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/></>,
+    deflect: <><path d="M4 4h4v16H4zM10 12l9-7v4h3v6h-3v4z"/></>,
     whistle: <path d="M3 11a5 5 0 0 1 5-5h12v4h-4v1a5 5 0 1 1-13 0zm5 2a2 2 0 1 0 0-.1z" fillRule="evenodd" />,
     star: <path d="M12 2l2.6 6.6L21 9l-5 4.4 1.6 6.9L12 17l-5.6 3.3L8 13.4 3 9l6.4-.4z" />,
     coin: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5.5" fill="none" stroke="var(--parch)" strokeWidth="1.5" /></>,
     quill: <path d="M20 2c-8 1-12 6-13 12l-3 7 2 1 3-6c6-1 10-6 11-14zM9 14c1-4 4-7 7-9" />,
     ko: id => <><mask id={id}><rect width="24" height="24" fill="#fff"/><g stroke="#000" strokeWidth="1.6" strokeLinecap="round"><path d="M8 11.5l2.6 2.6m0-2.6L8 14.1M13.4 11.5l2.6 2.6m0-2.6l-2.6 2.6M9 18h6"/></g></mask><circle cx="12" cy="14.5" r="7.5" mask={`url(#${id})`}/><path d="M4 2.5l.7 1.6 1.7.2-1.3 1.1.4 1.7L4 6.2l-1.5.9.4-1.7L1.6 4.3l1.7-.2zM12 0.8l.6 1.3 1.4.2-1 1 .2 1.4L12 4l-1.2.7.2-1.4-1-1 1.4-.2zM20 2.5l.7 1.6 1.7.2-1.3 1.1.4 1.7-1.5-.9-1.5.9.4-1.7-1.3-1.1 1.7-.2z"/></>,
     die: <><rect x="3" y="3" width="18" height="18" rx="4" /><circle cx="8" cy="8" r="1.6" fill="var(--parch)" /><circle cx="16" cy="16" r="1.6" fill="var(--parch)" /><circle cx="12" cy="12" r="1.6" fill="var(--parch)" /></>,
-    door: <><rect x="6.5" y="2.5" width="11" height="16" rx="1.5" transform="rotate(12 12 10.5)"/><rect x="3.5" y="5" width="9" height="13" rx="1.2" transform="rotate(-14 8 11.5)" opacity=".45"/></>,
+    door: <><rect x="7" y="3" width="10" height="15" rx="1.5" transform="rotate(10 12 10.5)"/></>,
     trophy: <path d="M7 3h10v2h4v3a5 5 0 0 1-5 5 5 5 0 0 1-3 2.5V18h3v3H8v-3h3v-2.5A5 5 0 0 1 8 13a5 5 0 0 1-5-5V5h4zm0 4H5v1a3 3 0 0 0 2 2.8zm10 0v3.8A3 3 0 0 0 19 8V7z" fillRule="evenodd" />,
 };
 export function Icon({ name, size = 22, className = '' }: { name: IconName; size?: number; className?: string }) {
@@ -158,7 +158,7 @@ export function useFeed(g: GameView) {
                     sub: <><span className={`cl-cas ${b.result}`}>{CAS[b.result]}</span>{by ? <>, {how} by <b>{by.name}</b> ({T(b.side)})</> : <>, {how}</>}</>,
                 });
                 if (by) add({
-                    key: `e${e.id}-by`, side: b.side, icon: dead ? 'tomb' : 'hit', who: by, great: true, quip: Q(dead ? 'dead' : 'cas', e.id),
+                    key: `e${e.id}-by`, side: b.side, icon: dead ? 'tomb' : 'cross', who: by, great: true, quip: Q(dead ? 'dead' : 'cas', e.id),
                     title: <>Casualty! <span className="cl-score cas" title="Casualties caused">{cas.home}<i>–</i>{cas.away}</span></>,
                     sub: <>{how[0]!.toUpperCase() + how.slice(1)} <b>{vic.name}</b>{vic.num ? ` ${vic.num}` : ''} ({T(v)}): <span className={`cl-cas ${b.result}`}>{CAS[b.result]}</span></>,
                 });
