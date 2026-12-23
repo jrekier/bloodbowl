@@ -23,7 +23,7 @@ const PATHS: Record<IconName, ReactNode | ((id: string) => ReactNode)> = {
     fall: <><circle cx="18.5" cy="14.5" r="2.4"/><path d="M15.5 15.5L8.5 13M10 13.5l-4.5-3.5M10.5 14l-3 4.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"/><path d="M3 20h18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/><path d="M13 7l1.5-2.5M17 8l2.5-2M9.5 8L9 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></>,
     hit: <><path d="M12 1.5l2.2 5.6 5.4-2.7-2 5.7 5.9 1.4-5.2 3 3.8 4.7-6-.6.4 6-4.5-4-4.5 4 .4-6-6 .6 3.8-4.7-5.2-3 5.9-1.4-2-5.7 5.4 2.7z"/></>,
     ball: id => <><mask id={id}><rect width="24" height="24" fill="#fff"/><g fill="#000"><rect x="8" y="11.3" width="8" height="1.4" rx=".5"/><rect x="9.3" y="9.8" width="1.3" height="4.4" rx=".5"/><rect x="11.35" y="9.8" width="1.3" height="4.4" rx=".5"/><rect x="13.4" y="9.8" width="1.3" height="4.4" rx=".5"/><path d="M5.2 8.2q1.6 3.8 0 7.6l-1-.5q1.3-3.3 0-6.6zM18.8 8.2q-1.6 3.8 0 7.6l1-.5q-1.3-3.3 0-6.6z"/></g></mask><g transform="rotate(-40 12 12)" mask={`url(#${id})`}><path d="M1.5 12C5 4.5 19 4.5 22.5 12 19 19.5 5 19.5 1.5 12z"/></g></>,
-    helmet: <path d="M4 14c0-5 3.5-9 8.5-9S21 8 21 12.5V15h-5.5l-1 3H9.5L8 16H5zM14 10.5a1.3 1.3 0 1 0 0 .1z" />,
+    helmet: <path fillRule="evenodd" d="M13.5,12A1.5,1.5 0 0,0 12,13.5A1.5,1.5 0 0,0 13.5,15A1.5,1.5 0 0,0 15,13.5A1.5,1.5 0 0,0 13.5,12M13.5,3C18.19,3 22,6.58 22,11C22,12.62 22,14 21.09,16C17,16 16,20 12.5,20C10.32,20 9.27,18.28 9.05,16H9L8.24,16L6.96,20.3C6.81,20.79 6.33,21.08 5.84,21H3A1,1 0 0,1 2,20A1,1 0 0,1 3,19V16A1,1 0 0,1 2,15A1,1 0 0,1 3,14H6.75L7.23,12.39C6.72,12.14 6.13,12 5.5,12H5.07L5,11C5,6.58 8.81,3 13.5,3M5,16V19H5.26L6.15,16H5Z" />,   // Material Design Icons "football-helmet" (Pictogrammers, Apache 2.0)
     cross: <><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></>,
     tomb: <path d="M6 21V10a6 6 0 0 1 12 0v11zM11 9h2v2h2v2h-2v4h-2v-4H9v-2h2z" fillRule="evenodd" />,
     rocket: <><path d="M3 20q4-14 15-14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeDasharray="2.2 2.2" strokeLinecap="round"/><circle cx="19" cy="4.5" r="2.4"/><path d="M15.5 8.5l4-1 2.5 3-1.4 1.1-1.6-1.9-1 .3 1.5 4.5-1.7.6-1.6-4.4-1.9 1.3-1-1.4z"/></>,
@@ -159,7 +159,7 @@ export function useFeed(g: GameView) {
                     sub: <><span className={`cl-cas ${b.result}`}>{CAS[b.result]}</span>{by ? <>, {how} by <b>{by.name}</b> ({T(b.side)})</> : <>, {how}</>}</>,
                 });
                 if (by) add({
-                    key: `e${e.id}-by`, side: b.side, icon: 'fist', who: by, great: true, quip: Q(dead ? 'dead' : 'cas', e.id),
+                    key: `e${e.id}-by`, side: b.side, icon: 'helmet', who: by, great: true, quip: Q(dead ? 'dead' : 'cas', e.id),
                     title: <>{dead ? 'Slain!' : 'Casualty!'}</>,
                     sub: <>{how[0]!.toUpperCase() + how.slice(1)} <b>{vic.name}</b>{vic.num ? ` ${vic.num}` : ''} ({T(v)}): <span className={`cl-cas ${b.result}`}>{CAS[b.result]}</span></>,
                 });

@@ -18,3 +18,8 @@ export const LOGOS_CREDIT: Credit[] = [
     { what: 'Team logos', files: ['*_BB2025.svg'], by: 'Tourplay', via: 'tourplay.net' },
     { what: 'Bretonnian logo', files: ['Bretonnian_BB2025.svg'], by: 'traced from an image the commissioner supplied', via: '' },
 ];
+
+/** Icons not drawn here. */
+export const ICONS_CREDIT: Credit[] = [
+    { what: 'The helmet for a casualty caused', files: ['football-helmet'], by: 'Material Design Icons (Pictogrammers), Apache License 2.0', via: 'pictogrammers.com' },
+];

@@ -278,7 +278,7 @@ function Deeds({ g, pick, add, close }: { g: GameView; pick: NonNullable<Pick>; 
                 <button className="tchip" onClick={() => { const n = prompt(`What did ${pick.name} do? (a roll to remember)`); if (n?.trim()) add({ k: 'note', side: pick.side, text: `${pick.name}: ${n.trim()}`.slice(0, 200) }); }}><Icon name="quill" size={16} /> Note…</button>
             </div>
             <div className="dd-row">
-                <button className={`tchip ${mode === 'hurt' ? 'on' : ''}`} onClick={() => { setMode(mode === 'hurt' ? null : 'hurt'); setVictim(null); }}><Icon name="fist" size={16} /> Hurt someone…</button>
+                <button className={`tchip ${mode === 'hurt' ? 'on' : ''}`} onClick={() => { setMode(mode === 'hurt' ? null : 'hurt'); setVictim(null); }}><Icon name="helmet" size={16} /> Hurt someone…</button>
                 <button className={`tchip ${mode === 'self' ? 'on' : ''}`} onClick={() => setMode(mode === 'self' ? null : 'self')}><Icon name="cross" size={16} /> Went down on his own…</button>
             </div>
             {mode === 'hurt' && (

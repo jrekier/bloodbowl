@@ -1,7 +1,7 @@
 // About this app: that it's an unofficial fan project, and who made the art it uses.
 
 import type { Me } from '@bb/shared';
-import { LOGOS_CREDIT, SPRITES, type Credit } from './creditList';
+import { ICONS_CREDIT, LOGOS_CREDIT, SPRITES, type Credit } from './creditList';
 import { Page, TopBar } from './Shell';
 
 function Rows({ items }: { items: Credit[] }) {
@@ -40,6 +40,10 @@ export function Credits({ me, onSignOut }: { me: Me | null; onSignOut: () => voi
                 <section className="card parchment credits-card">
                     <div className="h">Team logos</div>
                     <Rows items={LOGOS_CREDIT} />
+                </section>
+                <section className="card parchment credits-card">
+                    <div className="h">Icons</div>
+                    <Rows items={ICONS_CREDIT} />
                 </section>
             </Page>
         </>
