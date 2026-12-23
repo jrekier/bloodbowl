@@ -789,8 +789,11 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .rb-name { display: block; font-family: var(--display); font-size: 20px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rb-glance { display: flex; flex-wrap: nowrap; gap: 3px 10px; font-size: 12.5px; line-height: 16px; color: var(--ink3); font-weight: 700; white-space: nowrap; }
 .rb-glance > span { flex: none; }
-.rb-glance > .rb-big { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.rb-big { color: var(--rubric); }
+.rb-glance > .rb-rules { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; font-style: italic; }
+.rb-style { color: var(--ink2); }
+.rb-diff.easy { color: var(--green); } .rb-diff.medium { color: #8a5a12; } .rb-diff.hard { color: var(--rubric); }
+.rb-guide { font-size: 14px; color: var(--ink2); margin-top: 2px; }
+.rb-guide .rb-diff { font-weight: 700; }
 .rb-detail { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; color: var(--ink); display: flex; flex-direction: column; gap: 10px; }
 .rb-detail-h { display: flex; gap: 12px; align-items: center; }
 .rb-detail-h .tc-banner.big { width: 58px; height: 68px; }

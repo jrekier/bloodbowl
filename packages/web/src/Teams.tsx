@@ -3,7 +3,7 @@
 // limits and the budget as warnings and never stops a coach.
 
 import {
-    better, BUDGET, CATEGORY_NAME, changes, revokedBy, skillAccess, skillCategory, COLOURS, describeEntry, FAVOUR_RULE, FAVOURS, findRule, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGlance, raceLeague, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
+    better, BUDGET, CATEGORY_NAME, changes, revokedBy, skillAccess, skillCategory, COLOURS, describeEntry, FAVOUR_RULE, FAVOURS, findRule, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGuide, raceLeague, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
     showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, SPECIAL_RULES_OFF_PITCH, STAFF_COSTS, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
     type Changes, type EntryBody, type FormatId, type FormationRole, type Me, type Spot, type RGB, type StatKey, type Team, type TeamEntry,
 } from '@bb/shared';
@@ -104,7 +104,8 @@ export function NewTeam() {
 
 function raceText(r: string) {
     const d = RACES[r]!;
-    return [raceName(r), raceLeague(r) ?? '', ...d.specialRules, ...d.positions.flatMap(p => [p.pos, ...p.skills])].join(' ').toLowerCase();
+    const g = raceGuide(r);
+    return [raceName(r), raceLeague(r) ?? '', ...d.specialRules, ...d.positions.flatMap(p => [p.pos, ...p.skills]), ...(g ? [g.style, g.note ?? '', g.difficulty, ...g.notable] : [])].join(' ').toLowerCase();
 }
 
 function RaceBrowser({ value, onPick, colour }: { value: string; onPick: (r: string) => void; colour: RGB }) {
@@ -138,7 +139,8 @@ function RaceBrowser({ value, onPick, colour }: { value: string; onPick: (r: str
                         <div key={sec.h ?? 'all'} className="rb-group">
                             {sec.h && <div className="rb-group-h">{sec.h}</div>}
                             {sec.rs.map(r => {
-                                const g = raceGlance(r);
+                                const g = raceGuide(r);
+                                const rules = [...RACES[r]!.specialRules.filter(x => x !== raceLeague(r)), ...(RACES[r]!.noApothecary ? ['No Apothecary'] : [])];
                                 return (
                                     <Fragment key={r}>
                                     <button type="button" className={`rb-tile ${value === r ? 'on' : ''}`} aria-pressed={value === r} onClick={() => onPick(r)}>
@@ -146,9 +148,9 @@ function RaceBrowser({ value, onPick, colour }: { value: string; onPick: (r: str
                                         <span className="grow">
                                             <span className="rb-name">{raceName(r)}</span>
                                             <span className="rb-glance">
-                                                <span title="Fastest player">MA {g.maxMa}</span>
-                                                <span title="Strongest player">ST {g.maxSt}</span>
-                                                {g.lineman !== undefined && <span title="Lineman">Lineman {gp(g.lineman)}</span>}
+                                                {g && <span className="rb-style" title={g.note ? `${g.style}: ${g.note}` : g.style}>{g.style}</span>}
+                                                {g && <span className={`rb-diff ${g.difficulty.toLowerCase()}`} title="How hard the team is to coach">{g.difficulty}</span>}
+                                                {rules.length > 0 && <span className="rb-rules" title={rules.join(', ')}>{rules.join(', ')}</span>}
                                             </span>
                                         </span>
                                     </button>
@@ -174,6 +176,7 @@ function RaceDetail({ race, colour, inline }: { race: string; colour: RGB; inlin
                 <div className="grow">
                     <div className="tc-name">{raceName(race)}</div>
                     {raceLeague(race) && <div className="sub">{raceLeague(race)}</div>}
+                    {raceGuide(race) && (g => <div className="rb-guide"><b>{g.style}</b>{g.note ? ` (${g.note})` : ''} · <span className={`rb-diff ${g.difficulty.toLowerCase()}`}>{g.difficulty}</span> · Notable players: {g.notable.join(', ')}</div>)(raceGuide(race)!)}
                     {d.specialRules.filter(r => r !== raceLeague(race)).length > 0 && (
                         <div className="race-rules">{d.specialRules.filter(r => r !== raceLeague(race)).map(r => <RuleChip key={r} name={r} />)}</div>
                     )}

@@ -33,3 +33,8 @@ describe('skill categories', () => {
         expect(sevensAdvanceValue('secondary', 1, 'Dirty Player')).toBe(30_000);
     });
 });
+
+import { RACE_GUIDE, RACE_KEYS as KEYS } from '../src/index.js';
+describe('the race guide', () => {
+    it('has every race', () => { for (const r of KEYS) expect(RACE_GUIDE[r], r).toBeDefined(); });
+});
