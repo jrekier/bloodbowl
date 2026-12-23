@@ -242,7 +242,7 @@ const HURT: Record<string, [Casualty | 'ko', string][]> = {
 /**
  * What the picked player did. A casualty is logged from the player who caused it: how (a block, a foul, a push into
  * the crowd), whom (always), then the result; nothing goes in the log until all three are chosen. A player who went
- * down on his own (a failed dodge or rush) is an explicit choice of its own, with nobody to blame.
+ * injured with nobody to blame (a failed dodge or rush) is an explicit choice of its own: Got injured.
  */
 function Deeds({ g, pick, add, close }: { g: GameView; pick: NonNullable<Pick>; add: Add; close: () => void }) {
     const [mode, setMode] = useState<'hurt' | 'self' | null>(null);
@@ -279,7 +279,7 @@ function Deeds({ g, pick, add, close }: { g: GameView; pick: NonNullable<Pick>; 
             </div>
             <div className="dd-row">
                 <button className={`tchip ${mode === 'hurt' ? 'on' : ''}`} onClick={() => { setMode(mode === 'hurt' ? null : 'hurt'); setVictim(null); }}><Icon name="helmet" size={16} /> Hurt someone…</button>
-                <button className={`tchip ${mode === 'self' ? 'on' : ''}`} onClick={() => setMode(mode === 'self' ? null : 'self')}><Icon name="cross" size={16} /> Went down on his own…</button>
+                <button className={`tchip ${mode === 'self' ? 'on' : ''}`} onClick={() => setMode(mode === 'self' ? null : 'self')}><Icon name="cross" size={16} /> Got injured…</button>
             </div>
             {mode === 'hurt' && (
                 <>
@@ -305,7 +305,7 @@ function Deeds({ g, pick, add, close }: { g: GameView; pick: NonNullable<Pick>; 
             )}
             {mode === 'self' && (
                 <>
-                    <div className="dd-label">{pick.name} went down on his own (a failed dodge, a rush…): the result</div>
+                    <div className="dd-label">{pick.name} got injured, nobody to blame (a failed dodge, a rush…): the result</div>
                     <div className="dd-row">
                         {results.map(([r, l]) => <button key={r} className={`tchip ${r === 'dead' ? 'gore' : ''}`} onClick={() => hurt(r)}>{l}</button>)}
                     </div>
@@ -460,7 +460,7 @@ export function EditSheet({ g, id, add, close }: { g: GameView; id: number; add:
                         <>
                             <div className="dd-label">Who did it</div>
                             {tiles(side, b.player as string, (pid, name) => set(b.player === pid ? { player: undefined, name: undefined, how: 'other' } : { player: pid, name, how: b.how === 'other' ? 'block' : b.how }))}
-                            <div className="dd-row small">{(['block', 'foul', 'crowd', 'other'] as CasHow[]).map(h => <button key={h} className={`tchip mini ${b.how === h ? 'on' : ''}`} onClick={() => set({ how: h })}>{h === 'other' ? 'on his own' : h === 'crowd' ? 'the crowd' : `a ${h}`}</button>)}</div>
+                            <div className="dd-row small">{(['block', 'foul', 'crowd', 'other'] as CasHow[]).map(h => <button key={h} className={`tchip mini ${b.how === h ? 'on' : ''}`} onClick={() => set({ how: h })}>{h === 'other' ? 'nobody' : h === 'crowd' ? 'the crowd' : `a ${h}`}</button>)}</div>
                         </>
                     )}
                     <div className="dd-label">Who went down</div>

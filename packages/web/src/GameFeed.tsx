@@ -155,7 +155,7 @@ export function useFeed(g: GameView) {
                 // the other side, with the casualties caused so far
                 const v = other(b.side), vic = who(v, b.victim, b.victimName), dead = b.result === 'dead';
                 const by = b.player || b.name ? who(b.side, b.player, b.name) : null;
-                const how = b.how === 'foul' ? 'fouled' : b.how === 'crowd' ? 'pushed into the crowd' : b.how === 'block' ? 'blocked' : 'went down on his own';
+                const how = b.how === 'foul' ? 'fouled' : b.how === 'crowd' ? 'pushed into the crowd' : b.how === 'block' ? 'blocked' : 'injured, nobody to blame';
                 add({
                     side: v, icon: dead ? 'tomb' : 'cross', who: vic, great: dead, ...(by ? {} : { quip: Q(dead ? 'dead' : 'cas', e.id) }),
                     title: <>{dead ? 'Slain!' : 'Carried off'}</>,
