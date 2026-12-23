@@ -102,6 +102,9 @@ export function useFeed(g: GameView) {
     const Q = (k: QuipKind, id: number) => quip(k, id * 7 + g.id.length);
     for (const raw of g.log) {
         if (raw.body.k === 'void' || raw.body.k === 'fix') continue;
+        // play has begun once a kick-off is logged, the turn marker moves, or an entry carries a turn (an app match
+        // logs its kick-offs as notes; a table game may skip the kick-off table and just start the turns)
+        if (raw.body.k === 'kickoff' || raw.body.k === 'endTurn' || (raw.turn ?? 0) > 0) kicked = true;
         if (struck.has(raw.id)) {
             if (raw.body.k !== 'endTurn') lines.push({ key: `x${raw.id}`, chapter: ended ? 'post' : !kicked ? 'pre' : halfChapter(raw.half), icon: 'quill', title: describeEvent(raw.body, g.teams, g.ruleset), restore: struck.get(raw.id) });
             continue;
@@ -136,7 +139,7 @@ export function useFeed(g: GameView) {
             case 'endTurn': break;
             case 'td':
                 score[b.side] += 1;
-                add({ side: b.side, icon: 'ball', title: 'Touchdown!', sub: <>{score.home} – {score.away}</>, who: who(b.side, b.player, b.name), great: true, quip: Q('td', e.id) });
+                add({ side: b.side, icon: 'ball', title: <>Touchdown! <span className="cl-score">{score.home}<i>–</i>{score.away}</span></>, who: who(b.side, b.player, b.name), great: true, quip: Q('td', e.id) });
                 break;
             case 'cas': {
                 const v = other(b.side), vic = who(v, b.victim, b.victimName), dead = b.result === 'dead';

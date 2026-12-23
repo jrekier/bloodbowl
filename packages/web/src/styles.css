@@ -1079,13 +1079,16 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .cl.great .cl-title::first-letter { color: var(--rubric); font-size: 1.35em; }
 .cl-who { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 16px; }
 .cl-who span { color: var(--ink3); font-size: 14px; }
-.cl-who .sprite-box { margin: -4px 0; }
+.cl-who .sprite-box { width: 26px; margin: -6px 0; }
+/* the score after a touchdown: on its own little iron plate, as on the header */
+.cl-score { display: inline-block; margin: 0 4px; padding: 1px 9px 0; border-radius: 3px; border: 1.5px solid var(--gold-dark); background: var(--iron); font: 400 21px var(--display); color: var(--gold); text-shadow: 0 2px 0 #000; vertical-align: 3px; line-height: 1.15; }
+.cl-score i { font-style: normal; color: #7d6a50; margin: 0 4px; }
 .cl-sub { font-size: 14px; color: var(--ink2); }
 .cl-quip { margin-top: 2px; font: italic 500 14px var(--ui); color: #6E2A1E; }
 .cl-when { position: absolute; top: 9px; font: 400 12px var(--sc); color: var(--ink3); }
 .cl.side.home .cl-when, .cl.mid .cl-when { right: 4px; }
 .cl.side.away .cl-when { left: 4px; }
-.cl.mid { text-align: center; padding-left: 40px; padding-right: 40px; font-style: italic; }
+.cl.mid { text-align: center; padding-left: 58px; padding-right: 58px; font-style: italic; }
 .cl.mid .cl-title { font-size: 15px; color: var(--ink2); }
 .cl.mid.great { font-style: normal; }
 .cl.mid.great .cl-title { color: var(--ink); }
@@ -1201,8 +1204,10 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .ro-col, .tk-team { min-width: 0; }
 @media (max-width: 560px) { .tokens { grid-template-columns: minmax(0, 1fr); } }
 .cl-tools { position: absolute; bottom: 2px; display: flex; gap: 2px; }
-.cl.side.home .cl-tools, .cl.mid .cl-tools { right: 2px; }
-.cl.side.away .cl-tools { left: 2px; }
+.cl.mid .cl-tools { right: 2px; }
+/* beside a team's deed the tools take their own column, at the bottom: the text never runs under them */
+.cl.side .cl-tools { position: static; align-self: flex-end; flex: none; margin-bottom: -8px; }
+.cl.side.away .cl-tools { flex-direction: row-reverse; }
 .cl-tools button { border: 0; background: none; color: var(--ink3); font-size: 16px; line-height: 1; padding: 6px 7px; opacity: .55; }
 .cl-tools button:hover { opacity: 1; }
 .cl.struck { display: flex; justify-content: center; align-items: baseline; gap: 10px; font-size: 13px; color: var(--ink3); padding: 4px; }
