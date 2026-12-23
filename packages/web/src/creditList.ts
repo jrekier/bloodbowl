@@ -21,5 +21,6 @@ export const LOGOS_CREDIT: Credit[] = [
 
 /** Icons not drawn here. */
 export const ICONS_CREDIT: Credit[] = [
+    { what: 'The ball, the whistle, the cleats and the open door', files: ['sports_football', 'sports', 'shoe_cleats', 'door_open'], by: 'Material Symbols (Google), Apache License 2.0', via: 'fonts.google.com/icons' },
     { what: 'The helmet for a casualty caused', files: ['football-helmet'], by: 'Material Design Icons (Pictogrammers), Apache License 2.0', via: 'pictogrammers.com' },
 ];

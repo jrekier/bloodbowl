@@ -16,13 +16,14 @@ const other = (s: Side): Side => (s === 'home' ? 'away' : 'home');
 // ── icons (drawn here, 24×24) ───────────────────────────────────────────
 
 type IconName = 'ball' | 'helmet' | 'cross' | 'tomb' | 'rocket' | 'target' | 'flag' | 'watch' | 'crowd' | 'purse' | 'sun' | 'kick' | 'hands'
-    | 'shield' | 'deflect' | 'whistle' | 'star' | 'coin' | 'quill' | 'ko' | 'die' | 'door' | 'trophy' | 'hit' | 'fall' | 'fist' | 'exit';
+    | 'shield' | 'deflect' | 'whistle' | 'star' | 'coin' | 'quill' | 'ko' | 'die' | 'door' | 'trophy' | 'hit' | 'fall' | 'fist' | 'cleats' | 'offer';
 const PATHS: Record<IconName, ReactNode | ((id: string) => ReactNode)> = {
-    exit: <><path fillRule="evenodd" d="M11.5 2.5h9v19h-9zM14.4 11.2a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2z"/><path d="M2.5 11h5V8l4 4-4 4v-3h-5z"/></>,
+    offer: <path d="M11,13q0.43,0 0.71-0.29Q12,12.43 12,12t-0.29-0.71T11,11t-0.71,0.29T10,12t0.29,0.71T11,13ZM7,21V19l6-1V6.88Q13,6.5 12.78,6.2T12.2,5.85L7,5V3l5.5,0.9q1.1,0.2 1.8,1.03T15,6.85v12.8L7,21ZM3,21V19H5V5Q5,4.15 5.59,3.57T7,3H17q0.85,0 1.43,0.57T19,5V19h2v2H3Zm4-2H17V5H7V19Z" />,   // Material Symbols "door_open" (Google, Apache 2.0)
+    cleats: <path d="M5.55,22.03q-0.8,0-1.54-0.3T2.7,20.83L2.53,20.65q-0.23-0.2-0.29-0.5T2.3,19.58L7.15,7.2q0.2-0.5 0.69-0.76Q8.33,6.18 8.85,6.3L10.3,6.57q0.43,0.1 0.81-0.06t0.66-0.44q0.35-0.38 0.46-0.79q0.11-0.41-0.01-0.84L12.1,4.07q-0.13-0.4-0.04-0.81t0.39-0.71l1.07-1.07q0.43-0.45 1.06-0.45t1.06,0.43l4.53,4.6q0.55,0.57 0.56,1.36T20.23,8.77L20.7,9.25q0.15,0.17 0.26,0.36T21.08,10q0,0.17-0.08,0.35q-0.07,0.17-0.27,0.38q-0.3,0.28-0.71,0.29T19.3,10.73l-0.45-0.47l-0.7,0.72l0.45,0.45q0.27,0.28 0.27,0.7t-0.27,0.7q-0.3,0.28-0.71,0.29q-0.41,0.01-0.71-0.29L16.73,12.4l-2.8,2.85l0.43,0.4q0.3,0.3 0.3,0.71q0,0.41-0.3,0.71q-0.3,0.28-0.71,0.29t-0.71-0.29l-0.4-0.43l-0.7,0.73l0.4,0.4q0.27,0.28 0.27,0.7t-0.27,0.7q-0.3,0.27-0.71,0.29q-0.41,0.01-0.71-0.29L10.4,18.8L9.7,19.5l0.4,0.38q0.27,0.3 0.27,0.71T10.1,21.3q-0.3,0.27-0.71,0.29T8.68,21.3l-0.4-0.4Q7.7,21.48 7.01,21.75T5.55,22.03ZM4.13,14.95q0.13-0.28 0.2-0.49T4.4,14.25l-0.55,1.4q0,0 0.09-0.21t0.19-0.49Zm0.98-2.5q0.13-0.28 0.2-0.49t0.07-0.21l-0.55,1.4q0,0 0.09-0.21T5.1,12.45Zm0.97-2.5Q6.2,9.67 6.28,9.48q0.08-0.2 0.08-0.2L5.8,10.65q0,0 0.09-0.21T6.08,9.95ZM5.55,20q0.42,0 0.79-0.15T6.98,19.4L18.75,7.45L14.6,3.22l-0.5,0.5q0.3,1 0.11,1.95T13.2,7.45Q12.55,8.1 11.7,8.41T9.93,8.52L8.9,8.32L8.28,9.85l0.57,0.2q0.28,0.13 0.4,0.4T9.28,11q-0.1,0.3-0.38,0.45T8.33,11.48l-0.6-0.22L7.3,12.35l0.47,0.17q0.28,0.13 0.41,0.4q0.14,0.28 0.04,0.55q-0.1,0.3-0.39,0.44T7.25,13.93l-0.5-0.17l-0.42,1.1L6.73,15Q7,15.13 7.13,15.39t0.03,0.54q-0.1,0.3-0.39,0.45T6.18,16.4l-0.4-0.15l-1.35,3.4q0.25,0.18 0.54,0.26T5.55,20Zm6.05-8.4Z" />,   // Material Symbols "shoe_cleats" (Google, Apache 2.0)
     fist: id => <><mask id={id}><rect width="24" height="24" fill="#fff"/><path d="M5 12.3c2.6-.7 5.2.1 6.8 1.9l-1.3 1.2c-1.2-1.2-3.2-1.8-5.5-1.3z" fill="#000"/><path d="M8.6 6.5v5M12.2 5.5v6M15.8 6.5v5" stroke="#000" strokeWidth=".7"/></mask><g mask={`url(#${id})`}><rect x="5" y="6" width="3.6" height="7" rx="1.8"/><rect x="8.6" y="5" width="3.6" height="8" rx="1.8"/><rect x="12.2" y="5" width="3.6" height="8" rx="1.8"/><rect x="15.8" y="6" width="3.4" height="7" rx="1.7"/><path d="M5 11h14.2v3c0 3.9-3 7-6.8 7h-.4C8 21 5 18 5 14.5z"/></g></>,
     fall: <><circle cx="18.5" cy="14.5" r="2.4"/><path d="M15.5 15.5L8.5 13M10 13.5l-4.5-3.5M10.5 14l-3 4.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"/><path d="M3 20h18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/><path d="M13 7l1.5-2.5M17 8l2.5-2M9.5 8L9 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></>,
     hit: <><path d="M12 1.5l2.2 5.6 5.4-2.7-2 5.7 5.9 1.4-5.2 3 3.8 4.7-6-.6.4 6-4.5-4-4.5 4 .4-6-6 .6 3.8-4.7-5.2-3 5.9-1.4-2-5.7 5.4 2.7z"/></>,
-    ball: id => <><mask id={id}><rect width="24" height="24" fill="#fff"/><g fill="#000"><rect x="8" y="11.3" width="8" height="1.4" rx=".5"/><rect x="9.3" y="9.8" width="1.3" height="4.4" rx=".5"/><rect x="11.35" y="9.8" width="1.3" height="4.4" rx=".5"/><rect x="13.4" y="9.8" width="1.3" height="4.4" rx=".5"/><path d="M5.2 8.2q1.6 3.8 0 7.6l-1-.5q1.3-3.3 0-6.6zM18.8 8.2q-1.6 3.8 0 7.6l1-.5q-1.3-3.3 0-6.6z"/></g></mask><g transform="rotate(-40 12 12)" mask={`url(#${id})`}><path d="M1.5 12C5 4.5 19 4.5 22.5 12 19 19.5 5 19.5 1.5 12z"/></g></>,
+    ball: <path d="M12,12ZM9.05,18.95l-4-4Q4.98,15.9 5.01,16.93T5.2,18.75q0.58,0.18 1.74,0.23q1.16,0.05 2.11-0.03Zm2.4-0.4q1.47-0.32 2.65-0.93t2.05-1.48Q17,15.3 17.6,14.14t0.95-2.64L12.5,5.45Q11.08,5.8 9.93,6.41T7.9,7.9T6.41,9.94T5.45,12.55l6,6ZM9.9,15.5L8.5,14.1l5.6-5.6l1.4,1.4L9.9,15.5Zm9.05-6.4q0.1-0.97 0.06-2.03Q18.98,6.02 18.8,5.25Q18.23,5.05 17.06,5T14.95,5.05l4,4.05ZM7.75,21q-1.42,0-2.6-0.21T3.7,20.3Q3.43,20 3.21,18.8T3,16.15q0-2.97 0.9-5.51T6.45,6.45T10.68,3.9T16.25,3q1.45,0 2.61,0.21T20.3,3.7Q20.58,4 20.79,5.2T21,7.9q0,2.93-0.9,5.46t-2.55,4.19q-1.63,1.63-4.2,2.54T7.75,21Z" />,   // Material Symbols "sports_football" (Google, Apache 2.0)
     helmet: <path fillRule="evenodd" d="M13.5,12A1.5,1.5 0 0,0 12,13.5A1.5,1.5 0 0,0 13.5,15A1.5,1.5 0 0,0 15,13.5A1.5,1.5 0 0,0 13.5,12M13.5,3C18.19,3 22,6.58 22,11C22,12.62 22,14 21.09,16C17,16 16,20 12.5,20C10.32,20 9.27,18.28 9.05,16H9L8.24,16L6.96,20.3C6.81,20.79 6.33,21.08 5.84,21H3A1,1 0 0,1 2,20A1,1 0 0,1 3,19V16A1,1 0 0,1 2,15A1,1 0 0,1 3,14H6.75L7.23,12.39C6.72,12.14 6.13,12 5.5,12H5.07L5,11C5,6.58 8.81,3 13.5,3M5,16V19H5.26L6.15,16H5Z" />,   // Material Design Icons "football-helmet" (Pictogrammers, Apache 2.0)
     cross: <><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></>,
     tomb: <path d="M6 21V10a6 6 0 0 1 12 0v11zM11 9h2v2h2v2h-2v4h-2v-4H9v-2h2z" fillRule="evenodd" />,
@@ -37,7 +38,7 @@ const PATHS: Record<IconName, ReactNode | ((id: string) => ReactNode)> = {
     hands: <><path d="M9 22c-3-.6-5-3.2-5-6.2V10a1.5 1.5 0 0 1 3 0v3.5h.6V4.5a1.5 1.5 0 0 1 3 0v8.2h.6V3a1.5 1.5 0 0 1 3 0v9.7h.6V5a1.5 1.5 0 0 1 3 0v10.5c0 3.8-2.7 6.5-6.3 6.5z"/></>,
     shield: <><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/></>,
     deflect: <><path d="M4 4h4v16H4zM10 12l9-7v4h3v6h-3v4z"/></>,
-    whistle: <path d="M3 11a5 5 0 0 1 5-5h12v4h-4v1a5 5 0 1 1-13 0zm5 2a2 2 0 1 0 0-.1z" fillRule="evenodd" />,
+    whistle: <path d="M11,19q-2.5,0-4.25-1.75T5,13q0-0.28 0.03-0.55T5.1,11.9q-0.13,0.05-0.3,0.08T4.5,12q-1.05,0-1.78-0.73T2,9.5T2.69,7.72T4.43,7Q5.25,7 5.91,7.46Q6.58,7.93 6.85,8.65Q7.68,7.9 8.74,7.45T11,7H22v4H17v2q0,2.5-1.75,4.25T11,19ZM5.21,10.21Q5.5,9.92 5.5,9.5q0-0.43-0.29-0.71T4.5,8.5q-0.42,0-0.71,0.29T3.5,9.5q0,0.42 0.29,0.71T4.5,10.5t0.71-0.29Zm8.26,5.26Q14.5,14.45 14.5,13t-1.02-2.48T11,9.5T8.53,10.52T7.5,13t1.03,2.47T11,16.5t2.48-1.03Zm-1.06-1.06Q13,13.83 13,13t-0.59-1.41T11,11q-0.82,0-1.41,0.59Q9,12.18 9,13t0.59,1.41T11,15t1.41-0.59ZM11,13Z" />,   // Material Symbols "sports" (Google, Apache 2.0)
     star: <path d="M12 2l2.6 6.6L21 9l-5 4.4 1.6 6.9L12 17l-5.6 3.3L8 13.4 3 9l6.4-.4z" />,
     coin: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5.5" fill="none" stroke="var(--parch)" strokeWidth="1.5" /></>,
     quill: <path d="M20 2c-8 1-12 6-13 12l-3 7 2 1 3-6c6-1 10-6 11-14zM9 14c1-4 4-7 7-9" />,
@@ -138,7 +139,7 @@ export function useFeed(g: GameView) {
             }
             case 'kickoff': {
                 const ev = describeEvent(b, g.teams, g.ruleset).replace(/^Kick-off: /, '').replace(/ \(\d+\+\d+\)\.$/, '');
-                add({ icon: 'whistle', title: <>Kick-off: <b>{ev}</b></>, body: <Dice d={b.dice} />, ...(firstKick ? { quip: Q('kickoff', e.id) } : {}) });
+                add({ icon: 'cleats', title: <>Kick-off: <b>{ev}</b></>, body: <Dice d={b.dice} />, ...(firstKick ? { quip: Q('kickoff', e.id) } : {}) });
                 firstKick = false;
                 break;
             }
@@ -170,7 +171,7 @@ export function useFeed(g: GameView) {
             case 'interception': add({ side: b.side, icon: 'shield', title: 'Intercepted!', who: who(b.side, b.player, b.name), great: true, quip: Q('intercept', e.id) }); break;
             case 'deflection': add({ side: b.side, icon: 'deflect', title: 'A pass deflected', who: who(b.side, b.player, b.name) }); break;
             case 'ttm': add({ side: b.side, icon: 'rocket', title: 'A superb throw', sub: 'Team-mate flung, landing true', who: who(b.side, b.player, b.name) }); break;
-            case 'sentOff': add({ side: b.side, icon: 'door', title: 'Sent off!', who: who(b.side, b.player, b.name), quip: Q('sentOff', e.id) }); break;
+            case 'sentOff': add({ side: b.side, icon: 'whistle', title: 'Sent off!', who: who(b.side, b.player, b.name), quip: Q('sentOff', e.id) }); break;
             case 'note': add({ ...(b.side ? { side: b.side } : {}), icon: b.dice?.length ? 'die' : 'quill', title: b.text, body: b.dice?.length ? <Dice d={b.dice} /> : undefined }); break;
             case 'concede': add({ side: b.side, icon: 'flag', title: `${T(b.side)} concede`, great: true, quip: Q('conceded', e.id) }); ended = true; break;
             case 'mvp': add({ side: b.side, icon: 'trophy', title: 'Most Valuable Player', who: who(b.side, b.player, b.name), great: true }); break;
@@ -190,8 +191,8 @@ export function useFeed(g: GameView) {
                 sub: <>{b.cat === 'primary' ? 'Primary' : 'Secondary'}{b.options ? <> · from {b.options.join(', ')}</> : null}{b.d3 ? <> · D3 <b>{b.d3}</b></> : null}</>,
             }); break;
             // a player rolled for who gets no offer is kept in the log (he isn't rolled for twice) but not told
-            case 'drafted': if (b.die > b.skills) break; add({ side: b.side, icon: 'exit', title: 'An offer from the big leagues!', sub: <><Face n={b.die} /> against {b.skills} new skill{b.skills === 1 ? '' : 's'}</>, who: who(b.side, b.player, b.name), ...(b.die <= b.skills ? { quip: Q('offer', e.id) } : {}) }); break;
-            case 'keep': add({ side: b.side, icon: b.kept ? 'purse' : 'exit', title: b.kept ? 'Paid to stay' : 'Leaves the team', who: who(b.side, b.player) }); break;
+            case 'drafted': if (b.die > b.skills) break; add({ side: b.side, icon: 'offer', title: 'An offer from the big leagues!', sub: <><Face n={b.die} /> against {b.skills} new skill{b.skills === 1 ? '' : 's'}</>, who: who(b.side, b.player, b.name), ...(b.die <= b.skills ? { quip: Q('offer', e.id) } : {}) }); break;
+            case 'keep': add({ side: b.side, icon: b.kept ? 'purse' : 'offer', title: b.kept ? 'Paid to stay' : 'Leaves the team', who: who(b.side, b.player) }); break;
             case 'clock': add({ icon: 'watch', title: describeEvent(b, g.teams, g.ruleset) }); break;
             default: break;
         }
