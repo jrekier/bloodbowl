@@ -1075,14 +1075,14 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .cl.side.away .cl-who { justify-content: flex-end; }
 .cl-text { flex: 1; min-width: 0; }
 .cl-title { font-size: 17px; line-height: 1.25; }
-.cl.great .cl-title { font: 400 23px var(--display); line-height: 1.1; }
-.cl.great .cl-title::first-letter { color: var(--rubric); font-size: 1.35em; }
+/* every team's deed alike: one title size, the player, one line of detail; a great moment only reddens its first letter */
+.cl.side .cl-title { font: 400 20px var(--display); line-height: 1.15; }
+.cl.great .cl-title::first-letter { color: var(--rubric); }
 .cl-who { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 16px; }
 .cl-who span { color: var(--ink3); font-size: 14px; }
 .cl-who .sprite-box { width: 26px; margin: -6px 0; }
 /* the score after a touchdown: on its own little iron plate, as on the header */
-.cl-score { display: inline-block; margin: 0 4px; padding: 1px 9px 0; border-radius: 3px; border: 1.5px solid var(--gold-dark); background: var(--iron); font: 400 21px var(--display); color: var(--gold); text-shadow: 0 2px 0 #000; vertical-align: 3px; line-height: 1.15; }
-.cl-score i { font-style: normal; color: #7d6a50; margin: 0 4px; }
+.cl-score { color: var(--rubric); margin-left: 4px; white-space: nowrap; }
 .cl-sub { font-size: 14px; color: var(--ink2); }
 .cl-quip { margin-top: 2px; font: italic 500 14px var(--ui); color: #6E2A1E; }
 .cl-when { position: absolute; top: 9px; font: 400 12px var(--sc); color: var(--ink3); }
@@ -1104,7 +1104,7 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .seal::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(0,0,0,.22), inset 2px 2px 3px rgba(255,255,255,.25); }
 .seal-mark { position: relative; color: rgba(255,255,255,.92); filter: drop-shadow(0 1px 0 rgba(0,0,0,.35)); }
 .seal-mark.dark { color: rgba(42,26,13,.85); }
-.cl.great .seal { width: 48px; height: 48px; }
+
 .dice-row { display: inline-flex; gap: 3px; vertical-align: middle; }
 .die-face { fill: #F6EBD0; stroke: var(--ink2); stroke-width: 1.2; }
 .die-face circle { fill: var(--ink); stroke: none; }
@@ -1332,6 +1332,5 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .tchip:disabled { opacity: .4; cursor: default; }
 .tchip.gone { opacity: .5; text-decoration: line-through; }
 
-.cl-score.cas { color: #E8D9B8; border-color: var(--rubric-dark); background: linear-gradient(#4a1a14, #2b100c); }
 .cl-cas { font-weight: 700; color: var(--rubric); }
 .cl-cas.dead { text-transform: uppercase; letter-spacing: .04em; }
