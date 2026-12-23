@@ -10,7 +10,7 @@
 
 import { rulesOf, type Casualty, type KickoffEvent } from '@bb/rules';
 import { gp, kickoffFor, mayLog, penaltyWinner, SIDES, standing, struckBy, teamRoster, teamValue, weatherFor, type CasHow, type GameView, type Side, type TableEvent, type TeamCounters } from '@bb/shared';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Icon } from './GameFeed';
 import { css, light } from './kits';
 import { Sprite } from './Shell';
@@ -119,46 +119,44 @@ function TurnMarker({ g, add }: { g: GameView; add: Add }) {
 }
 
 /**
- * The turn track, as on the dugout: a row of turns per team for each half, the turns played filled in the team's
- * colour, the one being played ringed. Tap any turn to put the markers there (the other team follows the order of
- * play: whoever received the half plays first); it is logged like anything else, so it can be undone or corrected.
+ * The turn track, as on the dugout: one ruler for the whole game (each half's turns, a notch at half time, extra time
+ * after another when a play-off needs it), the home team's marker above it, the away team's below, each on the turn
+ * it is on. Tap a turn above the ruler to put the home marker there, below it for the away marker; the other team
+ * follows the order of play (whoever received the half plays first). It is logged like anything else, so it can be
+ * undone or corrected.
  */
 function TurnTrack({ g, add }: { g: GameView; add: Add }) {
     const s = g.state!;
     const tph = s.turnsPerHalf;
     const cur: 1 | 2 | 3 | null = s.step === 'postgame' || s.step === 'done' ? null : s.extra ? 3 : (s.half as 1 | 2);
-    // the half being played, unless the coach looks at another; back to it whenever the half changes
-    const [view, setView] = useState<1 | 2 | 3 | null>(null);
-    useEffect(() => setView(null), [cur]);
-    const shown = view ?? cur ?? (s.extra ? 3 : 2);
     // who received the half (plays first): the first half's kicker receives the second; extra time goes by the roll-off
     const receiver = (h: 1 | 2 | 3): Side | null => h === 1 ? (s.firstKicker ? other(s.firstKicker) : null) : h === 2 ? s.firstKicker : null;
     const set = (h: 1 | 2 | 3, x: Side, n: number) => {
         const r = receiver(h), o = other(x);
         const theirs = r ? (x === r ? n - 1 : n) : Math.min(n, Math.max(n - 1, h === cur ? s.turns[o] : n - 1));
         add({ k: 'clock', half: h === 3 ? 2 : h, turns: { [x]: n, [o]: Math.max(0, theirs) } as Record<Side, number>, acting: x });
-        setView(null);
     };
-    const state = (h: 1 | 2 | 3, x: Side, n: number) => {
-        if (cur === null || h < cur) return 'done';
-        if (h > cur) return '';
-        return n < s.turns[x] ? 'done' : n === s.turns[x] ? (s.acting === x ? 'now' : 'done') : '';
+    const halves: (1 | 2 | 3)[] = s.extra ? [1, 2, 3] : [1, 2];
+    const played = (h: 1 | 2 | 3, n: number) => cur === null || h < cur || (h === cur && n < Math.max(s.turns.home, s.turns.away));
+    const marker = (h: 1 | 2 | 3, x: Side, n: number) => h === cur && s.turns[x] === n;
+    const pen = (x: Side) => {
+        const t = g.teams[x];
+        return <span className={`tt-pen ${x} ${s.acting === x ? 'acting' : ''}`} style={{ '--c': css(t.colour) } as React.CSSProperties} title={`${t.name}: turn ${s.turns[x]}`}><i /></span>;
     };
-    const halves: [1 | 2 | 3, string][] = [[1, '1st half'], [2, '2nd half'], ...(s.extra ? [[3, 'Extra time'] as [3, string]] : [])];
     return (
-        <div className="tt">
-            <div className="tt-tabs">{halves.map(([h, l]) => <button key={h} className={shown === h ? 'on' : ''} onClick={() => setView(h)}>{l}</button>)}</div>
-            {SIDES.map(x => {
-                const t = g.teams[x];
-                return (
-                    <div key={x} className="tt-row" style={{ '--n': tph, '--c': css(t.colour) } as React.CSSProperties}>
-                        <span className="tt-dot" title={t.name} />
-                        {Array.from({ length: tph }, (_, i) => i + 1).map(n => (
-                            <button key={n} className={`tt-box ${state(shown, x, n)} ${light(t.colour) ? 'light' : ''}`} title={`${t.name}: turn ${n}`} onClick={() => set(shown, x, n)}>{n}</button>
-                        ))}
-                    </div>
-                );
-            })}
+        <div className={`tt ${halves.length > 2 ? 'three' : ''}`}>
+            {halves.map(h => (
+                <Fragment key={h}>
+                    {h > 1 && <span className="tt-notch">{h === 2 ? 'HT' : 'ET'}</span>}
+                    {Array.from({ length: tph }, (_, i) => i + 1).map(n => (
+                        <div key={n} className={`tt-t ${played(h, n) ? 'played' : ''}`}>
+                            <button className="tt-lane top" aria-label={`${g.teams.home.name}: turn ${n}`} onClick={() => set(h, 'home', n)}>{marker(h, 'home', n) && pen('home')}</button>
+                            <span className="tt-tick">{n}</span>
+                            <button className="tt-lane bot" aria-label={`${g.teams.away.name}: turn ${n}`} onClick={() => set(h, 'away', n)}>{marker(h, 'away', n) && pen('away')}</button>
+                        </div>
+                    ))}
+                </Fragment>
+            ))}
         </div>
     );
 }
@@ -561,9 +559,28 @@ export function EditSheet({ g, id, add, close }: { g: GameView; id: number; add:
 }
 
 /** The whole companion for a game on the table. */
+/**
+ * Back from the post-game to the game, at any time while the result isn't in: the entry that ended it (full time, a
+ * concession, the last move of the turn marker, the penalties, markers set to full time) is struck out, and can be
+ * put back like any other.
+ */
+function BackToGame({ g, add }: { g: GameView; add: Add }) {
+    const struck = struckBy(g.log);
+    const ENDS = new Set<TableEvent['k']>(['fullTime', 'concede', 'endTurn', 'penalties', 'clock']);
+    const last = [...g.log].reverse().find(e => e.id > 0 && !struck.has(e.id) && ENDS.has(e.body.k));
+    if (!last || g.status !== 'live') return null;
+    const what = last.body.k === 'concede' ? 'the concession' : last.body.k === 'penalties' ? 'the penalties' : last.body.k === 'endTurn' ? 'the last turn' : 'full time';
+    return (
+        <div className="back-to-game">
+            <span className="sub">The game is over.</span>
+            <button className="link" onClick={() => { if (confirm(`Back to the game? This takes back ${what}; the post-game entries stay.`)) add({ k: 'void', ref: last.id }); }}>◂ Back to the game</button>
+        </div>
+    );
+}
+
 export function TableCompanion({ g, add, post }: { g: GameView; add: Add; post: ReactNode }) {
     const s = g.state!;
-    if (s.step === 'postgame' || s.step === 'done') return <>{post}</>;
+    if (s.step === 'postgame' || s.step === 'done') return <><BackToGame g={g} add={add} />{post}</>;
     return (
         <div className="companion">
             <TurnMarker g={g} add={add} />

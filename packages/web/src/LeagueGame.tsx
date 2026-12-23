@@ -42,13 +42,15 @@ export function LeagueGame({ id, me }: { id: string; me: Me }) {
     const [pending, setPending] = useState<Ev[]>(() => { try { return JSON.parse(localStorage.getItem(queueKey) ?? '[]'); } catch { return []; } });
     const keep = (q: Ev[]) => { setPending(q); try { localStorage.setItem(queueKey, JSON.stringify(q)); } catch { /* private mode */ } };
     const [toast, setToast] = useState<{ text: string; cid: string; at: number } | null>(null);
-    const send = async (ev: Ev) => setG(await api<GameView>('POST', `/api/games/${id}/events`, { body: ev }));
+    const send = async (ev: Ev) => { const v = await api<GameView>('POST', `/api/games/${id}/events`, { body: ev }); setG(v); return v; };
     const add: Add = async (body, roll) => {
         setErr(null);
         const ev = { ...body, ...(roll ? { roll: true } : {}), cid: newCid() } as Ev;
         try {
-            await send(ev);
-            setToast({ text: body.k === 'void' ? 'Struck out' : describeEvent(body as TableEvent, g?.teams, g?.ruleset).replace(/\.$/, ''), cid: ev.cid as string, at: Date.now() });
+            const v = await send(ev);
+            // told as the server logged it: dice it rolled, a player's new-skill count… are only known now
+            const logged = v.log.find(e => (e.body as { cid?: string }).cid === ev.cid)?.body ?? (body as TableEvent);
+            setToast({ text: body.k === 'void' ? 'Struck out' : describeEvent(logged, v.teams, v.ruleset).replace(/[.!]$/, ''), cid: ev.cid as string, at: Date.now() });
         } catch (x) {
             if (x instanceof ApiError && x.status === 0) keep([...pending, ev]);
             else setErr(errText(x));
@@ -263,6 +265,10 @@ function PostGame({ g, add }: { g: GameView; add: Add }) {
                 <div className="sub"><b>Winnings</b>: {T('home')} {gp(r.winnings.home)}, {T('away')} {gp(r.winnings.away)} (fan attendance {(r.fanFactor.home ?? 0) + (r.fanFactor.away ?? 0)} ÷ 2, plus touchdowns, ×10k{r.conceded ? '; the conceding team’s go to the other' : ''}).</div>
             )}
             <div className="sub"><b>Dedicated fans</b>: the winner rolls a D6 and gains one on a roll at least equal to its dedicated fans; the loser loses one if the roll is below them. A draw changes nothing.{g.ruleset === 'bb7' ? ` In Sevens they stay between 1 and ${SEVENS_MAX_FANS}.` : ''}</div>
+            {SIDES.filter(x => logged('postFans', x)).map(x => {
+                const d = r.dedicatedFans[x];
+                return <div key={`pd${x}`} className="sub"><b>{T(x)}</b>: dedicated fans {d === undefined ? 'rolled' : d > 0 ? '+1' : d < 0 ? '−1' : 'as before'}. <UndoStep g={g} add={add} match={b => b.k === 'postFans' && b.side === x} /></div>;
+            })}
             {SIDES.filter(x => !logged('postFans', x)).map(x => owner(g, { k: 'postFans', side: x }).mine
                 ? <Dice key={`p${x}`} n={1} label={<><b>{T(x)}</b> ({g.teams[x].fans} dedicated fans{r.winner === x ? ', won' : r.winner ? ', lost' : ', drew'})</>} go={([v]) => add({ k: 'postFans', side: x, die: v! })} roll={() => add({ k: 'postFans', side: x }, true)} />
                 : <Wait key={`p${x}`} coach={g.coaches[x]} what="roll for the dedicated fans" />)}
@@ -270,6 +276,17 @@ function PostGame({ g, add }: { g: GameView; add: Add }) {
             {g.advancement === 'sevens' && <div className="sub">No firing after a Sevens game, and no temporary retirement.</div>}
         </Step>
     );
+}
+
+/**
+ * Undo a post-game step: strikes the latest live entry that matches (it can be put back from the chronicle). Only while
+ * the game is open, and among friends: in a strict league a coach can't strike his own app-made rolls.
+ */
+function UndoStep({ g, add, match }: { g: GameView; add: Add; match: (b: TableEvent) => boolean }) {
+    if (g.status !== 'live' || g.strict) return null;
+    const struck = struckBy(g.log);
+    const e = [...g.log].reverse().find(x => x.id > 0 && !struck.has(x.id) && match(x.body));
+    return e ? <button className="link undo-step" onClick={() => add({ k: 'void', ref: e.id })}>undo</button> : null;
 }
 
 /** Players hurt this game (they can't advance). */
@@ -281,7 +298,7 @@ function AdvancePick({ g, side, add }: { g: GameView; side: Side; add: Add }) {
     const [pid, setPid] = useState('');
     const [cat, setCat] = useState<Learnable | null>(null);
     const [picks, setPicks] = useState(['', '', '']);
-    if (done) return <div className="sub"><b>{t.name}</b>: {done.name} learns <b>{done.skill}</b> ({done.cat === 'primary' ? 'Primary' : 'Secondary'}).</div>;
+    if (done) return <div className="sub"><b>{t.name}</b>: {done.name} learns <b>{done.skill}</b> ({done.cat === 'primary' ? 'Primary' : 'Secondary'}). <UndoStep g={g} add={add} match={b => b.k === 'advance' && b.side === side} /></div>;
     if (!owner(g, { k: 'advance', side }).mine) return <Wait coach={g.coaches[side]} what={`give a ${t.name} player his new skill`} />;
     const out = hurt(g, side);
     const eligible = t.players.filter(p => !out.has(p.pid));
@@ -314,7 +331,7 @@ function AdvancePick({ g, side, add }: { g: GameView; side: Side; add: Add }) {
                     </select>
                 </label>
             ) : rp ? (
-                <div className="sub">The dice picked <b>{rp.name}</b>{p ? ` (${p.position})` : ''}.</div>
+                <div className="sub">The dice picked <b>{rp.name}</b>{p ? ` (${p.position})` : ''}. <UndoStep g={g} add={add} match={b => (b.k === 'randomPlayer' || b.k === 'skillRoll') && b.side === side} /></div>
             ) : (
                 <button className="btn sec small" onClick={() => add({ k: 'randomPlayer', side }, true)}>Pick the player at random</button>
             )}
@@ -344,7 +361,7 @@ function AdvancePick({ g, side, add }: { g: GameView; side: Side; add: Add }) {
             {p && pick === 'secondary' && (
                 sr && sr.player === p.pid ? (
                     <>
-                        <div className="sub">Rolled on the {sr.category} table [{sr.dice.join(', ')}]: keep one.</div>
+                        <div className="sub">Rolled on the {sr.category} table [{sr.dice.join(', ')}]: keep one. <UndoStep g={g} add={add} match={b => b.k === 'skillRoll' && b.side === side} /></div>
                         <div className="btns two">
                             {sr.options.map(k => <button key={k} className="btn pri small" onClick={() => add({ k: 'advance', side, player: p.pid, name: p.name, skill: k, cat: 'secondary' })}>{k}{value(k)}</button>)}
                         </div>
@@ -382,7 +399,7 @@ function Offers({ g, add }: { g: GameView; add: Add }) {
                         </div>
                     </div>
                 ) : <Wait key={i} coach={g.coaches[o.side]} what={`answer the offer for ${o.name}`} />)
-                : <div key={i} className="sub">{o.name}: rolled {o.die} — {!o.offer ? 'no offer' : o.kept ? 'kept' : 'gone'}.</div>)}
+                : <div key={i} className="sub">{o.name}: rolled {o.die} — {!o.offer ? 'no offer' : o.kept ? 'kept' : 'gone'}. <UndoStep g={g} add={add} match={b => (b.k === 'keep' || b.k === 'drafted') && b.side === o.side && b.player === o.player} /></div>)}
             {rows.filter(r => !rolled.has(`${r.side}:${r.p.pid}`)).map(r => owner(g, { k: 'drafted', side: r.side, player: r.p.pid }).mine
                 ? <Dice key={r.side + r.p.pid} n={1} label={<>{r.p.name} ({g.teams[r.side].name}), {r.n} new skill{r.n === 1 ? '' : 's'}</>}
                     go={([v]) => add({ k: 'drafted', side: r.side, player: r.p.pid, die: v })} roll={() => add({ k: 'drafted', side: r.side, player: r.p.pid }, true)} />
@@ -394,7 +411,7 @@ function Offers({ g, add }: { g: GameView; add: Add }) {
 function MvpPick({ g, side, done, add }: { g: GameView; side: Side; done: boolean; add: Add }) {
     const [who, setWho] = useState<{ player?: string; name?: string }>({});
     const t = g.teams[side];
-    if (done) return <div className="sub">MVP for {t.name}: <b>{g.report.mvp[side]}</b>.</div>;
+    if (done) return <div className="sub">MVP for {t.name}: <b>{g.report.mvp[side]}</b>. <UndoStep g={g} add={add} match={b => b.k === 'mvp' && b.side === side} /></div>;
     if (!owner(g, { k: 'mvp', side }).mine) return <Wait coach={g.coaches[side]} what={`name ${t.name}’s MVP`} />;
     const random = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); const p = t.players[a[0]! % t.players.length]; if (p) setWho({ player: p.pid, name: p.name }); };
     return (

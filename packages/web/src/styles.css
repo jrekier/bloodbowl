@@ -1344,14 +1344,26 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .cl-opts { display: block; }
 .cl-opts i { color: var(--ink3); }
 
-/* the turn track under the turn marker */
-.tt { display: flex; flex-direction: column; gap: 4px; }
-.tt-tabs { display: flex; gap: 4px; }
-.tt-tabs button { flex: 1; border: 1px solid rgba(255,246,222,.2); background: transparent; color: rgba(255,246,222,.65); border-radius: 3px; padding: 3px 0; font: 400 13px var(--sc); }
-.tt-tabs button.on { background: rgba(255,246,222,.14); color: #FFF6DE; border-color: rgba(255,246,222,.45); }
-.tt-row { display: grid; grid-template-columns: 12px repeat(var(--n), minmax(0, 1fr)); gap: 3px; align-items: center; }
-.tt-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px rgba(255,246,222,.4); }
-.tt-box { height: 26px; padding: 0; border-radius: 3px; border: 1px solid rgba(255,246,222,.22); background: rgba(0,0,0,.15); color: rgba(255,246,222,.55); font: 700 12px var(--ui); }
-.tt-box.done { background: var(--c); border-color: var(--c); color: rgba(255,255,255,.8); }
-.tt-box.done.light, .tt-box.now.light { color: var(--ink); }
-.tt-box.now { background: var(--c); border-color: var(--gold); color: #fff; box-shadow: 0 0 0 2px var(--gold); }
+/* the turn track under the turn marker: one ruler for the game, the home marker above, the away marker below */
+.tt { display: flex; align-items: stretch; padding: 0 6px; border-radius: 5px; background: rgba(20,14,9,.55); box-shadow: inset 0 1px 3px rgba(0,0,0,.5); }
+.tt-t { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; }
+.tt-lane { height: 24px; padding: 0; border: 0; background: none; display: flex; justify-content: center; cursor: pointer; }
+.tt-lane.top { align-items: flex-end; } .tt-lane.bot { align-items: flex-start; }
+.tt-lane:hover { background: rgba(255,246,222,.05); }
+.tt-tick { height: 22px; display: flex; align-items: center; justify-content: center; font: 400 13px var(--sc); color: rgba(255,246,222,.5);
+  border-top: 1.5px solid rgba(224,172,58,.55); border-bottom: 1.5px solid rgba(224,172,58,.55); border-left: 1px solid rgba(224,172,58,.3); }
+.tt-t:first-child .tt-tick, .tt-notch + .tt-t .tt-tick { border-left: 0; }
+.tt-t.played .tt-tick { background: rgba(224,172,58,.13); color: rgba(255,246,222,.85); }
+.tt-notch { width: 16px; flex: none; align-self: center; font: 400 10px var(--sc); color: var(--gold); writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: .08em; text-align: center; }
+.tt.three .tt-tick { font-size: 11px; }
+/* the markers: a pennant in the team's colour, its point on the ruler, a gold hem */
+.tt-pen { width: 16px; height: 20px; display: block; filter: drop-shadow(0 2px 1px rgba(0,0,0,.6)); opacity: .8; }
+.tt-pen.acting { opacity: 1; filter: drop-shadow(0 0 3px rgba(224,172,58,.8)) drop-shadow(0 2px 1px rgba(0,0,0,.6)); }
+.tt-pen i { display: block; width: 100%; height: 100%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0,0,0,.35); }
+.tt-pen.home i { clip-path: polygon(0 0, 100% 0, 100% 72%, 50% 100%, 0 72%); border-top: 2px solid var(--gold); }
+.tt-pen.away i { clip-path: polygon(0 28%, 50% 0, 100% 28%, 100% 100%, 0 100%); border-bottom: 2px solid var(--gold); }
+
+.back-to-game { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 0 4px; }
+.back-to-game .sub { color: var(--parch3); }
+.back-to-game .link { color: var(--parch2); }
+.undo-step { font-size: 13px; margin-left: 4px; }
