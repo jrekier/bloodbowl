@@ -68,3 +68,18 @@ describe('extra time on the table', () => {
         expect(s.step).toBe('postgame');
     });
 });
+
+describe('the turn markers set by hand', () => {
+    const log = (bodies: TableEvent[]): LoggedEvent[] => bodies.map((body, i) => ({ id: i + 1, author: 'x', at: 0, body }));
+    const start: TableEvent[] = [{ k: 'toss', kicking: 'away' }, { k: 'kickoff', dice: [3, 4] }];
+    it('puts a team on a turn, and moving into the other half ends the drive', () => {
+        let s = tableState(log([...start, { k: 'clock', half: 1, turns: { home: 4, away: 4 }, acting: 'away' }]), 'bb7');
+        expect([s.half, s.turns.home, s.turns.away, s.acting, s.step]).toEqual([1, 4, 4, 'away', 'play']);
+        expect(s.kickoff).not.toBeNull();
+        s = tableState(log([...start, { k: 'clock', half: 2, turns: { home: 0, away: 1 }, acting: 'away' }]), 'bb7');
+        expect([s.half, s.turns.away, s.kickoff]).toEqual([2, 1, null]);
+        // and on from there as usual: the other team's turn next
+        s = tableState(log([...start, { k: 'clock', half: 2, turns: { home: 0, away: 1 }, acting: 'away' }, { k: 'endTurn' }]), 'bb7');
+        expect([s.acting, s.turns.home]).toEqual(['home', 1]);
+    });
+});

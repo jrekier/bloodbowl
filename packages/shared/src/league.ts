@@ -469,6 +469,8 @@ export function tableState(log: LoggedEvent[], ruleset: RulesetId, teams?: Parti
                 s.conceded = b.side; s.acting = null; s.half = 3; s.step = 'postgame';
                 break;
             case 'clock':
+                // markers moved by hand; into another half, the drive and its kick-off are over
+                if (b.half !== s.half) { s.kickoff = null; endOfDrive(); }
                 s.half = b.half; s.turns = { ...b.turns }; s.acting = b.acting;
                 s.step = b.half >= 3 ? 'postgame' : b.acting ? 'play' : 'kickoff';
                 break;
@@ -778,6 +780,6 @@ export function describeEvent(b: TableEvent, teams?: Partial<Record<Side, { name
         case 'gain': return `${T(b.side)} gain ${COUNTER_NAME[b.what]}${b.what === 'reroll' ? ' for this drive' : ''}.`;
         case 'fullTime': return 'Full time.';
         case 'penalties': return `Penalties: ${b.rolls.map(([h, a]) => `${h}–${a}`).join(', ')}. ${T(b.winner)} win the shoot-out.`;
-        case 'clock': return `Clock set: half ${b.half}, turns ${b.turns.home}/${b.turns.away}.`;
+        case 'clock': return b.half >= 3 ? 'Turn markers set: full time.' : `Turn markers set: ${b.half === 1 ? '1st' : '2nd'} half, ${T('home')} on turn ${b.turns.home}, ${T('away')} on ${b.turns.away}.`;
     }
 }

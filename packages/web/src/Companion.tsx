@@ -10,7 +10,7 @@
 
 import { rulesOf, type Casualty, type KickoffEvent } from '@bb/rules';
 import { gp, kickoffFor, mayLog, penaltyWinner, SIDES, standing, struckBy, teamRoster, teamValue, weatherFor, type CasHow, type GameView, type Side, type TableEvent, type TeamCounters } from '@bb/shared';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from './GameFeed';
 import { css, light } from './kits';
 import { Sprite } from './Shell';
@@ -90,6 +90,7 @@ function TurnMarker({ g, add }: { g: GameView; add: Add }) {
                     <span className={`tm-team ${light(t.colour) ? 'light' : ''}`}>{t.name}</span>
                     <span className="tm-turn">Turn <b>{n}</b> <small>of {s.extra ? tph : s.half * tph}</small></span>
                 </div>
+                <TurnTrack g={g} add={add} />
                 {mayTurn.mine
                     ? <button className="btn pri wide tm-next" onClick={() => add({ k: 'endTurn' })}>Next turn ▸</button>
                     : <Wait coach={mayTurn.coach} what="move the turn marker" />}
@@ -108,11 +109,72 @@ function TurnMarker({ g, add }: { g: GameView; add: Add }) {
                 <span className="tm-half">{s.extra ? 'Extra time' : s.step === 'halfTime' ? 'Half time' : s.half === 2 ? 'Half 2' : s.turns.home + s.turns.away ? 'Half 1' : 'Before kick-off'}</span>
                 <span className="tm-team">{kicker ? `${g.teams[other(kicker)].name} receive` : 'Who receives?'}</span>
             </div>
+            <TurnTrack g={g} add={add} />
             {kicker
                 ? <button className="btn pri wide tm-next" onClick={() => add({ k: 'endTurn' })}>{g.teams[other(kicker)].name} play ▸</button>
                 : <div className="btns two">{SIDES.map(x => <button key={x} className="btn sec" onClick={() => { add({ k: 'toss', kicking: other(x) }); }}>{g.teams[x].name}</button>)}</div>}
             <div className="tm-foot"><span className="sub">{s.step === 'extraTime' && !kicker ? 'The roll-off winner picks: tap who receives.' : 'The receiving team plays first.'}</span><button className="link" onClick={() => add({ k: 'fullTime' })}>Full time</button></div>
         </section>
+    );
+}
+
+/**
+ * The turn track, as on the dugout: a row of turns per team for each half, the turns played filled in the team's
+ * colour, the one being played ringed. Tap any turn to put the markers there (the other team follows the order of
+ * play: whoever received the half plays first); it is logged like anything else, so it can be undone or corrected.
+ */
+function TurnTrack({ g, add }: { g: GameView; add: Add }) {
+    const s = g.state!;
+    const tph = s.turnsPerHalf;
+    const cur: 1 | 2 | 3 | null = s.step === 'postgame' || s.step === 'done' ? null : s.extra ? 3 : (s.half as 1 | 2);
+    // the half being played, unless the coach looks at another; back to it whenever the half changes
+    const [view, setView] = useState<1 | 2 | 3 | null>(null);
+    useEffect(() => setView(null), [cur]);
+    const shown = view ?? cur ?? (s.extra ? 3 : 2);
+    // who received the half (plays first): the first half's kicker receives the second; extra time goes by the roll-off
+    const receiver = (h: 1 | 2 | 3): Side | null => h === 1 ? (s.firstKicker ? other(s.firstKicker) : null) : h === 2 ? s.firstKicker : null;
+    const set = (h: 1 | 2 | 3, x: Side, n: number) => {
+        const r = receiver(h), o = other(x);
+        const theirs = r ? (x === r ? n - 1 : n) : Math.min(n, Math.max(n - 1, h === cur ? s.turns[o] : n - 1));
+        add({ k: 'clock', half: h === 3 ? 2 : h, turns: { [x]: n, [o]: Math.max(0, theirs) } as Record<Side, number>, acting: x });
+        setView(null);
+    };
+    const state = (h: 1 | 2 | 3, x: Side, n: number) => {
+        if (cur === null || h < cur) return 'done';
+        if (h > cur) return '';
+        return n < s.turns[x] ? 'done' : n === s.turns[x] ? (s.acting === x ? 'now' : 'done') : '';
+    };
+    const halves: [1 | 2 | 3, string][] = [[1, '1st half'], [2, '2nd half'], ...(s.extra ? [[3, 'Extra time'] as [3, string]] : [])];
+    return (
+        <div className="tt">
+            <div className="tt-tabs">{halves.map(([h, l]) => <button key={h} className={shown === h ? 'on' : ''} onClick={() => setView(h)}>{l}</button>)}</div>
+            {SIDES.map(x => {
+                const t = g.teams[x];
+                return (
+                    <div key={x} className="tt-row" style={{ '--n': tph, '--c': css(t.colour) } as React.CSSProperties}>
+                        <span className="tt-dot" title={t.name} />
+                        {Array.from({ length: tph }, (_, i) => i + 1).map(n => (
+                            <button key={n} className={`tt-box ${state(shown, x, n)} ${light(t.colour) ? 'light' : ''}`} title={`${t.name}: turn ${n}`} onClick={() => set(shown, x, n)}>{n}</button>
+                        ))}
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
+/** The kick-off's Time-Out, done in one tap: both markers back one late in the half, forward one otherwise. */
+function TimeOut({ g, add }: { g: GameView; add: Add }) {
+    const s = g.state!;
+    const K = rulesOf({ ruleset: g.ruleset }).kickoff;
+    const marker = K.timeOutBy === 'kicker' && s.kicking ? s.turns[s.kicking] : Math.max(s.turns.home, s.turns.away);
+    const late = marker >= K.timeOutFrom;
+    const move = (d: number) => add({ k: 'clock', half: s.half, turns: { home: Math.max(0, s.turns.home + d), away: Math.max(0, s.turns.away + d) }, acting: s.acting });
+    return (
+        <div className="btns two">
+            <button className="btn sec small" onClick={() => move(late ? 1 : -1)}>The other way</button>
+            <button className="btn pri small" onClick={() => move(late ? -1 : 1)}>Both markers {late ? 'back' : 'forward'} one</button>
+        </div>
     );
 }
 
@@ -398,6 +460,7 @@ function TableCards({ g, add }: { g: GameView; add: Add }) {
                 <div className="sub">{kickoffText(ev, g.ruleset)}</div>
                 {ev === 'Brilliant Coaching' && <div className="btns two">{SIDES.map(x => <button key={x} className="btn sec small" onClick={() => add({ k: 'gain', side: x, what: 'reroll' })}>+1 re-roll: {g.teams[x].name}</button>)}</div>}
                 {ev === 'Get the Ref' && <div className="sub">A Bribe has been added to each team.</div>}
+                {ev === 'Time-Out' && <TimeOut g={g} add={add} />}
                 {s.weatherDue && <TotalPad label="The new weather (2D6)" onTotal={n => add({ k: 'weather', dice: split(n) })} onRoll={() => add({ k: 'weather' }, true)} />}
             </Card>,
         );

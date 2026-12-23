@@ -1343,3 +1343,15 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .cl-dice .dice-row { display: inline-flex; gap: 3px; }
 .cl-opts { display: block; }
 .cl-opts i { color: var(--ink3); }
+
+/* the turn track under the turn marker */
+.tt { display: flex; flex-direction: column; gap: 4px; }
+.tt-tabs { display: flex; gap: 4px; }
+.tt-tabs button { flex: 1; border: 1px solid rgba(255,246,222,.2); background: transparent; color: rgba(255,246,222,.65); border-radius: 3px; padding: 3px 0; font: 400 13px var(--sc); }
+.tt-tabs button.on { background: rgba(255,246,222,.14); color: #FFF6DE; border-color: rgba(255,246,222,.45); }
+.tt-row { display: grid; grid-template-columns: 12px repeat(var(--n), minmax(0, 1fr)); gap: 3px; align-items: center; }
+.tt-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px rgba(255,246,222,.4); }
+.tt-box { height: 26px; padding: 0; border-radius: 3px; border: 1px solid rgba(255,246,222,.22); background: rgba(0,0,0,.15); color: rgba(255,246,222,.55); font: 700 12px var(--ui); }
+.tt-box.done { background: var(--c); border-color: var(--c); color: rgba(255,255,255,.8); }
+.tt-box.done.light, .tt-box.now.light { color: var(--ink); }
+.tt-box.now { background: var(--c); border-color: var(--gold); color: #fff; box-shadow: 0 0 0 2px var(--gold); }
