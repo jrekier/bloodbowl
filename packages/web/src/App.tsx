@@ -28,6 +28,7 @@ export function App() {
     if (new URLSearchParams(location.search).get('demo') === 'game' || location.hash === '#demo-game') return <DemoGame />;
     if (new URLSearchParams(location.search).get('demo') === 'table' || location.hash === '#demo-table') return <DemoGame live />;
     if (location.hash === '#demo-league') return <DemoLeague />;
+    if (location.hash === '#demo-newteam') return <NewTeam />;
     if (location.hash === '#demo-practice') return <Practice me={null} onSignOut={() => {}} />;
     if (location.hash === '#demo-et') return <DemoGame playoff="et" />;
     if (location.hash === '#demo-pens') return <DemoGame playoff="pens" />;
