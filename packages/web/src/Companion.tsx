@@ -285,7 +285,7 @@ function Deeds({ g, pick, add, close }: { g: GameView; pick: NonNullable<Pick>; 
                 <>
                     <div className="dd-label">1. How</div>
                     <div className="dd-row small">
-                        {(['block', 'foul', 'crowd'] as CasHow[]).map(h => <button key={h} className={`tchip mini ${how === h ? 'on' : ''}`} onClick={() => setHow(h)}>{h === 'block' ? 'A block' : h === 'foul' ? 'A foul' : 'Pushed into the crowd'}</button>)}
+                        {(['block', 'foul', 'crowd'] as CasHow[]).map(h => <button key={h} className={`tchip mini ${how === h ? 'on' : ''}`} onClick={() => setHow(h)}>{h === 'foul' && <Icon name="cleats" size={14} />}{h === 'block' ? 'A block' : h === 'foul' ? 'A foul' : 'Pushed into the crowd'}</button>)}
                     </div>
                     <div className="dd-label">2. Whom</div>
                     <div className="dd-row small">

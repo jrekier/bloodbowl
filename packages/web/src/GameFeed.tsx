@@ -139,7 +139,7 @@ export function useFeed(g: GameView) {
             }
             case 'kickoff': {
                 const ev = describeEvent(b, g.teams, g.ruleset).replace(/^Kick-off: /, '').replace(/ \(\d+\+\d+\)\.$/, '');
-                add({ icon: 'cleats', title: <>Kick-off: <b>{ev}</b></>, body: <Dice d={b.dice} />, ...(firstKick ? { quip: Q('kickoff', e.id) } : {}) });
+                add({ icon: 'whistle', title: <>Kick-off: <b>{ev}</b></>, body: <Dice d={b.dice} />, ...(firstKick ? { quip: Q('kickoff', e.id) } : {}) });
                 firstKick = false;
                 break;
             }
@@ -160,7 +160,7 @@ export function useFeed(g: GameView) {
                     sub: <><span className={`cl-cas ${b.result}`}>{CAS[b.result]}</span>{by ? <>, {how} by <b>{by.name}</b> ({T(b.side)})</> : <>, {how}</>}</>,
                 });
                 if (by) add({
-                    key: `e${e.id}-by`, side: b.side, icon: 'helmet', who: by, great: true, quip: Q(dead ? 'dead' : 'cas', e.id),
+                    key: `e${e.id}-by`, side: b.side, icon: b.how === 'foul' ? 'cleats' : 'helmet', who: by, great: true, quip: Q(dead ? 'dead' : 'cas', e.id),
                     title: <>{dead ? 'Slain!' : 'Casualty!'}</>,
                     sub: <>{how[0]!.toUpperCase() + how.slice(1)} <b>{vic.name}</b>{vic.num ? ` ${vic.num}` : ''} ({T(v)}): <span className={`cl-cas ${b.result}`}>{CAS[b.result]}</span></>,
                 });
