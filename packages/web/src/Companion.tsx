@@ -272,7 +272,7 @@ function Deeds({ g, pick, add, close }: { g: GameView; pick: NonNullable<Pick>; 
             <div className="dd-row">
                 <button className="tchip big glory" onClick={() => did('td')}><Icon name="ball" size={18} /> Touchdown!</button>
                 <button className="tchip" title="His accurate pass, caught by a team-mate (the SPP go to the passer)" onClick={() => did('completion')}><Icon name="catch" size={16} /> Completion</button>
-                <button className="tchip" onClick={() => did('interception')}><Icon name="shield" size={16} /> Interception</button>
+                <button className="tchip" onClick={() => did('interception')}><Icon name="intercept" size={16} /> Interception</button>
                 {g.advancement === 'spp' && <button className="tchip" title="A Superb Throw of a team-mate who lands on his feet (the SPP go to the thrower)" onClick={() => did('ttm')}><Icon name="rocket" size={16} /> Superb throw</button>}
                 <button className="tchip" onClick={() => did('sentOff')}><Icon name="whistle" size={16} /> Sent off</button>
                 <button className="tchip" onClick={() => { const n = prompt(`What did ${pick.name} do? (a roll to remember)`); if (n?.trim()) add({ k: 'note', side: pick.side, text: `${pick.name}: ${n.trim()}`.slice(0, 200) }); }}><Icon name="quill" size={16} /> Note…</button>
