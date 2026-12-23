@@ -97,7 +97,7 @@ export function useFeed(g: GameView) {
     const current = new Map(standing(g.log).map(e => [e.id, e]));
     const T = (s: Side) => g.teams[s].name;
     const lines: Line[] = [];
-    const score = { home: 0, away: 0 };
+    const score = { home: 0, away: 0 }, cas = { home: 0, away: 0 };
     let kicked = false, ended = false, lastAt = 0, firstKick = true;
     const Q = (k: QuipKind, id: number) => quip(k, id * 7 + g.id.length);
     for (const raw of g.log) {
@@ -142,12 +142,21 @@ export function useFeed(g: GameView) {
                 add({ side: b.side, icon: 'ball', title: <>Touchdown! <span className="cl-score">{score.home}<i>–</i>{score.away}</span></>, who: who(b.side, b.player, b.name), great: true, quip: Q('td', e.id) });
                 break;
             case 'cas': {
+                // told twice: the injury on the hurt player's side, and (if someone caused it) the casualty as his deed on
+                // the other side, with the casualties caused so far
                 const v = other(b.side), vic = who(v, b.victim, b.victimName), dead = b.result === 'dead';
                 const by = b.player || b.name ? who(b.side, b.player, b.name) : null;
+                cas[b.side] += 1;
+                const how = b.how === 'foul' ? 'fouled' : b.how === 'crowd' ? 'pushed into the crowd' : b.how === 'block' ? 'blocked' : 'went down on his own';
                 add({
-                    side: v, icon: dead ? 'tomb' : 'cross', who: vic, great: dead, quip: Q(dead ? 'dead' : 'cas', e.id),
+                    side: v, icon: dead ? 'tomb' : 'cross', who: vic, great: dead, ...(by ? {} : { quip: Q(dead ? 'dead' : 'cas', e.id) }),
                     title: <>{dead ? 'Slain!' : 'Carried off'}</>,
-                    sub: <>{CAS[b.result]}{b.how === 'crowd' ? ', thrown to the crowd' : by ? <>, {b.how === 'foul' ? 'fouled' : 'felled'} by <b>{by.name}</b> ({T(b.side)})</> : ''}</>,
+                    sub: <><span className={`cl-cas ${b.result}`}>{CAS[b.result]}</span>{by ? <>, {how} by <b>{by.name}</b> ({T(b.side)})</> : <>, {how}</>}</>,
+                });
+                if (by) add({
+                    key: `e${e.id}-by`, side: b.side, icon: dead ? 'tomb' : 'cross', who: by, great: true, quip: Q(dead ? 'dead' : 'cas', e.id),
+                    title: <>Casualty! <span className="cl-score cas" title="Casualties caused">{cas.home}<i>–</i>{cas.away}</span></>,
+                    sub: <>{how[0]!.toUpperCase() + how.slice(1)} <b>{vic.name}</b>{vic.num ? ` ${vic.num}` : ''} ({T(v)}): <span className={`cl-cas ${b.result}`}>{CAS[b.result]}</span></>,
                 });
                 break;
             }
