@@ -172,8 +172,8 @@ function TeamTokens({ g, side, c, add }: { g: GameView; side: Side; c: TeamCount
             <div className="tk-row">
                 <span className="tk-label">Re-rolls</span>
                 <span className="tk-pips">
-                    {Array.from({ length: c.driveRerolls }, (_, i) => <button key={`d${i}`} className="pip drive" title="This drive only: spent first" onClick={() => use('reroll')} />)}
-                    {Array.from({ length: c.rerollMax }, (_, i) => <button key={i} className={`pip ${i < c.rerolls ? 'on' : ''}`} disabled={i >= c.rerolls && !c.driveRerolls} onClick={() => use('reroll')} title={i < c.rerolls ? 'Use a re-roll' : 'Used'} />)}
+                    {Array.from({ length: c.driveRerolls }, (_, i) => <button key={`d${i}`} className="tpip drive" title="This drive only: spent first" onClick={() => use('reroll')} />)}
+                    {Array.from({ length: c.rerollMax }, (_, i) => <button key={i} className={`tpip ${i < c.rerolls ? 'on' : ''}`} disabled={i >= c.rerolls && !c.driveRerolls} onClick={() => use('reroll')} title={i < c.rerolls ? 'Use a re-roll' : 'Used'} />)}
                     {c.rerollMax + c.driveRerolls === 0 && <span className="tk-none">none</span>}
                 </span>
                 <button className="tk-plus" title="A re-roll for this drive (Brilliant Coaching, Leader…)" onClick={() => gain('reroll')}>+</button>
@@ -257,28 +257,28 @@ function Deeds({ g, pick, add, close }: { g: GameView; pick: NonNullable<Pick>; 
         <div className="deeds card parchment" style={{ '--tc': css(t.colour) } as React.CSSProperties}>
             <div className="dd-head"><b>{pick.name}</b> <span className="sub">{t.name}</span><button className="dd-x" onClick={close} aria-label="Close">×</button></div>
             <div className="dd-row">
-                <button className="chip big glory" onClick={() => did('td')}><Icon name="ball" size={18} /> Touchdown!</button>
-                <button className="chip" onClick={() => did('completion')}><Icon name="hands" size={16} /> Pass caught</button>
-                <button className="chip" onClick={() => did('interception')}><Icon name="shield" size={16} /> Interception</button>
-                <button className="chip" onClick={() => did('deflection')}><Icon name="deflect" size={16} /> Deflection</button>
-                <button className="chip" onClick={() => did('ttm')}><Icon name="rocket" size={16} /> Superb throw</button>
-                <button className="chip" onClick={() => did('sentOff')}><Icon name="door" size={16} /> Sent off</button>
-                <button className="chip" onClick={() => { const n = prompt(`What did ${pick.name} do? (a roll to remember)`); if (n?.trim()) add({ k: 'note', side: pick.side, text: `${pick.name}: ${n.trim()}`.slice(0, 200) }); }}><Icon name="quill" size={16} /> Note…</button>
+                <button className="tchip big glory" onClick={() => did('td')}><Icon name="ball" size={18} /> Touchdown!</button>
+                <button className="tchip" onClick={() => did('completion')}><Icon name="hands" size={16} /> Pass caught</button>
+                <button className="tchip" onClick={() => did('interception')}><Icon name="shield" size={16} /> Interception</button>
+                <button className="tchip" onClick={() => did('deflection')}><Icon name="deflect" size={16} /> Deflection</button>
+                <button className="tchip" onClick={() => did('ttm')}><Icon name="rocket" size={16} /> Superb throw</button>
+                <button className="tchip" onClick={() => did('sentOff')}><Icon name="door" size={16} /> Sent off</button>
+                <button className="tchip" onClick={() => { const n = prompt(`What did ${pick.name} do? (a roll to remember)`); if (n?.trim()) add({ k: 'note', side: pick.side, text: `${pick.name}: ${n.trim()}`.slice(0, 200) }); }}><Icon name="quill" size={16} /> Note…</button>
             </div>
             <div className="dd-label">He went down:</div>
             <div className="dd-row">
-                {HURT[g.ruleset === 'bb11' ? 'bb11' : 'bb7']!.map(([r, l]) => <button key={r} className={`chip ${r === 'dead' ? 'gore' : ''}`} onClick={() => hurt(r)}>{l}</button>)}
+                {HURT[g.ruleset === 'bb11' ? 'bb11' : 'bb7']!.map(([r, l]) => <button key={r} className={`tchip ${r === 'dead' ? 'gore' : ''}`} onClick={() => hurt(r)}>{l}</button>)}
             </div>
             <div className="dd-label">…by <span className="sub">(optional, for the SPP)</span></div>
             <div className="dd-row small">
                 {opp.players.map((p, i) => (
-                    <button key={p.pid} className={`chip mini ${by?.pid === p.pid ? 'on' : ''}`} onClick={() => setBy(by?.pid === p.pid ? null : { side: other(pick.side), pid: p.pid, name: p.name })}>
+                    <button key={p.pid} className={`tchip mini ${by?.pid === p.pid ? 'on' : ''}`} onClick={() => setBy(by?.pid === p.pid ? null : { side: other(pick.side), pid: p.pid, name: p.name })}>
                         {oppRoster.players[i] && <Sprite sprite={oppRoster.players[i]!.sprite} colour={opp.colour} height={20} />}{p.name}
                     </button>
                 ))}
             </div>
             <div className="dd-row small">
-                {(['block', 'foul', 'crowd'] as CasHow[]).map(h => <button key={h} className={`chip mini ${how === h ? 'on' : ''}`} onClick={() => setHow(h)}>{h === 'block' ? 'a block' : h === 'foul' ? 'a foul' : 'the crowd'}</button>)}
+                {(['block', 'foul', 'crowd'] as CasHow[]).map(h => <button key={h} className={`tchip mini ${how === h ? 'on' : ''}`} onClick={() => setHow(h)}>{h === 'block' ? 'a block' : h === 'foul' ? 'a foul' : 'the crowd'}</button>)}
             </div>
         </div>
     );
@@ -405,7 +405,7 @@ export function EditSheet({ g, id, add, close }: { g: GameView; id: number; add:
         return (
             <div className="dd-row small">
                 {t.players.map((p, i) => (
-                    <button key={p.pid} className={`chip mini ${value === p.pid ? 'on' : ''}`} onClick={() => pick(p.pid, p.name)}>
+                    <button key={p.pid} className={`tchip mini ${value === p.pid ? 'on' : ''}`} onClick={() => pick(p.pid, p.name)}>
                         {r.players[i] && <Sprite sprite={r.players[i]!.sprite} colour={t.colour} height={20} />}{p.name}
                     </button>
                 ))}
@@ -430,7 +430,7 @@ export function EditSheet({ g, id, add, close }: { g: GameView; id: number; add:
                     {tiles(vs, b.victim as string, (pid, name) => set({ victim: pid, victimName: name }))}
                     <div className="dd-label">Result</div>
                     <div className="dd-row">{HURT[g.ruleset === 'bb11' ? 'bb11' : 'bb7']!.map(([r, l]) => (
-                        <button key={r} className={`chip ${result === r ? 'on' : ''}`} onClick={() => setDraft(r === 'ko'
+                        <button key={r} className={`tchip ${result === r ? 'on' : ''}`} onClick={() => setDraft(r === 'ko'
                             ? { k: 'ko', side: b.side, victim: b.victim, victimName: b.victimName }
                             : { k: 'cas', side: b.side, victim: b.victim, victimName: b.victimName, player: b.player, name: b.name, how: b.how ?? 'other', result: r })}>{l}</button>
                     ))}</div>
@@ -438,7 +438,7 @@ export function EditSheet({ g, id, add, close }: { g: GameView; id: number; add:
                         <>
                             <div className="dd-label">By</div>
                             {tiles(side, b.player as string, (pid, name) => set(b.player === pid ? { player: undefined, name: undefined, how: 'other' } : { player: pid, name, how: b.how === 'other' ? 'block' : b.how }))}
-                            <div className="dd-row small">{(['block', 'foul', 'crowd', 'other'] as CasHow[]).map(h => <button key={h} className={`chip mini ${b.how === h ? 'on' : ''}`} onClick={() => set({ how: h })}>{h === 'other' ? 'something else' : h === 'crowd' ? 'the crowd' : `a ${h}`}</button>)}</div>
+                            <div className="dd-row small">{(['block', 'foul', 'crowd', 'other'] as CasHow[]).map(h => <button key={h} className={`tchip mini ${b.how === h ? 'on' : ''}`} onClick={() => set({ how: h })}>{h === 'other' ? 'something else' : h === 'crowd' ? 'the crowd' : `a ${h}`}</button>)}</div>
                         </>
                     )}
                 </>
@@ -446,8 +446,8 @@ export function EditSheet({ g, id, add, close }: { g: GameView; id: number; add:
             break;
         }
         case 'note': body = <label className="field"><span>The note</span><input value={String(b.text ?? '')} maxLength={200} onChange={x => set({ text: x.target.value })} /></label>; break;
-        case 'fans': body = <div className="dd-row">D3: {[1, 2, 3].map(n => <button key={n} className={`chip ${b.d3 === n ? 'on' : ''}`} onClick={() => set({ d3: n })}>{n}</button>)}</div>; break;
-        case 'postFans': body = <div className="dd-row">D6: {[1, 2, 3, 4, 5, 6].map(n => <button key={n} className={`chip ${b.die === n ? 'on' : ''}`} onClick={() => set({ die: n })}>{n}</button>)}</div>; break;
+        case 'fans': body = <div className="dd-row">D3: {[1, 2, 3].map(n => <button key={n} className={`tchip ${b.d3 === n ? 'on' : ''}`} onClick={() => set({ d3: n })}>{n}</button>)}</div>; break;
+        case 'postFans': body = <div className="dd-row">D6: {[1, 2, 3, 4, 5, 6].map(n => <button key={n} className={`tchip ${b.die === n ? 'on' : ''}`} onClick={() => set({ die: n })}>{n}</button>)}</div>; break;
         case 'weather': case 'kickoff': body = <TotalPad label={`Now ${((b.dice as number[])[0] ?? 0) + ((b.dice as number[])[1] ?? 0)}: the right total`} onTotal={n => set({ dice: split(n) })} />; break;
         case 'toss': body = <><div className="dd-label">Who kicked first</div>{sideSeg(b.kicking as Side, x => set({ kicking: x }))}</>; break;
         default: body = <div className="sub">This one can only be struck out and logged again.</div>;

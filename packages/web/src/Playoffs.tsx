@@ -147,18 +147,18 @@ export function Champion({ v, byId, comm, act }: { v: LeagueView; byId: Map<stri
     return (
         <section className="champion">
             {first ? <>
-                <div className="ch-pennant" style={{ backgroundColor: css(first.colour) }}><span className={light(first.colour) ? 'light' : ''}><Logo race={first.race} size={64} /></span></div>
-                <div className="ch-label">Champions</div>
-                <div className="ch-name">{first.name}</div>
-                <div className="ch-sub">{first.coach} · holders of the League Trophy · +{gp(f.prizes[first.teamId] ?? 0)}</div>
-            </> : <div className="ch-name">Finished</div>}
+                <div className="champ-pennant" style={{ backgroundColor: css(first.colour) }}><span className={light(first.colour) ? 'light' : ''}><Logo race={first.race} size={64} /></span></div>
+                <div className="champ-label">Champions</div>
+                <div className="champ-name">{first.name}</div>
+                <div className="champ-sub">{first.coach} · holders of the League Trophy · +{gp(f.prizes[first.teamId] ?? 0)}</div>
+            </> : <div className="champ-name">Finished</div>}
             {(second || third) && (
-                <div className="ch-podium">
+                <div className="champ-podium">
                     {second && <span><b>2nd</b> {second.name} <small>+{gp(f.prizes[second.teamId] ?? 0)}</small></span>}
                     {third && <span><b>3rd</b> {third.name} <small>+{gp(f.prizes[third.teamId] ?? 0)}</small></span>}
                 </div>
             )}
-            {comm && <button className="link ch-reopen" onClick={() => { if (confirm('Reopen the league? The prizes are taken back from the treasuries.')) act('POST', `/api/leagues/${v.league.id}/finish`, { action: 'reopen' }); }}>Reopen the league</button>}
+            {comm && <button className="link champ-reopen" onClick={() => { if (confirm('Reopen the league? The prizes are taken back from the treasuries.')) act('POST', `/api/leagues/${v.league.id}/finish`, { action: 'reopen' }); }}>Reopen the league</button>}
         </section>
     );
 }

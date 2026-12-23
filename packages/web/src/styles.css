@@ -957,18 +957,7 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 }
 .standings tr:first-child td { background: rgba(224,172,58,.18); }
 
-/* a game: score bug, companion, chronicle */
-.scorebug { flex-direction: row !important; align-items: center; justify-content: space-between; gap: 10px; }
-.sb-side { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 4px; border-radius: 4px; }
-.sb-side.away { flex-direction: row-reverse; text-align: right; }
-.sb-side.acting { box-shadow: 0 0 0 2px var(--gold); background: rgba(224,172,58,.15); }
-.sb-side .tc-banner { width: 44px; height: 52px; margin: 0; flex: none; border-radius: 3px 3px 50% 50% / 3px 3px 22% 22%; }
-.sb-team { font-family: var(--display); font-size: 20px; line-height: 1.1; }
-.sb-coach { font-size: 13px; color: var(--ink2); }
-.sb-mid { text-align: center; flex: none; }
-.sb-score { font: 400 40px var(--display); line-height: 1; }
-.sb-when { font: 400 14px var(--sc); color: var(--ink2); }
-.sb-weather { font-size: 12px; color: var(--rubric); font-weight: 800; }
+/* a league game: companion, chronicle */
 .game-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .game-main, .game-side { display: flex; flex-direction: column; gap: 16px; }
 .warn.sticky { position: sticky; top: 8px; z-index: 5; }
@@ -1147,10 +1136,10 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .tk-row { display: flex; align-items: center; gap: 6px; padding-left: 4px; min-height: 34px; }
 .tk-label { font: 400 14px var(--sc); color: var(--ink2); width: 80px; flex: none; }
 .tk-pips { display: flex; gap: 5px; flex-wrap: wrap; flex: 1; }
-.pip { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--ink2); background: transparent; padding: 0; }
-.pip.on { background: radial-gradient(circle at 35% 35%, #f3d27a, var(--gold-dark)); border-color: var(--gold-dark); box-shadow: 0 2px 0 rgba(0,0,0,.35); }
-.pip.drive { background: radial-gradient(circle at 35% 35%, #9fe08a, #2F6B1F); border-color: #2F6B1F; }
-.pip:disabled { opacity: .45; cursor: default; }
+.tpip { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--ink2); background: transparent; padding: 0; }
+.tpip.on { background: radial-gradient(circle at 35% 35%, #f3d27a, var(--gold-dark)); border-color: var(--gold-dark); box-shadow: 0 2px 0 rgba(0,0,0,.35); }
+.tpip.drive { background: radial-gradient(circle at 35% 35%, #9fe08a, #2F6B1F); border-color: #2F6B1F; }
+.tpip:disabled { opacity: .45; cursor: default; }
 .tk-none { font-size: 13px; color: var(--ink3); font-style: italic; }
 .tk-count { min-width: 52px; height: 32px; padding: 0 10px; border-radius: 16px; border: 2px solid var(--ink2); background: var(--parch2); font: 800 15px var(--ui); color: var(--ink); display: inline-flex; align-items: center; gap: 4px; justify-content: center; }
 .tk-count:disabled, .tk-count.spent { opacity: .5; }
@@ -1172,12 +1161,12 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .dd-x, .tc-head .dd-x { margin-left: auto; border: 0; background: none; font-size: 24px; line-height: 1; color: var(--ink3); padding: 0 4px; }
 .dd-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .dd-label { font: 400 14px var(--sc); color: var(--ink2); }
-.chip { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 12px; border-radius: 20px; border: 2px solid var(--ink2); background: var(--parch2); color: var(--ink); font: 700 15px var(--ui); }
-.chip.big { min-height: 46px; font-size: 17px; }
-.chip.glory { background: linear-gradient(#BC2A20, #8E1A14); border-color: var(--rubric-dark); color: #F6E7C1; }
-.chip.gore { border-color: var(--rubric); color: var(--rubric); }
-.chip.mini { min-height: 32px; padding: 0 8px; font-size: 13px; font-weight: 600; }
-.chip.on { background: var(--gold); border-color: var(--gold-dark); }
+.tchip { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 12px; border-radius: 20px; border: 2px solid var(--ink2); background: var(--parch2); color: var(--ink); font: 700 15px var(--ui); }
+.tchip.big { min-height: 46px; font-size: 17px; }
+.tchip.glory { background: linear-gradient(#BC2A20, #8E1A14); border-color: var(--rubric-dark); color: #F6E7C1; }
+.tchip.gore { border-color: var(--rubric); color: var(--rubric); }
+.tchip.mini { min-height: 32px; padding: 0 8px; font-size: 13px; font-weight: 600; }
+.tchip.on { background: var(--gold); border-color: var(--gold-dark); }
 .dd-row.small .sprite-box { margin: -6px 0; }
 .tcard { gap: 8px !important; }
 .tc-head { display: flex; align-items: center; }
@@ -1310,17 +1299,17 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .champion { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 18px 16px 16px;
   border-radius: 6px; border: 1.5px solid var(--gold-dark); background: radial-gradient(ellipse at 50% 0%, rgba(224,172,58,.25), transparent 70%), linear-gradient(#2b1d12, #1a110a);
   box-shadow: inset 0 0 30px rgba(0,0,0,.5), 0 6px 18px rgba(0,0,0,.35); }
-.ch-pennant { width: 74px; height: 96px; display: flex; justify-content: center; padding-top: 10px; border: 2px solid var(--gold-dark); border-top: none;
+.champ-pennant { width: 74px; height: 96px; display: flex; justify-content: center; padding-top: 10px; border: 2px solid var(--gold-dark); border-top: none;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); box-shadow: inset 0 -8px 16px rgba(0,0,0,.25); }
-.ch-pennant .race-logo { width: 46px; height: 46px; filter: brightness(0) invert(1) drop-shadow(0 2px 0 rgba(0,0,0,.5)); }
-.ch-pennant .light .race-logo { filter: brightness(0) saturate(100%) invert(9%) sepia(30%) saturate(900%) hue-rotate(350deg); }
-.ch-label { font: 400 15px var(--sc); color: var(--gold); letter-spacing: .08em; margin-top: 6px; }
-.ch-name { font: 400 clamp(24px, 6vw, 36px) var(--display); color: var(--parch); text-shadow: 0 2px 0 rgba(0,0,0,.6); line-height: 1.05; overflow-wrap: anywhere; }
-.ch-sub { font-size: 14px; color: var(--parch3); }
-.ch-podium { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; margin-top: 8px; font-size: 15px; color: var(--parch2, var(--parch)); }
-.ch-podium b { font: 400 14px var(--sc); color: var(--gold); margin-right: 4px; }
-.ch-podium small { color: var(--parch3); }
-.ch-reopen { margin-top: 6px; color: var(--parch3) !important; }
+.champ-pennant .race-logo { width: 46px; height: 46px; filter: brightness(0) invert(1) drop-shadow(0 2px 0 rgba(0,0,0,.5)); }
+.champ-pennant .light .race-logo { filter: brightness(0) saturate(100%) invert(9%) sepia(30%) saturate(900%) hue-rotate(350deg); }
+.champ-label { font: 400 15px var(--sc); color: var(--gold); letter-spacing: .08em; margin-top: 6px; }
+.champ-name { font: 400 clamp(24px, 6vw, 36px) var(--display); color: var(--parch); text-shadow: 0 2px 0 rgba(0,0,0,.6); line-height: 1.05; overflow-wrap: anywhere; }
+.champ-sub { font-size: 14px; color: var(--parch3); }
+.champ-podium { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; margin-top: 8px; font-size: 15px; color: var(--parch2, var(--parch)); }
+.champ-podium b { font: 400 14px var(--sc); color: var(--gold); margin-right: 4px; }
+.champ-podium small { color: var(--parch3); }
+.champ-reopen { margin-top: 6px; color: var(--parch3) !important; }
 
 /* the penalty shoot-out on the companion */
 .so-score { display: flex; align-items: baseline; justify-content: center; gap: 8px; flex-wrap: wrap; }
