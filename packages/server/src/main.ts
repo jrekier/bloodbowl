@@ -17,7 +17,7 @@ import {
 import {
     foldTeam, revokedBy, rosterByKey, teamCost, teamDef, teamRoster, teamValue, teamWarnings, toTeamDef, validEntry,
     type Challenge, type ClientMsg, type CreateMatchRequest, type EntryBody, type LobbyState, type MatchInfo, type MatchSummary,
-    type Roster, type Seat, type ServerMsg, type Team,
+    type Roster, type Seat, type ServerMsg, type Team, type TeamGame, type TeamPlay, type Todo,
 } from '@bb/shared';
 import { checkPassword, hashPassword, readCookie, sessionCookie, validPassword, validUsername } from './auth.js';
 import { Store, type StoredMatch } from './store.js';
@@ -220,9 +220,46 @@ route('GET', '/api/me', (req, res) => {
     json(res, 200, { username: u });
 });
 
+/** What waits on me (the lobby has it too; this is for the badge on other pages). */
+route('GET', '/api/todo', (req, res) => {
+    json(res, 200, { todo: todoFor(needUser(req)) });
+});
+
 route('GET', '/api/teams', (req, res) => {
     const u = needUser(req);
     json(res, 200, { teams: store.teamIds(u).map(id => teamView(team(id)!)) });
+});
+
+/**
+ * Duplicate one of thy teams: an exact copy (its whole ledger, replayed) or a fresh draft (race, colours and the line-up
+ * of players, as hired: no skills, SPP, value, injuries, staff or treasury). Either way a new team, with its own ledger.
+ */
+route('POST', '/api/teams/:id/duplicate', async (req, res, [id]) => {
+    const u = needUser(req);
+    const { fresh } = await readBody(req);
+    const t = team(id!);
+    if (!t || t.owner.toLowerCase() !== u.toLowerCase()) throw new HttpError(404, 'No such team of yours.');
+    if (store.teamIds(u).length >= MAX_TEAMS) throw new HttpError(400, `${MAX_TEAMS} teams is the limit. Retired ones count too.`);
+    const nid = token(6);
+    const name = `${t.name} (copy)`.slice(0, 40);
+    store.transaction(() => {
+        store.createTeam(nid, u);
+        if (fresh) {
+            store.appendEntry(nid, { kind: 'create', race: t.race, name, colour: t.colour, awayColour: t.awayColour }, u, 'manual', `A fresh draft of ${t.name}`);
+            for (const p of t.players) store.appendEntry(nid, { kind: 'hire', pid: p.pid, position: p.position, name: p.name, sprite: p.sprite }, u);
+        } else {
+            const ids = new Map<number, number>();
+            for (const e of store.entries(t.id)) {
+                let body = e.body;
+                if (body.kind === 'create') body = { ...body, name };
+                if (body.kind === 'revoke') { const to = ids.get(body.id); if (to === undefined) continue; body = { kind: 'revoke', id: to }; }
+                if (body.kind === 'retire') continue;
+                ids.set(e.id, store.appendEntry(nid, body, e.author, e.source, e.reason));
+            }
+        }
+    });
+    lobbyChanged();
+    json(res, 200, teamView(team(nid)!));
 });
 
 route('POST', '/api/teams', async (req, res) => {
@@ -243,6 +280,28 @@ route('GET', '/api/teams/:id', (req, res, [id]) => {
     const t = team(id!);
     if (!t) throw new HttpError(404, 'No such team.');
     json(res, 200, { ...teamView(t), history: store.entries(id!) });
+});
+
+/** A friendly on the table between two of my own teams (another coach's team comes through a challenge he accepts). */
+route('POST', '/api/friendlies', async (req, res) => {
+    const u = needUser(req), b = await readBody(req) as { home?: unknown; away?: unknown; ruleset?: unknown };
+    const home = typeof b.home === 'string' ? team(b.home) : null, away = typeof b.away === 'string' ? team(b.away) : null;
+    if (!home || !away || home.retired || away.retired) throw new HttpError(400, 'Pick two teams.');
+    if (home.owner.toLowerCase() !== u.toLowerCase() || away.owner.toLowerCase() !== u.toLowerCase()) throw new HttpError(403, 'Both teams must be thine: another coach’s team comes through a challenge.');
+    json(res, 200, { gameId: leagues.friendly(u, home, away, b.ruleset === 'bb11' ? 'bb11' : 'bb7') });
+});
+
+/** A team's leagues (and whom it may challenge there) and all its games: league, friendly and lobby matches. */
+route('GET', '/api/teams/:id/play', (req, res, [id]) => {
+    needUser(req);
+    const t = team(id!);
+    if (!t) throw new HttpError(404, 'No such team.');
+    const play = leagues.teamPlay(t.id);
+    const matches: TeamGame[] = store.matchesOfTeam(t.id).filter(m => !store.gameOfMatch(m.summary.id)).map(({ summary: m, side }) => {
+        const o = side === 'home' ? m.away : m.home, us = side === 'home' ? 0 : 1;
+        return { id: m.id, href: `/m/${m.id}`, where: 'Match', opponent: { name: o.team, race: o.race, coach: o.coach ?? '—' }, score: [m.score[us]!, m.score[1 - us]!], status: m.status, mode: 'app', updated: m.updated };
+    });
+    json(res, 200, { ...play, games: [...play.games, ...matches].sort((a, b) => b.updated - a.updated).slice(0, 40) } satisfies TeamPlay);
 });
 
 route('POST', '/api/teams/:id/entries', async (req, res, [id]) => {
@@ -295,13 +354,14 @@ route('DELETE', '/api/teams/:id', (req, res, [id]) => {
 
 route('POST', '/api/challenges', async (req, res) => {
     const u = needUser(req);
-    const { teamId, ruleset } = await readBody(req);
+    const { teamId, ruleset, mode } = await readBody(req);
     if (ruleset !== undefined && ruleset !== 'bb7' && ruleset !== 'bb11') throw new HttpError(400, 'Sevens or Classic?');
+    if (mode !== undefined && mode !== 'app' && mode !== 'table') throw new HttpError(400, 'In the app or on the table?');
     const t = typeof teamId === 'string' ? team(teamId) : null;
     if (!t || t.owner.toLowerCase() !== u.toLowerCase() || t.retired) throw new HttpError(400, 'Pick one of your teams.');
     if (t.players.length === 0) throw new HttpError(400, 'That team has no players yet.');
     if (store.challenges().some(c => c.teamId === t.id)) throw new HttpError(409, 'That team has already thrown down a challenge.');
-    store.addChallenge(token(6), u, t.id, ruleset ?? 'bb7');
+    store.addChallenge(token(6), u, t.id, ruleset ?? 'bb7', mode ?? 'app');
     lobbyChanged();
     json(res, 200, { ok: true });
 });
@@ -321,12 +381,20 @@ route('POST', '/api/challenges/:id/accept', async (req, res, [id]) => {
     const { teamId } = await readBody(req);
     const c = store.challenges().find(x => x.id === id);
     if (!c) throw new HttpError(404, 'That challenge has gone.');
-    if (c.username.toLowerCase() === u.toLowerCase()) throw new HttpError(400, 'You cannot accept your own challenge.');
+    // on the table a coach may take up his own challenge with another of his teams (he plays both, or hands one over)
+    if (c.username.toLowerCase() === u.toLowerCase() && c.mode !== 'table') throw new HttpError(400, 'You cannot accept your own challenge.');
     const home = team(c.teamId), away = typeof teamId === 'string' ? team(teamId) : null;
     if (!home || home.retired) throw new HttpError(410, 'That team has retired.');
     if (!away || away.owner.toLowerCase() !== u.toLowerCase() || away.retired) throw new HttpError(400, 'Pick one of your teams.');
     if (away.players.length === 0) throw new HttpError(400, 'That team has no players yet.');
+    if (away.id === home.id) throw new HttpError(400, 'A team can’t play itself.');
     store.removeChallenge(c.id);
+    if (c.mode === 'table') {
+        const gameId = leagues.friendly(u, home, away, c.ruleset);
+        lobbyChanged();
+        json(res, 200, { gameId });
+        return;
+    }
     const matchId = startMatch(home, away, c.ruleset);
     lobbyChanged();
     json(res, 200, { matchId });
@@ -463,15 +531,29 @@ function lobbyFor(user: string | null): LobbyState {
     }
     const challenges: Challenge[] = store.challenges().flatMap(c => {
         const t = team(c.teamId);
-        return t && !t.retired ? [{ id: c.id, coach: c.username, teamId: t.id, team: t.name, race: t.race, tv: teamValue(t), created: c.created, ruleset: c.ruleset }] : [];
+        return t && !t.retired ? [{ id: c.id, coach: c.username, teamId: t.id, team: t.name, race: t.race, tv: teamValue(t), created: c.created, ruleset: c.ruleset, mode: c.mode }] : [];
     });
+    const side = (id: string) => { const t = team(id); return { team: t?.name ?? '?', race: t?.race ?? '', coach: t?.owner ?? '?' }; };
+    const friendlies = user ? leagues.friendlies(user, store.teamIds(user)).map(f => ({ id: f.id, home: side(f.home), away: side(f.away), score: f.score, status: f.status, updated: f.updated })) : [];
     return {
         online: [...seen.values()].sort((a, b) => a.username.localeCompare(b.username)),
         challenges,
         mine: user ? store.summaries({ user }, 40) : [],
         live: store.summaries({ status: 'live' }, 40),
         chat: store.chat(),
+        friendlies,
+        todo: user ? todoFor(user) : [],
     };
+}
+
+/** What waits on a coach: his move in a match first, then the leagues' and friendlies' business, newest first. */
+function todoFor(user: string): Todo[] {
+    const where = (mid: string) => { const g = store.gameOfMatch(mid); return g ? (g.leagueId ? store.league(g.leagueId)?.name ?? 'League' : 'Friendly') : 'Match'; };
+    const moves: Todo[] = store.summaries({ user }, 40).filter(m => m.status === 'live' && m.awaiting && m.awaiting.toLowerCase() === user.toLowerCase()).map(m => ({
+        kind: 'move', href: `/m/${m.id}`, title: 'Thy move',
+        detail: `${m.home.team} v ${m.away.team} · ${m.score[0]} – ${m.score[1]}`, where: where(m.id) + (m.turn === 0 ? ' · before kick-off' : ` · half ${m.half}, turn ${m.turn}`), races: [m.home.race, m.away.race], at: m.updated,
+    }));
+    return [...moves, ...leagues.todo(user, store.teamIds(user)).sort((a, b) => b.at - a.at)];
 }
 
 let lobbyTimer: NodeJS.Timeout | null = null;
@@ -533,7 +615,7 @@ function onMessage(ws: WebSocket, conn: Conn, msg: ClientMsg) {
                 : me && u.away?.toLowerCase() === me ? 'away'
                 : 'spectator';
             m.sockets.add(ws);
-            const info: MatchInfo = { id: m.stored.id, rosters: rostersOf(m.stored), coaches: u, setup: { home: m.stored.setup.home, away: m.stored.setup.away } };
+            const info: MatchInfo = { id: m.stored.id, rosters: rostersOf(m.stored), coaches: u, setup: { home: m.stored.setup.home, away: m.stored.setup.away }, ...(g => (g ? { gameId: g.id } : {}))(store.gameOfMatch(m.stored.id)) };
             send(ws, { t: 'joined', info, seat: conn.seat, view: viewFor(m.state, conn.seat), events: m.events, seq: m.state.seq });
             lobbyChanged();
             return;

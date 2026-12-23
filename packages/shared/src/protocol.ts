@@ -11,6 +11,8 @@ export interface MatchInfo {
     rosters: Record<Coach, Roster>;
     coaches: Record<Coach, string | null>;   // usernames (null for link-only matches)
     setup: Omit<MatchSetup, 'seed'>;
+    /** The league game (or friendly) this match is played for: its game page holds the post-game. */
+    gameId?: string;
 }
 
 export interface Me { username: string }
@@ -39,9 +41,26 @@ export interface Challenge {
     created: number;
     /** 'bb7' Sevens or 'bb11' Classic (11-a-side). */
     ruleset: 'bb7' | 'bb11';
+    /** Played in the app, or on the table (a friendly with the companion). */
+    mode?: 'app' | 'table';
 }
 
 export interface ChatLine { id: number; user: string; text: string; at: number }
+
+/** Something waiting on the coach, from any league, friendly or match: what to do, where, and the page that does it. */
+export interface Todo {
+    kind: 'move' | 'table' | 'postgame' | 'agree' | 'confirm' | 'dispute' | 'answer' | 'fixture' | 'approve';
+    href: string;
+    /** What to do ("Confirm the result"). */
+    title: string;
+    /** Which game or team ("Grudgebearers v Rat Pack · 2 – 1"). */
+    detail: string;
+    /** The league's name, "Friendly" or "Match". */
+    where: string;
+    /** The logos to show: both teams of a game, or the one team. */
+    races: string[];
+    at: number;
+}
 
 export interface LobbyState {
     online: { username: string; playing: boolean }[];
@@ -49,6 +68,10 @@ export interface LobbyState {
     mine: MatchSummary[];                    // my matches, newest first
     live: MatchSummary[];                    // everyone's matches in progress
     chat: ChatLine[];
+    /** My friendlies on the table (league games with no league), newest first. */
+    /** Everything waiting on me, most pressing first. */
+    todo?: Todo[];
+    friendlies?: { id: string; home: { team: string; race: string; coach: string }; away: { team: string; race: string; coach: string }; score: [number, number]; status: string; updated: number }[];
 }
 
 export type ClientMsg =

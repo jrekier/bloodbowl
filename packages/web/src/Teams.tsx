@@ -5,7 +5,7 @@
 import {
     better, BUDGET, CATEGORY_NAME, changes, revokedBy, skillAccess, skillCategory, COLOURS, describeEntry, FAVOUR_RULE, FAVOURS, findRule, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGuide, raceLeague, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
     showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, SPECIAL_RULES_OFF_PITCH, STAFF_COSTS, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
-    type Changes, type EntryBody, type FormatId, type FormationRole, type Me, type Spot, type RGB, type StatKey, type Team, type TeamEntry,
+    type Changes, type EntryBody, type TeamGame, type TeamPlay, type FormatId, type FormationRole, type Me, type Spot, type RGB, type StatKey, type Team, type TeamEntry,
 } from '@bb/shared';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from './api';
@@ -167,6 +167,105 @@ function RaceBrowser({ value, onPick, colour }: { value: string; onPick: (r: str
     );
 }
 
+/** A team's games of every kind, newest first: whom, where, the score (ours first) and how it stands. */
+function TeamGames({ play }: { play: TeamPlay | null }) {
+    if (!play) return <div className="empty">Fetching the fixtures…</div>;
+    if (play.games.length === 0) return <div className="empty">No game played yet.</div>;
+    const state = (g: TeamGame) => g.status === 'live' ? (g.mode === 'table' ? 'On the table' : 'In play') : g.status === 'submitted' ? 'Result sent' : g.status === 'disputed' ? 'Disputed' : 'Played';
+    const mark = (g: TeamGame) => g.status === 'live' ? '' : g.score[0] > g.score[1] ? 'won' : g.score[0] < g.score[1] ? 'lost' : 'drawn';
+    return (
+        <div className="team-games">
+            {play.games.map(g => (
+                <a key={g.href} className="tg-row card parchment" {...link(g.href)}>
+                    <Logo race={g.opponent.race} size={28} />
+                    <span className="tg-text">
+                        <b>v {g.opponent.name}</b>
+                        <span className="sub">{g.where} · {g.opponent.coach} · {state(g)} · {ago(g.updated)}</span>
+                    </span>
+                    <span className={`tg-score ${mark(g)}`}>{g.score[0]} – {g.score[1]}</span>
+                </a>
+            ))}
+        </div>
+    );
+}
+
+/**
+ * Every way to play with a team, in one place: post a challenge for anyone on the board (a friendly, in the app or on the
+ * table), challenge a team of one of its leagues (the game counts there), or a friendly on the table against another of
+ * thy own teams. A friendly against a team of another league or coach goes through the board: he takes it up.
+ */
+function PlayWith({ team, play, onClose }: { team: Team; play: TeamPlay; onClose: () => void }) {
+    type Who = 'board' | 'own' | `league:${string}`;
+    const leagues = play.leagues.filter(l => l.opponents.length > 0);
+    const [who, setWho] = useState<Who>(leagues[0] ? `league:${leagues[0].id}` : 'board');
+    const [mode, setMode] = useState<'app' | 'table'>('table');
+    const [ruleset, setRuleset] = useState<'bb7' | 'bb11'>('bb7');
+    const [opp, setOpp] = useState('');
+    const [note, setNote] = useState('');
+    const [own, setOwn] = useState<TeamView[] | null>(null);
+    const [err, setErr] = useState<string | null>(null);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => { api<{ teams: TeamView[] }>('GET', '/api/teams').then(r => setOwn(r.teams.filter(x => !x.team.retired && x.team.id !== team.id && x.team.players.length > 0)), () => setOwn([])); }, [team.id]);
+    const league = who.startsWith('league:') ? leagues.find(l => `league:${l.id}` === who) : undefined;
+    const choices = league ? league.opponents.map(o => ({ id: o.teamId, label: `${o.name} (${o.coach})` })) : who === 'own' ? (own ?? []).map(o => ({ id: o.team.id, label: `${o.team.name} (${raceName(o.team.race)})` })) : [];
+    const pick = choices.some(c => c.id === opp) ? opp : choices[0]?.id ?? '';
+    const send = async () => {
+        setBusy(true); setErr(null);
+        try {
+            if (league) { await api('POST', `/api/leagues/${league.id}/challenges`, { from: team.id, to: pick, mode, note: note.trim() }); go(`/leagues/${league.id}?tab=challenges`); }
+            else if (who === 'own') { const r = await api<{ gameId: string }>('POST', '/api/friendlies', { home: team.id, away: pick, ruleset }); go(`/games/${r.gameId}`); }
+            else { await api('POST', '/api/challenges', { teamId: team.id, ruleset, mode }); go('/'); }
+        } catch (x) { setErr(x instanceof ApiError ? x.message : 'Something went wrong.'); setBusy(false); }
+    };
+    const opt = (k: Who, title: string, sub: string) => (
+        <label key={k} className={`pw-opt ${who === k ? 'on' : ''}`}>
+            <input type="radio" name="pw-who" checked={who === k} onChange={() => setWho(k)} />
+            <span><b>{title}</b><span className="sub">{sub}</span></span>
+        </label>
+    );
+    return (
+        <section className="play-with card parchment">
+            <div className="card-h">Play with {team.name}</div>
+            <div className="pw-opts">
+                {leagues.map(l => opt(`league:${l.id}`, `A team of ${l.name}`, 'A challenge they answer. The game counts for the league.'))}
+                {opt('board', 'Anyone', 'A challenge on the board at home, for any coach to take up. A friendly: nothing carries over.')}
+                {(own ?? []).length > 0 && opt('own', 'Another of thy teams', 'A friendly on the table, starting now: one coach, or a friend at thy table.')}
+            </div>
+            <div className="pw-fields">
+                {choices.length > 0 && <select className="select" value={pick} onChange={e => setOpp(e.target.value)} aria-label="Opponent">{choices.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select>}
+                {who !== 'own' && <select className="select format" value={mode} onChange={e => setMode(e.target.value as 'app' | 'table')} aria-label="Where"><option value="table">On the table</option><option value="app">In the app</option></select>}
+                {!league && <select className="select format" value={ruleset} onChange={e => setRuleset(e.target.value as 'bb7' | 'bb11')} aria-label="Format"><option value="bb7">Sevens</option><option value="bb11">Classic (11)</option></select>}
+                {league && <input className="pw-note" value={note} onChange={e => setNote(e.target.value)} maxLength={200} placeholder="A word with it (optional)" />}
+            </div>
+            {err && <div className="warn">{err}</div>}
+            <div className="pw-go">
+                <button className="btn pri" disabled={busy || (!!league || who === 'own') && !pick} onClick={send}>{league ? 'Throw down the gauntlet' : who === 'own' ? 'To the table!' : 'Post it on the board'}</button>
+                <button className="link" onClick={onClose}>Cancel</button>
+            </div>
+        </section>
+    );
+}
+
+/**
+ * Make a copy of the team, as a new team with its own ledger: exact (everything, its history replayed) or a fresh draft
+ * (race, colours and the line-up of players, nothing earned: no skills, SPP, value, injuries, staff or treasury).
+ */
+function Duplicate({ team, busy, onError }: { team: Team; busy: boolean; onError: (m: string) => void }) {
+    const [open, setOpen] = useState(false);
+    const make = async (fresh: boolean) => {
+        try { const v = await api<TeamView>('POST', `/api/teams/${team.id}/duplicate`, { fresh }); go(`/teams/${v.team.id}`); }
+        catch (x) { onError(x instanceof ApiError ? x.message : 'Something went wrong.'); }
+    };
+    if (!open) return <button className="link" disabled={busy} onClick={() => setOpen(true)}>Duplicate…</button>;
+    return (
+        <span className="duplicate">
+            <button className="btn sec small" onClick={() => make(false)} title="Everything as it stands: players, skills, SPP, staff, treasury">An exact copy</button>
+            <button className="btn sec small" onClick={() => make(true)} title="Same race, colours and players, as hired: nothing earned">A fresh draft</button>
+            <button className="link" onClick={() => setOpen(false)}>Cancel</button>
+        </span>
+    );
+}
+
 function RaceDetail({ race, colour, inline }: { race: string; colour: RGB; inline?: boolean }) {
     const d = RACES[race]!;
     return (
@@ -219,7 +318,7 @@ function ColourPick({ label, value, onChange }: { label: string; value: RGB; onC
 
 // ── the builder ─────────────────────────────────────────────────────────
 
-type Tab = 'roster' | 'formations' | 'staff' | 'kit' | 'history';
+type Tab = 'roster' | 'games' | 'formations' | 'staff' | 'kit' | 'history';
 
 export function TeamPage({ id, me }: { id: string; me: Me }) {
     const [v, setV] = useState<TeamView | null>(null);
@@ -228,7 +327,10 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
     const [err, setErr] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [pending, setPending] = useState<{ body: EntryBody; reason?: string }[]>([]);
+    const [play, setPlay] = useState<TeamPlay | null>(null);
+    const [playing, setPlaying] = useState(false);
     useEffect(() => { api<TeamView>('GET', `/api/teams/${id}`).then(setV, () => setMissing(true)); }, [id]);
+    useEffect(() => { api<TeamPlay>('GET', `/api/teams/${id}/play`).then(setPlay, () => {}); }, [id]);
 
     if (missing) return <Page><div className="empty">No such team. Perhaps it was eaten.</div></Page>;
     if (!v) return <Page><div className="empty">Unrolling the roster…</div></Page>;
@@ -271,7 +373,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
     };
 
     const roster = teamRoster(t);
-    const tabs: [Tab, string][] = [['roster', `Roster (${t.players.length})`], ['formations', 'Formations'], ['staff', 'Staff & gold'], ['kit', 'Kit'], ['history', 'History']];
+    const tabs: [Tab, string][] = [['roster', `Roster (${t.players.length})`], ['games', `Games${play?.games.length ? ` (${play.games.length})` : ''}`], ['formations', 'Formations'], ['staff', 'Staff & gold'], ['kit', 'Kit'], ['history', 'History']];
     const pct = Math.min(100, (cost / BUDGET) * 100);
     // Drafting (own team, roster tab): the squad on the left and the hires on the right, on a wide page. The rulebook notes
     // go under the hires and the save bar floats at the bottom, so hiring never pushes the boxes about.
@@ -289,8 +391,15 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                 <div className="grow">
                     <EditableName value={t.name} editable={mine} onSave={name => add({ kind: 'rename', name })} className="page-h" />
                     <div className="sub">{raceName(t.race)} · coached by {mine ? 'thee' : t.owner}{t.retired ? ' · retired' : ''}</div>
+                    {play && play.leagues.length > 0 && (
+                        <div className="team-leagues">{play.leagues.map(l => (
+                            <a key={l.id} className="chip-link" {...link(`/leagues/${l.id}`)}>{l.name}{l.status === 'pending' ? ' (awaiting approval)' : l.phase === 'playoffs' ? ' · play-offs' : l.phase === 'finished' ? ' · finished' : ''}</a>
+                        ))}</div>
+                    )}
                 </div>
+                {mine && !t.retired && t.players.length > 0 && !playing && <button className="btn pri small team-play-btn" onClick={() => setPlaying(true)}>Play with this team</button>}
             </div>
+            {playing && play && <PlayWith team={v.team} play={play} onClose={() => setPlaying(false)} />}
 
             <div className="budget card parchment">
                 <div className="budget-row">
@@ -372,6 +481,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                 </div>
             )}
 
+            {tab === 'games' && <TeamGames play={play} />}
             {tab === 'history' && <History entries={v.history ?? []} mine={mine} busy={busy} onRevoke={async eid => {
                 setBusy(true); setErr(null);
                 try { setV(await api<TeamView>('POST', `/api/teams/${id}/entries`, { body: { kind: 'revoke', id: eid } })); }
@@ -387,6 +497,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                             <button className="link fire" disabled={busy} onClick={() => { if (confirm(`Delete ${t.name} for good? Its roster and whole history are erased, and this cannot be undone.`)) destroy(); }}>Delete permanently</button>
                         </>
                         : <button className="link" disabled={busy} onClick={() => { if (confirm(`Retire ${t.name}? You can bring it back later.${pending.length ? ' Unsaved changes will be saved first.' : ''}`)) save([{ kind: 'retire' }]); }}>Retire this team</button>}
+                    <Duplicate team={t} busy={busy} onError={m => setErr(m)} />
                 </div>
             )}
             {mine && pending.length > 0 && (

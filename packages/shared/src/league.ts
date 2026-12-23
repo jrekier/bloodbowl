@@ -87,6 +87,26 @@ export interface LeagueChallenge {
     id: string; from: string; to: string; mode: GameMode; note: string | null;
     status: ChallengeStatus; created: number; answered: number | null; gameId: string | null;
 }
+/** A team's page: the leagues it plays in (with whom it may challenge there) and its games of every kind. */
+export interface TeamPlay {
+    leagues: {
+        id: string; name: string; ruleset: RulesetId; phase: LeaguePhase; status: LeagueTeamStatus;
+        /** The teams it may challenge there now (the regular season, both active): none otherwise. */
+        opponents: { teamId: string; name: string; race: string; coach: string }[];
+    }[];
+    games: TeamGame[];
+}
+export interface TeamGame {
+    id: string; href: string;
+    /** The league's name, "Friendly" or "Match". */
+    where: string;
+    opponent: { name: string; race: string; coach: string };
+    /** Ours first. */
+    score: [number, number];
+    status: GameStatus | 'over';
+    mode: GameMode; updated: number;
+}
+
 export interface LeagueGameSummary {
     id: string; mode: GameMode; home: string; away: string; status: GameStatus;
     matchId: string | null; score: [number, number]; created: number; updated: number;
@@ -732,6 +752,8 @@ export interface GameView {
     matchId: string | null;
     /** A play-off game ("Semi-final"): it must have a winner, so a draw goes to extra time, then penalties. */
     playoff: string | null;
+    /** A friendly: no league, and nothing carries over to either team. */
+    friendly?: boolean;
     /** App games: the match has ended (the post-game can start). */
     matchOver: boolean;
     teams: Record<Side, Team>;

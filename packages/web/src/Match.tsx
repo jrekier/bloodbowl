@@ -33,6 +33,8 @@ export interface Runner {
     /** Online: leaving only goes back to the lobby (the match waits); a seated coach may also concede. */
     online?: boolean;
     concede?: () => void;
+    /** Online: where leaving goes, when not the lobby ("Game sheet" for a league game or friendly). */
+    back?: string;
 }
 type HS = Runner;
 
@@ -40,7 +42,7 @@ function LeaveLinks({ hs, over, short }: { hs: Runner; over: boolean; short: boo
     if (!hs.online) return <span className="leave"><button className="link" onClick={() => { if (over || confirm('Abandon this match?')) hs.quit(); }}>{over ? 'Leave' : short ? 'Abandon' : 'Quit'}</button></span>;
     return (
         <span className="leave">
-            <button className="link" onClick={hs.quit}>{short ? 'Lobby' : 'Back to lobby'}</button>
+            <button className="link" onClick={hs.quit}>{hs.back ? (short ? hs.back : `Back to the ${hs.back.toLowerCase()}`) : short ? 'Home' : 'Back home'}</button>
             {hs.concede && !over && <button className="link" onClick={() => { if (confirm('Concede? The match ends now and thy opponent takes the win.')) hs.concede!(); }}>Concede</button>}
         </span>
     );
@@ -781,7 +783,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     }
     const panel = layer ? layer.panel : spellCard ? spellCard : (w && !mineC(w.coach) && s.status !== 'over') ? (
         <>
-            <div className="card"><div className="h">{s.teams[w.coach].name}</div><div className="sub">{s.teams[w.coach].name} deliberate, scheme and possibly pray. {hs.online ? 'Thou mayest wait, or return to the lobby: the match will keep.' : 'Thou mayest wait.'}</div></div>
+            <div className="card"><div className="h">{s.teams[w.coach].name}</div><div className="sub">{s.teams[w.coach].name} deliberate, scheme and possibly pray. {hs.online ? 'Thou mayest wait, or go elsewhere: the match will keep.' : 'Thou mayest wait.'}</div></div>
         </>
     ) : (
         <PanelContent extra={extra}
@@ -837,7 +839,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             )}
             <Herald events={g.lastEvents} salt={g.lines.length} />
             {pennantsOpen && rolled.length > 0 && <Pennants s={s} rolls={rolled} colours={colours} onClose={closePennants} />}
-            {s.status === 'over' && <GameOver s={s} onNew={hs.quit} online={!!hs.online} />}
+            {s.status === 'over' && <GameOver s={s} onNew={hs.quit} online={!!hs.online} back={hs.back} />}
         </div>
     );
 }
@@ -1361,7 +1363,7 @@ function Log({ lines, colours }: { lines: LogLine[]; colours: Record<Coach, RGB>
     );
 }
 
-function GameOver({ s, onNew, online }: { s: MatchState; onNew: () => void; online: boolean }) {
+function GameOver({ s, onNew, online, back }: { s: MatchState; onNew: () => void; online: boolean; back?: string }) {
     const winner = s.conceded ? (s.conceded === 'home' ? 'away' : 'home') : s.score.home === s.score.away ? null : s.score.home > s.score.away ? 'home' : 'away';
     return (
         <div className="gameover">
@@ -1369,7 +1371,7 @@ function GameOver({ s, onNew, online }: { s: MatchState; onNew: () => void; onli
                 <div className="h big">The Final Horn!</div>
                 <div className="final">{s.teams.home.name} {s.score.home} – {s.score.away} {s.teams.away.name}</div>
                 <div className="sub">{s.conceded ? `${s.teams[s.conceded].name} have conceded. ${s.teams[winner!].name} take the win, and the jeers are free.` : winner ? `${s.teams[winner].name} are victorious! Mead for all, and the apothecary for the rest.` : 'A draw. Nobody is happy, least of all the crowd.'}</div>
-                <button className="btn pri" onClick={onNew}>{online ? 'Back to the lobby' : 'Another bloodbath'}</button>
+                <button className="btn pri" onClick={onNew}>{online ? (back ? `On to the ${back.toLowerCase()}` : 'Back home') : 'Another bloodbath'}</button>
             </div>
         </div>
     );

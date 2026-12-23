@@ -1367,3 +1367,63 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .back-to-game .sub { color: var(--parch3); }
 .back-to-game .link { color: var(--parch2); }
 .undo-step { font-size: 13px; margin-left: 4px; }
+.chal-mine { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.duplicate { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* ── Home: what waits on thee ── */
+.todo-count { font: 600 14px var(--body, inherit); background: #b8321f; color: #fff; border-radius: 999px; min-width: 22px; height: 22px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; }
+.todo-list { display: grid; gap: 8px; }
+.todo { display: flex !important; flex-direction: row; align-items: center; text-align: left; gap: 10px; text-decoration: none; color: var(--ink); padding: 10px 12px !important; }
+.todo-logos { display: flex; flex: none; }
+.todo-logos .race-logo + .race-logo { margin-left: -6px; }
+.todo-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.todo-title { font: 400 18px var(--sc); line-height: 1.15; }
+.todo-detail, .todo-where { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.todo-where { opacity: .7; font-size: 13px; }
+.todo .btn { flex: none; }
+.todo.k-move, .todo.k-confirm, .todo.k-answer { box-shadow: inset 0 0 26px rgba(110,65,20,.3), 0 0 0 2px var(--gold); }
+.practice-card { display: flex !important; flex-direction: column; gap: 2px; text-decoration: none; color: var(--ink); margin-bottom: 18px; }
+.practice-card b { font: 400 20px var(--sc); }
+a.hb-name { text-decoration: none; }
+a.hb-name:hover { text-decoration: underline; text-decoration-thickness: 1px; }
+
+/* ── the count of what waits on thee, and the phone's tab bar ── */
+.tb-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 5px; border-radius: 999px; background: #b8321f; color: #fff; font: 700 11px system-ui, sans-serif; vertical-align: 2px; box-shadow: 0 0 0 1.5px rgba(20,13,8,.9); }
+.tabbar { display: none; }
+@media (max-width: 600px) {
+    .tb-nav { display: none; }
+    .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+              padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: linear-gradient(#1a120c, #100a06);
+              border-top: 2px solid #3a2a1a; box-shadow: 0 -4px 14px rgba(0,0,0,.45); }
+    .tabbar a, .tabbar button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 0 3px; background: none; border: 0;
+              color: var(--parch3); text-decoration: none; font: 400 13px var(--sc); cursor: pointer; border-radius: 6px; -webkit-tap-highlight-color: transparent; }
+    .tabbar a.on { color: var(--gold); }
+    .tabbar a.on svg { filter: drop-shadow(0 0 6px rgba(224,172,58,.45)); }
+    .tabbar .tb-badge { position: absolute; top: 1px; left: calc(50% + 6px); margin: 0; }
+    .topbar:has(+ .tabbar) ~ .page, .topbar:has(+ .tabbar) ~ main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+}
+
+/* ── a team's leagues, games, and the way to play with it ── */
+.team-leagues { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip-link { font-size: 13px; padding: 2px 9px; border-radius: 999px; border: 1px solid rgba(224,172,58,.5); color: var(--gold); text-decoration: none; background: rgba(224,172,58,.08); }
+.chip-link:hover { background: rgba(224,172,58,.18); }
+.team-play-btn { flex: none; align-self: center; }
+@media (max-width: 600px) { .team-head { flex-wrap: wrap; } .team-play-btn { width: 100%; } }
+.team-games { display: grid; gap: 6px; }
+.tg-row { display: flex !important; flex-direction: row; align-items: center; text-align: left; gap: 10px; padding: 8px 12px !important; text-decoration: none; color: var(--ink); }
+.tg-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tg-text b, .tg-text .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tg-score { font: 400 20px var(--display); flex: none; }
+.tg-score.won { color: #2f6b2a; } .tg-score.lost { color: #9a2a1c; }
+.play-with { display: flex; flex-direction: column; gap: 10px; }
+.pw-opts { display: grid; gap: 6px; }
+.pw-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(90,60,30,.3); cursor: pointer; }
+.pw-opt.on { border-color: var(--rubric); background: rgba(160,50,30,.07); }
+.pw-opt input { margin-top: 4px; }
+.pw-opt > span { display: flex; flex-direction: column; }
+.pw-fields { display: flex; flex-wrap: wrap; gap: 8px; }
+.pw-fields .select { flex: 1 1 160px; min-width: 0; }
+.pw-note { flex: 1 1 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(90,60,30,.4); background: rgba(255,250,235,.6); font: inherit; }
+.pw-go { display: flex; gap: 12px; align-items: center; }
+.todo-list, .team-games { grid-template-columns: minmax(0, 1fr); }
+.lobby-main, .lobby-side { min-width: 0; }

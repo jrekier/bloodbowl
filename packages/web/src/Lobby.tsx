@@ -1,10 +1,10 @@
-// The lobby: matches waiting on you, open challenges, who's in the tavern, chat,
-// and games in progress to watch. Kept live over the lobby WebSocket.
+// Home: everything waiting on you (from every league, friendly and match), your games, the open challenges,
+// who's in the tavern, chat, and games in progress to watch. Kept live over the lobby WebSocket.
 
 import { nameFit } from './decor';
-import { gp, raceName, type Me, type MatchSummary } from '@bb/shared';
+import { gp, raceName, type LobbyState as LobbyStateT, type Me, type MatchSummary, type Todo } from '@bb/shared';
 import { TeamChooser, type Choice } from './TeamChooser';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { useLobby } from './lobbyState';
 import { go, link } from './nav';
@@ -20,9 +20,14 @@ export function Lobby({ me }: { me: Me }) {
     const meL = me.username.toLowerCase();
     const isMe = (u: string | null) => !!u && u.toLowerCase() === meL;
     const mine = state?.mine ?? [];
-    const yourMove = mine.filter(m => m.status === 'live' && isMe(m.awaiting));
-    const waiting = mine.filter(m => m.status === 'live' && !isMe(m.awaiting));
-    const finished = mine.filter(m => m.status === 'over').slice(0, 5);
+    const todo = state?.todo ?? [];
+    const busy = new Set(todo.map(t => t.href));
+    // my games not already on the to-do list: matches waiting on the other coach, friendlies, the last few finished
+    const games: { at: number; node: ReactNode }[] = [
+        ...mine.filter(m => !busy.has(`/m/${m.id}`) && (m.status === 'live' || mine.filter(x => x.status === 'over').indexOf(m) < 5))
+            .map(m => ({ at: m.updated, node: <MatchCard key={m.id} m={m} me={meL} cta={m.status === 'live' ? 'Open' : 'Review'} /> })),
+        ...(state?.friendlies ?? []).filter(f => !busy.has(`/games/${f.id}`)).map(f => ({ at: f.updated, node: <FriendlyCard key={f.id} f={f} me={meL} /> })),
+    ].sort((a, b) => b.at - a.at);
     const watch = (state?.live ?? []).filter(m => !isMe(m.home.coach) && !isMe(m.away.coach));
     const challenges = state?.challenges ?? [];
     const usedTeams = new Set(challenges.filter(c => isMe(c.coach)).map(c => c.teamId));
@@ -36,9 +41,9 @@ export function Lobby({ me }: { me: Me }) {
             <div className="lobby">
                 <div className="lobby-main">
                     <section className="section">
-                        <h2 className="section-h">Thy move</h2>
-                        {yourMove.length === 0 && <div className="empty">No match awaits thee. Throw down a challenge, or take one up.</div>}
-                        {yourMove.map(m => <MatchCard key={m.id} m={m} me={meL} cta="Play" hot />)}
+                        <h2 className="section-h">Waiting on thee{todo.length > 0 && <span className="todo-count">{todo.length}</span>}</h2>
+                        {state && todo.length === 0 && <div className="empty">Nothing waits on thee. Throw down a challenge, or take one up.</div>}
+                        <div className="todo-list">{todo.map(t => <TodoRow key={t.kind + t.href} t={t} />)}</div>
                     </section>
 
                     <section className="section">
@@ -51,26 +56,29 @@ export function Lobby({ me }: { me: Me }) {
                                     <Logo race={c.race} size={34} />
                                     <div className="grow">
                                         <div className="chal-team">{c.team}</div>
-                                        <div className="sub">{c.ruleset === 'bb11' ? <b>Classic · </b> : null}{raceName(c.race)} · TV {gp(c.tv)} · {isMe(c.coach) ? 'thy challenge' : `coached by ${c.coach}`} · {ago(c.created)}</div>
+                                        <div className="sub">{c.ruleset === 'bb11' ? <b>Classic · </b> : null}{c.mode === 'table' ? <b>On the table · </b> : null}{raceName(c.race)} · TV {gp(c.tv)} · {isMe(c.coach) ? 'thy challenge' : `coached by ${c.coach}`} · {ago(c.created)}</div>
                                     </div>
                                     {isMe(c.coach)
-                                        ? <button className="btn sec small" onClick={() => api('DELETE', `/api/challenges/${c.id}`).catch(fail)}>Withdraw</button>
-                                        : <Accept id={c.id} teams={teams} onError={fail} />}
+                                        ? <span className="chal-mine">{c.mode === 'table' && <Accept id={c.id} teams={(teams ?? []).filter(t => t.team.id !== c.teamId)} onError={fail} table label="Play it with another of mine" />}<button className="btn sec small" onClick={() => api('DELETE', `/api/challenges/${c.id}`).catch(fail)}>Withdraw</button></span>
+                                        : <Accept id={c.id} teams={teams} onError={fail} table={c.mode === 'table'} />}
                                 </div>
                             ))}
                         </div>
                     </section>
 
-                    {(waiting.length > 0 || finished.length > 0) && (
+                    {games.length > 0 && (
                         <section className="section">
-                            <h2 className="section-h">Thy other matches</h2>
-                            {waiting.map(m => <MatchCard key={m.id} m={m} me={meL} cta="Open" />)}
-                            {finished.map(m => <MatchCard key={m.id} m={m} me={meL} cta="Review" />)}
+                            <h2 className="section-h">Thy games</h2>
+                            {games.map(x => x.node)}
                         </section>
                     )}
                 </div>
 
                 <aside className="lobby-side">
+                    <a className="practice-card card parchment" {...link('/practice')}>
+                        <b>Practice</b>
+                        <span className="sub">Against the computer, or two coaches on one screen. Nothing is recorded.</span>
+                    </a>
                     <section className="section">
                         <h2 className="section-h">In the tavern</h2>
                         <div className="tavern">
@@ -91,6 +99,42 @@ export function Lobby({ me }: { me: Me }) {
                 </aside>
             </div>
         </Page>
+    );
+}
+
+const TODO_CTA: Record<Todo['kind'], string> = {
+    move: 'Play', table: 'Resume', postgame: 'Finish', agree: 'Agree', confirm: 'Confirm', dispute: 'Settle', answer: 'Answer', fixture: 'Arrange', approve: 'See',
+};
+
+function TodoRow({ t }: { t: Todo }) {
+    return (
+        <a className={`todo card parchment k-${t.kind}`} {...link(t.href)}>
+            <span className="todo-logos">{t.races.map((r, i) => <Logo key={i} race={r} size={t.races.length > 1 ? 24 : 30} />)}</span>
+            <span className="todo-text">
+                <b className="todo-title">{t.title}</b>
+                <span className="todo-detail">{t.detail}</span>
+                <span className="todo-where">{t.where} · {ago(t.at)}</span>
+            </span>
+            <span className="btn pri small">{TODO_CTA[t.kind]}</span>
+        </a>
+    );
+}
+
+type Friendly = NonNullable<LobbyStateT['friendlies']>[number];
+function FriendlyCard({ f, me }: { f: Friendly; me: string }) {
+    return (
+        <a className="match-card card parchment" {...link(`/games/${f.id}`)}>
+            {(['home', 'away'] as const).map((x, i) => (
+                <Fragment key={x}>
+                    {i === 1 && <div className="mc-mid"><div className="mc-score">{f.score[0]} – {f.score[1]}</div><div className="mc-when">Friendly</div></div>}
+                    <div className="mc-side"><Logo race={f[x].race} size={26} /><div style={{ minWidth: 0 }}><div className={'mc-team' + nameFit(f[x].team)}>{f[x].team}</div><div className="mc-coach">{f[x].coach.toLowerCase() === me ? 'thee' : f[x].coach}</div></div></div>
+                </Fragment>
+            ))}
+            <div className="mc-foot">
+                <span className="sub">{f.status === 'live' ? 'On the table' : f.status === 'confirmed' ? 'Played' : 'Result sent'} · {ago(f.updated)}</span>
+                <span className="btn sec small">{f.status === 'live' ? 'Open' : 'Review'}</span>
+            </div>
+        </a>
     );
 }
 
@@ -134,6 +178,7 @@ function ThrowDown({ teams, used, onError }: { teams: TeamView[] | null; used: S
     const ready = (teams ?? []).filter(t => t.team.players.length > 0 && !used.has(t.team.id));
     const [pick, setPick] = useState('');
     const [ruleset, setRuleset] = useState<'bb7' | 'bb11'>('bb7');
+    const [mode, setMode] = useState<'app' | 'table'>('app');
     const id = ready.some(t => t.team.id === pick) ? pick : ready[0]?.team.id ?? '';
     if (!teams) return null;
     if (teams.length === 0) return <div className="throwdown card parchment"><div className="sub grow">Thou hast no team yet.</div><a className="btn pri small" {...link('/teams/new')}>Raise a team</a></div>;
@@ -144,27 +189,32 @@ function ThrowDown({ teams, used, onError }: { teams: TeamView[] | null; used: S
                 <option value="bb7">Sevens</option>
                 <option value="bb11">Classic (11)</option>
             </select>
-            <button className="btn pri small" disabled={!id} onClick={() => api('POST', '/api/challenges', { teamId: id, ruleset }).catch(onError)}>Throw down a challenge</button>
+            <select className="select format" value={mode} onChange={e => setMode(e.target.value as 'app' | 'table')} aria-label="Where">
+                <option value="app">In the app</option>
+                <option value="table">On the table</option>
+            </select>
+            <button className="btn pri small" disabled={!id} onClick={() => api('POST', '/api/challenges', { teamId: id, ruleset, mode }).catch(onError)}>Throw down a challenge</button>
         </div>
     );
 }
 
-function Accept({ id, teams, onError }: { id: string; teams: TeamView[] | null; onError: (x: unknown) => void }) {
+function Accept({ id, teams, onError, table, label }: { id: string; teams: TeamView[] | null; onError: (x: unknown) => void; table?: boolean; label?: string }) {
     const [open, setOpen] = useState(false);
     const ready = (teams ?? []).filter(t => t.team.players.length > 0);
     const [pick, setPick] = useState('');
     const team = ready.some(t => t.team.id === pick) ? pick : ready[0]?.team.id ?? '';
     const [busy, setBusy] = useState(false);
-    if (!open) return <button className="btn pri small" onClick={() => setOpen(true)}>Accept</button>;
+    if (!open) return <button className={`btn ${label ? 'sec' : 'pri'} small`} onClick={() => setOpen(true)}>{label ?? 'Accept'}</button>;
     if (ready.length === 0) return <a className="btn sec small" {...link('/teams/new')}>Raise a team first</a>;
     return (
         <div className="accept">
             <TeamSelect teams={ready} value={team} onChange={setPick} />
             <button className="btn pri small" disabled={busy} onClick={async () => {
                 setBusy(true);
-                try { const r = await api<{ matchId: string }>('POST', `/api/challenges/${id}/accept`, { teamId: team }); go(`/m/${r.matchId}`); }
+                // on the table: a friendly with the companion; in the app: the match
+                try { const r = await api<{ matchId?: string; gameId?: string }>('POST', `/api/challenges/${id}/accept`, { teamId: team }); go(r.gameId ? `/games/${r.gameId}` : `/m/${r.matchId}`); }
                 catch (x) { onError(x); setBusy(false); }
-            }}>To the pitch!</button>
+            }}>{table ? 'To the table!' : 'To the pitch!'}</button>
             <button className="link" onClick={() => setOpen(false)}>Cancel</button>
         </div>
     );

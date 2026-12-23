@@ -12,7 +12,7 @@ import { Match } from './Match';
 import { TeamChooser, type Choice } from './TeamChooser';
 import { go, link, usePath } from './nav';
 import { useOnline } from './online';
-import { Page, SignIn, TopBar } from './Shell';
+import { Page, SignIn, TopBar, useTodoCount } from './Shell';
 import { Credits } from './Credits';
 import { NewTeam, TeamPage, TeamsList, type TeamView } from './Teams';
 import { LeaguePage, LeaguesList } from './Leagues';
@@ -23,6 +23,7 @@ import { kitColours, toTeamDef } from './kits';
 export function App() {
     const path = usePath();
     const { me, setMe, signOut } = useMe();
+    const todo = useTodoCount(me, path);
     const pathname = path.split('?')[0]!;
 
     if (new URLSearchParams(location.search).get('demo') === 'game' || location.hash === '#demo-game') return <DemoGame />;
@@ -46,15 +47,15 @@ export function App() {
     const t = pathname.match(/^\/teams\/([\w-]+)$/);
     const lg = pathname.match(/^\/leagues\/([\w-]+)$/);
     const gm = pathname.match(/^\/games\/([\w-]+)$/);
-    const here = pathname.startsWith('/teams') ? 'teams' : pathname.startsWith('/leagues') || gm ? 'leagues' : 'lobby';
+    const here = pathname.startsWith('/teams') ? 'teams' : gm ? 'game' : pathname.startsWith('/leagues') ? 'leagues' : 'home';
     return (
         <>
-            <TopBar me={me} onSignOut={async () => { await signOut(); go('/'); }} here={here} />
+            <TopBar me={me} onSignOut={async () => { await signOut(); go('/'); }} here={here} todo={todo} />
             {pathname === '/teams' ? <TeamsList />
                 : pathname === '/teams/new' ? <NewTeam />
                 : t ? <TeamPage key={t[1]} id={t[1]!} me={me} />
                 : pathname === '/leagues' ? <LeaguesList />
-                : lg ? <LeaguePage key={lg[1]} id={lg[1]!} me={me} />
+                : lg ? <LeaguePage key={lg[1]} id={lg[1]!} me={me} tab={new URLSearchParams(path.split('?')[1] ?? '').get('tab')} />
                 : gm ? <LeagueGame key={gm[1]} id={gm[1]!} me={me} />
                 : <Lobby me={me} />}
         </>
@@ -63,13 +64,13 @@ export function App() {
 
 function OnlineMatch({ id, token }: { id: string; token: string | null }) {
     const r = useOnline(id, token);
-    if (r.status === 'missing') return <div className="center-msg"><div className="h">No such match. Perhaps the orcs ate it.</div><a className="btn sec" {...link('/')}>Back to the lobby</a></div>;
+    if (r.status === 'missing') return <div className="center-msg"><div className="h">No such match. Perhaps the orcs ate it.</div><a className="btn sec" {...link('/')}>Back home</a></div>;
     if (!r.game) return <div className="center-msg"><div className="h">Summoning the teams…</div></div>;
     return (
         <>
             {r.status === 'offline' && <div className="conn-banner">The raven is lost. Sending another…</div>}
             {r.error && <div className="conn-banner err">{r.error}</div>}
-            <Match hs={{ ...r, quit: () => go('/'), online: true, concede: r.seat === 'spectator' ? undefined : r.concede }} seat={r.seat === 'spectator' ? 'spectator' : r.seat} />
+            <Match hs={{ ...r, quit: () => go(r.game!.info.gameId ? `/games/${r.game!.info.gameId}` : '/'), back: r.game.info.gameId ? 'Game sheet' : undefined, online: true, concede: r.seat === 'spectator' ? undefined : r.concede }} seat={r.seat === 'spectator' ? 'spectator' : r.seat} />
         </>
     );
 }
@@ -180,7 +181,7 @@ function Practice({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
                             away: withInducements({ ...(a.def ?? toTeamDef(a.roster)), name: awayName }, lists.away, P.away, a.race, a.roster.profiles),
                         }, vs === 'computer' ? 'away' : null, format)}>Kick off</button>
                     {format === 'bb11' && [h, a].some(o => o.roster.players.length < 11) && <p className="fine">A team with fewer than 11 players is made up with free journeymen (Loner 4+).</p>}
-                    {!me && <p className="fine">Sign in to play friends online, from the lobby. <a {...link('/')}>Sign in</a></p>}
+                    {!me && <p className="fine">Sign in to play friends online, from home. <a {...link('/')}>Sign in</a></p>}
                 </div>
             </Page>
         </>

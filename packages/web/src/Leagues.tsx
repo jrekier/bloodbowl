@@ -98,11 +98,13 @@ function NewLeague() {
 
 type Tab = 'table' | 'playoffs' | 'teams' | 'challenges' | 'games' | 'settings';
 
-export function LeaguePage({ id, me }: { id: string; me: Me }) {
+export function LeaguePage({ id, me, tab: asked }: { id: string; me: Me; tab?: string | null }) {
     const [v, setV] = useState<LeagueView | null>(null);
     const [missing, setMissing] = useState(false);
     const [err, setErr] = useState<string | null>(null);
     const [tab, setTab] = useState<Tab | null>(null);
+    // a link may open a tab (?tab=teams, from Home's to-do list)
+    useEffect(() => { if (asked) setTab(asked as Tab); }, [asked]);
     const [teams, setTeams] = useState<TeamView[]>([]);
     const load = useCallback(() => api<LeagueView>('GET', `/api/leagues/${id}`).then(setV, x => { if (x instanceof ApiError && x.status === 404) setMissing(true); else setErr(errText(x)); }), [id]);
     useEffect(() => { load(); }, [load]);

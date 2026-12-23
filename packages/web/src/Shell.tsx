@@ -8,24 +8,63 @@ import { spriteUrl, useSpritesReady } from './sprites';
 import { LOGOS } from './kits';
 import { openRules } from './Rules';
 
-export function TopBar({ me, onSignOut, here }: { me: Me | null; onSignOut: () => void; here: 'lobby' | 'teams' | 'leagues' | 'practice' | 'credits' }) {
+type Here = 'home' | 'teams' | 'leagues' | 'practice' | 'credits' | 'game';
+
+/** How many things wait on me: asked again on each page change and every minute (Home has it live). */
+export function useTodoCount(me: Me | null | undefined, path: string) {
+    const [n, setN] = useState(0);
+    useEffect(() => {
+        if (!me) { setN(0); return; }
+        let stop = false;
+        const ask = () => api<{ todo: unknown[] }>('GET', '/api/todo').then(r => { if (!stop) setN(r.todo.length); }, () => {});
+        ask();
+        const t = window.setInterval(() => { if (document.visibilityState === 'visible') ask(); }, 60_000);
+        return () => { stop = true; window.clearInterval(t); };
+    }, [me, path]);
+    return n;
+}
+
+const TAB_ICON: Record<'home' | 'teams' | 'leagues' | 'rules', string> = {
+    home: 'M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+    teams: 'M12 2.5 4.5 5.5v5.7c0 4.6 3.2 8.9 7.5 10.3 4.3-1.4 7.5-5.7 7.5-10.3V5.5zm0 3.2 4.5 1.8v3.7c0 3-1.8 5.9-4.5 7.2z',
+    leagues: 'M7 3h10v2h3.5v2.5A4.5 4.5 0 0 1 16.4 12a5 5 0 0 1-3.4 3v3h3.5v3h-9v-3H11v-3a5 5 0 0 1-3.4-3A4.5 4.5 0 0 1 3.5 7.5V5H7zm-1.5 4v.5A2.5 2.5 0 0 0 7 9.8V7zm13 0H17v2.8a2.5 2.5 0 0 0 1.5-2.3z',
+    rules: 'M5 4a2 2 0 0 1 2-2h12v16H7.5a1 1 0 0 0 0 2H19v2H7a2 2 0 0 1-2-2zm4 2v2h7V6z',
+};
+const TabIcon = ({ k }: { k: keyof typeof TAB_ICON }) => <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d={TAB_ICON[k]} fill="currentColor" fillRule="evenodd" /></svg>;
+
+/**
+ * The top bar, and on a phone a tab bar along the bottom (Home with a count of what waits on me, Teams, Leagues, Rules).
+ * Practice is a card on Home once signed in; signed out it stays in the bar. The tab bar steps aside on a game page.
+ */
+export function TopBar({ me, onSignOut, here, todo = 0 }: { me: Me | null; onSignOut: () => void; here: Here; todo?: number }) {
+    const badge = todo > 0 ? <span className="tb-badge" aria-label={`${todo} waiting on thee`}>{todo > 9 ? '9+' : todo}</span> : null;
     return (
-        <header className="topbar">
-            <a className="tb-mark" {...link('/')}>Blood Bowl <span>Sevens</span></a>
-            <nav className="tb-nav">
-                {me && <a className={here === 'lobby' ? 'on' : ''} {...link('/')}>Lobby</a>}
-                {me && <a className={here === 'teams' ? 'on' : ''} {...link('/teams')}>Teams</a>}
-                {me && <a className={here === 'leagues' ? 'on' : ''} {...link('/leagues')}>Leagues</a>}
-                <a className={here === 'practice' ? 'on' : ''} {...link('/practice')}>Practice</a>
-                <button className="tb-rules" onClick={() => openRules()} title="Look up a rule (?)">Rules</button>
-            </nav>
-            {me && (
-                <div className="tb-me">
-                    <span className="tb-name">{me.username}</span>
-                    <button className="link" onClick={onSignOut}>Sign out</button>
-                </div>
+        <>
+            <header className="topbar">
+                <a className="tb-mark" {...link('/')}>Blood Bowl <span>Sevens</span></a>
+                <nav className="tb-nav">
+                    {me && <a className={here === 'home' ? 'on' : ''} {...link('/')}>Home{badge}</a>}
+                    {me && <a className={here === 'teams' ? 'on' : ''} {...link('/teams')}>Teams</a>}
+                    {me && <a className={here === 'leagues' ? 'on' : ''} {...link('/leagues')}>Leagues</a>}
+                    {!me && <a className={here === 'practice' ? 'on' : ''} {...link('/practice')}>Practice</a>}
+                    <button className="tb-rules" onClick={() => openRules()} title="Look up a rule (?)">Rules</button>
+                </nav>
+                {me && (
+                    <div className="tb-me">
+                        <span className="tb-name">{me.username}</span>
+                        <button className="link" onClick={onSignOut}>Sign out</button>
+                    </div>
+                )}
+            </header>
+            {me && here !== 'game' && (
+                <nav className="tabbar">
+                    <a className={here === 'home' ? 'on' : ''} {...link('/')}><TabIcon k="home" />{badge}<span>Home</span></a>
+                    <a className={here === 'teams' ? 'on' : ''} {...link('/teams')}><TabIcon k="teams" /><span>Teams</span></a>
+                    <a className={here === 'leagues' ? 'on' : ''} {...link('/leagues')}><TabIcon k="leagues" /><span>Leagues</span></a>
+                    <button onClick={() => openRules()}><TabIcon k="rules" /><span>Rules</span></button>
+                </nav>
             )}
-        </header>
+        </>
     );
 }
 

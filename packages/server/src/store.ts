@@ -49,6 +49,8 @@ export interface StoredGame {
     calledOff: { by: string; reason: string; at: number } | null;
     /** A play-off game: its fixture in the league's bracket. */
     fixture: string | null;
+    /** A friendly (no league: leagueId ''): its format. */
+    ruleset: 'bb7' | 'bb11' | null;
 }
 
 export class Store {
@@ -133,6 +135,10 @@ export class Store {
         this.addColumn('leagues', 'playoffs', 'TEXT');
         this.addColumn('leagues', 'finish', 'TEXT');
         this.addColumn('league_games', 'fixture', 'TEXT');
+        // Friendlies played on the table: a game with no league (league_id ''), its format kept on the game.
+        this.addColumn('league_games', 'ruleset', 'TEXT');
+        // A lobby challenge says where it would be played: in the app, or on the table (a friendly with the companion).
+        this.addColumn('challenges', 'mode', "TEXT NOT NULL DEFAULT 'app'");
     }
 
     private addColumn(table: string, column: string, decl: string) {
@@ -221,9 +227,10 @@ export class Store {
             ...(r.reason ? { reason: r.reason as string } : {}), source: r.source as string, at: r.at as number,
         }));
     }
-    appendEntry(teamId: string, body: EntryBody, author: string, source = 'manual', reason?: string) {
-        this.db.prepare('INSERT INTO team_entries (team_id, body, author, reason, source, at) VALUES (?, ?, ?, ?, ?, ?)')
+    appendEntry(teamId: string, body: EntryBody, author: string, source = 'manual', reason?: string): number {
+        const r = this.db.prepare('INSERT INTO team_entries (team_id, body, author, reason, source, at) VALUES (?, ?, ?, ?, ?, ?)')
             .run(teamId, JSON.stringify(body), author, reason ?? null, source, Date.now());
+        return Number(r.lastInsertRowid);
     }
 
     /** Permanently remove a team and its whole ledger (the caller checks it is retired and the author owns it). */
@@ -235,13 +242,13 @@ export class Store {
 
     // ── challenges & chat ────────────────────────────────────────────────
 
-    addChallenge(id: string, username: string, teamId: string, ruleset: 'bb7' | 'bb11' = 'bb7') {
-        this.db.prepare('INSERT INTO challenges (id, username, team_id, created, ruleset) VALUES (?, ?, ?, ?, ?)').run(id, username, teamId, Date.now(), ruleset);
+    addChallenge(id: string, username: string, teamId: string, ruleset: 'bb7' | 'bb11' = 'bb7', mode: 'app' | 'table' = 'app') {
+        this.db.prepare('INSERT INTO challenges (id, username, team_id, created, ruleset, mode) VALUES (?, ?, ?, ?, ?, ?)').run(id, username, teamId, Date.now(), ruleset, mode);
     }
-    challenges(): { id: string; username: string; teamId: string; created: number; ruleset: 'bb7' | 'bb11' }[] {
+    challenges(): { id: string; username: string; teamId: string; created: number; ruleset: 'bb7' | 'bb11'; mode: 'app' | 'table' }[] {
         return (this.db.prepare('SELECT * FROM challenges ORDER BY created').all() as Row[])
             .map(r => ({ id: r.id as string, username: r.username as string, teamId: r.team_id as string, created: r.created as number,
-                ruleset: r.ruleset === 'bb11' ? 'bb11' as const : 'bb7' as const }));
+                ruleset: r.ruleset === 'bb11' ? 'bb11' as const : 'bb7' as const, mode: r.mode === 'table' ? 'table' as const : 'app' as const }));
     }
     removeChallenge(id: string) { this.db.prepare('DELETE FROM challenges WHERE id = ?').run(id); }
 
@@ -328,6 +335,7 @@ export class Store {
         applied: r.applied ? JSON.parse(r.applied as string) : null, created: r.created as number, updated: r.updated as number,
         calledOff: r.called_off ? JSON.parse(r.called_off as string) : null,
         fixture: (r.fixture as string) ?? null,
+        ruleset: r.ruleset === 'bb11' ? 'bb11' : r.ruleset === 'bb7' ? 'bb7' : null,
     });
     leagueGames(leagueId: string): StoredGame[] {
         return (this.db.prepare('SELECT * FROM league_games WHERE league_id = ? AND called_off IS NULL ORDER BY created DESC').all(leagueId) as Row[]).map(this.gameRow);
@@ -336,14 +344,32 @@ export class Store {
         const r = this.db.prepare('SELECT * FROM league_games WHERE id = ?').get(id) as Row | undefined;
         return r ? this.gameRow(r) : null;
     }
+    /** Friendlies on the table (games with no league) that one of these teams plays in, newest first. */
+    /** A team's league games and friendlies (not called off), newest first. */
+    gamesOfTeam(teamId: string, limit = 40): StoredGame[] {
+        return (this.db.prepare(`SELECT * FROM league_games WHERE called_off IS NULL AND (home_team = ? OR away_team = ?) ORDER BY updated DESC LIMIT ?`)
+            .all(teamId, teamId, limit) as Row[]).map(this.gameRow);
+    }
+    /** The lobby matches a team played or plays, with its side, newest first. */
+    matchesOfTeam(teamId: string, limit = 20): { summary: MatchSummary; side: Coach }[] {
+        return (this.db.prepare(`SELECT summary, home_team FROM matches WHERE summary IS NOT NULL AND (home_team = ? OR away_team = ?) ORDER BY updated DESC LIMIT ?`)
+            .all(teamId, teamId, limit) as { summary: string; home_team: string | null }[])
+            .map(r => ({ summary: JSON.parse(r.summary), side: r.home_team === teamId ? 'home' : 'away' }));
+    }
+    friendlies(teamIds: string[], limit = 20): StoredGame[] {
+        if (!teamIds.length) return [];
+        const q = teamIds.map(() => '?').join(',');
+        return (this.db.prepare(`SELECT * FROM league_games WHERE league_id = '' AND called_off IS NULL AND (home_team IN (${q}) OR away_team IN (${q})) ORDER BY updated DESC LIMIT ?`)
+            .all(...teamIds, ...teamIds, limit) as Row[]).map(this.gameRow);
+    }
     gameOfMatch(matchId: string): StoredGame | null {
         const r = this.db.prepare('SELECT * FROM league_games WHERE match_id = ?').get(matchId) as Row | undefined;
         return r ? this.gameRow(r) : null;
     }
-    createGame(g: Pick<StoredGame, 'id' | 'leagueId' | 'home' | 'away' | 'mode' | 'matchId' | 'teams'> & { fixture?: string | null }) {
+    createGame(g: Pick<StoredGame, 'id' | 'leagueId' | 'home' | 'away' | 'mode' | 'matchId' | 'teams'> & { fixture?: string | null; ruleset?: 'bb7' | 'bb11' }) {
         const now = Date.now();
-        this.db.prepare(`INSERT INTO league_games (id, league_id, home_team, away_team, mode, match_id, teams, status, created, updated, fixture)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?)`).run(g.id, g.leagueId, g.home, g.away, g.mode, g.matchId, JSON.stringify(g.teams), now, now, g.fixture ?? null);
+        this.db.prepare(`INSERT INTO league_games (id, league_id, home_team, away_team, mode, match_id, teams, status, created, updated, fixture, ruleset)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?, ?)`).run(g.id, g.leagueId, g.home, g.away, g.mode, g.matchId, JSON.stringify(g.teams), now, now, g.fixture ?? null, g.ruleset ?? null);
     }
     updateGame(id: string, f: Partial<Pick<StoredGame, 'status' | 'submittedBy' | 'confirmedBy' | 'dispute' | 'applied'>>) {
         const cols: Record<string, string> = { status: 'status', submittedBy: 'submitted_by', confirmedBy: 'confirmed_by', dispute: 'dispute', applied: 'applied' };

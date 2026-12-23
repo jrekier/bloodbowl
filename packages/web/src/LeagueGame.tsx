@@ -242,6 +242,8 @@ function FansRoll({ g, side, add, post }: { g: GameView; side: Side; add: Add; p
 
 function PostGame({ g, add }: { g: GameView; add: Add }) {
     const r = g.report;
+    // a friendly: nothing comes of it (BB2025: no SPP, winnings, fans or skills; who must miss a game still does)
+    if (g.friendly) return <Step title="After the game"><div className="sub">A friendly: no SPP, no winnings, no dedicated fans, no new skills, and the teams stay as they were. Players due to miss their next game still miss it.</div><div className="sub">Agree on the result below to close the game.</div></Step>;
     const T = (x: Side) => g.teams[x].name;
     const mvpDone = (x: Side) => r.mvp[x] !== undefined;
     const logged = (k: TableEvent['k'], x: Side) => standing(g.log).some(e => e.body.k === k && 'side' in e.body && e.body.side === x && e.id > 0);
@@ -476,13 +478,13 @@ function Result({ g, result }: { g: GameView; result: (a: string, reason?: strin
                 </>
             )}
             {g.status === 'confirmed' && (
-                <div className="sub">Confirmed by {g.confirmedBy}. Winnings, dedicated fans and {g.advancement === 'sevens' ? 'the new skills (with their value) and offers' : 'SPP'} are in the team ledgers{r.injuries.length ? '; injuries are for each coach to record on the team page' : ''}.
+                g.friendly ? <div className="sub">Confirmed by {g.confirmedBy}. A friendly: the teams are as they were.</div> : <div className="sub">Confirmed by {g.confirmedBy}. Winnings, dedicated fans and {g.advancement === 'sevens' ? 'the new skills (with their value) and offers' : 'SPP'} are in the team ledgers{r.injuries.length ? '; injuries are for each coach to record on the team page' : ''}.
                     {' '}{SIDES.map(x => <a key={x} className="link" {...link(`/teams/${g.teams[x].id}`)}>{g.teams[x].name}</a>).reduce<ReactNode[]>((a, b, i) => (i ? [...a, ' · ', b] : [b]), [])}
                 </div>
             )}
             {g.me.commissioner && g.status !== 'live' && <button className="link" onClick={() => { if (confirm('Reopen the game? The coaches can then change its log and submit again.')) result('reopen'); }}>Reopen (commissioner)</button>}
             {!g.strict && g.me.side && g.status !== 'live' && <button className="btn sec small" onClick={() => result('reopen')}>Something’s wrong: reopen to fix it</button>}
-            {g.me.callOff && <button className="link" onClick={() => askCallOff(why => api('POST', `/api/games/${g.id}/call-off`, { reason: why }).then(() => go(`/leagues/${g.leagueId}`), x => alert(x instanceof ApiError ? x.message : 'Something went wrong.')))}>Call off this game (commissioner)</button>}
+            {g.me.callOff && <button className="link" onClick={() => askCallOff(why => api('POST', `/api/games/${g.id}/call-off`, { reason: why }).then(() => go(g.friendly ? '/' : `/leagues/${g.leagueId}`), x => alert(x instanceof ApiError ? x.message : 'Something went wrong.')))}>Call off this game (commissioner)</button>}
         </section>
     );
 }

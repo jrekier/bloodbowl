@@ -15,7 +15,7 @@ import type { GameEvent as MatchEvent, RulesetId } from '@bb/rules';
 import {
     advanceError, buildReport, fixtureName, makeBracket, penaltyWinner, podium, PRIZES, QUALIFIERS, recordWinner, undoBlocked, undoWinner, CHALLENGE_DAYS, FIXABLE, struckBy, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
     type EntryBody, type GameReport, type GameView, type LeagueChallenge, type LeagueGameSummary, type LeagueSummary, type LeagueTeam,
-    type Finish, type Playoffs, type LeagueView, type Learnable, type LoggedEvent, type Side, type SkillPick, type TableEvent, type Team,
+    type Finish, type Playoffs, type LeagueView, type Learnable, type LoggedEvent, type Side, type SkillPick, type TableEvent, type Team, type TeamGame, type TeamPlay, type Todo,
 } from '@bb/shared';
 import { HttpError } from './errors.js';
 import type { Applied, Store, StoredGame, StoredLeague } from './store.js';
@@ -33,6 +33,8 @@ export interface LeagueDeps {
 }
 
 const id = (n = 6) => randomBytes(n).toString('base64url');
+/** A friendly's report: what happened, but nothing to collect (no winnings, no change of dedicated fans). */
+const friendlyReport = (g: StoredGame, r: GameReport): GameReport => (g.leagueId ? r : { ...r, winnings: null, dedicatedFans: {} });
 /** A fair die, rolled here and nowhere else. */
 const die = (sides: number) => randomInt(1, sides + 1);
 const same = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
@@ -244,6 +246,114 @@ export class Leagues {
         return { gameId: gid };
     }
 
+    // ── friendlies ───────────────────────────────────────────────────────
+
+    /**
+     * A game's league, or for a friendly (no league) one made up for it: friendly table rules, its own format, nobody's
+     * commissioner. A friendly changes neither team (BB2025: no SPP, winnings, fans or skills come of it).
+     */
+    private leagueOf(g: StoredGame): StoredLeague {
+        if (g.leagueId) return this.need(g.leagueId);
+        const ruleset = g.ruleset ?? 'bb7';
+        return { id: '', name: 'Friendly', ruleset, code: null, settings: leagueSettings({ strict: false }, ruleset), created: g.created, phase: 'regular', playoffs: null, finish: null };
+    }
+
+    /** A friendly between two teams, played on the table with the companion. Whoever starts it must own one of them. */
+    friendly(user: string, home: Team, away: Team, ruleset: 'bb7' | 'bb11'): string {
+        if (!same(home.owner, user) && !same(away.owner, user)) throw new HttpError(403, 'Play a friendly with one of thy teams.');
+        if (home.id === away.id) throw new HttpError(400, 'A team can’t play itself.');
+        if (!home.players.length || !away.players.length) throw new HttpError(400, 'Both teams need players.');
+        const gid = id();
+        this.s.createGame({ id: gid, leagueId: '', home: home.id, away: away.id, mode: 'table', matchId: null, teams: { home, away }, ruleset });
+        this.d.changed?.();
+        return gid;
+    }
+
+    /** The friendlies on the table a coach's teams play in. */
+    friendlies(user: string, teamIds: string[]): LeagueGameSummary[] {
+        return this.s.friendlies(teamIds).map(g => {
+            const r = this.report(g);
+            return { id: g.id, mode: g.mode, home: g.home, away: g.away, status: g.status, matchId: null, score: [r.score.home, r.score.away], created: g.created, updated: g.updated };
+        });
+    }
+
+    // ── a team's leagues and games ───────────────────────────────────────
+
+    /** The leagues a team is in, and whom it may challenge there now; its league games and friendlies (lobby matches are added by the caller). */
+    teamPlay(teamId: string): TeamPlay {
+        const leagues: TeamPlay['leagues'] = this.s.leaguesOfTeam(teamId).flatMap(({ leagueId, status }) => {
+            const l = this.s.league(leagueId);
+            if (!l || status === 'withdrawn') return [];
+            const open = l.phase === 'regular' && status === 'active';
+            const opponents = !open ? [] : this.s.leagueTeams(l.id).filter(x => x.status === 'active' && x.teamId !== teamId).flatMap(x => {
+                const t = this.d.team(x.teamId);
+                return t && !t.retired ? [{ teamId: t.id, name: t.name, race: t.race, coach: t.owner }] : [];
+            });
+            return [{ id: l.id, name: l.name, ruleset: l.ruleset, phase: l.phase, status, opponents }];
+        });
+        const games: TeamGame[] = this.s.gamesOfTeam(teamId).map(g => {
+            const us: Side = g.home === teamId ? 'home' : 'away', them: Side = us === 'home' ? 'away' : 'home';
+            const r = this.report(g), o = g.teams[them];
+            return {
+                id: g.id, href: `/games/${g.id}`, where: g.leagueId ? this.s.league(g.leagueId)?.name ?? 'League' : 'Friendly',
+                opponent: { name: o.name, race: o.race, coach: o.owner }, score: [r.score[us], r.score[them]], status: g.status, mode: g.mode, updated: g.updated,
+            };
+        });
+        return { leagues, games };
+    }
+
+    // ── what waits on a coach ────────────────────────────────────────────
+
+    /**
+     * Everything in the leagues and friendlies that waits on this coach: challenges to answer, games at the table, post-games
+     * to finish, results to confirm, play-off games to arrange, disputes and new teams for a commissioner. App matches
+     * waiting on his move are the lobby's (they come from the matches).
+     */
+    todo(user: string, teamIds: string[]): Todo[] {
+        const out: Todo[] = [];
+        const t = (id: string | null) => (id ? this.d.team(id) : null);
+        const vs = (h: string, a: string) => `${t(h)?.name ?? '?'} v ${t(a)?.name ?? '?'}`;
+        const races = (...ids: (string | null)[]) => ids.map(id => t(id)?.race ?? '');
+        const mine = new Set(teamIds);
+        const games = (where: string, gs: StoredGame[], commissioner: boolean) => {
+            for (const g of gs) {
+                const side = this.sideOf(g, user);
+                const at = g.updated, gh = `/games/${g.id}`, base = { href: gh, where, races: [g.teams.home.race, g.teams.away.race], at };
+                const score = (r: GameReport) => `${vs(g.home, g.away)} · ${r.score.home} – ${r.score.away}`;
+                if (g.status === 'live' && side) {
+                    if (g.mode === 'table') {
+                        const l = this.leagueOf(g);
+                        const st = tableState(this.log(g).log, l.ruleset, g.teams, { mustWin: !!g.fixture });
+                        const detail = `${vs(g.home, g.away)} · ${st.score.home} – ${st.score.away}`;
+                        if (st.step === 'done') out.push({ kind: 'agree', title: 'Agree the result', detail, ...base });
+                        else if (st.step === 'postgame') out.push({ kind: 'postgame', title: 'Finish the post-game', detail, ...base });
+                        else out.push({ kind: 'table', title: 'Back to the table', detail, ...base, where: st.half === 3 || st.turns.home + st.turns.away === 0 ? where : `${where} · half ${st.half}, turn ${Math.max(st.turns.home, st.turns.away)}` });
+                    } else if (g.matchId && this.d.matchOf(g.matchId)?.over) out.push({ kind: 'postgame', title: 'Do the post-game', detail: score(this.report(g)), ...base });
+                } else if (g.status === 'submitted' && side && !same(g.submittedBy ?? '', user)) {
+                    out.push({ kind: 'confirm', title: `Confirm the result ${g.submittedBy ?? ''} sent`, detail: score(this.report(g)), ...base });
+                } else if (g.status === 'disputed' && commissioner && !side) {
+                    out.push({ kind: 'dispute', title: 'Settle a disputed result', detail: score(this.report(g)), ...base });
+                }
+            }
+        };
+        for (const l of this.s.leagues()) {
+            const role = this.s.roleIn(l.id, user);
+            if (!role || l.phase === 'finished') continue;
+            const href = (extra = '') => `/leagues/${l.id}${extra}`;
+            const lts = this.s.leagueTeams(l.id);
+            if (role === 'commissioner') for (const lt of lts.filter(x => x.status === 'pending'))
+                out.push({ kind: 'approve', href: href('?tab=teams'), title: 'A team asks to join', detail: `${t(lt.teamId)?.name ?? '?'} (${t(lt.teamId)?.owner ?? '?'})`, where: l.name, races: races(lt.teamId), at: lt.joined });
+            for (const c of this.s.leagueChallenges(l.id).filter(c => c.status === 'open' && mine.has(c.to)))
+                out.push({ kind: 'answer', href: href(), title: `${t(c.from)?.owner ?? '?'} challenges thee`, detail: vs(c.from, c.to) + (c.mode === 'table' ? ' · on the table' : ''), where: l.name, races: races(c.from, c.to), at: c.created });
+            if (l.phase === 'playoffs') for (const f of l.playoffs?.fixtures ?? [])
+                if (!f.gameId && !f.winner && f.home && f.away && (mine.has(f.home) || mine.has(f.away)))
+                    out.push({ kind: 'fixture', href: href('?tab=playoffs'), title: `Play the ${fixtureName(f, l.playoffs!.rounds).toLowerCase()}`, detail: vs(f.home, f.away), where: l.name, races: races(f.home, f.away), at: l.created });
+            games(l.name, this.s.leagueGames(l.id), role === 'commissioner');
+        }
+        games('Friendly', this.s.friendlies(teamIds), false);
+        return out;
+    }
+
     // ── play-offs and the end of the league ─────────────────────────────
 
     /** Regular games still open (being played, or a result waiting): the season can't move on with them. */
@@ -392,7 +502,7 @@ export class Leagues {
      */
     callOff(user: string, gameId: string, reason: unknown) {
         const g = this.needGame(gameId);
-        const lg = this.need(g.leagueId);
+        const lg = this.leagueOf(g);
         // a commissioner, or (among friends) either of its coaches: a challenge accepted by mistake
         if (!this.isCommissioner(g.leagueId, user) && !(this.sideOf(g, user) && !leagueSettings(lg.settings, lg.ruleset).strict))
             throw new HttpError(403, 'Only a commissioner (or, among friends, one of its coaches) can call off a game.');
@@ -427,13 +537,13 @@ export class Leagues {
         return { log: [...fromMatch, ...own.map(e => ({ ...e, half: 3, turn: 0 }))], matchOver: m.over };
     }
 
-    private report(g: StoredGame, settings = (l => leagueSettings(l?.settings, l?.ruleset))(this.s.league(g.leagueId))): GameReport {
-        return buildReport(this.log(g).log, settings, { home: g.teams.home.fans, away: g.teams.away.fans });
+    private report(g: StoredGame, settings = (l => leagueSettings(l.settings, l.ruleset))(this.leagueOf(g))): GameReport {
+        return friendlyReport(g, buildReport(this.log(g).log, settings, { home: g.teams.home.fans, away: g.teams.away.fans }));
     }
 
     game(user: string, gameId: string): GameView {
         const g = this.needGame(gameId);
-        const l = this.need(g.leagueId);
+        const l = this.leagueOf(g);
         const settings = leagueSettings(l.settings, l.ruleset);
         const { log, matchOver } = this.log(g);
         const st = g.mode === 'table' ? tableState(log, l.ruleset, g.teams, { mustWin: !!g.fixture }) : null;
@@ -445,7 +555,8 @@ export class Leagues {
             // the whole log (struck entries and corrections too, so they can be undone), stamped where it stands
             log: st ? (stamps => log.map(e => stamps.get(e.id) ?? e))(new Map(st.stamped.map(e => [e.id, e]))) : log,
             state: st ? (({ stamped: _, ...rest }) => rest)(st) : null,
-            report: buildReport(log, settings, { home: g.teams.home.fans, away: g.teams.away.fans }),
+            report: friendlyReport(g, buildReport(log, settings, { home: g.teams.home.fans, away: g.teams.away.fans })),
+            friendly: !g.leagueId,
             submittedBy: g.submittedBy, confirmedBy: g.confirmedBy, dispute: g.dispute,
             me: { side: this.sideOf(g, user), commissioner: !this.sideOf(g, user) && this.isCommissioner(l.id, user), callOff: g.status !== 'confirmed' && (this.isCommissioner(l.id, user) || (!!this.sideOf(g, user) && !settings.strict)) },
         };
@@ -458,7 +569,7 @@ export class Leagues {
      */
     addEvent(user: string, gameId: string, raw: unknown): number {
         const g = this.needGame(gameId);
-        const l = this.need(g.leagueId);
+        const l = this.leagueOf(g);
         const side = this.sideOf(g, user);
         const referee = !side && this.isCommissioner(l.id, user);
         if (!side && !referee) throw new HttpError(403, 'Only the two coaches can write this game’s log.');
@@ -598,7 +709,7 @@ export class Leagues {
 
     transition(user: string, gameId: string, action: unknown, reason?: unknown) {
         const g = this.needGame(gameId);
-        const l = this.need(g.leagueId);
+        const l = this.leagueOf(g);
         // a commissioner who plays in the game is just a coach for it
         const side = this.sideOf(g, user), comm = !side && this.isCommissioner(l.id, user);
         if (l.phase === 'finished') throw new HttpError(409, 'The league is finished: a commissioner can reopen it.');
@@ -671,6 +782,7 @@ export class Leagues {
      * A game confirmed again (after a reopen) writes only what changed since.
      */
     private apply(g: StoredGame, author: string, r: GameReport) {
+        if (!g.leagueId) return;   // a friendly changes neither team
         const before: Applied = g.applied ?? { treasury: {}, fans: {}, spp: {} };
         const now: Applied = { treasury: {}, fans: {}, spp: {}, skills: { ...before.skills }, offers: { ...before.offers } };
         const source = `league:${g.leagueId}:${g.id}`;

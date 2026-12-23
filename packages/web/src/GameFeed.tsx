@@ -230,7 +230,7 @@ function Banner({ g, side }: { g: GameView; side: Side }) {
             <div className={`hb-cloth ${light(t.colour) ? 'light' : ''}`} style={{ backgroundColor: css(t.colour) }}>
                 {LOGOS[t.race] && <img src={LOGOS[t.race]} alt="" />}
             </div>
-            <div className={"hb-name" + nameFit(t.name)}>{t.name}</div>
+            <a className={"hb-name" + nameFit(t.name)} {...link(`/teams/${t.id}`)}>{t.name}</a>
             <div className="hb-sub">{raceName(t.race)} · {g.coaches[side]}{g.me.side === side ? ' (thee)' : ''}</div>
         </div>
     );
@@ -266,8 +266,8 @@ export function GameHeader({ g, feed }: { g: GameView; feed: ReturnType<typeof u
         <>
             <div className="gh" ref={ref}>
                 <div className="gh-top">
-                    <a className="gh-back" {...link(`/leagues/${g.leagueId}`)}>← {g.leagueName}</a>
-                    <span className="gh-where">{g.playoff ? <b className="gh-stage">{g.playoff}</b> : null}{g.ruleset === 'bb7' ? 'Sevens' : 'Classic'} · {g.mode === 'app' ? 'in the app' : 'on the table'}</span>
+                    <a className="gh-back" {...link(g.friendly ? '/' : `/leagues/${g.leagueId}`)}>← {g.friendly ? 'Home' : g.leagueName}</a>
+                    <span className="gh-where">{g.playoff ? <b className="gh-stage">{g.playoff}</b> : g.friendly ? <b className="gh-stage">Friendly</b> : null}{g.ruleset === 'bb7' ? 'Sevens' : 'Classic'} · {g.mode === 'app' ? 'in the app' : 'on the table'}</span>
                 </div>
                 <div className="gh-stand">
                     <Banner g={g} side="home" />
@@ -308,7 +308,7 @@ export function StatusBanner({ g }: { g: GameView }) {
     const [t, sub] = STATUS[g.status]!;
     return (
         <div className={`g-status ${g.status}`}>
-            <b>{t}</b> <span>{g.status === 'submitted' ? `by ${g.submittedBy}, awaiting the other coach` : g.status === 'confirmed' ? `by ${g.confirmedBy}, and sealed in the ledgers` : g.status === 'disputed' ? g.dispute : sub}</span>
+            <b>{t}</b> <span>{g.status === 'submitted' ? `by ${g.submittedBy}, awaiting the other coach` : g.status === 'confirmed' ? `by ${g.confirmedBy}${g.friendly ? ': a friendly, nothing carries over' : ', and sealed in the ledgers'}` : g.status === 'disputed' ? g.dispute : sub}</span>
         </div>
     );
 }
