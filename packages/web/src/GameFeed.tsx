@@ -16,8 +16,9 @@ const other = (s: Side): Side => (s === 'home' ? 'away' : 'home');
 // ── icons (drawn here, 24×24) ───────────────────────────────────────────
 
 type IconName = 'ball' | 'helmet' | 'cross' | 'tomb' | 'rocket' | 'target' | 'flag' | 'watch' | 'crowd' | 'purse' | 'sun' | 'kick' | 'hands'
-    | 'shield' | 'deflect' | 'whistle' | 'star' | 'coin' | 'quill' | 'ko' | 'die' | 'door' | 'trophy' | 'hit' | 'fall' | 'fist';
+    | 'shield' | 'deflect' | 'whistle' | 'star' | 'coin' | 'quill' | 'ko' | 'die' | 'door' | 'trophy' | 'hit' | 'fall' | 'fist' | 'exit';
 const PATHS: Record<IconName, ReactNode | ((id: string) => ReactNode)> = {
+    exit: <><path fillRule="evenodd" d="M11.5 2.5h9v19h-9zM14.4 11.2a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2z"/><path d="M2.5 11h5V8l4 4-4 4v-3h-5z"/></>,
     fist: id => <><mask id={id}><rect width="24" height="24" fill="#fff"/><path d="M5 12.3c2.6-.7 5.2.1 6.8 1.9l-1.3 1.2c-1.2-1.2-3.2-1.8-5.5-1.3z" fill="#000"/><path d="M8.6 6.5v5M12.2 5.5v6M15.8 6.5v5" stroke="#000" strokeWidth=".7"/></mask><g mask={`url(#${id})`}><rect x="5" y="6" width="3.6" height="7" rx="1.8"/><rect x="8.6" y="5" width="3.6" height="8" rx="1.8"/><rect x="12.2" y="5" width="3.6" height="8" rx="1.8"/><rect x="15.8" y="6" width="3.4" height="7" rx="1.7"/><path d="M5 11h14.2v3c0 3.9-3 7-6.8 7h-.4C8 21 5 18 5 14.5z"/></g></>,
     fall: <><circle cx="18.5" cy="14.5" r="2.4"/><path d="M15.5 15.5L8.5 13M10 13.5l-4.5-3.5M10.5 14l-3 4.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"/><path d="M3 20h18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/><path d="M13 7l1.5-2.5M17 8l2.5-2M9.5 8L9 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></>,
     hit: <><path d="M12 1.5l2.2 5.6 5.4-2.7-2 5.7 5.9 1.4-5.2 3 3.8 4.7-6-.6.4 6-4.5-4-4.5 4 .4-6-6 .6 3.8-4.7-5.2-3 5.9-1.4-2-5.7 5.4 2.7z"/></>,
@@ -184,8 +185,9 @@ export function useFeed(g: GameView) {
                 side: b.side, icon: 'star', title: <>Learns <b>{b.skill}</b></>, who: who(b.side, b.player, b.name), great: true, quip: Q('skill', e.id),
                 sub: <>{b.cat === 'primary' ? 'Primary' : 'Secondary'}{b.options ? <> · from {b.options.join(', ')}</> : null}{b.d3 ? <> · D3 <b>{b.d3}</b></> : null}</>,
             }); break;
-            case 'drafted': add({ side: b.side, icon: 'door', title: b.die > b.skills ? 'No offer' : 'An offer from the big leagues!', sub: <><Face n={b.die} /> against {b.skills} new skill{b.skills === 1 ? '' : 's'}</>, who: who(b.side, b.player, b.name), ...(b.die <= b.skills ? { quip: Q('offer', e.id) } : {}) }); break;
-            case 'keep': add({ side: b.side, icon: b.kept ? 'purse' : 'door', title: b.kept ? 'Paid to stay' : 'Leaves the team', who: who(b.side, b.player) }); break;
+            // a player rolled for who gets no offer is kept in the log (he isn't rolled for twice) but not told
+            case 'drafted': if (b.die > b.skills) break; add({ side: b.side, icon: 'exit', title: 'An offer from the big leagues!', sub: <><Face n={b.die} /> against {b.skills} new skill{b.skills === 1 ? '' : 's'}</>, who: who(b.side, b.player, b.name), ...(b.die <= b.skills ? { quip: Q('offer', e.id) } : {}) }); break;
+            case 'keep': add({ side: b.side, icon: b.kept ? 'purse' : 'exit', title: b.kept ? 'Paid to stay' : 'Leaves the team', who: who(b.side, b.player) }); break;
             case 'clock': add({ icon: 'watch', title: describeEvent(b, g.teams, g.ruleset) }); break;
             default: break;
         }
