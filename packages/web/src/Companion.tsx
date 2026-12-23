@@ -271,7 +271,7 @@ function Deeds({ g, pick, add, close }: { g: GameView; pick: NonNullable<Pick>; 
             <div className="dd-head"><b>{pick.name}</b> <span className="sub">{t.name}</span><button className="dd-x" onClick={close} aria-label="Close">×</button></div>
             <div className="dd-row">
                 <button className="tchip big glory" onClick={() => did('td')}><Icon name="ball" size={18} /> Touchdown!</button>
-                <button className="tchip" onClick={() => did('completion')}><Icon name="mitt" size={16} /> Pass caught</button>
+                <button className="tchip" onClick={() => did('completion')}><Icon name="catch" size={16} /> Pass caught</button>
                 <button className="tchip" onClick={() => did('interception')}><Icon name="shield" size={16} /> Interception</button>
                 <button className="tchip" onClick={() => did('deflection')}><Icon name="deflect" size={16} /> Deflection</button>
                 <button className="tchip" onClick={() => did('sentOff')}><Icon name="whistle" size={16} /> Sent off</button>
