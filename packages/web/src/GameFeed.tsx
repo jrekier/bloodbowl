@@ -180,7 +180,11 @@ export function useFeed(g: GameView) {
                 break;
             }
             case 'randomPlayer': add({ side: b.side, icon: 'die', title: 'Chosen by the dice', sub: 'for a Secondary skill', who: who(b.side, b.player, b.name) }); break;
-            case 'skillRoll': add({ side: b.side, icon: 'die', title: <>Rolls on the {b.category} table</>, sub: <><Dice d={b.dice} /> {b.options.join(' or ')}</>, who: who(b.side, b.player, b.name) }); break;
+            case 'skillRoll': add({
+                side: b.side, icon: 'die', title: <>Rolls on the {b.category} table</>, who: who(b.side, b.player, b.name),
+                // two rolls of 2D6, one skill each: the pairs apart, then the skills to choose from
+                sub: <><span className="cl-dice">{[0, 2].map(i => <Dice key={i} d={b.dice.slice(i, i + 2)} />)}</span><span className="cl-opts">{b.options.map((o, i) => <Fragment key={o}>{i > 0 && <i> or </i>}<b>{o}</b></Fragment>)}</span></>,
+            }); break;
             case 'advance': add({
                 side: b.side, icon: 'star', title: <>Learns <b>{b.skill}</b></>, who: who(b.side, b.player, b.name), great: true, quip: Q('skill', e.id),
                 sub: <>{b.cat === 'primary' ? 'Primary' : 'Secondary'}{b.options ? <> · from {b.options.join(', ')}</> : null}{b.d3 ? <> · D3 <b>{b.d3}</b></> : null}</>,

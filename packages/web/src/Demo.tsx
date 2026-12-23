@@ -37,7 +37,8 @@ export function DemoGame({ live = false, playoff }: { live?: boolean; playoff?: 
         [158, { k: 'td', side: 'away', player: 'p3', name: 'Ikx' }],
         [159, { k: 'clock', half: 3, turns: { home: 6, away: 6 }, acting: null }],
         [165, { k: 'advance', side: 'home', player: 'p1', name: 'Scurry Tenderloin', skill: 'Fend', cat: 'primary', options: ['Block', 'Wrestle', 'Fend'], d3: 3, app: true }],
-        [165, { k: 'advance', side: 'away', player: 'p5', name: 'Oopsie', skill: 'Accurate', cat: 'primary', options: ['Pass', 'Accurate', 'Cannoneer'], d3: 2, app: true }],
+        [164, { k: 'skillRoll', side: 'away', player: 'p5', name: 'Oopsie', category: 'Agility', dice: [5, 6, 5, 3], options: ['Sprint', 'Sure Feet'], app: true }],
+        [165, { k: 'advance', side: 'away', player: 'p5', name: 'Oopsie', skill: 'Sure Feet', cat: 'secondary', app: true }],
         [166, { k: 'postFans', side: 'home', die: 2, app: true }], [166, { k: 'postFans', side: 'away', die: 4, app: true }],
     ];
     const level = evs.findIndex(([m, b]) => m === 158 && b.k === 'td') + 1;

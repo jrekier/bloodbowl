@@ -1080,7 +1080,8 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .cl.great .cl-title::first-letter { color: var(--rubric); }
 .cl-who { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 16px; }
 .cl-who span { color: var(--ink3); font-size: 14px; }
-.cl-who .sprite-box { width: 26px; margin: -6px 0; }
+.cl-who { min-height: 30px; margin: 2px 0; }
+.cl-who .sprite-box { width: 26px; margin: 0; }
 /* the score after a touchdown: on its own little iron plate, as on the header */
 .cl-score { color: var(--rubric); margin-left: 4px; white-space: nowrap; }
 .cl-sub { font-size: 14px; color: var(--ink2); }
@@ -1334,3 +1335,11 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 
 .cl-cas { font-weight: 700; color: var(--rubric); }
 .cl-cas.dead { text-transform: uppercase; letter-spacing: .04em; }
+
+/* a line of the chronicle with dice: the dice on their own row, each roll's pair kept together */
+.cl-sub { margin-top: 2px; }
+.cl-dice { display: flex; gap: 12px; flex-wrap: wrap; margin: 3px 0; }
+.cl.side.away .cl-dice { justify-content: flex-end; }
+.cl-dice .dice-row { display: inline-flex; gap: 3px; }
+.cl-opts { display: block; }
+.cl-opts i { color: var(--ink3); }
