@@ -5,7 +5,7 @@
 
 import { rulesOf } from '@bb/rules';
 import { describeEvent, FIXABLE, gp, raceName, SIDES, standing, struckBy, teamRoster, teamValue, weatherFor, type GameView, type LoggedEvent, type Side, type SpriteRef, type TableEvent } from '@bb/shared';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { nameFit, quip, type QuipKind } from './decor';
 import { css, light, LOGOS } from './kits';
 import { link } from './nav';
@@ -16,13 +16,15 @@ const other = (s: Side): Side => (s === 'home' ? 'away' : 'home');
 // ── icons (drawn here, 24×24) ───────────────────────────────────────────
 
 type IconName = 'ball' | 'helmet' | 'cross' | 'tomb' | 'rocket' | 'target' | 'flag' | 'watch' | 'crowd' | 'purse' | 'sun' | 'kick' | 'hands'
-    | 'shield' | 'deflect' | 'whistle' | 'star' | 'coin' | 'quill' | 'ko' | 'die' | 'door' | 'trophy';
-const PATHS: Record<IconName, ReactNode> = {
-    ball: <><ellipse cx="12" cy="12" rx="9" ry="6" transform="rotate(-35 12 12)" /><path d="M9 15l6-6M10.5 11.5l2 2M12.5 9.5l2 2" fill="none" stroke="currentColor" strokeWidth="1.4" /></>,
+    | 'shield' | 'deflect' | 'whistle' | 'star' | 'coin' | 'quill' | 'ko' | 'die' | 'door' | 'trophy' | 'hit' | 'fall';
+const PATHS: Record<IconName, ReactNode | ((id: string) => ReactNode)> = {
+    fall: <><circle cx="18.5" cy="14.5" r="2.4"/><path d="M15.5 15.5L8.5 13M10 13.5l-4.5-3.5M10.5 14l-3 4.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"/><path d="M3 20h18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/><path d="M13 7l1.5-2.5M17 8l2.5-2M9.5 8L9 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></>,
+    hit: <><path d="M12 1.5l2.2 5.6 5.4-2.7-2 5.7 5.9 1.4-5.2 3 3.8 4.7-6-.6.4 6-4.5-4-4.5 4 .4-6-6 .6 3.8-4.7-5.2-3 5.9-1.4-2-5.7 5.4 2.7z"/></>,
+    ball: id => <><mask id={id}><rect width="24" height="24" fill="#fff"/><g fill="#000"><rect x="8" y="11.3" width="8" height="1.4" rx=".5"/><rect x="9.3" y="9.8" width="1.3" height="4.4" rx=".5"/><rect x="11.35" y="9.8" width="1.3" height="4.4" rx=".5"/><rect x="13.4" y="9.8" width="1.3" height="4.4" rx=".5"/><path d="M5.2 8.2q1.6 3.8 0 7.6l-1-.5q1.3-3.3 0-6.6zM18.8 8.2q-1.6 3.8 0 7.6l1-.5q-1.3-3.3 0-6.6z"/></g></mask><g transform="rotate(-40 12 12)" mask={`url(#${id})`}><path d="M1.5 12C5 4.5 19 4.5 22.5 12 19 19.5 5 19.5 1.5 12z"/></g></>,
     helmet: <path d="M4 14c0-5 3.5-9 8.5-9S21 8 21 12.5V15h-5.5l-1 3H9.5L8 16H5zM14 10.5a1.3 1.3 0 1 0 0 .1z" />,
-    cross: <path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" />,
+    cross: <><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></>,
     tomb: <path d="M6 21V10a6 6 0 0 1 12 0v11zM11 9h2v2h2v2h-2v4h-2v-4H9v-2h2z" fillRule="evenodd" />,
-    rocket: <path d="M14 3c4 0 7 3 7 7l-6 6-3 1-4-4 1-3zM8 14l-4 1 3-4zM10 16l-1 4 4-3zM6 18l-2 2" />,
+    rocket: <><path d="M3 20q4-14 15-14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeDasharray="2.2 2.2" strokeLinecap="round"/><circle cx="19" cy="4.5" r="2.4"/><path d="M15.5 8.5l4-1 2.5 3-1.4 1.1-1.6-1.9-1 .3 1.5 4.5-1.7.6-1.6-4.4-1.9 1.3-1-1.4z"/></>,
     target: <><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="3" /></>,
     flag: <path d="M5 21V3h2v1h12l-3 4.5L19 13H7v8zM9 6v2h2V6zm2 2v2h2V8zm-2 2v2h2v-2zm4-4v2h2V6zm2 2v2h2V8zm-2 2v2h2v-2z" fillRule="evenodd" />,
     watch: <><circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M10 2h4v2h-4zM11 9h2v5h-2z" /></>,
@@ -30,20 +32,22 @@ const PATHS: Record<IconName, ReactNode> = {
     purse: <path d="M9 3h6l-1.5 3h-3zM8 7h8c3 3 5 6 5 9a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5c0-3 2-6 5-9z" />,
     sun: <><circle cx="12" cy="12" r="4.5" /><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="currentColor" strokeWidth="2" /></>,
     kick: <path d="M4 20c3-1 5-4 6-8l2-6 4 1-2 6c3 0 6 1 7 3l-1 2H9c-2 0-3 1-5 2zM15 3a2 2 0 1 1 0 .1z" />,
-    hands: <path d="M7 11l3-5 2 1-2 4h8a2 2 0 0 1 0 4h-1a2 2 0 0 1-1 4H8l-4-3v-5z" />,
-    shield: <path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5zm-1 6v4H8v2h3v3h2v-3h3v-2h-3V8z" fillRule="evenodd" />,
-    deflect: <path d="M4 4h4v16H4zM10 12l9-7v4h3v6h-3v4z" />,
+    hands: <><g transform="translate(12 6.5) rotate(-40) scale(0.42) translate(-12 -12)"><path fillRule="evenodd" d="M1.5 12C5 4.5 19 4.5 22.5 12 19 19.5 5 19.5 1.5 12zM7 10.6v2.8h10v-2.8z"/></g><path d="M2 11.5h3.2l2.6 4.6h8.4l2.6-4.6H22l-3.6 8.5H5.6z"/></>,
+    shield: <><g transform="translate(16.5 6.5) rotate(-40) scale(0.42) translate(-12 -12)"><path fillRule="evenodd" d="M1.5 12C5 4.5 19 4.5 22.5 12 19 19.5 5 19.5 1.5 12zM7 10.6v2.8h10v-2.8z"/></g><path d="M4 20V12a5 5 0 0 1 5-5h1.5V4l5 4.5-5 4.5V10H9a2 2 0 0 0-2 2v8z"/></>,
+    deflect: <><path d="M5 21v-6.5L3.2 9.8a1 1 0 0 1 1.8-.9L6.5 12V4.5a1 1 0 0 1 2 0V11V3.5a1 1 0 0 1 2 0V11V4.5a1 1 0 0 1 2 0V12l1-1.5a1 1 0 0 1 1.7 1L12 16.5V21z"/><g transform="translate(19 7) rotate(-40) scale(0.38) translate(-12 -12)"><path fillRule="evenodd" d="M1.5 12C5 4.5 19 4.5 22.5 12 19 19.5 5 19.5 1.5 12zM7 10.6v2.8h10v-2.8z"/></g><path d="M15.2 10.8l2.2-1.2.5 1-2.2 1.2z"/></>,
     whistle: <path d="M3 11a5 5 0 0 1 5-5h12v4h-4v1a5 5 0 1 1-13 0zm5 2a2 2 0 1 0 0-.1z" fillRule="evenodd" />,
     star: <path d="M12 2l2.6 6.6L21 9l-5 4.4 1.6 6.9L12 17l-5.6 3.3L8 13.4 3 9l6.4-.4z" />,
     coin: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5.5" fill="none" stroke="var(--parch)" strokeWidth="1.5" /></>,
     quill: <path d="M20 2c-8 1-12 6-13 12l-3 7 2 1 3-6c6-1 10-6 11-14zM9 14c1-4 4-7 7-9" />,
-    ko: <><circle cx="12" cy="12" r="9" /><path d="M7.5 9l3 3m0-3l-3 3M13.5 9l3 3m0-3l-3 3M8 16.5h8" stroke="var(--parch)" strokeWidth="1.6" /></>,
+    ko: id => <><mask id={id}><rect width="24" height="24" fill="#fff"/><g stroke="#000" strokeWidth="1.6" strokeLinecap="round"><path d="M8 11.5l2.6 2.6m0-2.6L8 14.1M13.4 11.5l2.6 2.6m0-2.6l-2.6 2.6M9 18h6"/></g></mask><circle cx="12" cy="14.5" r="7.5" mask={`url(#${id})`}/><path d="M4 2.5l.7 1.6 1.7.2-1.3 1.1.4 1.7L4 6.2l-1.5.9.4-1.7L1.6 4.3l1.7-.2zM12 0.8l.6 1.3 1.4.2-1 1 .2 1.4L12 4l-1.2.7.2-1.4-1-1 1.4-.2zM20 2.5l.7 1.6 1.7.2-1.3 1.1.4 1.7-1.5-.9-1.5.9.4-1.7-1.3-1.1 1.7-.2z"/></>,
     die: <><rect x="3" y="3" width="18" height="18" rx="4" /><circle cx="8" cy="8" r="1.6" fill="var(--parch)" /><circle cx="16" cy="16" r="1.6" fill="var(--parch)" /><circle cx="12" cy="12" r="1.6" fill="var(--parch)" /></>,
-    door: <path d="M5 3h10v18H5zm8 8a1 1 0 1 0 0 .1zM17 8l4 4-4 4v-3h-3v-2h3z" fillRule="evenodd" />,
+    door: <><rect x="6.5" y="2.5" width="11" height="16" rx="1.5" transform="rotate(12 12 10.5)"/><rect x="3.5" y="5" width="9" height="13" rx="1.2" transform="rotate(-14 8 11.5)" opacity=".45"/></>,
     trophy: <path d="M7 3h10v2h4v3a5 5 0 0 1-5 5 5 5 0 0 1-3 2.5V18h3v3H8v-3h3v-2.5A5 5 0 0 1 8 13a5 5 0 0 1-5-5V5h4zm0 4H5v1a3 3 0 0 0 2 2.8zm10 0v3.8A3 3 0 0 0 19 8V7z" fillRule="evenodd" />,
 };
 export function Icon({ name, size = 22, className = '' }: { name: IconName; size?: number; className?: string }) {
-    return <svg className={`gi ${className}`} viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden>{PATHS[name]}</svg>;
+    const id = useId();   // a mask of its own: two of the same icon on a page never share one
+    const p = PATHS[name];
+    return <svg className={`gi ${className}`} viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden>{typeof p === 'function' ? p(`gi${id.replace(/:/g, '')}`) : p}</svg>;
 }
 
 /** A die face (D6), or a plain number for other dice. */
@@ -154,7 +158,7 @@ export function useFeed(g: GameView) {
                     sub: <><span className={`cl-cas ${b.result}`}>{CAS[b.result]}</span>{by ? <>, {how} by <b>{by.name}</b> ({T(b.side)})</> : <>, {how}</>}</>,
                 });
                 if (by) add({
-                    key: `e${e.id}-by`, side: b.side, icon: dead ? 'tomb' : 'cross', who: by, great: true, quip: Q(dead ? 'dead' : 'cas', e.id),
+                    key: `e${e.id}-by`, side: b.side, icon: dead ? 'tomb' : 'hit', who: by, great: true, quip: Q(dead ? 'dead' : 'cas', e.id),
                     title: <>Casualty! <span className="cl-score cas" title="Casualties caused">{cas.home}<i>–</i>{cas.away}</span></>,
                     sub: <>{how[0]!.toUpperCase() + how.slice(1)} <b>{vic.name}</b>{vic.num ? ` ${vic.num}` : ''} ({T(v)}): <span className={`cl-cas ${b.result}`}>{CAS[b.result]}</span></>,
                 });
