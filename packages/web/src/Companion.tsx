@@ -3,8 +3,7 @@
 // the league is strict); every entry can be undone from the toast or struck from the chronicle.
 //
 // - the turn marker: one big button, as sliding the marker on the dugout; a drive starts with it too
-// - the tokens beside the pitch: re-rolls (back at half time; a drive's extra one is spent first), Bribes, apothecary,
-//   the Sevens Veteran's re-roll
+// - the tokens beside the pitch: re-rolls (back at half time; a drive's extra one is spent first), Bribes, apothecary
 // - both rosters as tiles: tap a player, then what he did (or what happened to him)
 // - cards to glance at: the pre-game, the kick-off (a 2–12 keypad, then what the result asks), the weather, half time
 
@@ -221,38 +220,39 @@ function Tokens({ g, add }: { g: GameView; add: Add }) {
     );
 }
 
+/**
+ * One slim line per team: its name, then buttons with what's left: re-rolls (a drive's extra one is used first, and
+ * turns the button green), Bribes and the apothecary (only when the team has them); tap one to use it. A + adds what
+ * a kick-off or an inducement brings mid-game. The Veteran's re-roll isn't shown: the coaches keep that one in their heads.
+ */
 function TeamTokens({ g, side, c, add }: { g: GameView; side: Side; c: TeamCounters; add: Add }) {
     const t = g.teams[side];
+    const [more, setMore] = useState(false);
     const mine = owner(g, { k: 'use', side, what: 'reroll' }).mine;
     const use = (what: string) => mine && add({ k: 'use', side, what });
-    const gain = (what: string) => mine && add({ k: 'gain', side, what });
+    const gain = (what: string) => { if (mine) add({ k: 'gain', side, what }); setMore(false); };
+    const hadApo = !!t.apothecary || c.apo > 0;
+    const rr = c.rerolls + c.driveRerolls;
     return (
         <div className="tk-team" style={{ '--tc': css(t.colour) } as React.CSSProperties}>
-            <div className="tk-name">{t.name}</div>
-            <div className="tk-row">
-                <span className="tk-label">Re-rolls</span>
-                <span className="tk-pips">
-                    {Array.from({ length: c.driveRerolls }, (_, i) => <button key={`d${i}`} className="tpip drive" title="This drive only: spent first" onClick={() => use('reroll')} />)}
-                    {Array.from({ length: c.rerollMax }, (_, i) => <button key={i} className={`tpip ${i < c.rerolls ? 'on' : ''}`} disabled={i >= c.rerolls && !c.driveRerolls} onClick={() => use('reroll')} title={i < c.rerolls ? 'Use a re-roll' : 'Used'} />)}
-                    {c.rerollMax + c.driveRerolls === 0 && <span className="tk-none">none</span>}
+            <span className="tk-name">{t.name}</span>
+            <button className={`tk-chip ${c.driveRerolls ? 'drive' : ''}`} disabled={!rr} onClick={() => use('reroll')}
+                    title={rr ? `Use a re-roll (${c.rerolls} left of ${c.rerollMax}${c.driveRerolls ? `, and ${c.driveRerolls} for this drive, used first` : ''})` : 'No re-roll left'}>
+                <Icon name="dice" size={18} /><b>{rr}</b>
+            </button>
+            {c.bribes > 0 && <button className="tk-chip" onClick={() => use('bribe')} title={`Use a Bribe (${c.bribes} left)`}><Icon name="sack" size={18} /><b>{c.bribes}</b></button>}
+            {hadApo && <button className="tk-chip" disabled={!c.apo} onClick={() => use('apo')} title={c.apo ? 'Use the apothecary' : 'The apothecary is used'}><Icon name="cross" size={15} /><b>{c.apo}</b></button>}
+            {mine && (
+                <span className="tk-more">
+                    <button className={`tk-plus ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-label="Add a token" title="Add a token">+</button>
+                    {more && (
+                        <span className="tk-menu">
+                            <button onClick={() => gain('reroll')}>A re-roll for this drive</button>
+                            <button onClick={() => gain('bribe')}>A Bribe</button>
+                            <button onClick={() => gain('apo')}>A Wandering Apothecary</button>
+                        </span>
+                    )}
                 </span>
-                <button className="tk-plus" title="A re-roll for this drive (Brilliant Coaching, Leader…)" onClick={() => gain('reroll')}>+</button>
-            </div>
-            <div className="tk-row">
-                <span className="tk-label">Bribes</span>
-                <button className="tk-count" disabled={!c.bribes} onClick={() => use('bribe')} title="Use a Bribe">{c.bribes}</button>
-                <button className="tk-plus" title="A Bribe" onClick={() => gain('bribe')}>+</button>
-            </div>
-            <div className="tk-row">
-                <span className="tk-label">Apothecary</span>
-                <button className="tk-count" disabled={!c.apo} onClick={() => use('apo')} title="Use the apothecary">{c.apo ? <><Icon name="cross" size={14} /> {c.apo}</> : 'used'}</button>
-                <button className="tk-plus" title="A Wandering Apothecary" onClick={() => gain('apo')}>+</button>
-            </div>
-            {c.veteran !== null && (
-                <div className="tk-row">
-                    <span className="tk-label">Veteran</span>
-                    <button className={`tk-count ${c.veteran ? '' : 'spent'}`} onClick={() => (c.veteran ? use('veteran') : gain('veteran'))} title={c.veteran ? 'Use the Veteran’s re-roll' : 'Used (tap to give it back)'}>{c.veteran ? '★ ready' : '★ used'}</button>
-                </div>
             )}
         </div>
     );

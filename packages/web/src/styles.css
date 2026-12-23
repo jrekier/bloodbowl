@@ -1135,22 +1135,30 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .tm-next { height: 60px; font-size: 26px; }
 .tm-foot { display: flex; justify-content: space-between; align-items: center; }
 .turn-marker .link, .turn-marker .sub { color: rgba(255,246,222,.8); }
-.tokens { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.tk-team { --tc: #888; border-radius: 4px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; color: var(--ink);
+.tokens { display: grid; grid-template-columns: minmax(0, 1fr) !important; gap: 6px; }
+.tk-team { --tc: #888; position: relative; border-radius: 4px; padding: 5px 6px 5px 13px; display: flex; align-items: center; gap: 6px; color: var(--ink); min-height: 42px;
            background: linear-gradient(90deg, var(--tc) 0 5px, transparent 5px), var(--parch); background-image: linear-gradient(90deg, var(--tc) 0 5px, transparent 5px), var(--parchment);
            box-shadow: inset 0 0 18px rgba(110,65,20,.25), 0 3px 8px rgba(0,0,0,.4); }
-.tk-name { font: 400 17px var(--display); padding-left: 4px; }
-.tk-row { display: flex; align-items: center; gap: 6px; padding-left: 4px; min-height: 34px; }
-.tk-label { font: 400 14px var(--sc); color: var(--ink2); width: 80px; flex: none; }
-.tk-pips { display: flex; gap: 5px; flex-wrap: wrap; flex: 1; }
-.tpip { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--ink2); background: transparent; padding: 0; }
+.tk-name { font: 400 16px var(--display); flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-pips { display: flex; gap: 4px; flex: none; }
+.tpip { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--ink2); background: transparent; padding: 0; }
 .tpip.on { background: radial-gradient(circle at 35% 35%, #f3d27a, var(--gold-dark)); border-color: var(--gold-dark); box-shadow: 0 2px 0 rgba(0,0,0,.35); }
 .tpip.drive { background: radial-gradient(circle at 35% 35%, #9fe08a, #2F6B1F); border-color: #2F6B1F; }
-.tpip:disabled { opacity: .45; cursor: default; }
-.tk-none { font-size: 13px; color: var(--ink3); font-style: italic; }
-.tk-count { min-width: 52px; height: 32px; padding: 0 10px; border-radius: 16px; border: 2px solid var(--ink2); background: var(--parch2); font: 800 15px var(--ui); color: var(--ink); display: inline-flex; align-items: center; gap: 4px; justify-content: center; }
-.tk-count:disabled, .tk-count.spent { opacity: .5; }
-.tk-plus { width: 32px; height: 32px; border-radius: 50%; border: 1.5px dashed var(--ink3); background: none; color: var(--ink2); font: 700 18px var(--ui); margin-left: auto; flex: none; }
+.tpip:disabled { opacity: .4; cursor: default; }
+.tk-none { font-size: 13px; color: var(--ink3); font-style: italic; white-space: nowrap; }
+.tk-chip { --tk-bg: var(--parch2); flex: none; height: 32px; padding: 0 10px 0 7px; border-radius: 16px; border: 1.5px solid var(--ink2); background: var(--tk-bg); color: var(--ink);
+           display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 2px 0 rgba(60,40,20,.25); }
+.tk-chip b { font: 800 16px var(--ui); min-width: 9px; text-align: center; }
+.tk-chip:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
+.tk-chip:disabled { opacity: .4; cursor: default; box-shadow: none; }
+.tk-chip.drive { --tk-bg: #cfe8bf; border-color: #2F6B1F; }
+.tk-more { position: relative; flex: none; }
+.tk-plus { width: 28px; height: 28px; border-radius: 50%; border: 1.5px dashed var(--ink3); background: none; color: var(--ink2); font: 700 17px var(--ui); padding: 0; line-height: 1; }
+.tk-plus.on { border-style: solid; background: var(--ink); color: var(--parch); }
+.tk-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 15; display: flex; flex-direction: column; min-width: 210px; padding: 4px; border-radius: 6px;
+           background: #221c17; border: 1px solid var(--gold-dark); box-shadow: 0 8px 20px rgba(0,0,0,.6); }
+.tk-menu button { text-align: left; padding: 9px 10px; border: 0; border-radius: 4px; background: none; color: var(--parch); font: 600 15px var(--ui); }
+.tk-menu button:hover { background: rgba(224,172,58,.15); }
 .rosters { display: flex; flex-direction: column; gap: 10px; }
 .ro-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .ro-col { --tc: #888; display: flex; flex-direction: column; gap: 6px; }
@@ -1198,7 +1206,6 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .toast button { border: 0; background: none; color: var(--gold); font: 800 15px var(--ui); text-transform: uppercase; }
 @media (max-width: 420px) {
   .tokens, .ro-cols { gap: 6px; }
-  .tk-label { width: 64px; font-size: 13px; }
   .ro-tile { font-size: 14px; padding: 4px 6px; }
 }
 .ro-cols, .tokens { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
