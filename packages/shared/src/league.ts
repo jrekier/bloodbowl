@@ -43,7 +43,8 @@ export const DEFAULT_SETTINGS: LeagueSettings = {
     strict: false,
     advancement: 'spp',
     points: { win: 3, draw: 1, loss: 0 },
-    spp: { td: 3, cas: 2, comp: 1, int: 2, defl: 1, ttm: 1, mvp: 4 },
+    // BB2025: no SPP for a deflection (kept at 0 so older logs still read)
+    spp: { td: 3, cas: 2, comp: 1, int: 2, defl: 0, ttm: 1, mvp: 4 },
 };
 /** Settings as stored, with anything missing or out of range back to the defaults (Sevens leagues advance the Sevens way). */
 export function leagueSettings(raw: unknown, ruleset?: RulesetId): LeagueSettings {
@@ -585,7 +586,7 @@ export function highlightsFromMatch(events: MatchEvent[], names: Record<string, 
                 break;
             }
             case 'touchdown': push({ k: 'td', side: e.coach, ...who(e.player) }); break;
-            case 'pass': pass = e.result === 'fumble' ? null : { player: e.player, side: sideOf(e.player) }; break;
+            case 'pass': pass = e.result === 'accurate' ? { player: e.player, side: sideOf(e.player) } : null; break;   // BB2025: a completion is an accurate pass caught before it bounces
             case 'intercept':
                 if (e.ok) { push({ k: 'interception', side: sideOf(e.player), ...who(e.player) }); pass = null; }
                 break;
@@ -663,7 +664,7 @@ export function buildReport(log: LoggedEvent[], settings: LeagueSettings, dedica
                 break;
             case 'completion': add(b.side, b.player, b.name, 'comp', V.comp); break;
             case 'interception': add(b.side, b.player, b.name, 'int', V.int); break;
-            case 'deflection': add(b.side, b.player, b.name, 'defl', V.defl); break;
+            case 'deflection': add(b.side, b.player, b.name, 'defl', 0); break;   // BB2025: no SPP
             case 'ttm': add(b.side, b.player, b.name, 'ttm', V.ttm); break;
             case 'mvp': if (!sevens) { add(b.side, b.player, b.name, 'mvp', V.mvp); r.mvp[b.side] = b.name ?? b.player; } break;
             case 'advance': r.advances.push({ side: b.side, ...(b.player ? { player: b.player } : {}), name: b.name ?? b.player ?? '?', skill: b.skill.trim(), cat: b.cat }); break;
@@ -756,7 +757,7 @@ export function describeEvent(b: TableEvent, teams?: Partial<Record<Side, { name
         case 'endTurn': return 'End of turn.';
         case 'td': return `Touchdown! ${P(b)} scores for ${T(b.side)}.`;
         case 'cas': return `${b.victimName ?? b.victim ?? 'A player'} ${b.how === 'crowd' ? 'is hurt by the crowd' : b.how === 'foul' ? `is fouled${b.name || b.player ? ` by ${P(b)}` : ''}` : `is taken out${b.name || b.player ? ` by ${P(b)}` : ''}`}: ${CAS[b.result]}.`;
-        case 'completion': return `${P(b)} completes a pass.`;
+        case 'completion': return `${P(b)} makes a completion.`;
         case 'interception': return `${P(b)} intercepts!`;
         case 'deflection': return `${P(b)} deflects a pass.`;
         case 'ttm': return `${P(b)} lands a superb throw.`;

@@ -369,7 +369,7 @@ function Settings({ v, onSave }: { v: LeagueView; onSave: (b: unknown) => void }
     const [spp, setSpp] = useState(S.spp);
     const [promote, setPromote] = useState('');
     const num = (n: number, f: (x: number) => void) => <input type="number" min={0} max={99} value={n} onChange={e => f(Math.max(0, Math.min(99, Number(e.target.value) || 0)))} />;
-    const SPP: [keyof typeof spp, string][] = [['td', 'Touchdown'], ['cas', 'Casualty'], ['comp', 'Completion'], ['int', 'Interception'], ['defl', 'Deflection'], ['ttm', 'Superb throw'], ['mvp', 'MVP']];
+    const SPP: [keyof typeof spp, string][] = [['td', 'Touchdown'], ['cas', 'Casualty'], ['comp', 'Completion'], ['int', 'Interception'], ['ttm', 'Superb throw'], ['mvp', 'MVP']];
     return (
         <section className="card parchment form-card settings">
             <label className="field"><span>Name</span><input value={name} onChange={e => setName(e.target.value)} maxLength={40} /></label>

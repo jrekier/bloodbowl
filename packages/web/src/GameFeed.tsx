@@ -168,7 +168,7 @@ export function useFeed(g: GameView) {
                 break;
             }
             case 'ko': { const v = other(b.side); add({ side: v, icon: 'ko', title: 'Knocked out', who: who(v, b.victim, b.victimName) }); break; }
-            case 'completion': add({ side: b.side, icon: 'catch', title: 'A pass, caught', who: who(b.side, b.player, b.name) }); break;
+            case 'completion': add({ side: b.side, icon: 'catch', title: 'Completion', sub: 'An accurate pass, caught', who: who(b.side, b.player, b.name) }); break;
             case 'interception': add({ side: b.side, icon: 'shield', title: 'Intercepted!', who: who(b.side, b.player, b.name), great: true, quip: Q('intercept', e.id) }); break;
             case 'deflection': add({ side: b.side, icon: 'deflect', title: 'A pass deflected', who: who(b.side, b.player, b.name) }); break;
             case 'ttm': add({ side: b.side, icon: 'rocket', title: 'A superb throw', sub: 'Team-mate flung, landing true', who: who(b.side, b.player, b.name) }); break;

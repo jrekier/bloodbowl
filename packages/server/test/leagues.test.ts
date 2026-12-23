@@ -99,7 +99,7 @@ describe('leagues', () => {
         L.transition('bob', gid, 'submit');
         expect(() => L.transition('bob', gid, 'confirm')).toThrow();
         L.transition('ann', gid, 'confirm');
-        expect(team('ta')!.players.find(p => p.pid === 'p4')!.spp).toBe(4);
+        expect(team('ta')!.players.find(p => p.pid === 'p4')!.spp).toBe(3);   // the TD only: a deflection earns nothing in BB2025
         expect(team('ta')!.treasury).toBe(a.treasury);
     });
 
