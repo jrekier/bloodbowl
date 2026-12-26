@@ -31,7 +31,7 @@ describe('rules glossary', () => {
 
     it('marks what the engine plays', () => {
         expect(findRule('Block')?.status).toBe('in play');
-        expect(findRule('Hail Mary Pass')?.status).toBe('not yet');
+        expect(findRule('Leader')?.status).toBe('not yet');
         expect(findRule('Favoured of Khorne')?.status).toBe('off the pitch');
     });
 

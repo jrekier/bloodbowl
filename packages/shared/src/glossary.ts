@@ -80,7 +80,7 @@ const SKILL_TEXT: Record<string, Text> = {
     'Cannoneer': { s: '+1 to their Long passes and Long Bombs.' },
     'Cloud Burster': { s: 'When they throw a Long pass or a Long Bomb, an opponent who manages to intercept it must re-roll.', draft: true },
     'Give and Go': { s: 'After a hand-off, they may carry on with their move.' },
-    'Hail Mary Pass': { s: 'They may throw the ball to any square on the pitch. It always goes astray (scatters) and can\'t be intercepted.', draft: true },
+    'Hail Mary Pass': { s: 'They may throw the ball (or a bomb) to any square on the pitch, rolled as a Long Bomb. It always scatters three times, however good the roll, and can\'t be intercepted.', app: 'Not in a Blizzard, which allows only Quick and Short passes.' },
     'Leader': { s: 'While they are on the pitch, their team has one extra team re-roll each half.', draft: true },
     'Nerves of Steel': { s: 'Being marked gives no penalty on their passes and their catches.', app: 'Not on a Throw Bomb.' },
     'On the Ball': { s: 'Lets them move a few squares (up to 3) during the opponent\'s turn: when the opponents kick off, or when one of them is about to pass.', draft: true },
@@ -90,7 +90,7 @@ const SKILL_TEXT: Record<string, Text> = {
     // ── Devious ──
     'Dirty Player': { s: '+1 to the armour or the injury roll when they foul.' },
     'Eye Gouge': { s: 'An opponent they push back gives no assists until that player next activates.' },
-    'Fumblerooski': { s: 'While moving with the ball, they may simply leave it in a square they move through: no roll, no bounce, no turnover.', draft: true },
+    'Fumblerooski': { s: 'While they move with the ball, they may leave it in a square they move out of: no roll, no bounce, no turnover.' },
     'Lethal Flight': { s: 'When they are thrown by a team-mate and land on an opponent, they hurt that player more: +1 to the armour or injury roll.', draft: true },
     'Lone Fouler': { s: 'When they foul with no assists on either side, they may re-roll a failed armour roll.', app: 'Applied automatically.' },
     'Pile Driver': { s: 'After knocking an opponent down with a block, they may lie down themselves to foul that player for free.', draft: true },

@@ -35,6 +35,7 @@ export const RACE_GUIDE: Record<string, RaceGuide> = {
     snotling: { style: 'Stunty', difficulty: 'Hard', notable: ['Pump Wagons', 'Trained Trolls'] },
     norse: { style: 'Bash', note: 'Block everywhere, thin armour', difficulty: 'Easy', notable: ['Ulfwereners', 'Yhetee', 'Beer Boars'] },
     vampire: { style: 'Agile', note: 'they must feed on their Thralls', difficulty: 'Hard', notable: ['Vampire Blitzers', 'Vampire Throwers', 'Vargheist'] },
+    elvenunion: { style: 'Agile', note: 'the passing game', difficulty: 'Medium', notable: ['Elf Catchers', 'Elf Blitzers'] },
     slann: { style: 'Agile', note: 'they bound over everyone; a NAF roster, not GW’s', difficulty: 'Hard', notable: ['Slann Blitzers', 'Slann Catchers', 'Kroxigor'] },
     tombkings: { style: 'Bash', difficulty: 'Medium', notable: ['Tomb Guardians', 'Tomb Kings Blitzers'] },
     underworld: { style: 'Mixed bag', note: 'Goblins and Skaven', difficulty: 'Hard', notable: ['Gutter Runner', 'Skaven Blitzer', 'Troll or Rat Ogre'] },

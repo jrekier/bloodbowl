@@ -8675,6 +8675,275 @@
     }
    ]
   },
+  "elvenunion": {
+   "specialRules": [],
+   "colour": [
+    20,
+    130,
+    140
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Elf Lineman",
+     "lineman": true,
+     "ma": 6,
+     "st": 3,
+     "ag": 2,
+     "pa": 3,
+     "av": 8,
+     "skills": [
+      "Fumblerooski"
+     ],
+     "cost": 65000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/elvenunion.gif",
+       "base": {
+        "x": 1,
+        "y": 0,
+        "w": 20,
+        "h": 29
+       },
+       "armour": {
+        "x": 24,
+        "y": 0,
+        "w": 19,
+        "h": 29
+       },
+       "armourTrimLeft": 3
+      },
+      {
+       "sheet": "/assets/sprites/elvenunion.gif",
+       "base": {
+        "x": 1,
+        "y": 30,
+        "w": 20,
+        "h": 28
+       },
+       "armour": {
+        "x": 24,
+        "y": 30,
+        "w": 19,
+        "h": 28
+       },
+       "armourTrimLeft": 3
+      },
+      {
+       "sheet": "/assets/sprites/elvenunion.gif",
+       "base": {
+        "x": 1,
+        "y": 59,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 24,
+        "y": 59,
+        "w": 19,
+        "h": 27
+       },
+       "armourTrimLeft": 3
+      },
+      {
+       "sheet": "/assets/sprites/elvenunion.gif",
+       "base": {
+        "x": 1,
+        "y": 87,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 24,
+        "y": 87,
+        "w": 19,
+        "h": 27
+       },
+       "armourTrimLeft": 3
+      }
+     ]
+    },
+    {
+     "pos": "Elf Thrower",
+     "ma": 6,
+     "st": 3,
+     "ag": 2,
+     "pa": 2,
+     "av": 8,
+     "skills": [
+      "Hail Mary Pass",
+      "Pass"
+     ],
+     "cost": 75000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/elvenunion.gif",
+       "base": {
+        "x": 2,
+        "y": 115,
+        "w": 19,
+        "h": 29
+       },
+       "armour": {
+        "x": 25,
+        "y": 115,
+        "w": 18,
+        "h": 29
+       },
+       "armourTrimLeft": 2
+      },
+      {
+       "sheet": "/assets/sprites/elvenunion.gif",
+       "base": {
+        "x": 2,
+        "y": 145,
+        "w": 19,
+        "h": 29
+       },
+       "armour": {
+        "x": 25,
+        "y": 145,
+        "w": 18,
+        "h": 29
+       },
+       "armourTrimLeft": 2
+      }
+     ]
+    },
+    {
+     "pos": "Elf Catcher",
+     "ma": 8,
+     "st": 3,
+     "ag": 2,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Catch",
+      "Diving Catch",
+      "Nerves of Steel"
+     ],
+     "cost": 100000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/elvenunion.gif",
+       "base": {
+        "x": 0,
+        "y": 175,
+        "w": 27,
+        "h": 27
+       },
+       "armour": {
+        "x": 23,
+        "y": 175,
+        "w": 20,
+        "h": 27
+       },
+       "armourTrimLeft": 4
+      },
+      {
+       "sheet": "/assets/sprites/elvenunion.gif",
+       "base": {
+        "x": 0,
+        "y": 203,
+        "w": 27,
+        "h": 27
+       },
+       "armour": {
+        "x": 23,
+        "y": 203,
+        "w": 20,
+        "h": 27
+       },
+       "armourTrimLeft": 4
+      },
+      {
+       "sheet": "/assets/sprites/elvenunion.gif",
+       "base": {
+        "x": 0,
+        "y": 231,
+        "w": 27,
+        "h": 27
+       },
+       "armour": {
+        "x": 23,
+        "y": 231,
+        "w": 20,
+        "h": 27
+       },
+       "armourTrimLeft": 4
+      },
+      {
+       "sheet": "/assets/sprites/elvenunion.gif",
+       "base": {
+        "x": 0,
+        "y": 259,
+        "w": 27,
+        "h": 27
+       },
+       "armour": {
+        "x": 23,
+        "y": 259,
+        "w": 20,
+        "h": 27
+       },
+       "armourTrimLeft": 4
+      }
+     ]
+    },
+    {
+     "pos": "Elf Blitzer",
+     "ma": 7,
+     "st": 3,
+     "ag": 2,
+     "pa": 3,
+     "av": 9,
+     "skills": [
+      "Block",
+      "Side Step"
+     ],
+     "cost": 115000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/elvenunion.gif",
+       "base": {
+        "x": 1,
+        "y": 287,
+        "w": 23,
+        "h": 29
+       },
+       "armour": {
+        "x": 24,
+        "y": 287,
+        "w": 19,
+        "h": 29
+       },
+       "armourTrimLeft": 3
+      },
+      {
+       "sheet": "/assets/sprites/elvenunion.gif",
+       "base": {
+        "x": 1,
+        "y": 317,
+        "w": 23,
+        "h": 29
+       },
+       "armour": {
+        "x": 24,
+        "y": 317,
+        "w": 19,
+        "h": 29
+       },
+       "armourTrimLeft": 3
+      }
+     ]
+    }
+   ]
+  },
   "ogre": {
    "specialRules": [
     "Brawlin' Brutes",
@@ -9866,6 +10135,8 @@
   }
  },
  "skills": [
+  "Fumblerooski",
+  "Hail Mary Pass",
   "Bloodlust (2+)",
   "Hypnotic Gaze",
   "Bloodlust (3+)",
@@ -10261,6 +10532,38 @@
    "Bogdan",
    "Ludmila",
    "Otto Opaque"
+  ],
+  "elvenunion": [
+   "Valen Swift",
+   "Jaelith",
+   "Aerandir",
+   "Corvell Goldboot",
+   "Silvan Starthrow",
+   "Elandril",
+   "Tharion",
+   "Miriel Fleetfoot",
+   "Caelum",
+   "Ysandre",
+   "Faelar",
+   "Lorien Sparks",
+   "Nimue",
+   "Quellan",
+   "Rhovan",
+   "Selene Quickhands",
+   "Tiraniel",
+   "Ulric Moonsong",
+   "Vaelis",
+   "Wren",
+   "Xanthe",
+   "Yavin",
+   "Zephyr Highstep",
+   "Arannis",
+   "Belanor",
+   "Cirdan Slick",
+   "Dorian Flash",
+   "Eryn",
+   "Galen Showboat",
+   "Hesper"
   ],
   "ogre": [
    "Grumgut Bellyslap",

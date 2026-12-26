@@ -18,6 +18,11 @@ const TEAMS: Record<string, Team> = {
         0-2|Vampire Thrower (Thrower, Undead, Vampire)|6|4|2+|2+|9+|• Bloodlust (2+)• Hypnotic Gaze• Pass• Regeneration|A G P|S|110K
         0-2|Vampire Blitzer (Blitzer, Undead, Vampire)|6|4|2+|4+|9+|• Bloodlust (3+)• Hypnotic Gaze• Juggernaut• Regeneration|A G S||110K
         0-1|Vargheist (Big Guy, Undead, Vampire)|5|5|4+|6+|10+|• Bloodlust (3+)• Claws• Frenzy• Loner (4+)• Regeneration|S|A G|150K` },
+    elvenunion: { league: 'Elven Kingdoms League', rules: [], rows: `
+        0-16|Elf Lineman (Lineman, Elf)|6|3|2+|3+|8+|• Fumblerooski|A G|S|65K
+        0-2|Elf Thrower (Thrower, Elf)|6|3|2+|2+|8+|• Hail Mary Pass• Pass|A G P|S|75K
+        0-2|Elf Catcher (Catcher, Elf)|8|3|2+|4+|8+|• Catch• Diving Catch• Nerves of Steel|A G|S|100K
+        0-2|Elf Blitzer (Blitzer, Elf)|7|3|2+|3+|9+|• Block• Sidestep|A G|P S|115K` },
 };
 /** The page's spellings that the app has otherwise. */
 const SPELT: Record<string, string> = { Sidestep: 'Side Step', 'Throw Team-mate': 'Throw Team-Mate', 'Loner (4+)': 'Loner', 'Dirty Player (+1)': 'Dirty Player' };
