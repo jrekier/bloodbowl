@@ -94,6 +94,19 @@ describe('league teams, bot v bot', () => {
         }
     }, 120_000);
 
+    it('Vampires (Bloodlust, Hypnotic Gaze) play whole games', () => {
+        const team = (race: string, name: string, pick: string[]) => {
+            const pos = (n: string) => RACES[race]!.positions.find(p => p.pos === n)!;
+            return { name, rerolls: 2, players: pick.map((n, i) => { const p = pos(n); return { name: `${name[0]}${i + 1}`, position: p.pos, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...p.skills], ...(p.loner ? { loner: p.loner } : {}) }; }) };
+        };
+        const us = { ...team('vampire', 'Drakfang Thirsters', ['Vargheist', 'Vampire Blitzer', 'Vampire Thrower', 'Vampire Runner', 'Thrall Lineman', 'Thrall Lineman', 'Thrall Lineman', 'Thrall Lineman']), specialRules: ['Masters of Undeath'] };
+        const them = { ...team('norse', 'Oxstain Raiders', ['Yhetee', 'Ulfwerener', 'Norse Berserker', 'Valkyrie', 'Norse Raider', 'Norse Raider', 'Beer Boar']), specialRules: ['Favoured of Khorne'] };
+        for (const [i, [h, a]] of ([[us, them], [them, us]] as const).entries()) {
+            const r = playGame(`vampire-${i}`, h, a, { home: botBrain('home', i + 320), away: botBrain('away', i + 330) }, 30000, 'bb7', RULES_VERSION);
+            expect(r.finished, `${h.name} v ${a.name}`).toBe(true);
+        }
+    }, 120_000);
+
     it('Slann (Pogo, Very Long Legs, On the Ball) play whole games', () => {
         const team = (race: string, name: string, pick: string[]) => {
             const pos = (n: string) => RACES[race]!.positions.find(p => p.pos === n)!;

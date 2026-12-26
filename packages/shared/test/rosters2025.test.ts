@@ -12,6 +12,12 @@ const TEAMS: Record<string, Team> = {
         0-2|Valkyrie (Catcher, Human, Thrower)|7|3|3+|3+|8+|• Catch• Dauntless• Pass• Strip Ball|A G P|S|95K
         0-2|Ulfwerener (Blocker, Human)|6|4|4+|6+|9+|• Frenzy• Unsteady|G S|A|105K
         0-1|Yhetee (Big Guy, Yhetee)|5|5|4+|6+|9+|• Claws• Disturbing Presence• Frenzy• Loner (4+)• Unchannelled Fury|S|A G|140K` },
+    vampire: { league: 'Sylvanian Spotlight', rules: ['Masters of Undeath'], rows: `
+        0-16|Thrall Lineman (Human, Lineman, Thrall)|6|3|3+|4+|8+||G|A S|40K
+        0-2|Vampire Runner (Runner, Undead, Vampire)|8|3|2+|3+|8+|• Bloodlust (2+)• Hypnotic Gaze• Regeneration|A G|P S|100K
+        0-2|Vampire Thrower (Thrower, Undead, Vampire)|6|4|2+|2+|9+|• Bloodlust (2+)• Hypnotic Gaze• Pass• Regeneration|A G P|S|110K
+        0-2|Vampire Blitzer (Blitzer, Undead, Vampire)|6|4|2+|4+|9+|• Bloodlust (3+)• Hypnotic Gaze• Juggernaut• Regeneration|A G S||110K
+        0-1|Vargheist (Big Guy, Undead, Vampire)|5|5|4+|6+|10+|• Bloodlust (3+)• Claws• Frenzy• Loner (4+)• Regeneration|S|A G|150K` },
 };
 /** The page's spellings that the app has otherwise. */
 const SPELT: Record<string, string> = { Sidestep: 'Side Step', 'Throw Team-mate': 'Throw Team-Mate', 'Loner (4+)': 'Loner', 'Dirty Player (+1)': 'Dirty Player' };

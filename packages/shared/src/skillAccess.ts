@@ -35,6 +35,7 @@ export const SKILL_ACCESS: Record<string, Record<string, [string, string]>> = {
     tombkings: { 'Skeleton Lineman': ['G', 'ASD'], 'Tomb Kings Thrower': ['GP', 'ASD'], 'Tomb Kings Blitzer': ['GS', 'AD'], 'Tomb Guardian': ['S', 'GA'] },
     slann: { 'Slann Lineman': ['G', 'AS'], 'Slann Catcher': ['GA', 'SP'], 'Slann Blitzer': ['GAS', 'P'], 'Kroxigor': ['S', 'GA'] },
     norse: { 'Norse Raider': ['G', 'APS'], 'Beer Boar': ['', 'A'], 'Norse Berserker': ['GS', 'AP'], 'Valkyrie': ['AGP', 'S'], 'Ulfwerener': ['GS', 'A'], 'Yhetee': ['S', 'AG'] },
+    vampire: { 'Thrall Lineman': ['G', 'AS'], 'Vampire Runner': ['AG', 'PS'], 'Vampire Thrower': ['AGP', 'S'], 'Vampire Blitzer': ['AGS', ''], 'Vargheist': ['S', 'AG'] },
     darkelf: { 'Dark Elf Lineman': ['GA', 'SD'], 'Dark Elf Runner': ['GAP', 'SD'], 'Dark Elf Assassin': ['AD', 'GS'], 'Dark Elf Blitzer': ['GA', 'SPD'], 'Witch Elf': ['GA', 'SD'] },
     chaoschosen: { 'Beastman Lineman': ['GM', 'ASPD'], 'Chaos Chosen': ['GSM', 'AD'], 'Chaos Troll': ['SM', 'GAP'], 'Chaos Ogre': ['SM', 'GA'], 'Minotaur': ['SM', 'GA'] },
 };

@@ -8380,6 +8380,301 @@
     }
    ]
   },
+  "vampire": {
+   "specialRules": [
+    "Masters of Undeath"
+   ],
+   "colour": [
+    120,
+    10,
+    40
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Thrall Lineman",
+     "lineman": true,
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [],
+     "cost": 40000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/vampire.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 23,
+        "y": 0,
+        "w": 19,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/vampire.gif",
+       "base": {
+        "x": 0,
+        "y": 27,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 23,
+        "y": 27,
+        "w": 19,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/vampire.gif",
+       "base": {
+        "x": 0,
+        "y": 54,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 23,
+        "y": 54,
+        "w": 19,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/vampire.gif",
+       "base": {
+        "x": 0,
+        "y": 81,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 23,
+        "y": 81,
+        "w": 19,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/vampire.gif",
+       "base": {
+        "x": 0,
+        "y": 108,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 23,
+        "y": 108,
+        "w": 19,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/vampire.gif",
+       "base": {
+        "x": 0,
+        "y": 135,
+        "w": 19,
+        "h": 27
+       },
+       "armour": {
+        "x": 23,
+        "y": 135,
+        "w": 19,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Vampire Runner",
+     "ma": 8,
+     "st": 3,
+     "ag": 2,
+     "pa": 3,
+     "av": 8,
+     "skills": [
+      "Bloodlust (2+)",
+      "Hypnotic Gaze",
+      "Regeneration"
+     ],
+     "cost": 100000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/vampire.gif",
+       "base": {
+        "x": 0,
+        "y": 333,
+        "w": 20,
+        "h": 28
+       },
+       "armour": {
+        "x": 35,
+        "y": 333,
+        "w": 20,
+        "h": 28
+       }
+      },
+      {
+       "sheet": "/assets/sprites/vampire.gif",
+       "base": {
+        "x": 0,
+        "y": 361,
+        "w": 20,
+        "h": 30
+       },
+       "armour": {
+        "x": 35,
+        "y": 361,
+        "w": 20,
+        "h": 30
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Vampire Thrower",
+     "ma": 6,
+     "st": 4,
+     "ag": 2,
+     "pa": 2,
+     "av": 9,
+     "skills": [
+      "Bloodlust (2+)",
+      "Hypnotic Gaze",
+      "Pass",
+      "Regeneration"
+     ],
+     "cost": 110000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/vampire.gif",
+       "base": {
+        "x": 0,
+        "y": 391,
+        "w": 27,
+        "h": 30
+       },
+       "armour": {
+        "x": 35,
+        "y": 391,
+        "w": 27,
+        "h": 30
+       }
+      },
+      {
+       "sheet": "/assets/sprites/vampire.gif",
+       "base": {
+        "x": 0,
+        "y": 421,
+        "w": 28,
+        "h": 31
+       },
+       "armour": {
+        "x": 35,
+        "y": 421,
+        "w": 27,
+        "h": 31
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Vampire Blitzer",
+     "ma": 6,
+     "st": 4,
+     "ag": 2,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Bloodlust (3+)",
+      "Hypnotic Gaze",
+      "Juggernaut",
+      "Regeneration"
+     ],
+     "cost": 110000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/vampire.gif",
+       "base": {
+        "x": 0,
+        "y": 452,
+        "w": 29,
+        "h": 39
+       },
+       "armour": {
+        "x": 35,
+        "y": 452,
+        "w": 27,
+        "h": 39
+       }
+      },
+      {
+       "sheet": "/assets/sprites/vampire.gif",
+       "base": {
+        "x": 0,
+        "y": 492,
+        "w": 29,
+        "h": 39
+       },
+       "armour": {
+        "x": 35,
+        "y": 492,
+        "w": 27,
+        "h": 39
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Vargheist",
+     "ma": 5,
+     "st": 5,
+     "ag": 4,
+     "pa": 6,
+     "av": 10,
+     "skills": [
+      "Bloodlust (3+)",
+      "Claws",
+      "Frenzy",
+      "Loner",
+      "Regeneration"
+     ],
+     "cost": 150000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/vampire.gif",
+       "base": {
+        "x": 0,
+        "y": 531,
+        "w": 35,
+        "h": 36
+       },
+       "armour": {
+        "x": 35,
+        "y": 531,
+        "w": 27,
+        "h": 36
+       }
+      }
+     ]
+    }
+   ]
+  },
   "ogre": {
    "specialRules": [
     "Brawlin' Brutes",
@@ -9571,6 +9866,9 @@
   }
  },
  "skills": [
+  "Bloodlust (2+)",
+  "Hypnotic Gaze",
+  "Bloodlust (3+)",
   "Drunkard",
   "Pick-me-up",
   "Very Long Legs",
@@ -9931,6 +10229,38 @@
    "Asger",
    "Hogni Hopsson",
    "Thyra"
+  ],
+  "vampire": [
+   "Vladislav",
+   "Count Morbius Kane",
+   "Sergei the Pale",
+   "Lucretia",
+   "Dragan",
+   "Nikolai von Drak",
+   "Radu",
+   "Isolde Nightbloom",
+   "Ferenc",
+   "Mihail",
+   "Orlok Junior",
+   "Carmilla",
+   "Igor",
+   "Yorga",
+   "Stefan the Servile",
+   "Hans the Bitten",
+   "Gretel",
+   "Bruno Paleneck",
+   "Anton",
+   "Osric",
+   "Wilhelm Tenderneck",
+   "Petra",
+   "Klaus",
+   "Emil",
+   "Vasile",
+   "Ruxandra",
+   "Zoltan",
+   "Bogdan",
+   "Ludmila",
+   "Otto Opaque"
   ],
   "ogre": [
    "Grumgut Bellyslap",

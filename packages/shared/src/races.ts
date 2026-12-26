@@ -33,7 +33,7 @@ export const RACE_NAMES: Record<string, string> = {
     humans: 'Humans', orcs: 'Orcs', skaven: 'Skaven', dwarfs: 'Dwarfs', imperialnobility: 'Imperial Nobility',
     chaosdwarf: 'Chaos Dwarfs', snotling: 'Snotlings', necromantic: 'Necromantic Horror', khorne: 'Khorne',
     bretonnian: 'Bretonnians', undead: 'Shambling Undead', woodelf: 'Wood Elves', halflings: 'Halflings', lizardmen: 'Lizardmen', amazon: 'Amazons', blackorc: 'Black Orcs', chaoschosen: 'Chaos Chosen', chaosrenegade: 'Chaos Renegades', darkelf: 'Dark Elves',
-    oldworldalliance: 'Old World Alliance', ogre: 'Ogres', underworld: 'Underworld Denizens', tombkings: 'Tomb Kings', slann: 'Slann', norse: 'Norse',
+    oldworldalliance: 'Old World Alliance', ogre: 'Ogres', underworld: 'Underworld Denizens', tombkings: 'Tomb Kings', slann: 'Slann', vampire: 'Vampires', norse: 'Norse',
 };
 /** The leagues of BB2025: how the rulebook groups the teams. The team browser files each race under its league. */
 export const LEAGUES = ['Old World Classic', 'Badlands Brawl', 'Chaos Clash', 'Elven Kingdoms League', 'Halfling Thimble Cup',
@@ -48,6 +48,7 @@ const RACE_LEAGUE: Record<string, string> = {
     woodelf: 'Elven Kingdoms League',      // or the Woodland League: the coach picks one
     halflings: 'Halfling Thimble Cup',     // or the Woodland League
     norse: 'Old World Classic',      // or Chaos Clash (then Favoured of Khorne)
+    vampire: 'Sylvanian Spotlight',
     slann: 'Lustrian Superleague',         // the NAF's roster (NAF Regulations for Tournaments 2026), not one of GW's
     lizardmen: 'Lustrian Superleague', amazon: 'Lustrian Superleague',
     blackorc: 'Badlands Brawl', chaoschosen: 'Chaos Clash', chaosrenegade: 'Chaos Clash',
@@ -97,6 +98,7 @@ export const SKILLS_IN_PLAY = new Set([
     'Leap', 'Safe Pair of Hands', 'Strong Arm', 'Take Root', 'Timmm-ber!',
     'On the Ball', 'Safe Pass', 'Grab', 'Animosity', 'Animosity (Goblin)', 'Decay', 'Very Long Legs', 'Dump-off', 'Punt',
     'Drunkard', 'Pick-me-up',
+    'Bloodlust (2+)', 'Hypnotic Gaze', 'Bloodlust (3+)',
     // Unsteady: may not Secure the Ball. Insignificant is a drafting limit, nothing to do in a match.
     'Unsteady', 'Insignificant',
 ]);
