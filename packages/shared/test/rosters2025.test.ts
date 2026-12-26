@@ -23,6 +23,11 @@ const TEAMS: Record<string, Team> = {
         0-2|Elf Thrower (Thrower, Elf)|6|3|2+|2+|8+|• Hail Mary Pass• Pass|A G P|S|75K
         0-2|Elf Catcher (Catcher, Elf)|8|3|2+|4+|8+|• Catch• Diving Catch• Nerves of Steel|A G|S|100K
         0-2|Elf Blitzer (Blitzer, Elf)|7|3|2+|3+|9+|• Block• Sidestep|A G|P S|115K` },
+    highelf: { league: 'Elven Kingdoms League', rules: [], rows: `
+        0-16|High Elf Lineman (Lineman, Elf)|6|3|2+|3+|9+||A G|S|65K
+        0-2|Phoenix Warrior (Thrower, Elf)|6|3|2+|2+|9+|• Cloud Burster• Pass• Safe Pass|A G P|S|90K
+        0-2|Dragon Prince (Blitzer, Elf, Runner)|8|3|2+|4+|9+|• Block• My Ball• Steady Footing|A G|S|110K
+        0-2|White Lion (Blitzer, Elf)|7|3|2+|3+|9+|• Claws• Wrestle|A G|P S|110K` },
 };
 /** The page's spellings that the app has otherwise. */
 const SPELT: Record<string, string> = { Sidestep: 'Side Step', 'Throw Team-mate': 'Throw Team-Mate', 'Loner (4+)': 'Loner', 'Dirty Player (+1)': 'Dirty Player' };

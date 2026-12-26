@@ -8944,6 +8944,262 @@
     }
    ]
   },
+  "highelf": {
+   "specialRules": [],
+   "colour": [
+    40,
+    80,
+    190
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "High Elf Lineman",
+     "lineman": true,
+     "ma": 6,
+     "st": 3,
+     "ag": 2,
+     "pa": 3,
+     "av": 9,
+     "skills": [],
+     "cost": 65000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/highelf.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 21,
+        "h": 29
+       },
+       "armour": {
+        "x": 22,
+        "y": 0,
+        "w": 21,
+        "h": 29
+       }
+      },
+      {
+       "sheet": "/assets/sprites/highelf.gif",
+       "base": {
+        "x": 0,
+        "y": 30,
+        "w": 21,
+        "h": 29
+       },
+       "armour": {
+        "x": 22,
+        "y": 30,
+        "w": 21,
+        "h": 29
+       }
+      },
+      {
+       "sheet": "/assets/sprites/highelf.gif",
+       "base": {
+        "x": 0,
+        "y": 60,
+        "w": 21,
+        "h": 29
+       },
+       "armour": {
+        "x": 22,
+        "y": 60,
+        "w": 21,
+        "h": 29
+       }
+      },
+      {
+       "sheet": "/assets/sprites/highelf.gif",
+       "base": {
+        "x": 0,
+        "y": 90,
+        "w": 21,
+        "h": 29
+       },
+       "armour": {
+        "x": 22,
+        "y": 90,
+        "w": 21,
+        "h": 29
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Phoenix Warrior",
+     "ma": 6,
+     "st": 3,
+     "ag": 2,
+     "pa": 2,
+     "av": 9,
+     "skills": [
+      "Cloud Burster",
+      "Pass",
+      "Safe Pass"
+     ],
+     "cost": 90000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/highelf.gif",
+       "base": {
+        "x": 0,
+        "y": 120,
+        "w": 21,
+        "h": 29
+       },
+       "armour": {
+        "x": 22,
+        "y": 120,
+        "w": 21,
+        "h": 29
+       }
+      },
+      {
+       "sheet": "/assets/sprites/highelf.gif",
+       "base": {
+        "x": 0,
+        "y": 150,
+        "w": 21,
+        "h": 29
+       },
+       "armour": {
+        "x": 22,
+        "y": 150,
+        "w": 21,
+        "h": 29
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Dragon Prince",
+     "ma": 8,
+     "st": 3,
+     "ag": 2,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Block",
+      "My Ball",
+      "Steady Footing"
+     ],
+     "cost": 110000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/highelf.gif",
+       "base": {
+        "x": 1,
+        "y": 300,
+        "w": 21,
+        "h": 29
+       },
+       "armour": {
+        "x": 23,
+        "y": 300,
+        "w": 21,
+        "h": 29
+       }
+      },
+      {
+       "sheet": "/assets/sprites/highelf.gif",
+       "base": {
+        "x": 0,
+        "y": 330,
+        "w": 22,
+        "h": 29
+       },
+       "armour": {
+        "x": 22,
+        "y": 330,
+        "w": 23,
+        "h": 29
+       }
+      }
+     ]
+    },
+    {
+     "pos": "White Lion",
+     "ma": 7,
+     "st": 3,
+     "ag": 2,
+     "pa": 3,
+     "av": 9,
+     "skills": [
+      "Claws",
+      "Wrestle"
+     ],
+     "cost": 110000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/highelf.gif",
+       "base": {
+        "x": 0,
+        "y": 180,
+        "w": 22,
+        "h": 29
+       },
+       "armour": {
+        "x": 22,
+        "y": 180,
+        "w": 24,
+        "h": 29
+       }
+      },
+      {
+       "sheet": "/assets/sprites/highelf.gif",
+       "base": {
+        "x": 0,
+        "y": 210,
+        "w": 22,
+        "h": 29
+       },
+       "armour": {
+        "x": 22,
+        "y": 210,
+        "w": 24,
+        "h": 29
+       }
+      },
+      {
+       "sheet": "/assets/sprites/highelf.gif",
+       "base": {
+        "x": 0,
+        "y": 240,
+        "w": 22,
+        "h": 29
+       },
+       "armour": {
+        "x": 22,
+        "y": 240,
+        "w": 24,
+        "h": 29
+       }
+      },
+      {
+       "sheet": "/assets/sprites/highelf.gif",
+       "base": {
+        "x": 0,
+        "y": 270,
+        "w": 22,
+        "h": 29
+       },
+       "armour": {
+        "x": 22,
+        "y": 270,
+        "w": 24,
+        "h": 29
+       }
+      }
+     ]
+    }
+   ]
+  },
   "ogre": {
    "specialRules": [
     "Brawlin' Brutes",
@@ -10135,6 +10391,8 @@
   }
  },
  "skills": [
+  "Cloud Burster",
+  "My Ball",
   "Fumblerooski",
   "Hail Mary Pass",
   "Bloodlust (2+)",
@@ -10564,6 +10822,38 @@
    "Eryn",
    "Galen Showboat",
    "Hesper"
+  ],
+  "highelf": [
+   "Prince Althan",
+   "Caladris",
+   "Elthrion",
+   "Imrahil the Proud",
+   "Finuval",
+   "Tyrandir",
+   "Korhandil",
+   "Alarielle's Cousin",
+   "Belannaer",
+   "Eltharin",
+   "Galadhir",
+   "Hathaldir",
+   "Ithilmar",
+   "Laurelorn",
+   "Mentheus",
+   "Orfeo",
+   "Asuryan's Chosen",
+   "Seledhil",
+   "Teclian",
+   "Ulthane",
+   "Valahir",
+   "Yvraine Goldhelm",
+   "Aislinn",
+   "Anathor",
+   "Celedor",
+   "Dorath",
+   "Edrasil",
+   "Farandir",
+   "Liandra",
+   "Moranion"
   ],
   "ogre": [
    "Grumgut Bellyslap",

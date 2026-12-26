@@ -78,7 +78,7 @@ const SKILL_TEXT: Record<string, Text> = {
     // ── Passing ──
     'Accurate': { s: '+1 to their Quick and Short passes.', draft: true },
     'Cannoneer': { s: '+1 to their Long passes and Long Bombs.' },
-    'Cloud Burster': { s: 'When they throw a Long pass or a Long Bomb, an opponent who manages to intercept it must re-roll.', draft: true },
+    'Cloud Burster': { s: 'Nobody may try to intercept their passes, except players with Very Long Legs.' },
     'Give and Go': { s: 'After a hand-off, they may carry on with their move.' },
     'Hail Mary Pass': { s: 'They may throw the ball (or a bomb) to any square on the pitch, rolled as a Long Bomb. It always scatters three times, however good the roll, and can\'t be intercepted.', app: 'Not in a Blizzard, which allows only Quick and Short passes.' },
     'Leader': { s: 'While they are on the pitch, their team has one extra team re-roll each half.', draft: true },
@@ -143,6 +143,7 @@ const SKILL_TEXT: Record<string, Text> = {
     'Bloodlust (2+)': { s: 'When they activate, a D6 (+1 if they mean to Block or Blitz): on a 2+ all is well. Otherwise they carry on, but must bite a Thrall Lineman next to them before their activation ends — and before they pass, hand off or score. The Thrall takes an Injury Roll (at worst Badly Hurt). No bite: a turnover, they are Distracted and drop the ball.', app: 'A failed Block Action may be made a Move Action instead.', aka: ['Bloodlust'] },
     'Hypnotic Gaze': { s: 'A special action, as many a turn as there are players with it: they may move, then a D6 against an opponent next to them. On a 3+ he is Distracted (no tackle zone until he next acts). Either way their activation ends.', app: 'The computer coach only gazes at opponents who mark its ball carrier.' },
     'Bloodlust (3+)': { s: 'As Bloodlust (2+), but they need a 3+: when they activate, a D6 (+1 if they mean to Block or Blitz), and on less they must bite a Thrall Lineman next to them before their activation ends, or it is a turnover.' },
+    'My Ball': { s: 'They never give up the ball of their own will: no Pass or Hand-off Actions, no other skill that lets go of it.' },
     'Take Root': { s: 'When they activate, a D6: on a 1 they are Rooted. They still take their action but can\'t move, follow up or be pushed back until they go down.' },
     'Throw Team-Mate': { s: 'They may throw a team-mate who has Right Stuff and is standing next to them.' },
     'Kick Team-Mate': { s: 'They may kick a team-mate who has Right Stuff and is standing next to them: like a Throw Team-Mate, and one a turn besides the team\'s Throw Team-Mate. A fumble: the kicked player takes an Injury Roll (Stunned counts as KO), and drops the ball if he had it.',
