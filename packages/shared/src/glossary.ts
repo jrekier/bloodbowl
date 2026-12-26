@@ -113,7 +113,7 @@ const SKILL_TEXT: Record<string, Text> = {
     'Prehensile Tail': { s: 'An opponent trying to dodge out of their tackle zone gets an extra −1.' },
     'Tentacles': { s: 'When an opponent tries to move away from them, a contest of strength may hold that player in place.', draft: true },
     'Two Heads': { s: '+1 to their dodges.', draft: true },
-    'Very Long Legs': { s: 'They jump and leap more easily, and are better at intercepting passes.', draft: true },
+    'Very Long Legs': { s: '+1 when they Jump or Leap, +2 when they try to intercept a pass, and Cloud Burster doesn\'t stop them intercepting.' },
 
     // ── Traits ──
     'Always Hungry': { s: 'When they throw a team-mate, on a 1 they try to eat the team-mate instead: another 1 and the team-mate is gone for good; otherwise the team-mate squirms free (a fumble).' },

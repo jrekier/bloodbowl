@@ -348,3 +348,24 @@ describe('Tomb Kings', () => {
         }
     });
 });
+
+describe('Slann', () => {
+    const c = RACES.slann!;
+    const pos = (n: string) => c.positions.find(p => p.pos === n)!;
+    it('the NAF roster for BB2025 (Regulations for Tournaments 2026)', () => {
+        expect(pos('Slann Lineman')).toMatchObject({ lineman: true, limit: 16, cost: 60_000, ma: 6, st: 3, ag: 3, pa: 4, av: 9, skills: ['Pogo'] });
+        expect(pos('Slann Catcher')).toMatchObject({ limit: 2, cost: 80_000, ma: 7, st: 2, ag: 2, pa: 3, av: 8, skills: ['Diving Catch', 'On the Ball', 'Pogo', 'Very Long Legs'] });
+        expect(pos('Slann Blitzer')).toMatchObject({ limit: 2, cost: 100_000, ma: 7, st: 3, ag: 3, pa: 4, av: 9, skills: ['Diving Tackle', 'Hit and Run', 'Jump Up', 'Pogo'] });
+        expect(pos('Kroxigor')).toMatchObject({ limit: 1, cost: 140_000, ma: 6, st: 5, ag: 5, pa: 6, av: 10, skills: ['Bone Head', 'Loner', 'Mighty Blow', 'Prehensile Tail', 'Thick Skull'] });
+        expect(c.noApothecary).toBeUndefined();
+        expect(c.specialRules).toEqual([]);
+        expect(raceLeague('slann')).toBe('Lustrian Superleague');
+    });
+    it('every position has a look, and every skill is known and in play', () => {
+        for (const p of c.positions) {
+            expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            expect(p.sprites.every(s => s.sheet === '/assets/sprites/slann.gif')).toBe(true);
+            for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
+        }
+    });
+});

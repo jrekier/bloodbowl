@@ -24,6 +24,7 @@ export const LOGOS: Record<string, string> = {
     darkelf: '/assets/logos/DarkElf_BB2025.svg',
     oldworldalliance: '/assets/logos/OldWorldAlliance_BB2025.svg',
     ogre: '/assets/logos/Ogre_BB2025.svg',
+    slann: '/assets/logos/Slann_BB2025.svg',
     tombkings: '/assets/logos/TombKings_BB2025.svg',
     underworld: '/assets/logos/Underworld_BB2025.svg',
 };

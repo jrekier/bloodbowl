@@ -141,11 +141,14 @@ export function onTheBallPlayers(state: MatchState, team: Coach, context: 'pass'
         && !used.includes(p.id) && (context === 'pass' || markers(state, p.at!, them).length === 0));
 }
 
-/** The Jump / Leap test's modifier: the more marked of the square he leaves and the one he lands in. */
+/** Very Long Legs (from match rules 4): +1 to Jump and Leap, +2 to intercept. */
+export const longLegs = (state: MatchState, p: Player) => has(p, 'Very Long Legs') && (state.rules ?? 1) >= 4;
+
+/** The Jump / Leap test's modifier: the more marked of the square he leaves and the one he lands in (Very Long Legs: +1). */
 export function jumpMod(state: MatchState, p: Player, from: Sq, to: Sq): number {
     const team = p.team === 'home' ? 'away' : 'home';
     const m = 0 - Math.max(markers(state, from, team).length, markers(state, to, team).length);
-    return has(p, 'Leap') && m < -1 ? m + 1 : m;
+    return (has(p, 'Leap') && m < -1 ? m + 1 : m) + (longLegs(state, p) ? 1 : 0);
 }
 
 /** Standing players of `team` adjacent to square s (i.e. whose tackle zone covers it). */

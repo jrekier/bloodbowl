@@ -7676,6 +7676,329 @@
     }
    ]
   },
+  "slann": {
+   "specialRules": [],
+   "colour": [
+    200,
+    80,
+    30
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Slann Lineman",
+     "lineman": true,
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Pogo"
+     ],
+     "cost": 60000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 1,
+        "y": 0,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 36,
+        "y": 0,
+        "w": 23,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 26
+       },
+       "armour": {
+        "x": 35,
+        "y": 27,
+        "w": 24,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 1,
+        "y": 54,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 36,
+        "y": 54,
+        "w": 23,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 2,
+        "y": 81,
+        "w": 24,
+        "h": 26
+       },
+       "armour": {
+        "x": 37,
+        "y": 81,
+        "w": 24,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 2,
+        "y": 108,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 37,
+        "y": 108,
+        "w": 23,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 1,
+        "y": 135,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 36,
+        "y": 135,
+        "w": 23,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 2,
+        "y": 162,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 37,
+        "y": 162,
+        "w": 23,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Slann Catcher",
+     "ma": 7,
+     "st": 2,
+     "ag": 2,
+     "pa": 3,
+     "av": 8,
+     "skills": [
+      "Diving Catch",
+      "On the Ball",
+      "Pogo",
+      "Very Long Legs"
+     ],
+     "cost": 80000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 0,
+        "y": 189,
+        "w": 28,
+        "h": 27
+       },
+       "armour": {
+        "x": 35,
+        "y": 189,
+        "w": 28,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 0,
+        "y": 217,
+        "w": 30,
+        "h": 27
+       },
+       "armour": {
+        "x": 35,
+        "y": 217,
+        "w": 30,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 0,
+        "y": 245,
+        "w": 28,
+        "h": 27
+       },
+       "armour": {
+        "x": 35,
+        "y": 245,
+        "w": 28,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 0,
+        "y": 273,
+        "w": 30,
+        "h": 27
+       },
+       "armour": {
+        "x": 35,
+        "y": 273,
+        "w": 30,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Slann Blitzer",
+     "ma": 7,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Diving Tackle",
+      "Hit and Run",
+      "Jump Up",
+      "Pogo"
+     ],
+     "cost": 100000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 1,
+        "y": 301,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 36,
+        "y": 301,
+        "w": 23,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 0,
+        "y": 328,
+        "w": 25,
+        "h": 26
+       },
+       "armour": {
+        "x": 35,
+        "y": 328,
+        "w": 25,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 1,
+        "y": 355,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 36,
+        "y": 355,
+        "w": 23,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 0,
+        "y": 382,
+        "w": 25,
+        "h": 26
+       },
+       "armour": {
+        "x": 35,
+        "y": 382,
+        "w": 25,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Kroxigor",
+     "ma": 6,
+     "st": 5,
+     "ag": 5,
+     "pa": 6,
+     "av": 10,
+     "skills": [
+      "Bone Head",
+      "Loner",
+      "Mighty Blow",
+      "Prehensile Tail",
+      "Thick Skull"
+     ],
+     "cost": 140000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/slann.gif",
+       "base": {
+        "x": 0,
+        "y": 409,
+        "w": 35,
+        "h": 34
+       },
+       "armour": {
+        "x": 35,
+        "y": 409,
+        "w": 34,
+        "h": 34
+       }
+      }
+     ]
+    }
+   ]
+  },
   "ogre": {
    "specialRules": [
     "Brawlin' Brutes",
@@ -8867,6 +9190,7 @@
   }
  },
  "skills": [
+  "Very Long Legs",
   "Decay",
   "Animosity (Goblin)",
   "Kick Team-Mate",
@@ -9160,6 +9484,38 @@
    "Akhenrat",
    "Wadjkare",
    "Unas the Unwrapped"
+  ],
+  "slann": [
+   "Lotl Puddlejump",
+   "Quax",
+   "Xiloq",
+   "Brekkek",
+   "Tlaxo",
+   "Glopotl",
+   "Huini",
+   "Croakatoa",
+   "Zotzi",
+   "Itzi Longleap",
+   "Ribbakan",
+   "Uxmoq",
+   "Chalco",
+   "Plopocatl",
+   "Gribbit",
+   "Tzunk",
+   "Axolo",
+   "Koaxoch",
+   "Mudhopa",
+   "Yaxkin",
+   "Bogotec",
+   "Teloq",
+   "Lilipad Lopz",
+   "Oxtl",
+   "Wartl",
+   "Nenetl",
+   "Splosh",
+   "Quetzoq",
+   "Tadpol the Younger",
+   "Xochi"
   ],
   "ogre": [
    "Grumgut Bellyslap",

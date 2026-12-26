@@ -2,7 +2,7 @@
 // which rolls and what chance; how many block dice and who picks. Nothing here
 // rolls dice or changes state — the coach still sends one `step` at a time.
 
-import { adjacent, assists, disturbance, has, rulesOf, markers, maxRush, neighbours, playerAt, rushMod, sqEq, standCost, teamRerollReady, weatherMod } from './board.js';
+import { adjacent, assists, disturbance, has, longLegs, rulesOf, markers, maxRush, neighbours, playerAt, rushMod, sqEq, standCost, teamRerollReady, weatherMod } from './board.js';
 import { blockOdds } from './odds.js';
 import { other, type Coach, type MatchState, type Player, type Sq } from './types.js';
 
@@ -312,10 +312,12 @@ export function ttmPreview(state: MatchState, throwerId: string, to: Sq): TtmPre
     return { dist, range: dist <= 3 ? 'Quick' : 'Short', target: (p.pa ?? 6) + mods, pSuperb: sup, pFumble: fum };
 }
 
-/** Chance an opponent intercepts: AG + 3 (accurate) or + 2 (inaccurate), +1 per marker, +1 Stunty, natural 6 always. */
+/** Chance an opponent intercepts: AG + 3 (accurate) or + 2 (inaccurate), +1 per marker, +1 Stunty, −2 Very Long Legs, natural 6 always. */
 export function interceptChance(state: MatchState, playerId: string, accurate: boolean): { target: number; p: number } {
     const i = state.players[playerId] as Player;
-    const target = Math.min(i.ag + (accurate ? 3 : 2) + markers(state, i.at!, other(i.team)).length + disturbance(state, i) + (has(i, 'Stunty') ? 1 : 0) - weatherMod(state, 'ball'), 6);
+    const mods = (accurate ? 3 : 2) + markers(state, i.at!, other(i.team)).length + disturbance(state, i) + (has(i, 'Stunty') ? 1 : 0)
+        - weatherMod(state, 'ball') - (longLegs(state, i) ? 2 : 0);
+    const target = Math.max(2, Math.min(i.ag + mods, 6));
     return { target, p: (7 - target) / 6 };
 }
 
