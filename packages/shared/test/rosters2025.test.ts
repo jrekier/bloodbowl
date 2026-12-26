@@ -34,6 +34,15 @@ const TEAMS: Record<string, Team> = {
         0-2|Gnome Illusionist (Special, Gnome)|5|2|3+|3+|7+|• Jump Up• Stunty• Trickster• Wrestle|A P|G D|50K
         0-2|Gnome Beastmaster (Blocker, Gnome)|5|2|3+|4+|8+|• Guard• Jump Up• Stunty• Wrestle|A|D G S|55K
         0-2|Altern Forest Treeman (Big Guy, Treeman)|2|6|5+|5+|11+|• Mighty Blow• Stand Firm• Strong Arm• Take Root• Thick Skull• Throw Team-mate• Timmm-ber!|S|A G P|120K` },
+    goblin: { league: 'Badlands Brawl', rules: ['Bribery and Corruption'], rows: `
+        0-16|Goblin Lineman (Goblin, Lineman)|6|2|3+|4+|8+|• Dodge• Right Stuff• Stunty|A D|G P S|40K
+        0-1|Looney (Goblin, Special)|6|2|3+|-|8+|• Chainsaw• No Ball• Secret Weapon• Stunty|D|A G S|40K
+        0-1|Bomma (Goblin, Special)|6|2|3+|4+|8+|• Bombardier• Dodge• Secret Weapon• Stunty|D P|A G S|45K
+        0-1|'Ooligan (Goblin, Special)|6|2|3+|5+|8+|• Dirty Player (+1)• Disturbing Presence• Dodge• Right Stuff• Stunty• Taunt|A D|G S|60K
+        0-1|Doom Diver (Goblin, Special)|6|2|3+|6+|8+|• Dodge• Right Stuff• Stunty• Swoop|A|D G S|65K
+        0-1|Fanatic (Goblin, Special)|3|7|3+|-|8+|• Ball & Chain• No Ball• Secret Weapon• Stunty|D S|A G|70K
+        0-1|Pogoer (Goblin, Special)|7|2|3+|4+|8+|• Dodge• Pogo• Stunty|A|D G S|75K
+        0-2|Trained Troll (Big Guy, Troll)|4|5|5+|5+|10+|• Always Hungry• Mighty Blow• Projectile Vomit• Really Stupid• Regeneration• Throw Team-mate|S|A G P|115K` },
 };
 /** The page's spellings that the app has otherwise. */
 const SPELT: Record<string, string> = { Sidestep: 'Side Step', 'Throw Team-mate': 'Throw Team-Mate', 'Loner (4+)': 'Loner', 'Dirty Player (+1)': 'Dirty Player' };

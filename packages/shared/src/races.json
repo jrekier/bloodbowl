@@ -9471,6 +9471,467 @@
     }
    ]
   },
+  "goblin": {
+   "specialRules": [
+    "Bribery and Corruption"
+   ],
+   "colour": [
+    200,
+    120,
+    20
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Goblin Lineman",
+     "lineman": true,
+     "ma": 6,
+     "st": 2,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "Right Stuff",
+      "Stunty"
+     ],
+     "cost": 40000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 20,
+        "h": 24
+       },
+       "armour": {
+        "x": 38,
+        "y": 0,
+        "w": 20,
+        "h": 24
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 24,
+        "w": 20,
+        "h": 26
+       },
+       "armour": {
+        "x": 38,
+        "y": 24,
+        "w": 20,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 50,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 38,
+        "y": 50,
+        "w": 21,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 1,
+        "y": 77,
+        "w": 18,
+        "h": 25
+       },
+       "armour": {
+        "x": 39,
+        "y": 77,
+        "w": 18,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 102,
+        "w": 18,
+        "h": 22
+       },
+       "armour": {
+        "x": 38,
+        "y": 102,
+        "w": 18,
+        "h": 22
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 124,
+        "w": 20,
+        "h": 25
+       },
+       "armour": {
+        "x": 38,
+        "y": 124,
+        "w": 20,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 1,
+        "y": 149,
+        "w": 18,
+        "h": 27
+       },
+       "armour": {
+        "x": 39,
+        "y": 149,
+        "w": 18,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Looney",
+     "ma": 6,
+     "st": 2,
+     "ag": 3,
+     "pa": null,
+     "av": 8,
+     "skills": [
+      "Chainsaw",
+      "No Ball",
+      "Secret Weapon",
+      "Stunty"
+     ],
+     "cost": 40000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 1,
+        "y": 292,
+        "w": 25,
+        "h": 26
+       },
+       "armour": {
+        "x": 39,
+        "y": 292,
+        "w": 25,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 318,
+        "w": 30,
+        "h": 27
+       },
+       "armour": {
+        "x": 38,
+        "y": 318,
+        "w": 30,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Bomma",
+     "ma": 6,
+     "st": 2,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Bombardier",
+      "Dodge",
+      "Secret Weapon",
+      "Stunty"
+     ],
+     "cost": 45000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 346,
+        "w": 27,
+        "h": 23
+       },
+       "armour": {
+        "x": 38,
+        "y": 346,
+        "w": 27,
+        "h": 23
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 370,
+        "w": 31,
+        "h": 25
+       },
+       "armour": {
+        "x": 38,
+        "y": 370,
+        "w": 31,
+        "h": 25
+       }
+      }
+     ]
+    },
+    {
+     "pos": "'Ooligan",
+     "ma": 6,
+     "st": 2,
+     "ag": 3,
+     "pa": 5,
+     "av": 8,
+     "skills": [
+      "Dirty Player",
+      "Disturbing Presence",
+      "Dodge",
+      "Right Stuff",
+      "Stunty",
+      "Taunt"
+     ],
+     "cost": 60000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 539,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 38,
+        "y": 539,
+        "w": 25,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Doom Diver",
+     "ma": 6,
+     "st": 2,
+     "ag": 3,
+     "pa": 6,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "Right Stuff",
+      "Stunty",
+      "Swoop"
+     ],
+     "cost": 65000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 511,
+        "w": 35,
+        "h": 27
+       },
+       "armour": {
+        "x": 38,
+        "y": 511,
+        "w": 35,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Fanatic",
+     "ma": 3,
+     "st": 7,
+     "ag": 3,
+     "pa": null,
+     "av": 8,
+     "skills": [
+      "Ball & Chain",
+      "No Ball",
+      "Secret Weapon",
+      "Stunty"
+     ],
+     "cost": 70000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 177,
+        "w": 33,
+        "h": 26
+       },
+       "armour": {
+        "x": 38,
+        "y": 177,
+        "w": 33,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 204,
+        "w": 33,
+        "h": 28
+       },
+       "armour": {
+        "x": 38,
+        "y": 204,
+        "w": 33,
+        "h": 28
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Pogoer",
+     "ma": 7,
+     "st": 2,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "Pogo",
+      "Stunty"
+     ],
+     "cost": 75000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 1,
+        "y": 233,
+        "w": 27,
+        "h": 30
+       },
+       "armour": {
+        "x": 39,
+        "y": 233,
+        "w": 27,
+        "h": 30
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 263,
+        "w": 29,
+        "h": 29
+       },
+       "armour": {
+        "x": 38,
+        "y": 263,
+        "w": 29,
+        "h": 29
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Trained Troll",
+     "ma": 4,
+     "st": 5,
+     "ag": 5,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Always Hungry",
+      "Mighty Blow",
+      "Projectile Vomit",
+      "Really Stupid",
+      "Regeneration",
+      "Throw Team-Mate"
+     ],
+     "cost": 115000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 396,
+        "w": 38,
+        "h": 38
+       },
+       "armour": {
+        "x": 38,
+        "y": 396,
+        "w": 40,
+        "h": 38
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 434,
+        "w": 38,
+        "h": 38
+       },
+       "armour": {
+        "x": 38,
+        "y": 434,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "sheet": "/assets/sprites/goblin.gif",
+       "base": {
+        "x": 0,
+        "y": 472,
+        "w": 38,
+        "h": 38
+       },
+       "armour": {
+        "x": 38,
+        "y": 472,
+        "w": 38,
+        "h": 38
+       }
+      }
+     ]
+    }
+   ]
+  },
   "ogre": {
    "specialRules": [
     "Brawlin' Brutes",
@@ -10662,6 +11123,9 @@
   }
  },
  "skills": [
+  "Chainsaw",
+  "Swoop",
+  "Ball & Chain",
   "Trickster",
   "Cloud Burster",
   "My Ball",
@@ -11158,6 +11622,38 @@
    "Whistle",
    "Old Knotty",
    "Zander Zipp"
+  ],
+  "goblin": [
+   "Grubnik",
+   "Snotfinger",
+   "Bogrot",
+   "Nobby",
+   "Skizzit",
+   "Gitzag",
+   "Zogwart",
+   "Fungit",
+   "Mukk",
+   "Ripper Jek",
+   "Boomer",
+   "Sparky",
+   "Wingnut",
+   "Sproing",
+   "Grabbit",
+   "Nazgit",
+   "Squeaky Pete",
+   "Lugnob",
+   "Titch Bigmouf",
+   "Dreg",
+   "Snikgob",
+   "Oddgit",
+   "Pigsnout",
+   "Ratlugs",
+   "Slob",
+   "Trog",
+   "Urk",
+   "Vomgut",
+   "Wonky",
+   "Yellab"
   ],
   "ogre": [
    "Grumgut Bellyslap",
