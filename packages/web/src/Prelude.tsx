@@ -4,16 +4,16 @@
 // frame, returns what to draw, what a tap means, and what the panel says.
 
 import {
-    rulesOf, inSetupZone, kickTargetOk, losRow, playerAt, setupErrors, sqEq, sqKey, weatherFor, MEASURE_TEXT,
-    type Action, type ActivationFrame, type Coach, type KickFrame, type MatchState, type Player,
-    type Casualty, type RollFrame, type SetupFrame, type Sq,
+    rulesOf, inSetupZone, kickTargetOk, losRow, playerAt, setupErrors, sqEq, sqKey, thralls, weatherFor, MEASURE_TEXT,
+    type Action, type ActivationFrame, type BlockFrame, type Coach, type KickFrame, type MatchState, type Player,
+    type Casualty, type RollFrame, type SetupFrame, type Sq, type TtmFrame,
 } from '@bb/rules';
 import type { ReactNode } from 'react';
 import type { Badge, Overlay } from './Pitch';
 import { startDrag, swallowClick, useDrag } from './drag';
 import { spriteUrl } from './sprites';
 import { css, rosterPlayer, type RGB, type Roster } from './kits';
-import { pct } from './text';
+import { arrowTo, facing, pct } from './text';
 
 export interface PreludeArgs {
     s: MatchState;
@@ -423,15 +423,76 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
         const f = top as ActivationFrame;
         const p = s.players[f.playerId]!;
         if (!a.mine(p.team)) return { overlays, badges, onTap: () => {}, panel: <Waiting s={s} coach={p.team} what="pick a victim" /> };
-        for (const id of f.savageTargets ?? []) { const m = s.players[id]!; overlays.push({ at: m.at!, kind: 'target' }); badges.push({ at: m.at!, text: 'Lash out', tone: 'red' }); }
+        for (const id of f.savageTargets ?? []) { const m = s.players[id]!; overlays.push({ at: m.at!, kind: 'target' }); badges.push({ at: m.at!, text: f.raging ? 'Squig food' : 'Lash out', tone: 'red' }); }
         return {
             overlays, badges,
             onTap: q => { const occ = playerAt(s, q); if (occ && f.savageTargets?.includes(occ.id)) a.act({ t: 'lashOut', target: occ.id }); },
             panel: (
                 <div className="card prompt">
-                    <div className="h">Animal Savagery!</div>
-                    <div className="sub">{p.name} loses it and lashes out at a team-mate next to him, then carries on. Pick the victim.</div>
-                    <div className="btns">{(f.savageTargets ?? []).map(id => <button key={id} className="btn sec" onClick={() => a.act({ t: 'lashOut', target: id })}>{s.players[id]!.name}</button>)}</div>
+                    <div className="h">{f.raging ? 'Squig Rage!' : 'Animal Savagery!'}</div>
+                    <div className="sub">{f.raging ? `${p.name} has no opponent to go for. Let him knock down a team-mate next to him (a turnover only if that one has the ball) and carry on — or he stands Distracted and his action is over.` : `${p.name} loses it and lashes out at a team-mate next to him, then carries on. Pick the victim.`}</div>
+                    <div className="btns">{(f.savageTargets ?? []).map(id => <button key={id} className="btn sec" onClick={() => a.act({ t: 'lashOut', target: id })}>{s.players[id]!.name}</button>)}{f.raging && <button className="btn pri" onClick={() => a.act({ t: 'lashOut', target: null })}>Nobody</button>}</div>
+                </div>
+            ),
+        };
+    }
+    // ── Bloodlust: the bite as his activation ends ───────────────────────
+    if (top.kind === 'activation' && (top as ActivationFrame).phase === 'bite') {
+        const p = s.players[(top as ActivationFrame).playerId]!;
+        if (!a.mine(p.team)) return { overlays, badges, onTap: () => {}, panel: <Waiting s={s} coach={p.team} what="choose a neck" /> };
+        const prey = thralls(s, p);
+        for (const m of prey) { overlays.push({ at: m.at!, kind: 'target' }); badges.push({ at: m.at!, text: 'Bite', tone: 'red' }); }
+        return {
+            overlays, badges,
+            onTap: q => { const occ = playerAt(s, q); if (occ && prey.some(m => m.id === occ.id)) a.act({ t: 'bite', target: occ.id }); },
+            panel: (
+                <div className="card prompt">
+                    <div className="h">Bloodlust!</div>
+                    <div className="sub">{p.name} must feed before he's done. Pick a Thrall next to him: an Injury Roll (a casualty is only Badly Hurt), a turnover only if the Thrall has the ball. Bite nobody and it's a turnover: {p.name} is Distracted{s.ball.carrier === p.id ? ' and drops the ball' : ''}.</div>
+                    <div className="btns">
+                        {prey.map(m => <button key={m.id} className="btn pri" onClick={() => a.act({ t: 'bite', target: m.id })}>{m.name}{m.state !== 'standing' ? ' (down)' : ''}{s.ball.carrier === m.id ? ' (has the ball)' : ''}</button>)}
+                        <button className="btn sec" onClick={() => a.act({ t: 'bite', target: null })}>Nobody</button>
+                    </div>
+                </div>
+            ),
+        };
+    }
+
+    // ── Trickster: where he reappears ────────────────────────────────────
+    if (top.kind === 'block' && (top as BlockFrame).phase === 'trick') {
+        const f = top as BlockFrame, d = s.players[f.defId]!, att = s.players[f.attId]!;
+        if (!a.mine(d.team)) return { overlays, badges, onTap: () => {}, panel: <Waiting s={s} coach={d.team} what="think of a trick" /> };
+        const to = a.legal.flatMap(x => (x.t === 'trickster' && x.to ? [x.to] : []));
+        for (const q of to) overlays.push({ at: q, kind: 'push' });
+        overlays.push({ at: d.at!, kind: 'sel' });
+        return {
+            overlays, badges,
+            onTap: q => { if (to.some(t => t.x === q.x && t.y === q.y)) a.act({ t: 'trickster', to: q }); },
+            panel: (
+                <div className="card prompt">
+                    <div className="h">Trickster</div>
+                    <div className="sub">{att.name} is about to go for {d.name}. Before anything is rolled, {d.name} may vanish and reappear on a gold square next to {att.name}; then it goes on from there. On the ball, he tries to pick it up first.</div>
+                    <div className="btns"><button className="btn sec" onClick={() => a.act({ t: 'trickster', to: null })}>Stay put</button></div>
+                </div>
+            ),
+        };
+    }
+
+    // ── Swoop: which way he glides ───────────────────────────────────────
+    if (top.kind === 'ttm' && (top as TtmFrame).phase === 'swoop') {
+        const f = top as TtmFrame, m = s.players[f.missileId]!;
+        if (!a.mine(m.team)) return { overlays, badges, onTap: () => {}, panel: <Waiting s={s} coach={m.team} what="watch him fly" /> };
+        overlays.push({ at: f.to, kind: 'dest' });
+        return {
+            overlays, badges, onTap: () => {},
+            panel: (
+                <div className="card prompt">
+                    <div className="h">{m.name} spreads his wings</div>
+                    <div className="sub">Swoop: instead of scattering, pick the way he faces. A D6 for the way he goes (3–4 straight on, 1–2 and 5–6 the diagonals), a D6 for how many squares; and he may re-roll his landing.</div>
+                    <div className="btns">
+                        {a.legal.flatMap(x => (x.t === 'swoop' && x.dir ? [x.dir] : [])).map(dir => <button key={`${dir.x},${dir.y}`} className={`btn ${facing(dir, m.team) === 'downfield' ? 'pri' : 'sec'}`} onClick={() => a.act({ t: 'swoop', dir })}>{arrowTo(dir, a.desktop)} {facing(dir, m.team)}</button>)}
+                        <button className="btn sec" onClick={() => a.act({ t: 'swoop', dir: null })}>Just scatter</button>
+                    </div>
                 </div>
             ),
         };

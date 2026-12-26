@@ -52,6 +52,10 @@ export interface Player {
     /** Sweltering Heat: collapsed at the end of the last drive, sits this one out in the reserves. */
     heat?: boolean;
     playedThisDrive: boolean; // for Secret Weapon
+    /** Bloodlust failed: he must bite a Thrall before he passes, hands off or scores, or as his activation ends. */
+    thirsty?: boolean;
+    /** Monstrous Mouth: the players who have Chomped him and still mark him; he can't leave his square on his own. */
+    chomped?: string[];
     /** How bad a casualty is: Badly Hurt, Seriously Hurt, Serious Injury, Lasting Injury, Dead. */
     casualty?: Casualty;
     /** Zapped by a Sports-Wizard: a Frog until the end of the drive; his own profile to restore. */
@@ -77,7 +81,7 @@ export interface Ball { at: Sq | null; carrier: string | null }
 // dodge → reroll offer…). Each frame is a small serialisable record; the
 // engine in procedures.ts advances the top frame until one needs a coach.
 
-export type ActivationKind = 'move' | 'block' | 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'ktm' | 'secure' | 'bomb' | 'punt';
+export type ActivationKind = 'move' | 'block' | 'blitz' | 'pass' | 'handoff' | 'foul' | 'ttm' | 'ktm' | 'secure' | 'bomb' | 'punt' | 'gaze' | 'chain';
 export type Weather = 'Sweltering Heat' | 'Very Sunny' | 'Perfect Conditions' | 'Pouring Rain' | 'Blizzard';
 /** Actions a team may declare only once per turn. */
 /** (`punt` is missing, so false, in matches saved before Punt.) */
@@ -94,7 +98,7 @@ export interface TurnFrame {
 }
 export interface ActivationFrame {
     kind: 'activation'; playerId: string; as: ActivationKind;
-    phase: 'start' | 'traits' | 'savage' | 'standing' | 'rootRoll' | 'standRoll' | 'jumpUp' | 'animosity' | 'act';
+    phase: 'start' | 'traits' | 'savage' | 'standing' | 'rootRoll' | 'standRoll' | 'jumpUp' | 'animosity' | 'act' | 'lust' | 'bite' | 'rage';
     blockDone: boolean;          // blitz/block: the block has been thrown
     done: boolean;               // pass / hand-off / foul / TTM: the action itself has happened
     handedOff?: boolean;         // Give and Go: hand-off made, may keep moving
@@ -111,6 +115,12 @@ export interface ActivationFrame {
     hitAndRun?: boolean;
     /** Animosity: the pass or hand-off waiting on his D6 (a 1 and he refuses, his activation over). */
     animosity?: Action;
+    /** Squig Rage: rolled for this activation / his roll failed and he must throw a Block / no one to block (`savage` phase: pick a team-mate, or nobody). */
+    raged?: boolean; mustBlock?: boolean; raging?: boolean;
+    /** Jump Up got him up for a Block Action: no Special Action in its place. */
+    jumpedUp?: boolean;
+    /** Fumblerooski: he leaves the ball in the square he moves out of next. */
+    leaveBall?: boolean;
     /** Animosity: the D6 has been passed for the action now being made. */
     animosityOk?: boolean;
 }
@@ -127,6 +137,8 @@ export interface StepFrame {
     /** A Jump over a Prone or Stunned player, or a Leap over any square: two squares, an Agility test with the markers'
      *  modifier (Leap takes one off it, to no better than −1), no dodge. */
     jump?: boolean;
+    /** Tentacles have been rolled for on this step. */
+    tentacled?: boolean;
     /** On the Ball: a move in the other side's turn (no turnover if he falls). */
     otb?: boolean;
 }
@@ -144,13 +156,14 @@ export interface RollFrame {
     divers?: string[];                   // dodge: opponents who may Diving Tackle
     dived?: boolean;
     breakTackle?: boolean;               // Break Tackle bonus already folded in
-    trait?: 'Bone Head' | 'Really Stupid' | 'Animal Savagery' | 'Unchannelled Fury' | 'Loner' | 'Steady Footing' | 'Take Root' | 'Animosity';
+    trait?: 'Bone Head' | 'Really Stupid' | 'Animal Savagery' | 'Unchannelled Fury' | 'Loner' | 'Steady Footing' | 'Take Root' | 'Animosity' | 'Bloodlust' | 'Squig Rage';
+    swoop?: boolean;                     // landing: Swoop may re-roll it
     secure?: boolean;                    // pickup: the Secure the Ball roll (2+, no Sure Hands)
 }
 export type BlockFace = 'ATT_DOWN' | 'BOTH_DOWN' | 'PUSH' | 'STUMBLE' | 'POW';
 export interface BlockFrame {
     kind: 'block'; attId: string; defId: string; blitz: boolean;
-    phase: 'pay' | 'paid' | 'dumpOff' | 'roll' | 'offer' | 'choose' | 'vetOffer' | 'resolve' | 'pushed' | 'followed' | 'done';
+    phase: 'pay' | 'paid' | 'trick' | 'trickBall' | 'dumpOff' | 'roll' | 'offer' | 'choose' | 'vetOffer' | 'resolve' | 'pushed' | 'followed' | 'done';
     dice: BlockFace[]; chooser: Coach; chosen: BlockFace | null;
     rerolled: boolean; defFrom: Sq | null; knockDef: boolean;
     second?: boolean;            // Frenzy's second block
@@ -159,6 +172,13 @@ export interface BlockFrame {
     stab?: boolean;              // Stab / Projectile Vomit / Breathe Fire instead of block dice
     vomit?: boolean;
     breathe?: boolean;
+    saw?: boolean;               // Chainsaw Attack
+    chomp?: boolean;             // Monstrous Mouth
+    gaze?: boolean;              // Hypnotic Gaze
+    /** Thrown by a Ball & Chain player moving into him: no Foul Appearance, no Trickster, no follow-up. */
+    chain?: boolean;
+    /** Trickster has been offered for this block. */
+    trickAsked?: boolean;
     /** A loose ball a pushed player landed on: it bounces once the follow-up has been decided. */
     pendingBounce?: Sq;
     /** Dump-off has been offered for this block. */
@@ -224,6 +244,16 @@ export interface PassFrame {
     otb?: boolean;
     /** Dump-off: a Quick Pass in the other side's turn; it can't cause a turnover. */
     dumpOff?: boolean;
+    /** Hail Mary Pass: any square, rolled as a Long Bomb, never better than inaccurate, no interception. */
+    hail?: boolean;
+}
+/** Ball & Chain: one square of a Ball & Chain move (the throw-in template facing `dir`, a D6 for the square). */
+export interface ChainFrame {
+    kind: 'chain'; playerId: string; dir: Sq; to: Sq | null; phase: 'start' | 'rush' | 'enter' | 'after';
+    /** He rolled a 1 to Rush: he falls once the square is dealt with. */
+    tripped?: boolean;
+    /** A Prone or Stunned player being pushed aside: then an Armour roll. */
+    struck?: string;
 }
 /**
  * On the Ball: after a pass is aimed (each of the other side's players with the Skill, one at a time) or after the
@@ -249,7 +279,9 @@ export interface BombFrame {
 export interface PossessionFrame { kind: 'possession'; team: Coach; always?: boolean; punt?: boolean }
 export interface TtmFrame {
     kind: 'ttm'; throwerId: string; missileId: string; to: Sq;
-    phase: 'hungry' | 'throw' | 'fly' | 'land' | 'landed';
+    phase: 'hungry' | 'throw' | 'swoop' | 'fly' | 'land' | 'landed';
+    /** Swoop: the way he faces (null: he scatters as usual). */
+    swoop?: Sq | null;
     quality: 'superb' | 'subpar' | 'fumble' | null;
     at: Sq | null; hadBall: boolean;
     /** A Kick Team-mate (BB2025): as a throw, but a fumble hurts the kicked player (Stunned counts as KO). */
@@ -281,6 +313,8 @@ export interface ApothecaryFrame {
     kind: 'apothecary'; playerId: string; result: 'ko' | 'cas';
     /** Where he went down (Classic: a patched-up KO is Stunned there), and whether the crowd did it. */
     at?: Sq | null; crowd?: boolean;
+    /** Who caused it with a Block (Plague Ridden). */
+    by?: string;
 }
 /**
  * A fouler the referee caught: Argue the Call, then perhaps a Bribe. He stays in his square until it is settled.
@@ -348,7 +382,7 @@ export type Frame =
     | PushFrame | FollowUpFrame | KnockDownFrame | BounceFrame
     | PassFrame | BombFrame | PossessionFrame | TtmFrame
     | TossFrame | SetupFrame | KickFrame | ApothecaryFrame | SentOffFrame | DriveFrame
-    | PregameFrame | PreKickFrame | OfferFrame | MageFrame | OnTheBallFrame;
+    | ChainFrame | PregameFrame | PreKickFrame | OfferFrame | MageFrame | OnTheBallFrame;
 
 /**
  * One square of a team's own set-up: `x` across the pitch, `d` rows behind its line of scrimmage (0 = on the line),
@@ -365,6 +399,8 @@ export interface TeamInfo {
     /** Team special rules that act in play, e.g. 'Bribery and Corruption'. */
     specialRules?: string[];
     /** Masters of Undeath: the Lineman a dead opponent comes back as. */
+    /** Plague Ridden: the Lineman a player killed by a Block comes back as. */
+    plagueAs?: { position: string; ma: number; st: number; ag: number; pa: number | null; av: number; skills: string[] };
     raiseAs?: { position: string; ma: number; st: number; ag: number; pa: number | null; av: number; skills: string[] };
 }
 
@@ -414,6 +450,8 @@ export interface MatchState {
     /** Bribery and Corruption: the once-per-game re-roll of a 1 when arguing the call has been used. */
     corruptionUsed?: Record<Coach, boolean>;
     /** Masters of Undeath: the once-a-game Raise the Dead has been used. */
+    /** Plague Ridden: used this game. */
+    plagueUsed?: Partial<Record<Coach, boolean>>;
     undeathUsed?: Partial<Record<Coach, boolean>>;
     /** The setup's `rules` (which rules the match was started under; none = 1). */
     rules?: number;
@@ -440,14 +478,16 @@ export type Action =
     | { t: 'pushTo'; to: Sq }
     | { t: 'followUp'; yes: boolean }
     /** A pass; a bomb thrown with the Throw Bomb action; or the bomb just caught, thrown on at once. */
-    | { t: 'throw'; to: Sq }
+    /** `hail`: a Hail Mary Pass. */
+    | { t: 'throw'; to: Sq; hail?: true }
     | { t: 'intercept'; player: string | null }
     | { t: 'handoff'; to: string }
     /** Punt: kick the ball, the throw-in template facing `dir` (one square towards an End Zone or a sideline). */
     | { t: 'punt'; dir: Sq }
     /** Dump-off: a Quick Pass to `to` before the block is resolved (null: no). */
     | { t: 'dumpOff'; to: Sq | null }
-    | { t: 'foul'; target: string }
+    /** `saw`: with a Chainsaw (a D6 first: on a 1 it kicks back; else +3 to the Armour roll). */
+    | { t: 'foul'; target: string; saw?: true }
     | { t: 'throwMate'; missile: string; to: Sq }
     | { t: 'tossChoice'; kick: boolean }
     | { t: 'setupMove'; player: string; to: Sq | null }
@@ -457,7 +497,23 @@ export type Action =
     | { t: 'touchback'; player: string }
     | { t: 'highKick'; player: string | null }
     | { t: 'divingTackle'; player: string | null }
-    | { t: 'lashOut'; target: string }
+    /** Animal Savagery, or Squig Rage (which may be turned down: null, and he is Distracted). */
+    | { t: 'lashOut'; target: string | null }
+    /** Bloodlust: bite an adjacent Thrall Lineman; null (only as his activation ends): nobody. */
+    | { t: 'bite'; target: string | null }
+    /** Bloodlust failed on a Block Action: make it a Move Action instead. */
+    | { t: 'toMove' }
+    /** Fumblerooski: leave the ball in the square he moves out of next (or think better of it). */
+    | { t: 'leaveBall'; on: boolean }
+    | { t: 'saw'; target: string }
+    | { t: 'chomp'; target: string }
+    | { t: 'gaze'; target: string }
+    /** Ball & Chain: one square, the throw-in template facing `dir`. */
+    | { t: 'chain'; dir: Sq }
+    /** Swoop: the throw-in template facing `dir`, or null to scatter as usual. */
+    | { t: 'swoop'; dir: Sq | null }
+    /** Trickster: to another free square beside the player attacking him, or null to stay. */
+    | { t: 'trickster'; to: Sq | null }
     | { t: 'apothecary'; use: boolean }
     | { t: 'argue'; use: boolean }
     | { t: 'bribe'; use: boolean }
@@ -561,7 +617,15 @@ export type GameEvent =
     | { e: 'driveStart'; kicker: Coach; half: number }
     | { e: 'journeyman'; player: string }
     /** Masters of Undeath: `from` (an opponent just killed) rises as `player`, in the reserves. */
-    | { e: 'raised'; player: string; from: string }
+    | { e: 'raised'; player: string; from: string; plague?: true }
+    | { e: 'saw'; player: string; target: string; die: number; ok: boolean }
+    | { e: 'chomp'; player: string; target: string; die: number; ok: boolean }
+    | { e: 'gaze'; player: string; target: string; die: number; ok: boolean }
+    /** Bloodlust: whom he bit (null: nobody, a turnover). */
+    | { e: 'bite'; player: string; target: string | null }
+    | { e: 'chain'; player: string; dir: Sq; die: number; to: Sq }
+    /** Tentacles: `player` tries to hold `target` (D6 + his ST − theirs, 6+). */
+    | { e: 'tentacles'; player: string; target: string; die: number; total: number; held: boolean }
     /** Anything an inducement does: a Prayer rolled, the Chef's pinch, a spell… */
     | { e: 'inducement'; coach: Coach; what: string; detail: string; player?: string; good?: boolean }
     | { e: 'halfTime' }

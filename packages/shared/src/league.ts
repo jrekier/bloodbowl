@@ -596,6 +596,8 @@ export function highlightsFromMatch(events: MatchEvent[], names: Record<string, 
             case 'kickoffEvent': push({ k: 'note', text: `Kick-off: ${e.event}.`, dice: [...e.dice] }); break;
             case 'knockedDown': lastHit = { by: e.by, how: e.by ? 'block' : 'other' }; break;
             case 'foul': lastHit = { by: e.player, how: 'foul' }; break;
+            case 'saw': lastHit = { by: e.ok ? e.player : null, how: 'other' }; break;
+            case 'bite': lastHit = { by: null, how: 'other' }; break;
             case 'push': if (e.to === null) lastHit = { by: null, how: 'crowd' }; break;
             case 'injury':
                 if (e.crowd) lastHit = { by: lastHit?.by ?? null, how: 'crowd' };

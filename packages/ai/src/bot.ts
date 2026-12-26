@@ -31,6 +31,8 @@ type Goal =
     | { kind: 'handoff'; to: string; via: Sq }
     | { kind: 'pass'; to: Sq }
     | { kind: 'foul'; target: string; via: Sq }
+    | { kind: 'gaze'; target: string; via: Sq }
+    | { kind: 'chain' }
     | { kind: 'stand' };
 
 const dist = (a: Sq, b: Sq) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -636,7 +638,7 @@ export class Bot {
             }, 0);
             const from = s.players[top.passerId]!.at!;
             const far = (sq: Sq) => Math.hypot(sq.x - from.x, sq.y - from.y) >= 2.5 ? 0 : -5;       // not at our own feet
-            const throws = by('throw');
+            const throws = by('throw').filter(a => !a.hail);
             return throws.reduce((b, a) => (blast(a.to) + far(a.to) > blast(b.to) + far(b.to) ? a : b), throws[0]!);
         }
         // kick deep, down the middle of their half
@@ -660,8 +662,18 @@ export class Bot {
         if (induce) return induce;
         if (by('lashOut').length) {
             const carrier = s.ball.carrier;
-            return by('lashOut').find(a => a.target !== carrier) ?? by('lashOut')[0]!;
+            return by('lashOut').find(a => a.target && a.target !== carrier) ?? by('lashOut').find(a => !a.target) ?? by('lashOut')[0]!;
         }
+        // Bloodlust, his activation over: any Thrall but the one with the ball, one already down for choice
+        if (by('bite').length && top.kind === 'activation' && top.phase === 'bite') return this.bite(s, by('bite')) ?? { t: 'bite', target: null };
+        // Trickster: somewhere fewer of them can reach him (always worth it for the ball carrier)
+        if (by('trickster').length && top.kind === 'block') {
+            const d = s.players[top.defId]!, near = (q: Sq) => markers(s, q, other(me)).length + (q.x === 0 || q.x === rulesOf(s).cols - 1 ? 1.5 : 0);
+            const best = by('trickster').filter(a => a.to).reduce((b, a) => (near(a.to!) < near(b.to!) ? a : b));
+            return near(best.to!) < near(d.at!) ? best : { t: 'trickster', to: null };
+        }
+        // Swoop: downfield
+        if (by('swoop').length) return by('swoop').find(a => a.dir && a.dir.y === (endZoneRow(s, me) === 0 ? -1 : 1)) ?? by('swoop')[0]!;
         // Taunt: drag their blocker forward, unless that puts him next to our carrier
         if (by('taunt').length && top.kind === 'followUp') {
             const c = s.ball.carrier ? s.players[s.ball.carrier] : undefined;
@@ -880,7 +892,65 @@ export class Bot {
         return acts.some(a => a.t === 'activate' && a.player === id && a.as === as);
     }
 
+    /** The Thrall to bite: not the one with the ball, one already down for choice, then the cheapest. */
+    private bite(s: MatchState, opts: Act<'bite'>[]): Action | null {
+        const cost = (id: string) => (s.players[id]!.state === 'standing' ? 100_000 : 0) + costOf(s.players[id]!) / 10;
+        return opts.filter(a => a.target && a.target !== s.ball.carrier).sort((x, y) => cost(x.target!) - cost(y.target!))[0] ?? null;
+    }
+
+    /**
+     * What the next square of a Ball & Chain is worth facing `dir`: a third for each of the three squares, theirs
+     * standing good, ours bad (the ball carrier worst), the crowd worst of all; and a nudge towards them.
+     */
+    private chainWorth(s: MatchState, p: Player, dir: Sq): number {
+        const side = dir.x === 0 ? { x: 1, y: 0 } : { x: 0, y: 1 };
+        let v = 0;
+        for (const k of [-1, 0, 1]) {
+            const q = { x: p.at!.x + dir.x + side.x * k, y: p.at!.y + dir.y + side.y * k };
+            if (!onPitch(s, q)) { v -= 4; continue; }
+            const o = playerAt(s, q);
+            if (o) v += o.team === this.me ? (o.id === s.ball.carrier ? -6 : o.state === 'standing' ? -2.5 : -0.5) : (o.id === s.ball.carrier ? 3 : o.state === 'standing' ? 1.5 : 0.5);
+            else {
+                const them = Math.min(9, ...this.theirs(s).filter(e => e.state === 'standing').map(e => dist(e.at!, q)));
+                const us = this.mine(s).filter(m => m.id !== p.id && m.state === 'standing' && dist(m.at!, q) <= 1).length;
+                v += 0.15 * (5 - them) - 0.25 * us;
+            }
+        }
+        return v / 3;
+    }
+    private static readonly WAYS: Sq[] = [{ x: 0, y: -1 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 1, y: 0 }];
+
+    /** The turn's plan, then — before ending it — the dangerous toys: a chainsaw next to someone, a Ball & Chain near them. */
     private nextActivation(s: MatchState, acts: Action[], by: <T extends Action['t']>(t: T) => Act<T>[]): Action {
+        // our carrier marked: a Hypnotic Gaze takes a marker's tackle zone away before he moves
+        const c = s.ball.carrier ? s.players[s.ball.carrier] : undefined;
+        if (c?.at && c.team === this.me && !c.acted) for (const e of markers(s, c.at, other(this.me))) for (const a of by('activate')) {
+            const p = s.players[a.player]!;
+            if (a.as !== 'gaze' || p.id === c.id || p.state !== 'standing') continue;
+            const via = adjacent(p.at!, e.at!) ? p.at! : Object.values(this.opts(s, p.id)).filter(o => adjacent(o.to, e.at!) && o.p >= 0.95).sort((x, y) => x.path.length - y.path.length)[0]?.to;
+            if (!via) continue;
+            this.plans.set(p.id, { kind: 'gaze', target: e.id, via });
+            this.note(`→ ${this.nm(p.id, s)}: gaze at ${this.nm(e.id, s)}, who marks our carrier`);
+            return a;
+        }
+        const next = this.planNext(s, acts, by);
+        if (next.t !== 'endTurn') return next;
+        for (const a of by('activate')) {
+            const p = s.players[a.player]!;
+            if (a.as === 'block' && has(p, 'Chainsaw') && p.state === 'standing') {
+                const prey = this.theirs(s).filter(e => e.state === 'standing' && adjacent(e.at!, p.at!)).sort((x, y) => this.worth(s, y).cost - this.worth(s, x).cost)[0];
+                if (prey) { this.plans.set(p.id, { kind: 'block', target: prey.id }); this.note(`→ ${this.nm(p.id, s)}: the chainsaw, on ${this.nm(prey.id, s)}`); return a; }
+            }
+            if (a.as === 'chain' && Math.max(...Bot.WAYS.map(d => this.chainWorth(s, p, d))) > 0) {
+                this.plans.set(p.id, { kind: 'chain' });
+                this.note(`→ ${this.nm(p.id, s)}: Ball & Chain`);
+                return a;
+            }
+        }
+        return next;
+    }
+
+    private planNext(s: MatchState, acts: Action[], by: <T extends Action['t']>(t: T) => Act<T>[]): Action {
         // the ball still in the air (kick-off Charge! / Blitz: the kicking team moves before it lands): the square it will
         // come down on is known, so play as if it were a loose ball there — base their catcher and his takers, screen,
         // blitz — except that nobody runs on to it (user's game, 13 Dec: a Charge! with 4 players and it ended the turn)
@@ -1878,6 +1948,29 @@ export class Bot {
             const next = o?.path[0];
             return next ? acts.find(a => a.t === 'step' && sqEq(a.to, next)) ?? null : null;
         };
+        // Squig Rage: he must hit someone — whoever he's least likely to go down against
+        if (f.mustBlock && !f.blockDone && by('block').length) {
+            const risk = (id: string) => { const d = s.players[id]!, { n, chooser } = blockDice(s, p.id, id); return blockOdds(p, d, n, chooser, s.ball.carrier).pAttDown; };
+            return by('block').reduce((b, a) => (risk(a.target) < risk(b.target) ? a : b));
+        }
+        if (f.as === 'chain') {
+            const ways = by('chain').map(a => ({ a, v: this.chainWorth(s, p, a.dir) })).sort((x, y) => y.v - x.v);
+            return ways[0] && ways[0].v > 0 && p.moveUsed < p.ma ? ways[0].a : by('endActivation')[0] ?? this.fallback(acts, by);
+        }
+        if (p.thirsty) {
+            // a bite that unlocks a score, a pass or a hand-off: take it; otherwise end the move beside a Thrall
+            const now = this.bite(s, by('bite'));
+            if (now) return now;
+            if (goal && (goal.kind === 'move' || goal.kind === 'stand') && by('step').length) {
+                const want = goal.kind === 'move' ? goal.to : p.at!;
+                const fed = (q: Sq) => this.mine(s).some(m => m.position === 'Thrall Lineman' && m.id !== s.ball.carrier && adjacent(m.at!, q));
+                if (!fed(want)) {
+                    const spot = Object.values(this.opts(s, p.id)).filter(o => o.p >= 0.8 && fed(o.to)).sort((x, y) => dist(x.to, want) - dist(y.to, want) || y.p - x.p)[0];
+                    if (fed(p.at!) && (!spot || dist(p.at!, want) <= dist(spot.to, want))) goal = { kind: 'stand' };
+                    else if (spot) { goal = { kind: 'move', to: spot.to, why: 'bloodlust' }; this.plans.set(p.id, goal); }
+                }
+            }
+        }
         // picked up the ball on the way: now he's the carrier
         if (s.ball.carrier === p.id && goal?.kind === 'move' && goal.why === 'pickup') {
             const tds = this.shouldStall(s, p) ? [] : Object.values(this.opts(s, p.id)).filter(o => o.to.y === endZoneRow(s, this.me) && o.pReroll >= Math.min(0.7, this.st.scoreMin));
@@ -1916,6 +2009,13 @@ export class Bot {
                 if (t?.at && adjacent(p.at!, t.at)) return acts.find(a => a.t === 'handoff' && a.to === goal!.to) ?? by('endActivation')[0]!;
                 return stepTo(goal.via) ?? by('endActivation')[0] ?? this.fallback(acts, by);
             }
+            case 'chain':
+                return by('endActivation')[0] ?? this.fallback(acts, by);
+            case 'gaze': {
+                const t = s.players[goal.target];
+                if (t?.at && adjacent(p.at!, t.at)) return acts.find(a => a.t === 'gaze' && a.target === goal!.target) ?? by('endActivation')[0]!;
+                return stepTo(goal.via) ?? by('endActivation')[0] ?? this.fallback(acts, by);
+            }
             case 'foul': {
                 if (f.done) return by('endActivation')[0] ?? this.fallback(acts, by);
                 const t = s.players[goal.target];
@@ -1932,6 +2032,8 @@ export class Bot {
     /** Throw the block (or stab, or vomit, when the dice look grim). */
     private strike(s: MatchState, p: Player, target: string, acts: Action[]): Action | null {
         const block = acts.find(a => a.t === 'block' && a.target === target);
+        const saw = acts.find(a => a.t === 'saw' && a.target === target);
+        if (saw) return saw;
         const stab = acts.find(a => (a.t === 'stab' || a.t === 'vomit') && a.target === target);
         if (stab && block) {
             const d = s.players[target]!;

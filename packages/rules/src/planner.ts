@@ -2,13 +2,14 @@
 // which rolls and what chance; how many block dice and who picks. Nothing here
 // rolls dice or changes state — the coach still sends one `step` at a time.
 
-import { adjacent, assists, disturbance, has, longLegs, rulesOf, markers, maxRush, neighbours, playerAt, rushMod, sqEq, standCost, teamRerollReady, weatherMod } from './board.js';
+import { adjacent, assists, disturbance, has, isChomped, longLegs, tentacler, rulesOf, markers, maxRush, neighbours, playerAt, rushMod, sqEq, standCost, teamRerollReady, weatherMod } from './board.js';
 import { blockOdds } from './odds.js';
 import { other, type Coach, type MatchState, type Player, type Sq } from './types.js';
 
 export interface PlannedRoll {
     at: Sq;
-    test: 'rush' | 'dodge' | 'pickup';
+    /** `tentacles`: a marker's roll to hold him (`target` is what holds him; `p` the chance he gets away). */
+    test: 'rush' | 'dodge' | 'pickup' | 'tentacles';
     target: number;
     mod: number;
     /** Chance of passing, including a skill reroll (Dodge, Sure Feet, Sure Hands) if one applies. */
@@ -55,6 +56,7 @@ export function moveOptions(state: MatchState, playerId: string, opts: { secure?
     const p = state.players[playerId];
     if (!p || !p.at || (p.state !== 'standing' && p.state !== 'prone')) return {};
     if (p.rooted && p.state === 'standing') return {};            // Take Root: Rooted, he can't move
+    if (isChomped(p) || has(p, 'Ball & Chain')) return {};        // Chomped, or he goes where the chain takes him
     // Secure the Ball (declared, or being planned): the pick-up is a flat 2+ with no Sure Hands, and he stops there
     const secure = opts.secure ?? state.stack.some(f => f.kind === 'activation' && f.playerId === playerId && f.as === 'secure');
     const enemy = other(p.team);
@@ -97,6 +99,11 @@ export function moveOptions(state: MatchState, playerId: string, opts: { secure?
                     }
                     rolls.push({ at: to, test, target, mod, p: chance });
                 };
+                const grabs = fromMarkers.length ? tentacler(state, node.at, p) : null;
+                if (grabs) {
+                    const hold = Math.min(6, Math.max(2, 6 - grabs.st + p.st));
+                    rolls.push({ at: to, test: 'tentacles', target: hold, mod: 0, p: 1 - (7 - hold) / 6 });
+                }
                 if (used + k - 1 >= p.ma) add('rush', 2, rushMod(state, p), 'Sure Feet');
                 if (fromMarkers.length > 0) {
                     // −1 per marker where he lands (Stunty ignores those), −1 per Prehensile Tail on the square he leaves (as dodgeMod)
@@ -136,7 +143,8 @@ export function moveOptions(state: MatchState, playerId: string, opts: { secure?
 
     const out: Record<string, MoveOption> = {};
     for (const [key, n] of best) {
-        const ps = n.rolls.map(r => r.p);
+        const slip = n.rolls.reduce((a, r) => (r.test === 'tentacles' ? a * r.p : a), 1);        // no re-roll against Tentacles
+        const ps = n.rolls.filter(r => r.test !== 'tentacles').map(r => r.p);
         const all = ps.reduce((a, b) => a * b, 1);
         let withReroll = all;
         if (teamReroll && ps.length) {
@@ -144,7 +152,7 @@ export function moveOptions(state: MatchState, playerId: string, opts: { secure?
                 acc + (1 - pi) * pi * ps.reduce((a, pj, j) => (j === i ? a : a * pj), 1), 0);
         }
         out[key] = {
-            to: n.at, path: n.path, rolls: n.rolls, p: all, pReroll: withReroll,
+            to: n.at, path: n.path, rolls: n.rolls, p: all * slip, pReroll: withReroll * slip,
             rush: n.rolls.some(r => r.test === 'rush'),
             marked: markersAt(n.at).length > 0,
         };
@@ -174,7 +182,7 @@ export function bestApproach(state: MatchState, playerId: string, targetId: stri
         if (kind === 'blitz') {
             const steps = spent + o.path.length;
             if (steps >= p.ma + maxRush(p)) continue;                          // no movement left for the block
-            const pRush = steps + 1 > p.ma ? (has(p, 'Sure Feet') ? 35 / 36 : 5 / 6) : 1;
+            const pRush = steps + 1 > p.ma ? (1 - (1 - rollChance(2, rushMod(state, p))) ** (has(p, 'Sure Feet') ? 2 : 1)) : 1;
             const moved: MatchState = { ...state, players: { ...state.players, [p.id]: { ...p, at: o.to } } };
             dice = blockDice(moved, p.id, t.id, has(p, 'Horns') ? p.st + 1 : undefined);
             const odds = blockOdds(moved.players[p.id]!, t, dice.n, dice.chooser, state.ball.carrier);
@@ -192,6 +200,10 @@ export function bestApproach(state: MatchState, playerId: string, targetId: stri
 /** Number of block dice and who chooses, with assists (and Cheering Fans), for att blocking def from where they stand. */
 export function blockDice(state: MatchState, attId: string, defId: string, attSt?: number): { n: 1 | 2 | 3; chooser: Coach } {
     const att = state.players[attId] as Player, def = state.players[defId] as Player;
+    if (att.team === def.team) {          // a Ball & Chain player running into a team-mate: no assists, his own coach picks
+        const a = attSt ?? att.st, d = def.st;
+        return { n: a === d ? 1 : a > 2 * d || d > 2 * a ? 3 : 2, chooser: att.team };
+    }
     const fans = (t: Coach) => (state.fansBonus === t || state.fansBonus === 'both' ? 1 : 0);
     const sa = (attSt ?? att.st) + assists(state, att.team, def, att, def) + fans(att.team);
     const sd = def.st + assists(state, def.team, att, att, def);
@@ -227,7 +239,11 @@ export function interceptors(state: MatchState, passerId: string, to: Sq): strin
     if (!p?.at) return [];
     const ax = p.at.x + 0.5, ay = p.at.y + 0.5, bx = to.x + 0.5, by = to.y + 0.5;
     const dx = bx - ax, dy = by - ay;
+    // Cloud Burster (a pass, not a bomb): no one may try, but those with Very Long Legs
+    const burst = has(p, 'Cloud Burster') && (state.rules ?? 1) >= 4 && !isBombThrow(state, p);
     return Object.values(state.players).filter(e => {
+        if (burst && !longLegs(state, e)) return false;
+        if (has(e, 'No Ball') && (state.rules ?? 1) >= 4) return false;
         if (e.team === p.team || e.state !== 'standing' || !e.at) return false;
         if (e.distracted && (state.rules ?? 1) >= 4) return false;          // no Tackle Zone, no interception
         if (sqEq(e.at, p.at) || sqEq(e.at, to)) return false;
@@ -240,10 +256,10 @@ export function interceptors(state: MatchState, passerId: string, to: Sq): strin
 }
 
 /** Target number for a pass (natural 6 always accurate, natural 1 always a fumble). */
-export function passTarget(state: MatchState, passerId: string, to: Sq) {
+export function passTarget(state: MatchState, passerId: string, to: Sq, hail = false) {
     const p = state.players[passerId] as Player;
     const dist = passDistance(p.at!, to);
-    const range = passRange(dist);
+    const range = passRange(hail ? MAX_PASS : dist);      // a Hail Mary Pass is always rolled as a Long Bomb
     // Nerves of Steel: no modifier for being marked (passes; a bomb is a Throw Bomb, not a pass)
     const tz = has(p, 'Nerves of Steel') && !isBombThrow(state, p) ? 0 : markers(state, p.at!, other(p.team)).length;
     // Cannoneer: +1 on a Long Pass or a Long Bomb
@@ -273,13 +289,13 @@ export function passFumbles(state: MatchState, p: Player, d: number, mods: numbe
     return (state.rules ?? 1) >= 3 && d - mods < 1;
 }
 
-export function passPreview(state: MatchState, passerId: string, to: Sq): PassPreview {
+export function passPreview(state: MatchState, passerId: string, to: Sq, hail = false): PassPreview {
     const p = state.players[passerId] as Player;
-    const { dist, range, target, mods } = passTarget(state, passerId, to);
+    const { dist, range, target, mods } = passTarget(state, passerId, to, hail);
     let acc = 0, fum = 0;
     for (let d = 1; d <= 6; d++) {
         if (passFumbles(state, p, d, mods)) fum += 1 / 6;
-        else if (d !== 1 && (d === 6 || d >= target)) acc += 1 / 6;
+        else if (!hail && d !== 1 && (d === 6 || d >= target)) acc += 1 / 6;
     }
     const canReroll = has(p, 'Pass') || teamRerollReady(state, p.team);
     const recv = playerAt(state, to);
@@ -292,7 +308,7 @@ export function passPreview(state: MatchState, passerId: string, to: Sq): PassPr
     return {
         dist, range, target, pAccurate: acc, pFumble: fum, pInaccurate: 1 - acc - fum,
         pAccurateReroll: canReroll ? acc + (1 - acc) * acc : acc,
-        interceptors: interceptors(state, passerId, to), receiver, pCatch,
+        interceptors: hail ? [] : interceptors(state, passerId, to), receiver, pCatch,
     };
 }
 

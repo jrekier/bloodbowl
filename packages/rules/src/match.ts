@@ -60,7 +60,8 @@ export interface MatchSetup {
      * replays from its log, so a new step in the sequence only comes in for matches started after it.
      * 2: Swarming (an extra set-up after both teams').
      * 3: a pass whose roll ends up below 1 after modifiers is a Fumbled Pass, not only a natural 1 (Nov 2026 errata).
-     * 4: every Big Guy (not only one with Loner) may not Secure the Ball; a Distracted player may not intercept; Very Long Legs.
+     * 4: every Big Guy (not only one with Loner) may not Secure the Ball; a Distracted player may not intercept; Very Long Legs, Tentacles, Cloud Burster, and
+     *    Monstrous Mouth against Strip Ball; a Blitz's Rush for the block takes every Rush modifier.
      */
     rules?: number;
     /** A play-off game: a draw after two halves goes to extra time, then to penalties (BB2025 p.83). */
@@ -84,6 +85,10 @@ const teamInfo = (d: TeamDef, team: Coach, ruleset: RulesetId): TeamInfo => {
     ...(d.specialRules?.length ? { specialRules: [...d.specialRules] } : {}),
     ...(ownFormations(d, team, ruleset) ? { formations: ownFormations(d, team, ruleset)! } : {}),
     ...(d.journeyman && d.specialRules?.some(r => UNDEATH.includes(r)) ? { raiseAs: {
+        position: d.journeyman.position, ma: d.journeyman.ma, st: d.journeyman.st, ag: d.journeyman.ag, pa: d.journeyman.pa, av: d.journeyman.av,
+        skills: [...(d.journeyman.skills ?? [])].filter(k => k !== 'Loner'),
+    } } : {}),
+    ...(d.journeyman && d.players.some(p => p.skills?.includes('Plague Ridden')) ? { plagueAs: {
         position: d.journeyman.position, ma: d.journeyman.ma, st: d.journeyman.st, ag: d.journeyman.ag, pa: d.journeyman.pa, av: d.journeyman.av,
         skills: [...(d.journeyman.skills ?? [])].filter(k => k !== 'Loner'),
     } } : {}),

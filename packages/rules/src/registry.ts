@@ -3,9 +3,10 @@
 import { Drive, Kick, Setup, Toss } from './kickoff.js';
 import { Mage, Offer, Pregame, PreKick } from './inducements.js';
 import {
-    Activation, Apothecary, SentOff, Block, Bomb, Bounce, FollowUp, KnockDown, OnTheBall, Pass, Possession, Push, Roll, Step, Ttm, Turn,
+    Activation, Apothecary, Chain, SentOff, Block, Bomb, Bounce, FollowUp, KnockDown, OnTheBall, Pass, Possession, Push, Roll, Step, Ttm, Turn,
     type Proc,
 } from './procedures.js';
+import { settleChomps } from './board.js';
 import type { Ctx } from './rng.js';
 import type { Frame, MatchState } from './types.js';
 
@@ -14,7 +15,7 @@ export const PROCS: { [K in Frame['kind']]: Proc<Extract<Frame, { kind: K }>> } 
     push: Push, followUp: FollowUp, knockDown: KnockDown, bounce: Bounce,
     pass: Pass, bomb: Bomb, possession: Possession, ttm: Ttm,
     toss: Toss, setup: Setup, kick: Kick, apothecary: Apothecary, sentOff: SentOff, drive: Drive,
-    pregame: Pregame, preKick: PreKick, offer: Offer, mage: Mage, onTheBall: OnTheBall,
+    pregame: Pregame, preKick: PreKick, offer: Offer, mage: Mage, onTheBall: OnTheBall, chain: Chain,
 };
 
 export function procFor(f: Frame): Proc<Frame> {
@@ -24,6 +25,7 @@ export function procFor(f: Frame): Proc<Frame> {
 export function run(s: MatchState, ctx: Ctx) {
     for (let guard = 0; guard < 10_000; guard++) {
         if (s.status === 'over') return;
+        settleChomps(s);
         const top = s.stack[s.stack.length - 1];
         if (!top) return;
         if (procFor(top).step(s, top, ctx) === 'await') return;

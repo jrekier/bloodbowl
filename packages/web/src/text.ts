@@ -30,7 +30,7 @@ export const WEATHER_EFFECT: Record<Weather, string> = {
 };
 
 export const ACT_LABEL: Record<ActivationKind, string> = {
-    move: 'Move', block: 'Block', blitz: 'Blitz', pass: 'Pass', handoff: 'Hand-off', foul: 'Foul', ttm: 'Throw team-mate', ktm: 'Kick team-mate', secure: 'Secure the ball', bomb: 'Throw bomb', punt: 'Punt',
+    move: 'Move', block: 'Block', blitz: 'Blitz', pass: 'Pass', handoff: 'Hand-off', foul: 'Foul', ttm: 'Throw team-mate', ktm: 'Kick team-mate', secure: 'Secure the ball', bomb: 'Throw bomb', punt: 'Punt', gaze: 'Hypnotic Gaze', chain: 'Ball & Chain',
 };
 
 const FACE: Record<BlockFace, string> = {
@@ -110,7 +110,13 @@ function ruleMentions(ev: GameEvent, text: string): [string, string][] {
         case 'skill': add(ev.skill, ev.skill === 'Veteran' ? 'Sevens Veteran' : ev.skill); break;
         case 'weather': add(ev.weather); break;
         case 'heat': add('Sweltering Heat'); break;
-        case 'raised': add('Masters of Undeath'); break;
+        case 'raised': add(ev.plague ? 'Plague Ridden' : 'Masters of Undeath'); break;
+        case 'saw': add('chainsaw', 'Chainsaw'); break;
+        case 'chomp': add('chomps', 'Monstrous Mouth'); break;
+        case 'gaze': add('gaze', 'Hypnotic Gaze'); break;
+        case 'bite': add('Bloodlust', 'Bloodlust (2+)'); break;
+        case 'chain': add('chain', 'Ball & Chain'); break;
+        case 'tentacles': add('Tentacles'); break;
         case 'regeneration': add('regenerates', 'Regeneration'); break;
         case 'stab': add('stabs', 'Stab'); break;
         case 'breathe': add('breathes fire', 'Breathe Fire'); break;
@@ -198,7 +204,14 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
             text: `Sweltering Heat (D3: ${ev.die}): ${ev.players.length ? `${ev.players.map(n).join(', ')} collapse${ev.players.length === 1 ? 's' : ''} in the heat and miss${ev.players.length === 1 ? 'es' : ''} the next drive.` : 'nobody collapses.'}`,
             kind: ev.players.length ? 'bad' : undefined,
         };
-        case 'raised': return { text: `Masters of Undeath: ${n(ev.from)} won't stay dead. They rise as ${n(ev.player)} and join the reserves.` };
+        case 'saw': return { text: `${n(ev.player)} swings the chainsaw at ${n(ev.target)}: rolled ${ev.die}${ev.ok ? '.' : ' — it kicks back!'}`, kind: ev.ok ? undefined : 'bad' };
+        case 'chomp': return { text: `${n(ev.player)} chomps at ${n(ev.target)}: rolled ${ev.die} — ${ev.ok ? 'got him! He can\'t leave his square.' : 'thin air.'}`, kind: ev.ok ? 'good' : undefined };
+        case 'gaze': return { text: `${n(ev.player)} fixes ${n(ev.target)} with his gaze: rolled ${ev.die} — ${ev.ok ? 'entranced (Distracted).' : 'no effect.'}`, kind: ev.ok ? 'good' : undefined };
+        case 'bite': return ev.target ? { text: `Bloodlust: ${n(ev.player)} bites ${n(ev.target)}!`, kind: 'bad' } : { text: `Bloodlust: ${n(ev.player)} finds nobody to bite and stands Distracted.`, kind: 'bad' };
+        case 'chain': return { text: `${n(ev.player)} swings with the chain: rolled ${ev.die}.` };
+        case 'tentacles': return { text: `Tentacles: ${n(ev.player)} grabs at ${n(ev.target)}: rolled ${ev.die}, ${ev.total} in all — ${ev.held ? 'held fast, his action is over.' : 'he slips free.'}`, kind: ev.held ? 'bad' : undefined };
+        case 'raised': if (ev.plague) return { text: `Plague Ridden: ${n(ev.from)} succumbs, and shuffles back as ${n(ev.player)} in the reserves.` };
+            return { text: `Masters of Undeath: ${n(ev.from)} won't stay dead. They rise as ${n(ev.player)} and join the reserves.` };
         case 'journeyman': return { text: `${n(ev.player)} signs on for the match: a journeyman to make up the numbers (free, Loner).` };
         case 'driveStart': return { text: `New drive — ${team(ev.kicker)} kick.`, kind: 'turn', team: ev.kicker };
         case 'kick': {
@@ -240,6 +253,10 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
     }
 }
 
+/** An arrow for a facing (one square towards an End Zone or a sideline), as the pitch is drawn: upright on a phone, on its side on a desktop. */
+export const arrowTo = (d: Sq, desktop: boolean) => desktop ? (d.y < 0 ? '←' : d.y > 0 ? '→' : d.x < 0 ? '↑' : '↓') : (d.x < 0 ? '←' : d.x > 0 ? '→' : d.y < 0 ? '↑' : '↓');
+/** That facing in words, for `team`. */
+export const facing = (d: Sq, team: 'home' | 'away') => d.y === 0 ? 'sideline' : (d.y < 0) === (team === 'home') ? 'downfield' : 'back';
 export const sqName = (q: Sq) => `${String.fromCharCode(65 + q.x)}${q.y + 1}`;
 export const pct = (p: number) => `${Math.round(p * 100)}%`;
 export const neededLabel = needed;

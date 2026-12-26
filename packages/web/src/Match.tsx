@@ -14,7 +14,7 @@ import { Pitch, pitchSize, toPx, type Badge, type Overlay } from './Pitch';
 import { spriteUrl } from './sprites';
 import { css, kitColours, light, LOGOS, rosterPlayer, type RGB, type Roster } from './kits';
 import { changes, showStat, STAT_KEYS, STAT_LABEL, type StatKey } from '@bb/shared';
-import { ACT_LABEL, faceLabel, neededLabel, pct, type LogLine } from './text';
+import { ACT_LABEL, arrowTo, faceLabel, facing, neededLabel, pct, type LogLine } from './text';
 import { inline, LogEntry, nesting } from './LogText';
 import { ICONS, Wheel, type WheelItem } from './Wheel';
 import { prelude } from './Prelude';
@@ -80,7 +80,7 @@ function useBox<T extends HTMLElement>() {
     return [ref, box] as const;
 }
 
-const ROLL_NAME: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing', jump: 'Jump' };
+const ROLL_NAME: Record<string, string> = { rush: 'Rush', dodge: 'Dodge', pickup: 'Pick-up', catch: 'Catch', standUp: 'Stand up', landing: 'Landing', jump: 'Jump', tentacles: 'Tentacles hold him:' };
 const BAND = { Quick: 'band0', Short: 'band1', Long: 'band2', 'Long Bomb': 'band3' } as const;
 
 /** Debug (?debug in the address): try each weather's look on the pitch. Display only: the rules keep the weather rolled. */
@@ -117,7 +117,8 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const [missileId, setMissileId] = useState<string | null>(null);
     const [setupSel, setSetupSel] = useState<string | null>(null);
     const [kickTo, setKickTo] = useState<string | null>(null);
-    const [strike, setStrike] = useState<'block' | 'stab' | 'vomit' | 'breathe'>('block');
+    const [strike, setStrike] = useState<'block' | 'stab' | 'vomit' | 'breathe' | 'saw' | 'chomp'>('block');
+    const [hail, setHail] = useState(false);          // Hail Mary Pass: aiming one
     /** The Sports-Wizard being aimed: which spell, and where (a square for a Fireball, a player's square for Zap!). */
     const [spell, setSpell] = useState<{ kind: 'fireball' | 'zap'; at: Sq | null } | null>(null);
     // The pennants: the Prayers and Desperate Measures rolled before the game, hung up once at the start (and again on request)
@@ -133,7 +134,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const clearPlan = useCallback(() => { setDest(null); setBlitzTarget(null); hs.clearQueue(); }, [hs]);
     useEffect(() => {
         if (activation) setSelId(activation.playerId); else { setDest(null); setBlitzTarget(null); }
-        setAimMode(true); setThrowTo(null); setMissileId(null); setPogoMode(false);
+        setAimMode(true); setThrowTo(null); setMissileId(null); setPogoMode(false); setHail(false); setStrike('block');
     }, [activation?.playerId]);
     useEffect(() => { setSelId(null); setWheelFor(null); setSpell(null); clearPlan(); }, [s.active, s.half]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -146,17 +147,18 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     const throwTargets = useMemo(() => {
         const m = new Map<string, Action>();
         for (const a of legal) {
-            if (a.t === 'throw') m.set(sqKey(a.to), a);
+            if (a.t === 'throw' && !!a.hail === hail) m.set(sqKey(a.to), a);
             if (a.t === 'throwMate' && a.missile === missileId) m.set(sqKey(a.to), a);
         }
         return m;
-    }, [legal, missileId]);
+    }, [legal, missileId, hail]);
+    const canHail = legal.some(a => a.t === 'throw' && a.hail);
     // A bomb just caught: its catcher must throw it on, wherever he stands (no action is declared).
     const bombAim = top?.kind === 'pass' && (top as PassFrame).phase === 'aim' ? (top as PassFrame) : null;
     const bombMine = !!bombAim && mineC(s.players[bombAim.passerId]!.team);
     const aiming = (acting && aimMode && throwTargets.size > 0) || (bombMine && throwTargets.size > 0);
     const handoffTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'handoff' ? [[a.to, a] as const] : []))), [legal]);
-    const foulOn = useMemo(() => new Map(legal.flatMap(a => (a.t === 'foul' ? [[a.target, a] as const] : []))), [legal]);
+    const foulOn = useMemo(() => new Map(legal.flatMap(a => ((a.t === 'foul' && !!a.saw === (strike === 'saw')) || a.t === 'gaze' ? [[a.target, a] as const] : []))), [legal, strike]);
     const runTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'hitAndRun' ? [[sqKey(a.to), a] as const] : []))), [legal]);
     // Pogo, Leap, or a Jump over a player who is down: two squares in one bound
     const pogoTo = useMemo(() => new Map(legal.flatMap(a => (a.t === 'pogo' || a.t === 'jump' ? [[sqKey(a.to), a] as const] : []))), [legal]);
@@ -219,13 +221,14 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
 
     // Foul a player on the ground who isn't adjacent yet: walk up to him, then put the boot in.
     const foulPlan = useCallback((targetId: string): Plan | null => {
-        if (!selP || !acting || activation?.as !== 'foul' || activation.done) return null;
+        const gaze = activation?.as === 'gaze';
+        if (!selP || !acting || (activation?.as !== 'foul' && !gaze) || activation.done) return null;
         const t = s.players[targetId];
-        if (!t?.at || t.team === selP.team || (t.state !== 'prone' && t.state !== 'stunned')) return null;
+        if (!t?.at || t.team === selP.team || (gaze ? t.state !== 'standing' : t.state !== 'prone' && t.state !== 'stunned')) return null;
         const best = bestApproach(s, selP.id, targetId, 'foul', options)?.option;
         if (!best) return null;
-        return { label: 'Foul', path: best.path, option: best, targetId, actions: [...best.path.map(to => ({ t: 'step', to }) as Action), { t: 'foul', target: targetId }] };
-    }, [s, selP, acting, activation, options]);
+        return { label: gaze ? 'Gaze' : 'Foul', path: best.path, option: best, targetId, actions: [...best.path.map(to => ({ t: 'step', to }) as Action), gaze ? { t: 'gaze', target: targetId } : { t: 'foul', target: targetId, ...(strike === 'saw' ? { saw: true as const } : {}) }] };
+    }, [s, selP, acting, activation, options, strike]);
 
     // Hand-off to a team-mate who isn't adjacent yet: walk the carrier up to him, then hand the ball over.
     const handoffPlan = useCallback((targetId: string): Plan | null => {
@@ -265,7 +268,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
 
     const aimKey = aiming ? (throwTo ?? (desktop ? hover : null)) : null;
     const aimAction = aimKey ? throwTargets.get(aimKey) : undefined;
-    const passPrev = aimAction?.t === 'throw' && (bombAim || selP) ? passPreview(s, bombAim ? bombAim.passerId : selP!.id, aimAction.to) : null;
+    const passPrev = aimAction?.t === 'throw' && (bombAim || selP) ? passPreview(s, bombAim ? bombAim.passerId : selP!.id, aimAction.to, aimAction.hail) : null;
     const ttmPrev = aimAction?.t === 'throwMate' && selP ? ttmPreview(s, selP.id, aimAction.to) : null;
     const throwNow = useCallback(() => { if (aimAction) { hs.act(aimAction); setThrowTo(null); setHover(null); } }, [aimAction, hs]);
 
@@ -331,6 +334,8 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                     onPick: () => { setWheelFor(null); clearPlan(); hs.run(secureActions(a)); },
                 });
                 if (a.as === 'punt') items.push({ key: 'punt', label: 'Punt', accent: '#E0AC3A', icon: ICONS.punt, shortcut: desktop ? 'K' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
+                if (a.as === 'gaze') items.push({ key: 'gaze', label: 'Hypnotic|gaze', accent: '#E07AD8', fill: '#2A1430', icon: ICONS.special, shortcut: desktop ? 'V' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
+                if (a.as === 'chain') items.push({ key: 'chain', label: 'Ball &|chain', accent: '#F06A4F', icon: ICONS.special, shortcut: desktop ? 'N' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
                 if (a.as === 'ttm') items.push({ key: 'ttm', label: 'Throw|team-mate', accent: '#B9D46A', fill: '#1F2614', icon: ICONS.ttm, shortcut: desktop ? 'T' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
                 if (a.as === 'ktm') items.push({ key: 'ktm', label: 'Kick|team-mate', accent: '#B9D46A', fill: '#1F2614', icon: ICONS.punt, shortcut: desktop ? 'Y' : undefined, onPick: () => { setWheelFor(null); hs.act(a); } });
             }
@@ -476,7 +481,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             if (choose && /^[1-3]$/.test(k)) { const i = Number(k) - 1; if (legal.some(a => a.t === 'chooseDie' && a.i === i)) hs.act({ t: 'chooseDie', i }); return; }
             if (k === 'r' && legal.some(a => a.t === 'reroll' && a.use)) { hs.act({ t: 'reroll', use: true }); return; }
             if (k === 'a' && legal.some(a => a.t === 'reroll' && !a.use)) { hs.act({ t: 'reroll', use: false }); return; }
-            const KEYS: Record<string, string> = { b: 'block', z: 'blitz', p: 'pass', h: 'handoff', f: 'foul', t: 'ttm', y: 'ktm', g: 'secure', o: 'bomb', k: 'punt' };
+            const KEYS: Record<string, string> = { b: 'block', z: 'blitz', p: 'pass', h: 'handoff', f: 'foul', t: 'ttm', y: 'ktm', g: 'secure', o: 'bomb', k: 'punt', v: 'gaze', n: 'chain' };
             if (k === 's' && sel && atTurn && s.players[sel]?.state === 'prone') {
                 const a = activations.find(x => x.as === 'move');
                 if (a) { clearPlan(); hs.run([a, { t: 'endActivation' }]); }
@@ -534,7 +539,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     }
     if (acting) {
         for (const id of handoffTo.keys()) { const at = s.players[id]!.at!; overlays.push({ at, kind: 'push' }); badges.push({ at, text: 'Hand-off', tone: 'gold' }); }
-        for (const id of foulOn.keys()) { const at = s.players[id]!.at!; overlays.push({ at, kind: 'target' }); badges.push({ at, text: 'Foul', tone: 'red' }); }
+        for (const id of foulOn.keys()) { const at = s.players[id]!.at!; overlays.push({ at, kind: 'target' }); badges.push({ at, text: activation?.as === 'gaze' ? 'Gaze 3+' : strike === 'saw' ? 'Foul: chainsaw' : 'Foul', tone: 'red' }); }
         if (!missileId) for (const id of missiles) { const at = s.players[id]!.at!; overlays.push({ at, kind: 'push' }); badges.push({ at, text: 'Throw him', tone: 'gold' }); }
         if (missileId) { const at = s.players[missileId]?.at; if (at) overlays.push({ at, kind: 'sel' }); }
         for (const a of runTo.values()) if (a.t === 'hitAndRun') { overlays.push({ at: a.to, kind: 'push' }); badges.push({ at: a.to, text: 'Run', tone: 'gold' }); }
@@ -549,6 +554,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         }
     }
     for (const p of Object.values(s.players)) if (p.rooted && p.state === 'standing' && p.at) badges.push({ at: p.at, text: 'Rooted', tone: 'red' });
+    for (const p of Object.values(s.players)) if (p.at && (p.chomped?.length || p.thirsty)) badges.push({ at: p.at, text: p.thirsty ? 'Thirsty' : 'Chomped', tone: 'red' });
     if (w && mineC(w.coach)) for (const a of dumpTo.values()) if (a.t === 'dumpOff' && a.to) {
         const m = playerAt(s, a.to);
         overlays.push({ at: a.to, kind: 'push' });
@@ -639,6 +645,12 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 <button className={!aimMode ? 'on' : ''} onClick={() => { setAimMode(false); setThrowTo(null); }}>Move first</button>
             </div>
         );
+        const hailToggle = canHail && aimMode && (
+            <div className="seg">
+                <button className={!hail ? 'on' : ''} onClick={() => { setHail(false); setThrowTo(null); }}>{activation.as === 'bomb' ? 'Bomb' : 'Pass'}</button>
+                <button className={hail ? 'on' : ''} onClick={() => { setHail(true); setThrowTo(null); }}>Hail Mary</button>
+            </div>
+        );
         // Multiple Block: two of the players he marks at once, ST −2 for both, no follow-up
         const multi = legal.filter((x): x is Extract<Action, { t: 'multiBlock' }> => x.t === 'multiBlock');
         if (activation.as === 'block' && multi.length) {
@@ -658,26 +670,27 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         if (activation.as === 'pass') {
             extra = s.ball.carrier !== selP.id ? <div className="sub">Pass: go and pick the ball up first, then throw.</div> : (
                 <>
-                    {toggle}
+                    {toggle}{hailToggle}
                     {passPrev ? (
                         <div className="aim">
-                            <div className="row spread"><b>{passPrev.range} pass</b><span className="sub">{passPrev.target}+ to be accurate</span></div>
+                            <div className="row spread"><b>{hail ? 'Hail Mary' : passPrev.range} pass</b><span className="sub">{hail ? 'it always goes astray' : `${passPrev.target}+ to be accurate`}</span></div>
                             <div className="odds">
-                                <div><b>{pct(passPrev.pAccurate)}</b><small>accurate</small></div>
+                                <div><b>{pct(hail ? passPrev.pInaccurate : passPrev.pAccurate)}</b><small>{hail ? 'scatters 3 times' : 'accurate'}</small></div>
                                 {passPrev.pAccurateReroll > passPrev.pAccurate + 1e-9 && <><i /><div className="gold"><b>{pct(passPrev.pAccurateReroll)}</b><small>{selP.skills.includes('Pass') ? 'with Pass' : 'with a reroll'}</small></div></>}
-                                <div className="grow sub">{pct(passPrev.pFumble)} fumble.{passPrev.receiver ? ` ${s.players[passPrev.receiver]!.name} catches ${pct(passPrev.pCatch ?? 0)}.` : ' No one there: it will bounce.'}{passPrev.interceptors.length ? ` ${passPrev.interceptors.length} can intercept.` : ''}</div>
+                                <div className="grow sub">{pct(passPrev.pFumble)} fumble.{hail ? ' Nobody can intercept it.' : passPrev.receiver ? ` ${s.players[passPrev.receiver]!.name} catches ${pct(passPrev.pCatch ?? 0)}.` : ' No one there: it will bounce.'}{passPrev.interceptors.length ? ` ${passPrev.interceptors.length} can intercept.` : ''}</div>
                             </div>
                             <div className="btns plan"><button className="btn sec" onClick={() => setThrowTo(null)}>Clear{desktop && <kbd>Esc</kbd>}</button><button className="btn pri" onClick={throwNow}>Throw{desktop && <kbd>Enter</kbd>}</button></div>
                         </div>
-                    ) : <div className="sub">{aimMode ? <>Tap where to throw. Rings: quick · short · long · long bomb.{selP.moveUsed < selP.ma + 2 && <> Want to reposition first? Switch to <b>Move first</b>.</>}</> : <>Tap a square to move him, then switch back to <b>Aim</b> to throw.</>}</div>}
+                    ) : <div className="sub">{aimMode && hail ? <>Hail Mary Pass: tap any square of the pitch. It is rolled as a long bomb, always scatters three times, and can't be intercepted.</> : aimMode ? <>Tap where to throw. Rings: quick · short · long · long bomb.{selP.moveUsed < selP.ma + 2 && <> Want to reposition first? Switch to <b>Move first</b>.</>}</> : <>Tap a square to move him, then switch back to <b>Aim</b> to throw.</>}</div>}
                 </>
             );
         } else if (activation.as === 'bomb') {
             extra = (
                 <>
+                    {hailToggle}
                     {passPrev ? (
                         <div className="aim">
-                            <div className="row spread"><b>{passPrev.range} bomb</b><span className="sub">{passPrev.target}+ to land true</span></div>
+                            <div className="row spread"><b>{hail ? 'Hail Mary' : passPrev.range} bomb</b><span className="sub">{passPrev.target}+ to land true</span></div>
                             <div className="odds">
                                 <div><b>{pct(passPrev.pAccurate)}</b><small>accurate</small></div>
                                 <div className="grow sub">{pct(passPrev.pFumble)} fumble: it goes off in thy hands.{passPrev.receiver ? ` ${s.players[passPrev.receiver]!.name} must try to catch it (${pct(passPrev.pCatch ?? 0)}) and throw it back.` : ' It goes off where it lands.'}{passPrev.interceptors.length ? ` ${passPrev.interceptors.length} can intercept.` : ''}</div>
@@ -706,24 +719,38 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                     ) : <div className="sub">{aimMode ? <>Tap where to {kick ? 'kick' : 'throw'} {m.name} (up to 6 squares).{selP.moveUsed < selP.ma + 2 && <> Want to reposition first? Switch to <b>Move first</b>.</>}</> : <>Tap a square to move him, then switch back to <b>Aim</b> to throw.</>}</div>}
                 </>
             );
-        } else if ((activation.as === 'block' || activation.as === 'blitz') && legal.some(a => a.t === 'stab' || a.t === 'vomit' || a.t === 'breathe')) {
+        } else if ((activation.as === 'block' || activation.as === 'blitz') && legal.some(a => a.t === 'stab' || a.t === 'vomit' || a.t === 'breathe' || a.t === 'saw' || a.t === 'chomp')) {
             extra = (
                 <div className="seg three">
                     <button className={strike === 'block' ? 'on' : ''} onClick={() => setStrike('block')}>Block</button>
                     {legal.some(a => a.t === 'stab') && <button className={strike === 'stab' ? 'on' : ''} onClick={() => setStrike('stab')}>Stab</button>}
                     {legal.some(a => a.t === 'vomit') && <button className={strike === 'vomit' ? 'on' : ''} onClick={() => setStrike('vomit')}>Vomit</button>}
                     {legal.some(a => a.t === 'breathe') && <button className={strike === 'breathe' ? 'on' : ''} onClick={() => setStrike('breathe')}>Breathe fire</button>}
+                    {legal.some(a => a.t === 'saw') && <button className={strike === 'saw' ? 'on' : ''} title="A D6: 2+ an Armour roll at +3; a 1 and it kicks back. His action ends." onClick={() => setStrike('saw')}>Chainsaw</button>}
+                    {legal.some(a => a.t === 'chomp') && <button className={strike === 'chomp' ? 'on' : ''} title="A D6: on a 3+ he can't leave his square while he's marked by the biter." onClick={() => setStrike('chomp')}>Chomp</button>}
                 </div>
             );
         } else if (activation.as === 'handoff') {
             extra = <div className="sub">{s.ball.carrier === selP.id ? 'Hand-off: tap any team-mate — if he isn\'t adjacent yet, you\'ll see the route first. Or tap a square to move him.' : 'Hand-off: go and pick the ball up first, then hand it off.'}</div>;
         } else if (activation.as === 'foul') {
-            extra = <div className="sub">Foul: tap a player on the ground — if he isn't adjacent yet, you'll see the route first.</div>;
+            extra = <>
+                {selP.skills.includes('Chainsaw') && <div className="seg">
+                    <button className={strike !== 'saw' ? 'on' : ''} onClick={() => setStrike('block')}>Boot</button>
+                    <button className={strike === 'saw' ? 'on' : ''} onClick={() => setStrike('saw')}>Chainsaw</button>
+                </div>}
+                <div className="sub">Foul: tap a player on the ground — if he isn't adjacent yet, you'll see the route first.{strike === 'saw' ? ' With the chainsaw: a D6 first, a 1 and it kicks back; else +3 to the armour roll.' : ''}</div>
+            </>;
+        } else if (activation.as === 'gaze') {
+            extra = <div className="sub">Hypnotic Gaze: tap an opponent — if he isn't adjacent yet, you'll see the route first. On a 3+ he is Distracted: no tackle zone until he next acts. His action ends there either way.</div>;
+        } else if (activation.as === 'chain') {
+            const left = Math.max(0, selP.ma - selP.moveUsed);
+            extra = <>
+                <div className="sub">Ball &amp; Chain: pick the way he faces; a D6 gives the square (3–4 straight on, 1–2 and 5–6 the diagonals). Whoever stands there is blocked, thine or theirs. {left ? `${left} square${left > 1 ? 's' : ''} left` : 'Only Rushes left: on a 1 he falls'}; if he goes down, he is out of the drive at least.</div>
+                <div className="btns">{legal.flatMap(a => (a.t === 'chain' ? [a] : [])).map(a => <button key={`${a.dir.x},${a.dir.y}`} className={`btn ${facing(a.dir, selP.team) === 'downfield' ? 'pri' : 'sec'}`} onClick={() => hs.act(a)}>{arrowTo(a.dir, desktop)} {facing(a.dir, selP.team)}</button>)}</div>
+            </>;
         } else if (activation.as === 'punt') {
             const punts = legal.flatMap(a => (a.t === 'punt' ? [a] : []));
-            // the arrow as the pitch is drawn: upright on a phone, on its side on a desktop
-            const arrow = (d: Sq) => orientation === 'v' ? (d.x < 0 ? '←' : d.x > 0 ? '→' : d.y < 0 ? '↑' : '↓') : (d.y < 0 ? '←' : d.y > 0 ? '→' : d.x < 0 ? '↑' : '↓');
-            const way = (d: Sq) => d.y === 0 ? 'sideline' : (d.y < 0) === (selP.team === 'home') ? 'downfield' : 'back';
+            const arrow = (d: Sq) => arrowTo(d, desktop), way = (d: Sq) => facing(d, selP.team);
             extra = punts.length ? (
                 <>
                     <div className="sub">Punt: pick the way he faces. A D6 for the direction (3–4 straight on, 1–2 and 5–6 the diagonals), a D6 for how many squares. Whoever is there must catch it, else it bounces. On the ground: no turnover; to them or into the crowd: a turnover. He can't move after the kick.</div>
@@ -762,6 +789,21 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             </div>
         </div>
     ) : null;
+    if (acting && selP && activation) {
+        const bites = legal.flatMap(a => (a.t === 'bite' && a.target ? [a.target] : []));
+        const toMove = legal.some(a => a.t === 'toMove'), leaveIt = legal.find((a): a is Extract<Action, { t: 'leaveBall' }> => a.t === 'leaveBall');
+        if (selP.thirsty) extra = <>
+            {extra}
+            <div className="warn">Bloodlust: he must bite a Thrall next to him before his action is over (or it's a turnover), and before he passes, hands off or scores.</div>
+            {(bites.length > 0 || toMove) && <div className="btns">
+                {bites.map(id => <button key={id} className="btn pri small" onClick={() => hs.act({ t: 'bite', target: id })}>Bite {s.players[id]!.name}</button>)}
+                {toMove && <button className="btn sec small" onClick={() => hs.act({ t: 'toMove' })}>Move instead of blocking</button>}
+            </div>}
+        </>;
+        if (activation.mustBlock && !activation.blockDone) extra = <>{extra}<div className="warn">Squig Rage: he goes for the nearest thing he can bite. Tap the opponent he must block.</div></>;
+        if (selP.chomped?.length) extra = <>{extra}<div className="sub">Chomped: he can't leave his square while {selP.chomped.map(id => s.players[id]!.name).join(' and ')} marks him.</div></>;
+        if (leaveIt) extra = <>{extra}<div className="btns"><button className={`btn small ${leaveIt.on ? 'sec' : 'pri'}`} onClick={() => hs.act(leaveIt)}>{leaveIt.on ? 'Fumblerooski: leave the ball here' : 'Leaving the ball here — keep it after all'}</button></div></>;
+    }
     if (acting && selP && runTo.size > 0) {
         extra = <>{extra}<div className="sub">Hit and Run: tap a gold square for a free step clear of them (no dodge, no movement used) — or end the action.</div></>;
     }
@@ -1017,6 +1059,8 @@ function PanelContent(props: {
             : rf.trait === 'Steady Footing' ? `${n(rf.playerId)} goes down after all`
             : rf.trait === 'Animosity' ? `${n(rf.playerId)} refuses to give up the ball: his activation ends (not a turnover)`
             : rf.trait === 'Take Root' ? `${n(rf.playerId)} is Rooted: he can't move, follow up or be pushed back until he goes down or the drive ends`
+            : rf.trait === 'Bloodlust' ? `${n(rf.playerId)} carries on, but must bite a Thrall next to him before his action ends — or it's a turnover`
+            : rf.trait === 'Squig Rage' ? `${n(rf.playerId)} must block an opponent he marks; with none, he knocks down a team-mate next to him or stands Distracted`
             : rf.trait === 'Unchannelled Fury' ? `${n(rf.playerId)} does nothing this turn`
             : rf.trait ? `${n(rf.playerId)} does nothing this turn and loses his tackle zone`
             : rf.test === 'pickup' ? 'the ball bounces and your turn ends'
@@ -1168,7 +1212,7 @@ function PanelContent(props: {
     if (plan && !desktop) {
         const o = plan.option;
         const rolls = o?.rolls ?? [];
-        const then = plan.targetId ? ` → ${({ Blitz: 'block', Foul: 'foul', 'Hand-off': 'hand off to' } as Record<string, string>)[plan.label] ?? ''} ${n(plan.targetId)}${plan.dice ? ` · ${plan.dice.n}D${plan.dice.chooser !== selP?.team ? ' them' : ''}` : ''}` : '';
+        const then = plan.targetId ? ` → ${({ Blitz: 'block', Foul: 'foul', Gaze: 'gaze at', 'Hand-off': 'hand off to' } as Record<string, string>)[plan.label] ?? ''} ${n(plan.targetId)}${plan.dice ? ` · ${plan.dice.n}D${plan.dice.chooser !== selP?.team ? ' them' : ''}` : ''}` : '';
         return (
             <div className="card plan-mini">
                 <div className="row spread">
@@ -1193,7 +1237,7 @@ function PanelContent(props: {
                 <div className="card">
                     <div className="row spread">
                         <div className="h">{plan.label} · {plan.path.length} {plan.path.length === 1 ? 'square' : 'squares'}</div>
-                        {plan.targetId && <div className="sub">{({ Blitz: 'then block', Foul: 'then foul', 'Hand-off': 'then hand off to' } as Record<string, string>)[plan.label] ?? 'then'} {n(plan.targetId)}{plan.dice ? ` · ${plan.dice.n}D${plan.dice.chooser !== selP?.team ? ' them' : ''}` : ''}</div>}
+                        {plan.targetId && <div className="sub">{({ Blitz: 'then block', Foul: 'then foul', Gaze: 'then gaze at', 'Hand-off': 'then hand off to' } as Record<string, string>)[plan.label] ?? 'then'} {n(plan.targetId)}{plan.dice ? ` · ${plan.dice.n}D${plan.dice.chooser !== selP?.team ? ' them' : ''}` : ''}</div>}
                     </div>
                     <div className="odds">
                         <div><b>{pct(o?.p ?? 1)}</b><small>{rolls.length ? 'no reroll' : 'no rolls'}</small></div>
@@ -1217,10 +1261,10 @@ function PanelContent(props: {
             <>
                 <div className="card">
                     {playerCard}
-                    {acting && <div className="row spread"><span className="sub">{({ blitz: activation!.blockDone ? 'Blitzing — block done, keep moving' : 'Blitzing — tap any opponent to run in and block', block: 'Blocking — tap an adjacent opponent', move: 'Moving', pass: 'Passing', handoff: 'Handing off', foul: 'Fouling', ttm: 'Throwing a team-mate', ktm: 'Kicking a team-mate', secure: 'Securing the ball — onto the ball, 2+ to pick it up', punt: 'Punting — move, then kick the ball' } as Record<string, string>)[activation!.as]}</span>
+                    {acting && <div className="row spread"><span className="sub">{({ blitz: activation!.blockDone ? 'Blitzing — block done, keep moving' : 'Blitzing — tap any opponent to run in and block', block: 'Blocking — tap an adjacent opponent', move: 'Moving', pass: 'Passing', handoff: 'Handing off', foul: 'Fouling', ttm: 'Throwing a team-mate', ktm: 'Kicking a team-mate', secure: 'Securing the ball — onto the ball, 2+ to pick it up', punt: 'Punting — move, then kick the ball', gaze: 'Gazing — move, then pick his victim', chain: 'Swinging the chain' } as Record<string, string>)[activation!.as]}</span>
                         <span className="btns-inline">
                             {legal.some(a => a.t === 'cancelActivation') && <button className="btn sec small" title="He hasn't done anything yet: take the action back" onClick={() => onAct({ t: 'cancelActivation' })}>Cancel{desktop && <kbd>Esc</kbd>}</button>}
-                            <button className="btn sec small" onClick={() => onAct({ t: 'endActivation' })}>End action</button>
+                            {legal.some(a => a.t === 'endActivation') && <button className="btn sec small" onClick={() => onAct({ t: 'endActivation' })}>End action</button>}
                         </span></div>}
                     {acting && props.extra}
                     {!acting && yours && !selP.acted && !desktop && <div className="hint1">{selP.state === 'prone'

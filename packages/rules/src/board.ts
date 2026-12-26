@@ -141,6 +141,30 @@ export function onTheBallPlayers(state: MatchState, team: Coach, context: 'pass'
         && !used.includes(p.id) && (context === 'pass' || markers(state, p.at!, them).length === 0));
 }
 
+/** Monstrous Mouth: a Chomped player can't leave his square on his own while the one who bit him marks him (a push still moves him). */
+export const isChomped = (p: Player) => !!p.chomped?.length && p.at !== null;
+/** A Chomp ends for good the moment the biter no longer marks his man. */
+export function settleChomps(s: MatchState) {
+    for (const p of Object.values(s.players)) {
+        if (!p.chomped) continue;
+        p.chomped = p.chomped.filter(id => { const q = s.players[id]; return !!q && !!p.at && isStanding(q) && !q.distracted && adjacent(q.at!, p.at); });
+        if (!p.chomped.length) delete p.chomped;
+    }
+}
+/** Bloodlust (X+): the number he needs, 0 without it. */
+export const bloodlust = (p: Player) => Number(p.skills.map(k => /^Bloodlust \((\d)\+\)$/.exec(k)?.[1]).find(Boolean) ?? 0);
+/** The Thrall Linemen beside him a thirsty Vampire may bite, standing or not. */
+export const thralls = (s: MatchState, p: Player) => !p.at ? [] : Object.values(s.players).filter(m =>
+    m.team === p.team && m.id !== p.id && m.at && m.position === 'Thrall Lineman' && adjacent(m.at, p.at!));
+/** Squig Restraint: a Standing team-mate with it within 3 squares, and he needn't roll for Squig Rage. */
+export const restrained = (s: MatchState, p: Player) => Object.values(s.players).some(m => m.team === p.team && m.id !== p.id && isStanding(m)
+    && has(m, 'Squig Restraint') && Math.max(Math.abs(m.at!.x - p.at!.x), Math.abs(m.at!.y - p.at!.y)) <= 3);
+/** Tentacles: of those marking the square a player leaves, the one who'd hold him best (null: none). */
+export function tentacler(s: MatchState, from: Sq, mover: Player): Player | null {
+    if ((s.rules ?? 1) < 4 || has(mover, 'Ball & Chain')) return null;
+    return markers(s, from, mover.team === 'home' ? 'away' : 'home').filter(e => has(e, 'Tentacles')).sort((a, b) => b.st - a.st)[0] ?? null;
+}
+
 /** Very Long Legs (from match rules 4): +1 to Jump and Leap, +2 to intercept. */
 export const longLegs = (state: MatchState, p: Player) => has(p, 'Very Long Legs') && (state.rules ?? 1) >= 4;
 
@@ -244,10 +268,10 @@ export const blizzardPasses = (s: MatchState) => rulesOf(s).weatherEffects && s.
 export const teamRerollReady = (s: MatchState, team: Coach) =>
     team === s.active && !s.rerollUsed[team] && (s.rerolls[team] > 0 || !!s.extras?.[team]?.mascotLeft);
 
-/** Rush modifier: the weather, and Moles Under the Pitch (a Prayer of the other side's): −1. */
+/** Rush modifier: the weather, Drunkard (−1), and Moles Under the Pitch (a Prayer of the other side's): −1. */
 export function rushMod(s: MatchState, p: Player): number {
     const them: Coach = p.team === 'home' ? 'away' : 'home';
-    return weatherMod(s, 'rush') - (s.extras?.[them]?.prayers.includes('Moles Under the Pitch') ? 1 : 0);
+    return weatherMod(s, 'rush') - (s.extras?.[them]?.prayers.includes('Moles Under the Pitch') ? 1 : 0) - (has(p, 'Drunkard') ? 1 : 0);
 }
 
 /**
