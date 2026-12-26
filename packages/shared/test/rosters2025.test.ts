@@ -43,6 +43,13 @@ const TEAMS: Record<string, Team> = {
         0-1|Fanatic (Goblin, Special)|3|7|3+|-|8+|• Ball & Chain• No Ball• Secret Weapon• Stunty|D S|A G|70K
         0-1|Pogoer (Goblin, Special)|7|2|3+|4+|8+|• Dodge• Pogo• Stunty|A|D G S|75K
         0-2|Trained Troll (Big Guy, Troll)|4|5|5+|5+|10+|• Always Hungry• Mighty Blow• Projectile Vomit• Really Stupid• Regeneration• Throw Team-mate|S|A G P|115K` },
+    nightgoblin: { league: 'Underworld Challenge', rules: ['Bribery and Corruption'], rows: `
+        0-16|Night Goblin Lineman (Goblin, Lineman)|6|2|3+|4+|8+|• Dodge• Right Stuff• Shadowing• Stunty• Taunt|A D|G P S|45K
+        0-2|Squig Herder (Goblin, Special)|6|2|3+|5+|8+|• Dodge• Disturbing Presence• Fend• Squig Restraint• Stunty|A D|G P S|55K
+        0-2|Squig Hopper (Goblin, Special, Squig)|7|3|3+|4+|8+|• Dodge• Jump Up• Monstrous Mouth• Pogo• Squig Rage|A D|G P S|80K
+        0-2|Squig Wrangler (Goblin, Special, Squig)|3|7|3+|-|8+|• Ball & Chain• No Ball• Squig Rage• Stunty|D S|A G|70K
+        0-2|Cave Squig (Special, Squig)|6|4|3+|-|9+|• Frenzy• Jump Up• Monstrous Mouth• No Ball• Pogo• Squig Rage|-|A D G S|85K
+        0-1|Trained Troll (Big Guy, Troll)|4|5|5+|5+|10+|• Always Hungry• Mighty Blow• Projectile Vomit• Really Stupid• Regeneration• Throw Team-mate|S|A G P|115K` },
 };
 /** The page's spellings that the app has otherwise. */
 const SPELT: Record<string, string> = { Sidestep: 'Side Step', 'Throw Team-mate': 'Throw Team-Mate', 'Loner (4+)': 'Loner', 'Dirty Player (+1)': 'Dirty Player' };

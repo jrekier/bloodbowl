@@ -9932,6 +9932,376 @@
     }
    ]
   },
+  "nightgoblin": {
+   "specialRules": [
+    "Bribery and Corruption"
+   ],
+   "colour": [
+    90,
+    60,
+    140
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Night Goblin Lineman",
+     "lineman": true,
+     "ma": 6,
+     "st": 2,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "Right Stuff",
+      "Shadowing",
+      "Stunty",
+      "Taunt"
+     ],
+     "cost": 45000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 22,
+        "h": 27
+       },
+       "armour": {
+        "x": 45,
+        "y": 0,
+        "w": 22,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 28,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 45,
+        "y": 28,
+        "w": 20,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 56,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 45,
+        "y": 56,
+        "w": 21,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 84,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 45,
+        "y": 84,
+        "w": 21,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 112,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 45,
+        "y": 112,
+        "w": 20,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 140,
+        "w": 26,
+        "h": 27
+       },
+       "armour": {
+        "x": 45,
+        "y": 140,
+        "w": 26,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 203,
+        "w": 29,
+        "h": 27
+       },
+       "armour": {
+        "x": 45,
+        "y": 203,
+        "w": 29,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Squig Herder",
+     "ma": 6,
+     "st": 2,
+     "ag": 3,
+     "pa": 5,
+     "av": 8,
+     "skills": [
+      "Disturbing Presence",
+      "Dodge",
+      "Fend",
+      "Squig Restraint",
+      "Stunty"
+     ],
+     "cost": 55000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 441,
+        "w": 26,
+        "h": 27
+       },
+       "armour": {
+        "x": 43,
+        "y": 441,
+        "w": 26,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 469,
+        "w": 24,
+        "h": 26
+       },
+       "armour": {
+        "x": 43,
+        "y": 469,
+        "w": 24,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 496,
+        "w": 24,
+        "h": 25
+       },
+       "armour": {
+        "x": 43,
+        "y": 496,
+        "w": 24,
+        "h": 25
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Squig Hopper",
+     "ma": 7,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "Jump Up",
+      "Monstrous Mouth",
+      "Pogo",
+      "Squig Rage"
+     ],
+     "cost": 80000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 256,
+        "w": 31,
+        "h": 38
+       },
+       "armour": {
+        "x": 45,
+        "y": 256,
+        "w": 31,
+        "h": 38
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 295,
+        "w": 29,
+        "h": 37
+       },
+       "armour": {
+        "x": 45,
+        "y": 295,
+        "w": 29,
+        "h": 37
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Squig Wrangler",
+     "ma": 3,
+     "st": 7,
+     "ag": 3,
+     "pa": null,
+     "av": 8,
+     "skills": [
+      "Ball & Chain",
+      "No Ball",
+      "Squig Rage",
+      "Stunty"
+     ],
+     "cost": 70000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 412,
+        "w": 34,
+        "h": 28
+       },
+       "armour": {
+        "x": 45,
+        "y": 412,
+        "w": 34,
+        "h": 28
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Cave Squig",
+     "ma": 6,
+     "st": 4,
+     "ag": 3,
+     "pa": null,
+     "av": 9,
+     "skills": [
+      "Frenzy",
+      "Jump Up",
+      "Monstrous Mouth",
+      "No Ball",
+      "Pogo",
+      "Squig Rage"
+     ],
+     "cost": 85000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 522,
+        "w": 32,
+        "h": 31
+       },
+       "armour": {
+        "x": 43,
+        "y": 522,
+        "w": 32,
+        "h": 31
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Trained Troll",
+     "ma": 4,
+     "st": 5,
+     "ag": 5,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Always Hungry",
+      "Mighty Blow",
+      "Projectile Vomit",
+      "Really Stupid",
+      "Regeneration",
+      "Throw Team-Mate"
+     ],
+     "cost": 115000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 333,
+        "w": 38,
+        "h": 38
+       },
+       "armour": {
+        "x": 45,
+        "y": 333,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nightgoblin.gif",
+       "base": {
+        "x": 0,
+        "y": 372,
+        "w": 40,
+        "h": 39
+       },
+       "armour": {
+        "x": 45,
+        "y": 372,
+        "w": 39,
+        "h": 39
+       }
+      }
+     ]
+    }
+   ]
+  },
   "ogre": {
    "specialRules": [
     "Brawlin' Brutes",
@@ -11123,6 +11493,9 @@
   }
  },
  "skills": [
+  "Squig Restraint",
+  "Monstrous Mouth",
+  "Squig Rage",
   "Chainsaw",
   "Swoop",
   "Ball & Chain",
@@ -11654,6 +12027,38 @@
    "Vomgut",
    "Wonky",
    "Yellab"
+  ],
+  "nightgoblin": [
+   "Skarsnik's Nephew",
+   "Mooncap",
+   "Gobbla",
+   "Bitey",
+   "Shroomgob",
+   "Duskit",
+   "Grikk Darkhood",
+   "Hoppa",
+   "Nibblesnag",
+   "Prodder",
+   "Zit",
+   "Fungus Fred",
+   "Gloomgit",
+   "Munch",
+   "Old Fang",
+   "Nightlob",
+   "Creepnob",
+   "Boingo",
+   "Snagtoof",
+   "Cackle",
+   "Drogg",
+   "Murk",
+   "Spiteskin",
+   "Toadlick",
+   "Blinky",
+   "Wobblegob",
+   "Chompa",
+   "Sporeface",
+   "Ghazit",
+   "Lurk"
   ],
   "ogre": [
    "Grumgut Bellyslap",

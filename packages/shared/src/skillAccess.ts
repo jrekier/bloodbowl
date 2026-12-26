@@ -40,6 +40,7 @@ export const SKILL_ACCESS: Record<string, Record<string, [string, string]>> = {
     highelf: { 'High Elf Lineman': ['AG', 'S'], 'Phoenix Warrior': ['AGP', 'S'], 'Dragon Prince': ['AG', 'S'], 'White Lion': ['AG', 'PS'] },
     gnome: { 'Gnome Lineman': ['A', 'GSD'], 'Woodland Fox': ['', 'A'], 'Gnome Illusionist': ['AP', 'GD'], 'Gnome Beastmaster': ['A', 'DGS'], 'Altern Forest Treeman': ['S', 'AGP'] },
     goblin: { 'Goblin Lineman': ['AD', 'GPS'], 'Looney': ['D', 'AGS'], 'Bomma': ['DP', 'AGS'], '\'Ooligan': ['AD', 'GS'], 'Doom Diver': ['A', 'DGS'], 'Fanatic': ['DS', 'AG'], 'Pogoer': ['A', 'DGS'], 'Trained Troll': ['S', 'AGP'] },
+    nightgoblin: { 'Night Goblin Lineman': ['AD', 'GPS'], 'Squig Herder': ['AD', 'GPS'], 'Squig Hopper': ['AD', 'GPS'], 'Squig Wrangler': ['DS', 'AG'], 'Cave Squig': ['', 'ADGS'], 'Trained Troll': ['S', 'AGP'] },
     darkelf: { 'Dark Elf Lineman': ['GA', 'SD'], 'Dark Elf Runner': ['GAP', 'SD'], 'Dark Elf Assassin': ['AD', 'GS'], 'Dark Elf Blitzer': ['GA', 'SPD'], 'Witch Elf': ['GA', 'SD'] },
     chaoschosen: { 'Beastman Lineman': ['GM', 'ASPD'], 'Chaos Chosen': ['GSM', 'AD'], 'Chaos Troll': ['SM', 'GAP'], 'Chaos Ogre': ['SM', 'GA'], 'Minotaur': ['SM', 'GA'] },
 };

@@ -39,6 +39,7 @@ export const RACE_GUIDE: Record<string, RaceGuide> = {
     highelf: { style: 'Agile', note: 'elves in proper armour', difficulty: 'Easy', notable: ['Dragon Princes', 'White Lions', 'Phoenix Warriors'] },
     gnome: { style: 'Stunty', note: 'tricks, foxes and trees', difficulty: 'Hard', notable: ['Gnome Illusionists', 'Woodland Foxes', 'Altern Forest Treemen'] },
     goblin: { style: 'Stunty', note: 'Secret Weapons and bribes', difficulty: 'Hard', notable: ['Fanatic', 'Looney', 'Doom Diver', 'Trained Trolls'] },
+    nightgoblin: { style: 'Stunty', note: 'squigs, which bite anyone', difficulty: 'Hard', notable: ['Cave Squigs', 'Squig Hoppers', 'Squig Wranglers'] },
     slann: { style: 'Agile', note: 'they bound over everyone; a NAF roster, not GW’s', difficulty: 'Hard', notable: ['Slann Blitzers', 'Slann Catchers', 'Kroxigor'] },
     tombkings: { style: 'Bash', difficulty: 'Medium', notable: ['Tomb Guardians', 'Tomb Kings Blitzers'] },
     underworld: { style: 'Mixed bag', note: 'Goblins and Skaven', difficulty: 'Hard', notable: ['Gutter Runner', 'Skaven Blitzer', 'Troll or Rat Ogre'] },
