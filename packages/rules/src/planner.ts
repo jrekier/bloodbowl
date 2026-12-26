@@ -229,6 +229,7 @@ export function interceptors(state: MatchState, passerId: string, to: Sq): strin
     const dx = bx - ax, dy = by - ay;
     return Object.values(state.players).filter(e => {
         if (e.team === p.team || e.state !== 'standing' || !e.at) return false;
+        if (e.distracted && (state.rules ?? 1) >= 4) return false;          // no Tackle Zone, no interception
         if (sqEq(e.at, p.at) || sqEq(e.at, to)) return false;
         const cx = e.at.x + 0.5, cy = e.at.y + 0.5;
         const proj = (cx - ax) * dx + (cy - ay) * dy;

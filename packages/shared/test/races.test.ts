@@ -298,3 +298,31 @@ describe('Ogres (the team)', () => {
         expect(pos('Ogre Blocker').sprites).toHaveLength(12);
     });
 });
+
+describe('Underworld Denizens', () => {
+    const c = RACES.underworld!;
+    const pos = (n: string) => c.positions.find(p => p.pos === n)!;
+    it('the BB2025 roster', () => {
+        expect(pos('Goblin Lineman')).toMatchObject({ lineman: true, limit: 16, cost: 40_000, ma: 6, st: 2, ag: 3, pa: 4, av: 8, skills: ['Dodge', 'Right Stuff', 'Stunty'] });
+        expect(pos('Snotling Lineman')).toMatchObject({ lineman: true, limit: 6, cost: 15_000, ma: 5, st: 1, av: 6, skills: ['Dodge', 'Insignificant', 'Right Stuff', 'Side Step', 'Stunty', 'Titchy'] });
+        expect(pos('Skaven Clanrat')).toMatchObject({ lineman: true, limit: 3, cost: 50_000, ma: 7, av: 8, skills: ['Animosity (Goblin)'] });
+        expect(pos('Skaven Thrower')).toMatchObject({ limit: 1, cost: 80_000, pa: 2, skills: ['Animosity (Goblin)', 'Pass', 'Sure Hands'] });
+        expect(pos('Gutter Runner')).toMatchObject({ limit: 1, cost: 85_000, ma: 9, st: 2, ag: 2, skills: ['Animosity (Goblin)', 'Dodge', 'Stab'] });
+        expect(pos('Skaven Blitzer')).toMatchObject({ limit: 1, cost: 90_000, ma: 8, av: 9, skills: ['Animosity (Goblin)', 'Block', 'Strip Ball'] });
+        expect(pos('Troll')).toMatchObject({ bigGuy: true, limit: 1, cost: 115_000, ma: 4, st: 5, ag: 5, pa: 5, av: 10 });
+        expect(pos('Rat Ogre')).toMatchObject({ bigGuy: true, limit: 1, cost: 150_000, ma: 6, st: 5, ag: 4, pa: 6, av: 9 });
+        expect(c.bigGuys).toBe(1);
+        expect(c.noApothecary).toBeUndefined();
+        expect(c.specialRules).toEqual(['Bribery and Corruption']);
+        expect(raceLeague('underworld')).toBe('Underworld Challenge');
+        expect(journeymanPosition('underworld')!.pos).toBe('Goblin Lineman');
+    });
+    it('every position has a look, and every skill is known and in play', () => {
+        for (const p of c.positions) {
+            expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
+        }
+        expect(pos('Goblin Lineman').sprites).toHaveLength(6);
+        expect(pos('Troll').sprites[0]!.sheet).toBe('/assets/sprites/underworld.gif');
+    });
+});

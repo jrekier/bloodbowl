@@ -55,6 +55,19 @@ describe('league teams, bot v bot', () => {
         }
     }, 120_000);
 
+    it('Underworld Denizens (Animosity towards Goblins) play whole games', () => {
+        const team = (race: string, name: string, pick: string[]) => {
+            const pos = (n: string) => RACES[race]!.positions.find(p => p.pos === n)!;
+            return { name, rerolls: 2, players: pick.map((n, i) => { const p = pos(n); return { name: `${name[0]}${i + 1}`, position: p.pos, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...p.skills], ...(p.loner ? { loner: p.loner } : {}) }; }) };
+        };
+        const ud = { ...team('underworld', 'Warpstone Wanderers', ['Troll', 'Skaven Blitzer', 'Gutter Runner', 'Skaven Thrower', 'Goblin Lineman', 'Goblin Lineman', 'Snotling Lineman']), specialRules: ['Bribery and Corruption'] };
+        const humans = { ...team('humans', 'Reikland Rovers', ['Ogre', 'Blitzer', 'Blitzer', 'Catcher', 'Thrower', 'Lineman', 'Lineman']), specialRules: [] };
+        for (const [i, [h, a]] of ([[ud, humans], [humans, ud]] as const).entries()) {
+            const r = playGame(`underworld-${i}`, h, a, { home: botBrain('home', i + 240), away: botBrain('away', i + 250) }, 30000, 'bb7', RULES_VERSION);
+            expect(r.finished, `${h.name} v ${a.name}`).toBe(true);
+        }
+    }, 120_000);
+
     it('Ogres (Gnoblars, Titchy, Kick Team-mate on the roster) play whole games', () => {
         const team = (race: string, name: string, pick: string[]) => {
             const pos = (n: string) => RACES[race]!.positions.find(p => p.pos === n)!;

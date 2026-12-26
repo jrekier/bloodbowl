@@ -204,8 +204,14 @@ export function dodgeMod(s: MatchState, p: Player, from: Sq, to: Sq): number {
 /** Does this team play under a special rule (e.g. 'Bribery and Corruption')? */
 export const hasRule = (s: MatchState, c: Coach, rule: string) => !!s.teams[c].specialRules?.includes(rule);
 
-/** A Big Guy: the app has no keywords, so a player with Loner on his own profile (journeymen get theirs from the hire). */
-export const isBigGuy = (p: Player) => p.skills.includes('Loner') && !p.journeyman;
+/** The Big Guys whose profile has no Loner (BB2025 keywords): the app keeps no keywords, so they go by their position. */
+const BIG_GUYS = /\b(Troll|Treeman|Mummy|Tomb Guardian|Ogre Blocker|Ogre Runt Punter|Pump Wagon)\b/;
+/**
+ * A Big Guy: a player with Loner on his own profile (journeymen get theirs from the hire) or, from match rules 4 on,
+ * one of the positions above.
+ */
+export const isBigGuy = (s: MatchState, p: Player) => !p.journeyman
+    && (p.skills.includes('Loner') || ((s.rules ?? 1) >= 4 && BIG_GUYS.test(p.position) && !/Slayer/.test(p.position)));
 
 /**
  * BB2025 Secure the Ball (Core Rules p.59): may this player declare it now? Once a turn; the ball loose on the pitch;
@@ -214,7 +220,7 @@ export const isBigGuy = (p: Player) => p.skills.includes('Loner') && !p.journeym
 export function canSecureTheBall(s: MatchState, p: Player): boolean {
     const ball = s.ball.at;
     if (!rulesOf(s).secureTheBall || s.used.secure || !ball || s.ball.carrier || !p.at) return false;
-    if (isBigGuy(p) || p.skills.includes('Unsteady') || p.skills.includes('No Ball')) return false;
+    if (isBigGuy(s, p) || p.skills.includes('Unsteady') || p.skills.includes('No Ball')) return false;
     return !Object.values(s.players).some(e => e.team !== p.team && isStanding(e) && !e.distracted
         && Math.max(Math.abs(e.at!.x - ball.x), Math.abs(e.at!.y - ball.y)) <= 2);
 }
@@ -253,5 +259,12 @@ export function disturbance(state: MatchState, p: Player): number {
     return n;
 }
 
+/** The Goblin keyword (Hobgoblins and Night Goblins have it too; Snotlings and Gnoblars don't). */
+const isGoblin = (p: Player) => /goblin/i.test(p.position);
+/**
+ * Animosity: does this player bear one against that team-mate? "Animosity" is the (all) form; "Animosity (Goblin)"
+ * (Underworld Denizens' Skaven) counts only for team-mates with the keyword.
+ */
+export const animosityTo = (p: Player, mate: Player) => has(p, 'Animosity') || (has(p, 'Animosity (Goblin)') && isGoblin(mate));
 /** Player keywords the app doesn't keep yet, read off the position: Troll (not a Troll Slayer). */
 export const isTroll = (p: Player) => /\bTroll\b/.test(p.position) && !/Slayer/.test(p.position);

@@ -33,7 +33,7 @@ export const RACE_NAMES: Record<string, string> = {
     humans: 'Humans', orcs: 'Orcs', skaven: 'Skaven', dwarfs: 'Dwarfs', imperialnobility: 'Imperial Nobility',
     chaosdwarf: 'Chaos Dwarfs', snotling: 'Snotlings', necromantic: 'Necromantic Horror', khorne: 'Khorne',
     bretonnian: 'Bretonnians', undead: 'Shambling Undead', woodelf: 'Wood Elves', halflings: 'Halflings', lizardmen: 'Lizardmen', amazon: 'Amazons', blackorc: 'Black Orcs', chaoschosen: 'Chaos Chosen', chaosrenegade: 'Chaos Renegades', darkelf: 'Dark Elves',
-    oldworldalliance: 'Old World Alliance', ogre: 'Ogres',
+    oldworldalliance: 'Old World Alliance', ogre: 'Ogres', underworld: 'Underworld Denizens',
 };
 /** The leagues of BB2025: how the rulebook groups the teams. The team browser files each race under its league. */
 export const LEAGUES = ['Old World Classic', 'Badlands Brawl', 'Chaos Clash', 'Elven Kingdoms League', 'Halfling Thimble Cup',
@@ -42,7 +42,7 @@ const RACE_LEAGUE: Record<string, string> = {
     humans: 'Old World Classic', imperialnobility: 'Old World Classic', bretonnian: 'Old World Classic', oldworldalliance: 'Old World Classic',
     orcs: 'Badlands Brawl', chaosdwarf: 'Badlands Brawl',
     ogre: 'Badlands Brawl',              // or the Worlds Edge Superleague
-    skaven: 'Underworld Challenge', snotling: 'Underworld Challenge',
+    skaven: 'Underworld Challenge', snotling: 'Underworld Challenge', underworld: 'Underworld Challenge',
     dwarfs: 'Worlds Edge Superleague', necromantic: 'Sylvanian Spotlight', undead: 'Sylvanian Spotlight', khorne: 'Chaos Clash',
     darkelf: 'Elven Kingdoms League',
     woodelf: 'Elven Kingdoms League',      // or the Woodland League: the coach picks one
@@ -93,7 +93,7 @@ export const SKILLS_IN_PLAY = new Set([
     'Taunt', 'Hatred (Troll)', 'Brawler', 'Breathe Fire', 'Disturbing Presence', 'Pogo',
     'Nerves of Steel', 'Steady Footing', 'Hit and Run',
     'Leap', 'Safe Pair of Hands', 'Strong Arm', 'Take Root', 'Timmm-ber!',
-    'On the Ball', 'Safe Pass', 'Grab', 'Animosity', 'Dump-off', 'Punt',
+    'On the Ball', 'Safe Pass', 'Grab', 'Animosity', 'Animosity (Goblin)', 'Dump-off', 'Punt',
     // Unsteady: may not Secure the Ball. Insignificant is a drafting limit, nothing to do in a match.
     'Unsteady', 'Insignificant',
 ]);

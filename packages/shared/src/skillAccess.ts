@@ -31,6 +31,7 @@ export const SKILL_ACCESS: Record<string, Record<string, [string, string]>> = {
     chaosrenegade: { 'Renegade Lineman': ['GDM', 'AS'], 'Renegade Goblin': ['ADM', 'GP'], 'Renegade Orc': ['GDM', 'AS'], 'Renegade Skaven': ['GDM', 'AS'], 'Renegade Dark Elf': ['GADM', 'S'], 'Renegade Human Thrower': ['GPDM', 'AS'], 'Renegade Troll': ['S', 'GAPM'], 'Renegade Ogre': ['S', 'GAM'], 'Renegade Minotaur': ['S', 'GAM'], 'Renegade Rat Ogre': ['S', 'GAM'] },
     oldworldalliance: { 'Human Lineman': ['G', 'AS'], 'Halfling Hopeful': ['A', 'GS'], 'Human Catcher': ['GA', 'SP'], 'Dwarf Lineman': ['GD', 'S'], 'Human Thrower': ['GP', 'AS'], 'Dwarf Runner': ['GP', 'AS'], 'Human Blitzer': ['GS', 'A'], 'Dwarf Blitzer': ['GS', 'P'], 'Troll Slayer': ['GS', 'A'], 'Ogre': ['S', 'GA'], 'Altern Forest Treeman': ['S', 'GAP'] },
     ogre: { 'Gnoblar Lineman': ['AD', 'G'], 'Ogre Blocker': ['S', 'GAPD'], 'Ogre Runt Punter': ['SP', 'GAD'] },
+    underworld: { 'Goblin Lineman': ['ADM', 'GSP'], 'Snotling Lineman': ['ADM', 'G'], 'Skaven Clanrat': ['GDM', 'AS'], 'Skaven Thrower': ['GPM', 'ASD'], 'Gutter Runner': ['GADM', 'S'], 'Skaven Blitzer': ['GSM', 'AP'], 'Troll': ['SM', 'GAP'], 'Rat Ogre': ['SM', 'GA'] },
     darkelf: { 'Dark Elf Lineman': ['GA', 'SD'], 'Dark Elf Runner': ['GAP', 'SD'], 'Dark Elf Assassin': ['AD', 'GS'], 'Dark Elf Blitzer': ['GA', 'SPD'], 'Witch Elf': ['GA', 'SD'] },
     chaoschosen: { 'Beastman Lineman': ['GM', 'ASPD'], 'Chaos Chosen': ['GSM', 'AD'], 'Chaos Troll': ['SM', 'GAP'], 'Chaos Ogre': ['SM', 'GA'], 'Minotaur': ['SM', 'GA'] },
 };

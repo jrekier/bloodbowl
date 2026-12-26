@@ -221,6 +221,8 @@ export function teamWarnings(t: Team): string[] {
     if (t.fans > STAFF_LIMITS.fanFactor) w.push(`${t.fans} dedicated fans: at most ${STAFF_LIMITS.fanFactor}.`);
     if (race.positions.some(pd => pd.lineman) && t.players.some(p => position(t.race, p.position)?.lineman) && !t.players.some(p => p.veteran))
         w.push('No Veteran yet: a Sevens team names one Lineman (MA −1, a re-roll once a game).');
+    const small = t.players.filter(p => position(t.race, p.position)?.skills.includes('Insignificant')).length;
+    if (small > t.players.length - small) w.push(`${small} Insignificant players: no more than the others (${t.players.length - small}).`);
     if (race.bigGuys !== undefined) {
         const big = t.players.filter(p => position(t.race, p.position)?.bigGuy).length;
         if (big > race.bigGuys) w.push(`${big} Big Guys: the roster allows ${race.bigGuys === 1 ? 'a single one' : race.bigGuys} between them.`);

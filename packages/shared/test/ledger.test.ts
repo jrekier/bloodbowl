@@ -232,3 +232,18 @@ describe('Chaos Renegades: three Big Guys, and an Ogre at Loner (3+)', () => {
         expect(validEntry({ kind: 'revoke', id: 0 }, foldTeam('t1', 'j', e))).not.toBeNull();
     });
 });
+
+describe('Underworld Denizens: one Big Guy, and no more Insignificant players than others', () => {
+    const denizens: EntryBody = { kind: 'create', race: 'underworld', name: 'Sewer Kings', colour: [110, 50, 130], awayColour: [230, 230, 230] };
+    const hire = (pid: string, position: string): EntryBody => ({ kind: 'hire', pid, position, name: pid, sprite: 0 });
+
+    it('warnings, never a block', () => {
+        const even = foldTeam('t1', 'jorgen', ledger(denizens, hire('p1', 'Snotling Lineman'), hire('p2', 'Goblin Lineman')));
+        expect(teamWarnings(even).some(w => w.includes('Insignificant'))).toBe(false);
+        const more = foldTeam('t1', 'jorgen', ledger(denizens, hire('p1', 'Snotling Lineman'), hire('p2', 'Snotling Lineman'), hire('p3', 'Goblin Lineman')));
+        expect(teamWarnings(more)).toContain('2 Insignificant players: no more than the others (1).');
+        expect(more.players).toHaveLength(3);
+        const big = foldTeam('t1', 'jorgen', ledger(denizens, hire('p1', 'Troll'), hire('p2', 'Rat Ogre')));
+        expect(teamWarnings(big)).toContain('2 Big Guys: the roster allows a single one between them.');
+    });
+});

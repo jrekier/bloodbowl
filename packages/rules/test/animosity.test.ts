@@ -72,4 +72,22 @@ describe('Animosity', () => {
         expect(evs(r, 'handoff')).toHaveLength(1);
         expect(r.state.ball.carrier).toBe('h4');
     });
+
+    it('Animosity (Goblin): a roll for a Goblin team-mate, none for a Skaven or a Snotling', () => {
+        const to = (position: string) => {
+            const s = scene(next, 0, false);
+            s.players.h5!.skills.push('Animosity (Goblin)');
+            s.players.h4!.position = position;
+            return s;
+        };
+        const no = handoff(to('Goblin Lineman'), [1]);
+        expect(animosityRolls(no)).toEqual([expect.objectContaining({ player: 'h5', die: 1, ok: false })]);
+        expect(no.state.ball.carrier).toBe('h5');
+        expect(evs(no, 'turnover')).toEqual([]);
+        for (const mate of ['Skaven Clanrat', 'Snotling Lineman', 'Troll']) {
+            const r = handoff(to(mate), [6]);
+            expect(animosityRolls(r), mate).toEqual([]);
+            expect(r.state.ball.carrier, mate).toBe('h4');
+        }
+    });
 });

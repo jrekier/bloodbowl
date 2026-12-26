@@ -78,6 +78,16 @@ describe('Secure the Ball', () => {
         expect(offered(s)).toBe(true);
     });
 
+    it('not for the Big Guys without Loner either (match rules 4); older matches replay as they were', () => {
+        const as = (position: string, rules: number) => { const s = quick(m => { m.rules = rules; }); s.players.h7!.position = position; return offered(s); };
+        for (const big of ['Tomb Guardian', 'Mummy', 'Trained Troll', 'Altern Forest Treeman', 'Ogre Blocker', 'Ogre Runt Punter', 'Pump Wagon']) {
+            expect(as(big, 4), big).toBe(false);
+            expect(as(big, 3), big).toBe(true);
+        }
+        expect(as('Troll Slayer', 4)).toBe(true);
+        expect(as('Gnoblar Lineman', 4)).toBe(true);
+    });
+
     it('not with the ball in someone’s hands', () => {
         const s = quick();
         s.ball = { at: { x: 5, y: 12 }, carrier: 'h5' };

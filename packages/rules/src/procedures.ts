@@ -8,7 +8,7 @@
 
 import {
     rulesOf, DIRS, adjacent, assists, blizzardPasses, canSecureTheBall, dodgeMod, weatherMod, endZoneRow, has, hasRule, isStanding, kickTargetOk, markers, maxRush,
-    neighbours, onPitch, playerAt, rushMod, sqEq, teamRerollReady, disturbance, isTroll, isRooted, jumpSquares, jumpMod, onTheBallPlayers, kickTargetOk as kickOk,
+    neighbours, onPitch, playerAt, rushMod, sqEq, teamRerollReady, disturbance, animosityTo, isTroll, isRooted, jumpSquares, jumpMod, onTheBallPlayers, kickTargetOk as kickOk,
 } from './board.js';
 import {
     apothecariesLeft, bananaFor, handleTurnStart, hasMeasure, prayer, spendApothecary, spendMeasure, startHalf, trapdoors, turnStartActions,
@@ -360,14 +360,13 @@ function dumpOffTargets(s: MatchState, p: Player): Sq[] {
 }
 
 /**
- * Animosity: is this pass or hand-off aimed at a team-mate he must roll for? Every Animosity in the game so far is
- * "Animosity (all)" (Chaos Renegades), so any standing team-mate counts; a keyword-limited one would check it here.
+ * Animosity: is this pass or hand-off aimed at a team-mate he must roll for? (all): any standing team-mate (Chaos
+ * Renegades); (Goblin): only one with that keyword (Underworld Denizens).
  */
 function animosityMate(s: MatchState, p: Player, to: Sq | string): boolean {
-    if (!has(p, 'Animosity')) return false;
     const m = typeof to === 'string' ? s.players[to]
         : Object.values(s.players).find(q => q.at && q.at.x === to.x && q.at.y === to.y);
-    return !!m && m.id !== p.id && m.team === p.team && isStanding(m);
+    return !!m && m.id !== p.id && m.team === p.team && isStanding(m) && animosityTo(p, m);
 }
 
 /** Every square this player may throw to (a pass, or a bomb). */

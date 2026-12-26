@@ -60,13 +60,14 @@ export interface MatchSetup {
      * replays from its log, so a new step in the sequence only comes in for matches started after it.
      * 2: Swarming (an extra set-up after both teams').
      * 3: a pass whose roll ends up below 1 after modifiers is a Fumbled Pass, not only a natural 1 (Nov 2026 errata).
+     * 4: every Big Guy (not only one with Loner) may not Secure the Ball; a Distracted player may not intercept; Very Long Legs.
      */
     rules?: number;
     /** A play-off game: a draw after two halves goes to extra time, then to penalties (BB2025 p.83). */
     mustWin?: boolean;
 }
 /** What `rules` new matches get. */
-export const RULES_VERSION = 3;
+export const RULES_VERSION = 4;
 export interface LoggedAction { coach: Coach; action: Action }
 
 export class IllegalAction extends Error {}

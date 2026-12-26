@@ -6798,6 +6798,620 @@
     }
    ]
   },
+  "underworld": {
+   "specialRules": [
+    "Bribery and Corruption"
+   ],
+   "colour": [
+    110,
+    50,
+    130
+   ],
+   "min": 7,
+   "max": 11,
+   "bigGuys": 1,
+   "positions": [
+    {
+     "pos": "Goblin Lineman",
+     "lineman": true,
+     "ma": 6,
+     "st": 2,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Dodge",
+      "Right Stuff",
+      "Stunty"
+     ],
+     "cost": 40000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/underworld.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 22,
+        "h": 27
+       },
+       "armour": {
+        "x": 37,
+        "y": 0,
+        "w": 22,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/underworld.gif",
+       "base": {
+        "x": 0,
+        "y": 27,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 37,
+        "y": 27,
+        "w": 20,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/underworld.gif",
+       "base": {
+        "x": 0,
+        "y": 54,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 37,
+        "y": 54,
+        "w": 21,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/underworld.gif",
+       "base": {
+        "x": 0,
+        "y": 81,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 37,
+        "y": 81,
+        "w": 21,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/underworld.gif",
+       "base": {
+        "x": 0,
+        "y": 108,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 37,
+        "y": 108,
+        "w": 20,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/underworld.gif",
+       "base": {
+        "x": 0,
+        "y": 135,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 37,
+        "y": 135,
+        "w": 25,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Snotling Lineman",
+     "lineman": true,
+     "ma": 5,
+     "st": 1,
+     "ag": 3,
+     "pa": 4,
+     "av": 6,
+     "skills": [
+      "Dodge",
+      "Insignificant",
+      "Right Stuff",
+      "Side Step",
+      "Stunty",
+      "Titchy"
+     ],
+     "cost": 15000,
+     "limit": 6,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 3,
+        "y": 0,
+        "w": 12,
+        "h": 16
+       },
+       "armour": {
+        "x": 39,
+        "y": 0,
+        "w": 12,
+        "h": 16
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 3,
+        "y": 19,
+        "w": 15,
+        "h": 17
+       },
+       "armour": {
+        "x": 39,
+        "y": 19,
+        "w": 15,
+        "h": 17
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 1,
+        "y": 37,
+        "w": 16,
+        "h": 19
+       },
+       "armour": {
+        "x": 37,
+        "y": 37,
+        "w": 16,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 2,
+        "y": 60,
+        "w": 14,
+        "h": 16
+       },
+       "armour": {
+        "x": 38,
+        "y": 60,
+        "w": 14,
+        "h": 16
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 0,
+        "y": 79,
+        "w": 18,
+        "h": 17
+       },
+       "armour": {
+        "x": 36,
+        "y": 79,
+        "w": 18,
+        "h": 17
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 2,
+        "y": 100,
+        "w": 16,
+        "h": 16
+       },
+       "armour": {
+        "x": 38,
+        "y": 100,
+        "w": 16,
+        "h": 16
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 1,
+        "y": 117,
+        "w": 17,
+        "h": 19
+       },
+       "armour": {
+        "x": 37,
+        "y": 117,
+        "w": 17,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 0,
+        "y": 140,
+        "w": 19,
+        "h": 16
+       },
+       "armour": {
+        "x": 37,
+        "y": 140,
+        "w": 19,
+        "h": 16
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 1,
+        "y": 157,
+        "w": 16,
+        "h": 19
+       },
+       "armour": {
+        "x": 37,
+        "y": 157,
+        "w": 16,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 1,
+        "y": 179,
+        "w": 17,
+        "h": 17
+       },
+       "armour": {
+        "x": 38,
+        "y": 179,
+        "w": 17,
+        "h": 17
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 1,
+        "y": 197,
+        "w": 15,
+        "h": 19
+       },
+       "armour": {
+        "x": 37,
+        "y": 197,
+        "w": 15,
+        "h": 19
+       }
+      },
+      {
+       "sheet": "/assets/sprites/snotling.gif",
+       "base": {
+        "x": 1,
+        "y": 217,
+        "w": 16,
+        "h": 19
+       },
+       "armour": {
+        "x": 37,
+        "y": 217,
+        "w": 16,
+        "h": 19
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Skaven Clanrat",
+     "lineman": true,
+     "ma": 7,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Animosity (Goblin)"
+     ],
+     "cost": 50000,
+     "limit": 3,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 23,
+        "h": 25
+       },
+       "armour": {
+        "x": 34,
+        "y": 0,
+        "w": 24,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 26,
+        "w": 23,
+        "h": 23
+       },
+       "armour": {
+        "x": 34,
+        "y": 26,
+        "w": 22,
+        "h": 23
+       }
+      },
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 50,
+        "w": 23,
+        "h": 23
+       },
+       "armour": {
+        "x": 34,
+        "y": 50,
+        "w": 21,
+        "h": 23
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Skaven Thrower",
+     "ma": 7,
+     "st": 3,
+     "ag": 3,
+     "pa": 2,
+     "av": 8,
+     "skills": [
+      "Animosity (Goblin)",
+      "Pass",
+      "Sure Hands"
+     ],
+     "cost": 80000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 224,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 34,
+        "y": 224,
+        "w": 23,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Gutter Runner",
+     "ma": 9,
+     "st": 2,
+     "ag": 2,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Animosity (Goblin)",
+      "Dodge",
+      "Stab"
+     ],
+     "cost": 85000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 124,
+        "w": 25,
+        "h": 24
+       },
+       "armour": {
+        "x": 34,
+        "y": 124,
+        "w": 24,
+        "h": 24
+       }
+      },
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 149,
+        "w": 25,
+        "h": 24
+       },
+       "armour": {
+        "x": 34,
+        "y": 149,
+        "w": 24,
+        "h": 24
+       }
+      },
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 174,
+        "w": 25,
+        "h": 24
+       },
+       "armour": {
+        "x": 34,
+        "y": 174,
+        "w": 24,
+        "h": 24
+       }
+      },
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 199,
+        "w": 25,
+        "h": 24
+       },
+       "armour": {
+        "x": 34,
+        "y": 199,
+        "w": 24,
+        "h": 24
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Skaven Blitzer",
+     "ma": 8,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Animosity (Goblin)",
+      "Block",
+      "Strip Ball"
+     ],
+     "cost": 90000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 74,
+        "w": 23,
+        "h": 23
+       },
+       "armour": {
+        "x": 34,
+        "y": 74,
+        "w": 23,
+        "h": 23
+       }
+      },
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 98,
+        "w": 23,
+        "h": 25
+       },
+       "armour": {
+        "x": 34,
+        "y": 98,
+        "w": 23,
+        "h": 25
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Troll",
+     "ma": 4,
+     "st": 5,
+     "ag": 5,
+     "pa": 5,
+     "av": 10,
+     "skills": [
+      "Always Hungry",
+      "Loner",
+      "Mighty Blow",
+      "Projectile Vomit",
+      "Really Stupid",
+      "Regeneration",
+      "Throw Team-Mate"
+     ],
+     "cost": 115000,
+     "limit": 1,
+     "bigGuy": true,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/underworld.gif",
+       "base": {
+        "x": 0,
+        "y": 162,
+        "w": 36,
+        "h": 38
+       },
+       "armour": {
+        "x": 37,
+        "y": 162,
+        "w": 29,
+        "h": 38
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Rat Ogre",
+     "ma": 6,
+     "st": 5,
+     "ag": 4,
+     "pa": 6,
+     "av": 9,
+     "skills": [
+      "Animal Savagery",
+      "Frenzy",
+      "Loner",
+      "Mighty Blow",
+      "Prehensile Tail"
+     ],
+     "cost": 150000,
+     "limit": 1,
+     "bigGuy": true,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/skaven.gif",
+       "base": {
+        "x": 0,
+        "y": 251,
+        "w": 38,
+        "h": 38
+       },
+       "armour": {
+        "x": 34,
+        "y": 251,
+        "w": 24,
+        "h": 38
+       },
+       "armourTrimLeft": 4
+      }
+     ]
+    }
+   ]
+  },
   "ogre": {
    "specialRules": [
     "Brawlin' Brutes",
@@ -7989,6 +8603,7 @@
   }
  },
  "skills": [
+  "Animosity (Goblin)",
   "Kick Team-Mate",
   "Dump-off",
   "Punt",
@@ -8216,6 +8831,38 @@
    "Bilbert Fairbairn",
    "Heinrich Strauss",
    "Bruni Flintheart"
+  ],
+  "underworld": [
+   "Skritch",
+   "Gobrot",
+   "Snagga",
+   "Queekit",
+   "Mog the Damp",
+   "Skabnose",
+   "Fizzik Greentooth",
+   "Rikkit Half-ear",
+   "Drizzle",
+   "Nikkit",
+   "Warptail",
+   "Grub",
+   "Sleekit",
+   "Boggit",
+   "Skrawl",
+   "Nadger",
+   "Vermik",
+   "Stikkit",
+   "Muckfang",
+   "Snivel",
+   "Tikk Quickpaw",
+   "Glowgob",
+   "Squint",
+   "Ripclaw",
+   "Dregg",
+   "Snotwick",
+   "Krittok",
+   "Mildew",
+   "Gnasher",
+   "Skulk"
   ],
   "ogre": [
    "Grumgut Bellyslap",
