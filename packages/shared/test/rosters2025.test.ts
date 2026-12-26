@@ -1,0 +1,44 @@
+// The last eight teams, row by row as their pages on bloodbowlbase.ru have them (26 Dec 2026; the Designer's Commentary of
+// November 2026 changes none): quantity | position (keywords) | MA | ST | AG | PA | AV | skills | Primary | Secondary | cost.
+import { describe, expect, it } from 'vitest';
+import { CATEGORY_LETTER, journeymanPosition, RACES, raceLeague, SKILL_ACCESS, SKILLS, SKILLS_IN_PLAY } from '../src/index.js';
+
+interface Team { league: string; rules: string[]; noApothecary?: true; rows: string }
+const TEAMS: Record<string, Team> = {
+    norse: { league: 'Old World Classic', rules: ['Favoured of Khorne'], rows: `
+        0-16|Norse Raider (Lineman, Human)|6|3|3+|4+|8+|• Block• Drunkard• Thick Skull• Unsteady|G|A P S|50K
+        0-2|Beer Boar (Special, Animal)|5|1|3+|-|6+|• Dodge• No Ball• Pick-me-up• Stunty• Titchy||A|20K
+        0-2|Norse Berserker (Blitzer, Human)|6|3|3+|5+|8+|• Block• Frenzy• Jump Up|G S|A P|90K
+        0-2|Valkyrie (Catcher, Human, Thrower)|7|3|3+|3+|8+|• Catch• Dauntless• Pass• Strip Ball|A G P|S|95K
+        0-2|Ulfwerener (Blocker, Human)|6|4|4+|6+|9+|• Frenzy• Unsteady|G S|A|105K
+        0-1|Yhetee (Big Guy, Yhetee)|5|5|4+|6+|9+|• Claws• Disturbing Presence• Frenzy• Loner (4+)• Unchannelled Fury|S|A G|140K` },
+};
+/** The page's spellings that the app has otherwise. */
+const SPELT: Record<string, string> = { Sidestep: 'Side Step', 'Throw Team-mate': 'Throw Team-Mate', 'Loner (4+)': 'Loner', 'Dirty Player (+1)': 'Dirty Player' };
+const letters = (s: string) => s.replace(/[ -]/g, '');
+
+for (const [race, t] of Object.entries(TEAMS)) describe(race, () => {
+    const r = RACES[race]!;
+    const rows = t.rows.trim().split('\n').map(l => l.trim().split('|'));
+    it('the roster', () => {
+        expect(r.positions.map(p => p.pos)).toEqual(rows.map(c => c[1]!.replace(/ \(.*\)$/, '')));
+        for (const [i, c] of rows.entries()) {
+            const p = r.positions[i]!, n = (s: string) => (s === '-' ? null : Number(s.replace('+', '')));
+            expect({ limit: p.limit, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, cost: p.cost, lineman: !!p.lineman }, p.pos)
+                .toEqual({ limit: Number(c[0]!.split('-')[1]), ma: n(c[2]!), st: n(c[3]!), ag: n(c[4]!), pa: n(c[5]!), av: n(c[6]!), cost: parseInt(c[10]!) * 1000, lineman: /\(.*Lineman/.test(c[1]!) });
+            expect(p.skills, p.pos).toEqual(c[7]!.split('•').map(s => s.trim()).filter(Boolean).map(s => SPELT[s] ?? s).sort());
+            expect(SKILL_ACCESS[race]![p.pos], p.pos).toEqual([letters(c[8]!), letters(c[9]!)]);
+        }
+        expect(r.specialRules).toEqual(t.rules);
+        expect(r.noApothecary).toBe(t.noApothecary);
+        expect(raceLeague(race)).toBe(t.league);
+        expect(journeymanPosition(race)!.pos).toBe(r.positions[0]!.pos);
+        for (const [a, b] of Object.values(SKILL_ACCESS[race]!)) for (const l of a + b) expect(Object.values(CATEGORY_LETTER)).toContain(l);
+    });
+    it('every position has its look, and every skill is known and in play', () => {
+        for (const p of r.positions) {
+            expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
+        }
+    });
+});

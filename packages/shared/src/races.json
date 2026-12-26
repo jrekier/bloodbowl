@@ -7999,6 +7999,387 @@
     }
    ]
   },
+  "norse": {
+   "specialRules": [
+    "Favoured of Khorne"
+   ],
+   "colour": [
+    40,
+    90,
+    160
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Norse Raider",
+     "lineman": true,
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Block",
+      "Drunkard",
+      "Thick Skull",
+      "Unsteady"
+     ],
+     "cost": 50000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 20,
+        "h": 26
+       },
+       "armour": {
+        "x": 37,
+        "y": 0,
+        "w": 20,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 1,
+        "y": 27,
+        "w": 19,
+        "h": 27
+       },
+       "armour": {
+        "x": 38,
+        "y": 27,
+        "w": 19,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 0,
+        "y": 56,
+        "w": 20,
+        "h": 26
+       },
+       "armour": {
+        "x": 37,
+        "y": 56,
+        "w": 20,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 1,
+        "y": 83,
+        "w": 19,
+        "h": 27
+       },
+       "armour": {
+        "x": 38,
+        "y": 83,
+        "w": 19,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 0,
+        "y": 111,
+        "w": 19,
+        "h": 27
+       },
+       "armour": {
+        "x": 37,
+        "y": 111,
+        "w": 19,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 0,
+        "y": 139,
+        "w": 19,
+        "h": 27
+       },
+       "armour": {
+        "x": 37,
+        "y": 139,
+        "w": 19,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 0,
+        "y": 167,
+        "w": 21,
+        "h": 26
+       },
+       "armour": {
+        "x": 37,
+        "y": 167,
+        "w": 21,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 0,
+        "y": 195,
+        "w": 21,
+        "h": 26
+       },
+       "armour": {
+        "x": 37,
+        "y": 195,
+        "w": 21,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Beer Boar",
+     "ma": 5,
+     "st": 1,
+     "ag": 3,
+     "pa": null,
+     "av": 6,
+     "skills": [
+      "Dodge",
+      "No Ball",
+      "Pick-me-up",
+      "Stunty",
+      "Titchy"
+     ],
+     "cost": 20000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 0,
+        "y": 380,
+        "w": 18,
+        "h": 22
+       },
+       "armour": {
+        "x": 36,
+        "y": 380,
+        "w": 18,
+        "h": 22
+       },
+       "armourTrimLeft": 1
+      },
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 0,
+        "y": 402,
+        "w": 18,
+        "h": 22
+       },
+       "armour": {
+        "x": 36,
+        "y": 402,
+        "w": 18,
+        "h": 22
+       },
+       "armourTrimLeft": 1
+      }
+     ]
+    },
+    {
+     "pos": "Norse Berserker",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 5,
+     "av": 8,
+     "skills": [
+      "Block",
+      "Frenzy",
+      "Jump Up"
+     ],
+     "cost": 90000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 0,
+        "y": 222,
+        "w": 19,
+        "h": 27
+       },
+       "armour": {
+        "x": 37,
+        "y": 222,
+        "w": 19,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 0,
+        "y": 250,
+        "w": 19,
+        "h": 27
+       },
+       "armour": {
+        "x": 37,
+        "y": 250,
+        "w": 19,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Valkyrie",
+     "ma": 7,
+     "st": 3,
+     "ag": 3,
+     "pa": 3,
+     "av": 8,
+     "skills": [
+      "Catch",
+      "Dauntless",
+      "Pass",
+      "Strip Ball"
+     ],
+     "cost": 95000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 0,
+        "y": 424,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 36,
+        "y": 424,
+        "w": 20,
+        "h": 27
+       },
+       "armourTrimLeft": 1
+      },
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 0,
+        "y": 452,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 36,
+        "y": 452,
+        "w": 20,
+        "h": 27
+       },
+       "armourTrimLeft": 1
+      }
+     ]
+    },
+    {
+     "pos": "Ulfwerener",
+     "ma": 6,
+     "st": 4,
+     "ag": 4,
+     "pa": 6,
+     "av": 9,
+     "skills": [
+      "Frenzy",
+      "Unsteady"
+     ],
+     "cost": 105000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 0,
+        "y": 278,
+        "w": 32,
+        "h": 31
+       },
+       "armour": {
+        "x": 37,
+        "y": 278,
+        "w": 30,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 0,
+        "y": 310,
+        "w": 31,
+        "h": 31
+       },
+       "armour": {
+        "x": 37,
+        "y": 310,
+        "w": 30,
+        "h": 31
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Yhetee",
+     "ma": 5,
+     "st": 5,
+     "ag": 4,
+     "pa": 6,
+     "av": 9,
+     "skills": [
+      "Claws",
+      "Disturbing Presence",
+      "Frenzy",
+      "Loner",
+      "Unchannelled Fury"
+     ],
+     "cost": 140000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/norse.gif",
+       "base": {
+        "x": 0,
+        "y": 342,
+        "w": 37,
+        "h": 38
+       },
+       "armour": {
+        "x": 37,
+        "y": 342,
+        "w": 30,
+        "h": 38
+       }
+      }
+     ]
+    }
+   ]
+  },
   "ogre": {
    "specialRules": [
     "Brawlin' Brutes",
@@ -9190,6 +9571,8 @@
   }
  },
  "skills": [
+  "Drunkard",
+  "Pick-me-up",
   "Very Long Legs",
   "Decay",
   "Animosity (Goblin)",
@@ -9516,6 +9899,38 @@
    "Quetzoq",
    "Tadpol the Younger",
    "Xochi"
+  ],
+  "norse": [
+   "Ragnar Ironbelly",
+   "Sven the Thirsty",
+   "Bjorn Halfpint",
+   "Olaf Skullsplitter",
+   "Hrolf",
+   "Ingrid Spearhand",
+   "Astrid",
+   "Gunnar Frostbeard",
+   "Leif Meadbane",
+   "Knut",
+   "Torvald",
+   "Sigrun",
+   "Ulf the Loud",
+   "Erik Barrelhead",
+   "Haakon",
+   "Brunhild",
+   "Snorri Longkick",
+   "Skadi",
+   "Tusker",
+   "Snorter",
+   "Grimnir",
+   "Freydis",
+   "Orm",
+   "Halfdan the Whole",
+   "Yngvar",
+   "Rurik",
+   "Bodil",
+   "Asger",
+   "Hogni Hopsson",
+   "Thyra"
   ],
   "ogre": [
    "Grumgut Bellyslap",

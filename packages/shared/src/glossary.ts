@@ -138,6 +138,8 @@ const SKILL_TEXT: Record<string, Text> = {
     'Animosity': { s: 'They don\'t trust their team-mates: before a pass or hand-off to one, a D6. On a 1 they refuse, keep the ball and their activation ends.', app: 'Without a word in brackets it is Animosity (all): any team-mate counts.' },
     'Animosity (Goblin)': { s: 'They don\'t trust Goblins: before a pass or hand-off to a Goblin team-mate, a D6. On a 1 they refuse, keep the ball and their activation ends.', app: 'A Goblin is anyone with Goblin in his position\'s name; Snotlings don\'t count.' },
     'Decay': { s: '+1 to every Casualty Roll made against them, so their injuries tend to be worse.', app: 'Classic games only: Sevens makes no Casualty Roll, so there it does nothing.' },
+    'Drunkard': { s: '−1 whenever they try to Rush.' },
+    'Pick-me-up': { s: 'At the end of each opposing turn, a D6 for each Prone team-mate within 3 squares of them (they must be Standing): on a 5+ that player stands up.' },
     'Take Root': { s: 'When they activate, a D6: on a 1 they are Rooted. They still take their action but can\'t move, follow up or be pushed back until they go down.' },
     'Throw Team-Mate': { s: 'They may throw a team-mate who has Right Stuff and is standing next to them.' },
     'Kick Team-Mate': { s: 'They may kick a team-mate who has Right Stuff and is standing next to them: like a Throw Team-Mate, and one a turn besides the team\'s Throw Team-Mate. A fumble: the kicked player takes an Injury Roll (Stunned counts as KO), and drops the ball if he had it.',
