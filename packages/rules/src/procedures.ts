@@ -982,11 +982,14 @@ export function injuryResult(p: Player, total: number): 'stunned' | 'ko' | 'cas'
     return r;
 }
 
+/** Decay: +1 to every Casualty Roll made against him (Sevens makes none, so it does nothing there). */
+const decay = (p: Player) => (has(p, 'Decay') ? 1 : 0);
+
 /**
  * How bad a casualty is. Sevens reads it off the injury roll (no Casualty Roll); Classic rolls a D16
  * (a Stunty player's 9 is Badly Hurt without a roll).
  */
-function casualtyFor(s: MatchState, ctx: Ctx, p: Player, total: number): { result: Casualty; die?: number } {
+function casualtyFor(s: MatchState, ctx: Ctx, p: Player, total: number): { result: Casualty; die?: number; decay?: true } {
     const stunty = has(p, 'Stunty');
     if (rulesOf(s).injury === 'sevens') {
         const base = stunty ? 9 : 10;
@@ -994,7 +997,7 @@ function casualtyFor(s: MatchState, ctx: Ctx, p: Player, total: number): { resul
     }
     if (stunty && total === 9) return { result: 'bh' };
     const die = roll(s, ctx, 16);
-    return { result: casualtyD16(die), die };
+    return { result: casualtyD16(die + decay(p)), die, ...(decay(p) ? { decay: true as const } : {}) };
 }
 /**
  * Masters of Undeath: once a game, an opponent with ST 4 or less (not Stunty) who is Dead for good comes back as one
@@ -1056,7 +1059,7 @@ function applyInjury(s: MatchState, ctx: Ctx, p: Player, r: 'stunned' | 'ko' | '
     if (r === 'cas') {
         const c = casualtyFor(s, ctx, p, total);
         p.casualty = c.result;
-        ctx.events.push({ e: 'casualty', player: p.id, result: c.result, ...(c.die ? { die: c.die } : {}) });
+        ctx.events.push({ e: 'casualty', player: p.id, result: c.result, ...(c.die ? { die: c.die } : {}), ...(c.decay ? { decay: true } : {}) });
     }
     if (apothecariesLeft(s, p.team) > 0)
         pushFrame(s, { kind: 'apothecary', playerId: p.id, result: r, ...(rulesOf(s).apothecary === 'standard' ? { at, crowd } : {}) });
@@ -1091,7 +1094,7 @@ const Apothecary: Proc<ApothecaryFrame> = {
         let best = first, die: number | undefined, second: Casualty | undefined;
         if (best !== 'bh') {
             die = roll(s, ctx, 16);
-            second = casualtyD16(die);
+            second = casualtyD16(die + decay(p));
             if (CAS_ORDER.indexOf(second) < CAS_ORDER.indexOf(best)) best = second;
         }
         p.casualty = best;

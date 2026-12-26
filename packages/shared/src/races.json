@@ -7412,6 +7412,270 @@
     }
    ]
   },
+  "tombkings": {
+   "specialRules": [
+    "Masters of Undeath"
+   ],
+   "colour": [
+    190,
+    150,
+    40
+   ],
+   "noApothecary": true,
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Skeleton Lineman",
+     "lineman": true,
+     "ma": 5,
+     "st": 3,
+     "ag": 4,
+     "pa": 6,
+     "av": 8,
+     "skills": [
+      "Regeneration",
+      "Thick Skull"
+     ],
+     "cost": 40000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/tombkings.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 21,
+        "h": 26
+       },
+       "armour": {
+        "x": 28,
+        "y": 0,
+        "w": 21,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/tombkings.gif",
+       "base": {
+        "x": 0,
+        "y": 27,
+        "w": 21,
+        "h": 26
+       },
+       "armour": {
+        "x": 28,
+        "y": 27,
+        "w": 21,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/tombkings.gif",
+       "base": {
+        "x": 0,
+        "y": 54,
+        "w": 21,
+        "h": 26
+       },
+       "armour": {
+        "x": 28,
+        "y": 54,
+        "w": 21,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/tombkings.gif",
+       "base": {
+        "x": 0,
+        "y": 81,
+        "w": 21,
+        "h": 26
+       },
+       "armour": {
+        "x": 28,
+        "y": 81,
+        "w": 21,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Tomb Kings Thrower",
+     "ma": 6,
+     "st": 3,
+     "ag": 4,
+     "pa": 3,
+     "av": 9,
+     "skills": [
+      "Pass",
+      "Regeneration",
+      "Sure Hands",
+      "Thick Skull"
+     ],
+     "cost": 65000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/tombkings.gif",
+       "base": {
+        "x": 0,
+        "y": 108,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 28,
+        "y": 108,
+        "w": 21,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/tombkings.gif",
+       "base": {
+        "x": 0,
+        "y": 136,
+        "w": 21,
+        "h": 26
+       },
+       "armour": {
+        "x": 28,
+        "y": 136,
+        "w": 21,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Tomb Kings Blitzer",
+     "ma": 6,
+     "st": 3,
+     "ag": 4,
+     "pa": 5,
+     "av": 9,
+     "skills": [
+      "Block",
+      "Regeneration",
+      "Thick Skull"
+     ],
+     "cost": 85000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/tombkings.gif",
+       "base": {
+        "x": 0,
+        "y": 163,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 28,
+        "y": 163,
+        "w": 21,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/tombkings.gif",
+       "base": {
+        "x": 0,
+        "y": 191,
+        "w": 21,
+        "h": 27
+       },
+       "armour": {
+        "x": 28,
+        "y": 191,
+        "w": 21,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Tomb Guardian",
+     "ma": 4,
+     "st": 5,
+     "ag": 5,
+     "pa": 6,
+     "av": 10,
+     "skills": [
+      "Brawler",
+      "Decay",
+      "Regeneration"
+     ],
+     "cost": 115000,
+     "limit": 4,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/tombkings.gif",
+       "base": {
+        "x": 0,
+        "y": 219,
+        "w": 27,
+        "h": 33
+       },
+       "armour": {
+        "x": 28,
+        "y": 219,
+        "w": 27,
+        "h": 33
+       }
+      },
+      {
+       "sheet": "/assets/sprites/tombkings.gif",
+       "base": {
+        "x": 0,
+        "y": 253,
+        "w": 27,
+        "h": 33
+       },
+       "armour": {
+        "x": 28,
+        "y": 253,
+        "w": 27,
+        "h": 33
+       }
+      },
+      {
+       "sheet": "/assets/sprites/tombkings.gif",
+       "base": {
+        "x": 0,
+        "y": 287,
+        "w": 27,
+        "h": 33
+       },
+       "armour": {
+        "x": 28,
+        "y": 287,
+        "w": 27,
+        "h": 33
+       }
+      },
+      {
+       "sheet": "/assets/sprites/tombkings.gif",
+       "base": {
+        "x": 0,
+        "y": 321,
+        "w": 27,
+        "h": 33
+       },
+       "armour": {
+        "x": 28,
+        "y": 321,
+        "w": 27,
+        "h": 33
+       }
+      }
+     ]
+    }
+   ]
+  },
   "ogre": {
    "specialRules": [
     "Brawlin' Brutes",
@@ -8603,6 +8867,7 @@
   }
  },
  "skills": [
+  "Decay",
   "Animosity (Goblin)",
   "Kick Team-Mate",
   "Dump-off",
@@ -8863,6 +9128,38 @@
    "Mildew",
    "Gnasher",
    "Skulk"
+  ],
+  "tombkings": [
+   "Ankhaf",
+   "Setep the Dusty",
+   "Rakhotep",
+   "Nebkhat",
+   "Amenhar",
+   "Khufret",
+   "Sutekhar",
+   "Ptahmose",
+   "Djedra",
+   "Tutankhanut",
+   "Neferkar",
+   "Hapshut",
+   "Imhoteb",
+   "Osorkhan",
+   "Khepra",
+   "Zosar",
+   "Menkhare",
+   "Sethnakht",
+   "Bakenre",
+   "Harkhuf",
+   "Teppic",
+   "Userkhet",
+   "Ramhotep",
+   "Pepankh",
+   "Senusret Sands",
+   "Horemkhet",
+   "Nakhtmin",
+   "Akhenrat",
+   "Wadjkare",
+   "Unas the Unwrapped"
   ],
   "ogre": [
    "Grumgut Bellyslap",

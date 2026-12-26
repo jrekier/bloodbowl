@@ -183,7 +183,7 @@ function line(ev: GameEvent, s: MatchState, n: (id: string) => string): LogLine 
             : ev.ok
             ? { text: `A purse changes hands: rolled ${ev.die} — the ref saw nothing. ${n(ev.player)} stays, no turnover.`, kind: 'good' }
             : { text: `The ref pockets the bribe: rolled ${ev.die} — and sends ${n(ev.player)} off anyway.`, kind: 'bad' };
-        case 'casualty': return { text: `${n(ev.player)}: ${cas(ev.result)}`, kind: 'bad' };
+        case 'casualty': return { text: `${n(ev.player)}: ${cas(ev.result)}${ev.decay ? ` (rolled ${ev.die}, +1 for Decay)` : ''}`, kind: 'bad' };
         case 'alwaysHungry': return {
             text: ev.eaten ? `${n(ev.player)} gets hungry (rolled ${ev.die})… rolled ${ev.eatDie} — and EATS ${n(ev.missile)}!`
                 : ev.eatDie ? `${n(ev.player)} gets hungry (rolled ${ev.die}); rolled ${ev.eatDie} — ${n(ev.missile)} squirms free (fumble).`

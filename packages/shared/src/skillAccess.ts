@@ -32,6 +32,7 @@ export const SKILL_ACCESS: Record<string, Record<string, [string, string]>> = {
     oldworldalliance: { 'Human Lineman': ['G', 'AS'], 'Halfling Hopeful': ['A', 'GS'], 'Human Catcher': ['GA', 'SP'], 'Dwarf Lineman': ['GD', 'S'], 'Human Thrower': ['GP', 'AS'], 'Dwarf Runner': ['GP', 'AS'], 'Human Blitzer': ['GS', 'A'], 'Dwarf Blitzer': ['GS', 'P'], 'Troll Slayer': ['GS', 'A'], 'Ogre': ['S', 'GA'], 'Altern Forest Treeman': ['S', 'GAP'] },
     ogre: { 'Gnoblar Lineman': ['AD', 'G'], 'Ogre Blocker': ['S', 'GAPD'], 'Ogre Runt Punter': ['SP', 'GAD'] },
     underworld: { 'Goblin Lineman': ['ADM', 'GSP'], 'Snotling Lineman': ['ADM', 'G'], 'Skaven Clanrat': ['GDM', 'AS'], 'Skaven Thrower': ['GPM', 'ASD'], 'Gutter Runner': ['GADM', 'S'], 'Skaven Blitzer': ['GSM', 'AP'], 'Troll': ['SM', 'GAP'], 'Rat Ogre': ['SM', 'GA'] },
+    tombkings: { 'Skeleton Lineman': ['G', 'ASD'], 'Tomb Kings Thrower': ['GP', 'ASD'], 'Tomb Kings Blitzer': ['GS', 'AD'], 'Tomb Guardian': ['S', 'GA'] },
     darkelf: { 'Dark Elf Lineman': ['GA', 'SD'], 'Dark Elf Runner': ['GAP', 'SD'], 'Dark Elf Assassin': ['AD', 'GS'], 'Dark Elf Blitzer': ['GA', 'SPD'], 'Witch Elf': ['GA', 'SD'] },
     chaoschosen: { 'Beastman Lineman': ['GM', 'ASPD'], 'Chaos Chosen': ['GSM', 'AD'], 'Chaos Troll': ['SM', 'GAP'], 'Chaos Ogre': ['SM', 'GA'], 'Minotaur': ['SM', 'GA'] },
 };

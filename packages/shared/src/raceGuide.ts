@@ -33,6 +33,7 @@ export const RACE_GUIDE: Record<string, RaceGuide> = {
     undead: { style: 'Bash', difficulty: 'Easy', notable: ['Mummies', 'Wight Blitzers'] },
     skaven: { style: 'Agile', note: 'speed', difficulty: 'Medium', notable: ['Gutter Runners', 'Rat Ogre'] },
     snotling: { style: 'Stunty', difficulty: 'Hard', notable: ['Pump Wagons', 'Trained Trolls'] },
+    tombkings: { style: 'Bash', difficulty: 'Medium', notable: ['Tomb Guardians', 'Tomb Kings Blitzers'] },
     underworld: { style: 'Mixed bag', note: 'Goblins and Skaven', difficulty: 'Hard', notable: ['Gutter Runner', 'Skaven Blitzer', 'Troll or Rat Ogre'] },
     woodelf: { style: 'Agile', difficulty: 'Medium', notable: ['Wardancers', 'Loren Forest Treeman'] },
 };

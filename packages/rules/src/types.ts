@@ -538,7 +538,7 @@ export type GameEvent =
     | { e: 'sentOff'; player: string; secretWeapon?: boolean }
     | { e: 'argue'; player: string; die: number; ok: boolean; banned: boolean }
     | { e: 'bribe'; player: string; die: number; ok: boolean; secretWeapon?: boolean }
-    | { e: 'casualty'; player: string; result: Casualty; die?: number }
+    | { e: 'casualty'; player: string; result: Casualty; die?: number; decay?: true }   // decay: +1 on the die (Decay)
     | { e: 'alwaysHungry'; player: string; die: number; eatDie?: number; eaten?: boolean; missile: string }
     | { e: 'throwMate'; player: string; missile: string; to: Sq; die: number; target: number; result: 'superb' | 'subpar' | 'fumble'; kick?: boolean }
     | { e: 'crashLanding'; missile: string; onto: string }

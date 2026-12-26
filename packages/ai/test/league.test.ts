@@ -68,6 +68,19 @@ describe('league teams, bot v bot', () => {
         }
     }, 120_000);
 
+    it('Tomb Kings (Decay, Masters of Undeath) play whole games', () => {
+        const team = (race: string, name: string, pick: string[]) => {
+            const pos = (n: string) => RACES[race]!.positions.find(p => p.pos === n)!;
+            return { name, rerolls: 2, players: pick.map((n, i) => { const p = pos(n); return { name: `${name[0]}${i + 1}`, position: p.pos, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...p.skills], ...(p.loner ? { loner: p.loner } : {}) }; }) };
+        };
+        const tk = { ...team('tombkings', 'Dust Devils', ['Tomb Guardian', 'Tomb Guardian', 'Tomb Kings Blitzer', 'Tomb Kings Thrower', 'Skeleton Lineman', 'Skeleton Lineman', 'Skeleton Lineman']), specialRules: ['Masters of Undeath'] };
+        const ud = { ...team('underworld', 'Warpstone Wanderers', ['Rat Ogre', 'Skaven Blitzer', 'Gutter Runner', 'Skaven Clanrat', 'Goblin Lineman', 'Goblin Lineman', 'Snotling Lineman']), specialRules: ['Bribery and Corruption'] };
+        for (const [i, [h, a]] of ([[tk, ud], [ud, tk]] as const).entries()) {
+            const r = playGame(`tombkings-${i}`, h, a, { home: botBrain('home', i + 260), away: botBrain('away', i + 270) }, 30000, 'bb7', RULES_VERSION);
+            expect(r.finished, `${h.name} v ${a.name}`).toBe(true);
+        }
+    }, 120_000);
+
     it('Ogres (Gnoblars, Titchy, Kick Team-mate on the roster) play whole games', () => {
         const team = (race: string, name: string, pick: string[]) => {
             const pos = (n: string) => RACES[race]!.positions.find(p => p.pos === n)!;

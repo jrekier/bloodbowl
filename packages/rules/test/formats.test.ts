@@ -199,6 +199,16 @@ describe('injuries', () => {
         expect(r.state.players.a2!.casualty).toBe('li');
     });
 
+    it('Decay: +1 to the Casualty Roll in Classic (the apothecary\'s second roll too); nothing in Sevens', () => {
+        const decay = (m: MatchSetup) => { m.away.players[1]!.skills = ['Decay']; };
+        const r = stab('bb11', [6, 5, 5, 5, 14], decay);          // 14 + 1: Dead, where 14 is a Lasting Injury
+        expect(ev(r, 'casualty')).toEqual({ e: 'casualty', player: 'a2', result: 'dead', die: 14, decay: true });
+        expect(stab('bb11', [6, 5, 5, 5, 16], decay).state.players.a2!.casualty).toBe('dead');
+        const r2 = act(r.state, 'away', { t: 'apothecary', use: true }, [8]);      // 8 + 1: Seriously Hurt, not Badly Hurt
+        expect(r2.state.players.a2!).toMatchObject({ state: 'cas', casualty: 'sh' });
+        expect(ev(stab('bb7', [6, 5, 5, 6], decay), 'casualty')).toEqual({ e: 'casualty', player: 'a2', result: 'sh' });
+    });
+
     it('Classic apothecary on a casualty: a second roll, the better kept; Badly Hurt goes to the reserves', () => {
         let r = stab('bb11', [6, 5, 5, 5, 15]);                    // Dead on the first roll
         expect(awaiting(r.state)).toEqual({ coach: 'away', prompt: 'apothecary' });

@@ -326,3 +326,25 @@ describe('Underworld Denizens', () => {
         expect(pos('Troll').sprites[0]!.sheet).toBe('/assets/sprites/underworld.gif');
     });
 });
+
+describe('Tomb Kings', () => {
+    const c = RACES.tombkings!;
+    const pos = (n: string) => c.positions.find(p => p.pos === n)!;
+    it('the BB2025 roster', () => {
+        expect(pos('Skeleton Lineman')).toMatchObject({ lineman: true, limit: 16, cost: 40_000, ma: 5, st: 3, ag: 4, pa: 6, av: 8, skills: ['Regeneration', 'Thick Skull'] });
+        expect(pos('Tomb Kings Thrower')).toMatchObject({ limit: 2, cost: 65_000, ma: 6, st: 3, ag: 4, pa: 3, av: 9, skills: ['Pass', 'Regeneration', 'Sure Hands', 'Thick Skull'] });
+        expect(pos('Tomb Kings Blitzer')).toMatchObject({ limit: 2, cost: 85_000, ma: 6, pa: 5, av: 9, skills: ['Block', 'Regeneration', 'Thick Skull'] });
+        expect(pos('Tomb Guardian')).toMatchObject({ limit: 4, cost: 115_000, ma: 4, st: 5, ag: 5, pa: 6, av: 10, skills: ['Brawler', 'Decay', 'Regeneration'] });
+        expect(c.noApothecary).toBe(true);
+        expect(c.specialRules).toEqual(['Masters of Undeath']);
+        expect(raceLeague('tombkings')).toBe('Sylvanian Spotlight');
+        expect(journeymanPosition('tombkings')!.pos).toBe('Skeleton Lineman');
+    });
+    it('every position has a look, and every skill is known and in play', () => {
+        for (const p of c.positions) {
+            expect(p.sprites.length, p.pos).toBeGreaterThan(0);
+            expect(p.sprites.every(s => s.sheet === '/assets/sprites/tombkings.gif')).toBe(true);
+            for (const k of p.skills) { expect(SKILLS, k).toContain(k); expect(SKILLS_IN_PLAY.has(k), k).toBe(true); }
+        }
+    });
+});
