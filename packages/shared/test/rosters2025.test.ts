@@ -85,3 +85,9 @@ for (const [race, t] of Object.entries(TEAMS)) describe(race, () => {
         }
     });
 });
+
+it('Vampires: the horned figures throw, the ones in big shoulder armour blitz (as on Tourplay)', () => {
+    const ys = (n: string) => RACES.vampire!.positions.find(p => p.pos === n)!.sprites.map(s => s.base.y);
+    expect(ys('Vampire Thrower').every(y => y >= 452 && y < 531)).toBe(true);
+    expect(ys('Vampire Blitzer').every(y => y >= 391 && y < 452)).toBe(true);
+});
