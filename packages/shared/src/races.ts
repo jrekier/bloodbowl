@@ -33,7 +33,7 @@ export const RACE_NAMES: Record<string, string> = {
     humans: 'Humans', orcs: 'Orcs', skaven: 'Skaven', dwarfs: 'Dwarfs', imperialnobility: 'Imperial Nobility',
     chaosdwarf: 'Chaos Dwarfs', snotling: 'Snotlings', necromantic: 'Necromantic Horror', khorne: 'Khorne',
     bretonnian: 'Bretonnians', undead: 'Shambling Undead', woodelf: 'Wood Elves', halflings: 'Halflings', lizardmen: 'Lizardmen', amazon: 'Amazons', blackorc: 'Black Orcs', chaoschosen: 'Chaos Chosen', chaosrenegade: 'Chaos Renegades', darkelf: 'Dark Elves',
-    oldworldalliance: 'Old World Alliance', ogre: 'Ogres', underworld: 'Underworld Denizens', tombkings: 'Tomb Kings', slann: 'Slann', nightgoblin: 'Night Goblins', goblin: 'Goblins', gnome: 'Gnomes', highelf: 'High Elves', elvenunion: 'Elven Union', vampire: 'Vampires', norse: 'Norse',
+    oldworldalliance: 'Old World Alliance', ogre: 'Ogres', underworld: 'Underworld Denizens', tombkings: 'Tomb Kings', slann: 'Slann', nurgle: 'Nurgle', nightgoblin: 'Night Goblins', goblin: 'Goblins', gnome: 'Gnomes', highelf: 'High Elves', elvenunion: 'Elven Union', vampire: 'Vampires', norse: 'Norse',
 };
 /** The leagues of BB2025: how the rulebook groups the teams. The team browser files each race under its league. */
 export const LEAGUES = ['Old World Classic', 'Badlands Brawl', 'Chaos Clash', 'Elven Kingdoms League', 'Halfling Thimble Cup',
@@ -54,6 +54,7 @@ const RACE_LEAGUE: Record<string, string> = {
     gnome: 'Halfling Thimble Cup',      // or the Woodland League
     goblin: 'Badlands Brawl',      // or the Underworld Challenge
     nightgoblin: 'Underworld Challenge',
+    nurgle: 'Chaos Clash',
     slann: 'Lustrian Superleague',         // the NAF's roster (NAF Regulations for Tournaments 2026), not one of GW's
     lizardmen: 'Lustrian Superleague', amazon: 'Lustrian Superleague',
     blackorc: 'Badlands Brawl', chaoschosen: 'Chaos Clash', chaosrenegade: 'Chaos Clash',
@@ -109,6 +110,7 @@ export const SKILLS_IN_PLAY = new Set([
     'Trickster',
     'Chainsaw', 'Swoop', 'Ball & Chain',
     'Squig Restraint', 'Monstrous Mouth', 'Squig Rage',
+    'Plague Ridden', 'Tentacles',
     // Unsteady: may not Secure the Ball. Insignificant is a drafting limit, nothing to do in a match.
     'Unsteady', 'Insignificant',
 ]);

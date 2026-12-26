@@ -50,6 +50,11 @@ const TEAMS: Record<string, Team> = {
         0-2|Squig Wrangler (Goblin, Special, Squig)|3|7|3+|-|8+|• Ball & Chain• No Ball• Squig Rage• Stunty|D S|A G|70K
         0-2|Cave Squig (Special, Squig)|6|4|3+|-|9+|• Frenzy• Jump Up• Monstrous Mouth• No Ball• Pogo• Squig Rage|-|A D G S|85K
         0-1|Trained Troll (Big Guy, Troll)|4|5|5+|5+|10+|• Always Hungry• Mighty Blow• Projectile Vomit• Really Stupid• Regeneration• Throw Team-mate|S|A G P|115K` },
+    nurgle: { league: 'Chaos Clash', rules: ["Favoured of Nurgle", "Brawlin' Brutes"], noApothecary: true, rows: `
+        0-16|Rotter (Lineman, Human)|5|3|4+|6+|9+|• Decay• Plague Ridden|G M D|A S|40K
+        0-2|Pestigor (Runner, Beastman)|6|3|3+|4+|9+|• Horns• Plague Ridden• Regeneration• Steady Footing• Thick Skull|G M S|A P D|70K
+        0-4|Bloater (Blocker, Human)|4|4|4+|6+|10+|• Disturbing Presence• Foul Appearance• Plague Ridden• Regeneration• Stand Firm• Unsteady|G M S|A D|110K
+        0-1|Rotspawn (Big Guy, Spawn)|4|5|5+|6+|10+|• Disturbing Presence• Foul Appearance• Loner (4+)• Mighty Blow• Pick-me-up• Plague Ridden• Really Stupid• Regeneration• Tentacles|S|G M D|140K` },
 };
 /** The page's spellings that the app has otherwise. */
 const SPELT: Record<string, string> = { Sidestep: 'Side Step', 'Throw Team-mate': 'Throw Team-Mate', 'Loner (4+)': 'Loner', 'Dirty Player (+1)': 'Dirty Player' };

@@ -111,7 +111,7 @@ const SKILL_TEXT: Record<string, Text> = {
     'Iron Hard Skin': { s: 'Opponents\' modifiers (assists, Mighty Blow, Dirty Player…) don\'t apply to their armour roll, and Claws doesn\'t work on them.' },
     'Monstrous Mouth': { s: 'Instead of a block they may Chomp an opponent they mark: a D6, and on a 3+ he can\'t leave his square while they go on marking him. Strip Ball doesn\'t work against them.', app: 'A Chomped player can still be pushed, which ends it.' },
     'Prehensile Tail': { s: 'An opponent trying to dodge out of their tackle zone gets an extra −1.' },
-    'Tentacles': { s: 'When an opponent tries to move away from them, a contest of strength may hold that player in place.', draft: true },
+    'Tentacles': { s: 'When an opponent tries to dodge, jump or leap out of a square they mark, a D6 plus their Strength, less his: on 6 or more (or a natural 6) he stays where he is and his activation ends.', app: 'Rolled automatically, by the strongest of them if there are several. Not against a Pogo.' },
     'Two Heads': { s: '+1 to their dodges.', draft: true },
     'Very Long Legs': { s: '+1 when they Jump or Leap, +2 when they try to intercept a pass, and Cloud Burster doesn\'t stop them intercepting.' },
 
@@ -150,6 +150,7 @@ const SKILL_TEXT: Record<string, Text> = {
     'Ball & Chain': { s: 'All they can do is swing: for each square of their move, pick a way to face and roll a D6 for the direction. No dodging. Anyone standing there is blocked, team-mates too; anyone on the ground is pushed aside and takes an Armour roll. If they go down for any reason, an Injury Roll at once, Stunned counting as KO.', app: 'Knocking down a team-mate is a turnover, as in any block. They may not learn Frenzy, Grab, Leap and the like; the app doesn\'t check.' },
     'Squig Restraint': { s: 'Team-mates within 3 squares of them (while they stand) don\'t roll for Squig Rage.' },
     'Squig Rage': { s: 'When they activate, a D6: on a 3+ they act as they like. On a 1–2 they must block an opponent they mark; with none, they may knock down a team-mate next to them and carry on, or else they are Distracted and their activation ends.' },
+    'Plague Ridden': { s: 'Once a game, when their Block kills an opponent (Dead, and no apothecary saves him), a new Lineman joins the team\'s reserves. Not from Big Guys, nor players with Decay, Regeneration or Stunty.', app: 'In Sevens too: a 12 on the Injury roll is Dead there.' },
     'Take Root': { s: 'When they activate, a D6: on a 1 they are Rooted. They still take their action but can\'t move, follow up or be pushed back until they go down.' },
     'Throw Team-Mate': { s: 'They may throw a team-mate who has Right Stuff and is standing next to them.' },
     'Kick Team-Mate': { s: 'They may kick a team-mate who has Right Stuff and is standing next to them: like a Throw Team-Mate, and one a turn besides the team\'s Throw Team-Mate. A fumble: the kicked player takes an Injury Roll (Stunned counts as KO), and drops the ball if he had it.',

@@ -10302,6 +10302,326 @@
     }
    ]
   },
+  "nurgle": {
+   "specialRules": [
+    "Favoured of Nurgle",
+    "Brawlin' Brutes"
+   ],
+   "colour": [
+    110,
+    120,
+    30
+   ],
+   "noApothecary": true,
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Rotter",
+     "lineman": true,
+     "ma": 5,
+     "st": 3,
+     "ag": 4,
+     "pa": 6,
+     "av": 9,
+     "skills": [
+      "Decay",
+      "Plague Ridden"
+     ],
+     "cost": 40000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/nurgle.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 20,
+        "h": 26
+       },
+       "armour": {
+        "x": 38,
+        "y": 0,
+        "w": 20,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nurgle.gif",
+       "base": {
+        "x": 1,
+        "y": 27,
+        "w": 20,
+        "h": 27
+       },
+       "armour": {
+        "x": 39,
+        "y": 27,
+        "w": 20,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nurgle.gif",
+       "base": {
+        "x": 0,
+        "y": 55,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 38,
+        "y": 55,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nurgle.gif",
+       "base": {
+        "x": 0,
+        "y": 83,
+        "w": 19,
+        "h": 26
+       },
+       "armour": {
+        "x": 38,
+        "y": 83,
+        "w": 19,
+        "h": 26
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nurgle.gif",
+       "base": {
+        "x": 0,
+        "y": 110,
+        "w": 23,
+        "h": 25
+       },
+       "armour": {
+        "x": 38,
+        "y": 110,
+        "w": 23,
+        "h": 25
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nurgle.gif",
+       "base": {
+        "x": 0,
+        "y": 136,
+        "w": 23,
+        "h": 26
+       },
+       "armour": {
+        "x": 38,
+        "y": 136,
+        "w": 23,
+        "h": 26
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Pestigor",
+     "ma": 6,
+     "st": 3,
+     "ag": 3,
+     "pa": 4,
+     "av": 9,
+     "skills": [
+      "Horns",
+      "Plague Ridden",
+      "Regeneration",
+      "Steady Footing",
+      "Thick Skull"
+     ],
+     "cost": 70000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/nurgle.gif",
+       "base": {
+        "x": 0,
+        "y": 163,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 38,
+        "y": 163,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nurgle.gif",
+       "base": {
+        "x": 0,
+        "y": 191,
+        "w": 24,
+        "h": 27
+       },
+       "armour": {
+        "x": 38,
+        "y": 191,
+        "w": 24,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nurgle.gif",
+       "base": {
+        "x": 1,
+        "y": 219,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 39,
+        "y": 219,
+        "w": 25,
+        "h": 27
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nurgle.gif",
+       "base": {
+        "x": 0,
+        "y": 247,
+        "w": 25,
+        "h": 27
+       },
+       "armour": {
+        "x": 38,
+        "y": 247,
+        "w": 25,
+        "h": 27
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Bloater",
+     "ma": 4,
+     "st": 4,
+     "ag": 4,
+     "pa": 6,
+     "av": 10,
+     "skills": [
+      "Disturbing Presence",
+      "Foul Appearance",
+      "Plague Ridden",
+      "Regeneration",
+      "Stand Firm",
+      "Unsteady"
+     ],
+     "cost": 110000,
+     "limit": 4,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/nurgle.gif",
+       "base": {
+        "x": 0,
+        "y": 275,
+        "w": 29,
+        "h": 31
+       },
+       "armour": {
+        "x": 38,
+        "y": 275,
+        "w": 28,
+        "h": 31
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nurgle.gif",
+       "base": {
+        "x": 0,
+        "y": 307,
+        "w": 31,
+        "h": 30
+       },
+       "armour": {
+        "x": 38,
+        "y": 307,
+        "w": 28,
+        "h": 30
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nurgle.gif",
+       "base": {
+        "x": 0,
+        "y": 338,
+        "w": 30,
+        "h": 30
+       },
+       "armour": {
+        "x": 38,
+        "y": 338,
+        "w": 28,
+        "h": 30
+       }
+      },
+      {
+       "sheet": "/assets/sprites/nurgle.gif",
+       "base": {
+        "x": 0,
+        "y": 369,
+        "w": 29,
+        "h": 31
+       },
+       "armour": {
+        "x": 38,
+        "y": 369,
+        "w": 28,
+        "h": 31
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Rotspawn",
+     "ma": 4,
+     "st": 5,
+     "ag": 5,
+     "pa": 6,
+     "av": 10,
+     "skills": [
+      "Disturbing Presence",
+      "Foul Appearance",
+      "Loner",
+      "Mighty Blow",
+      "Pick-me-up",
+      "Plague Ridden",
+      "Really Stupid",
+      "Regeneration",
+      "Tentacles"
+     ],
+     "cost": 140000,
+     "limit": 1,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/nurgle.gif",
+       "base": {
+        "x": 0,
+        "y": 401,
+        "w": 37,
+        "h": 38
+       },
+       "armour": {
+        "x": 38,
+        "y": 401,
+        "w": 28,
+        "h": 38
+       }
+      }
+     ]
+    }
+   ]
+  },
   "ogre": {
    "specialRules": [
     "Brawlin' Brutes",
@@ -11493,6 +11813,8 @@
   }
  },
  "skills": [
+  "Plague Ridden",
+  "Tentacles",
   "Squig Restraint",
   "Monstrous Mouth",
   "Squig Rage",
@@ -12059,6 +12381,38 @@
    "Sporeface",
    "Ghazit",
    "Lurk"
+  ],
+  "nurgle": [
+   "Pustus",
+   "Festerlung",
+   "Glottle",
+   "Morbidius Rot",
+   "Slimegut",
+   "Bubo",
+   "Phlegmus",
+   "Gangrel",
+   "Mucoid Mike",
+   "Scab",
+   "Blightbelly",
+   "Oozer",
+   "Retch",
+   "Tumor Tim",
+   "Maggoth",
+   "Pox",
+   "Cankerous Carl",
+   "Snotrock",
+   "Weepsore",
+   "Wartface",
+   "Bile",
+   "Drippin' Dolf",
+   "Rancid",
+   "Sepsis",
+   "Grubb",
+   "Mildred Mould",
+   "Lockjaw",
+   "Leprus",
+   "Quagmire",
+   "Stench"
   ],
   "ogre": [
    "Grumgut Bellyslap",
