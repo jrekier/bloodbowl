@@ -38,6 +38,7 @@ export const SKILL_ACCESS: Record<string, Record<string, [string, string]>> = {
     vampire: { 'Thrall Lineman': ['G', 'AS'], 'Vampire Runner': ['AG', 'PS'], 'Vampire Thrower': ['AGP', 'S'], 'Vampire Blitzer': ['AGS', ''], 'Vargheist': ['S', 'AG'] },
     elvenunion: { 'Elf Lineman': ['AG', 'S'], 'Elf Thrower': ['AGP', 'S'], 'Elf Catcher': ['AG', 'S'], 'Elf Blitzer': ['AG', 'PS'] },
     highelf: { 'High Elf Lineman': ['AG', 'S'], 'Phoenix Warrior': ['AGP', 'S'], 'Dragon Prince': ['AG', 'S'], 'White Lion': ['AG', 'PS'] },
+    gnome: { 'Gnome Lineman': ['A', 'GSD'], 'Woodland Fox': ['', 'A'], 'Gnome Illusionist': ['AP', 'GD'], 'Gnome Beastmaster': ['A', 'DGS'], 'Altern Forest Treeman': ['S', 'AGP'] },
     darkelf: { 'Dark Elf Lineman': ['GA', 'SD'], 'Dark Elf Runner': ['GAP', 'SD'], 'Dark Elf Assassin': ['AD', 'GS'], 'Dark Elf Blitzer': ['GA', 'SPD'], 'Witch Elf': ['GA', 'SD'] },
     chaoschosen: { 'Beastman Lineman': ['GM', 'ASPD'], 'Chaos Chosen': ['GSM', 'AD'], 'Chaos Troll': ['SM', 'GAP'], 'Chaos Ogre': ['SM', 'GA'], 'Minotaur': ['SM', 'GA'] },
 };

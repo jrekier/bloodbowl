@@ -144,6 +144,7 @@ const SKILL_TEXT: Record<string, Text> = {
     'Hypnotic Gaze': { s: 'A special action, as many a turn as there are players with it: they may move, then a D6 against an opponent next to them. On a 3+ he is Distracted (no tackle zone until he next acts). Either way their activation ends.', app: 'The computer coach only gazes at opponents who mark its ball carrier.' },
     'Bloodlust (3+)': { s: 'As Bloodlust (2+), but they need a 3+: when they activate, a D6 (+1 if they mean to Block or Blitz), and on less they must bite a Thrall Lineman next to them before their activation ends, or it is a turnover.' },
     'My Ball': { s: 'They never give up the ball of their own will: no Pass or Hand-off Actions, no other skill that lets go of it.' },
+    'Trickster': { s: 'When an opponent blocks them, or uses a special action on them, they may first vanish and reappear in any other free square next to that opponent; then it goes on. Not against a Ball & Chain.' },
     'Take Root': { s: 'When they activate, a D6: on a 1 they are Rooted. They still take their action but can\'t move, follow up or be pushed back until they go down.' },
     'Throw Team-Mate': { s: 'They may throw a team-mate who has Right Stuff and is standing next to them.' },
     'Kick Team-Mate': { s: 'They may kick a team-mate who has Right Stuff and is standing next to them: like a Throw Team-Mate, and one a turn besides the team\'s Throw Team-Mate. A fumble: the kicked player takes an Injury Roll (Stunned counts as KO), and drops the ball if he had it.',

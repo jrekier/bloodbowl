@@ -9200,6 +9200,277 @@
     }
    ]
   },
+  "gnome": {
+   "specialRules": [],
+   "colour": [
+    170,
+    40,
+    40
+   ],
+   "min": 7,
+   "max": 11,
+   "positions": [
+    {
+     "pos": "Gnome Lineman",
+     "lineman": true,
+     "ma": 5,
+     "st": 2,
+     "ag": 3,
+     "pa": 4,
+     "av": 7,
+     "skills": [
+      "Jump Up",
+      "Right Stuff",
+      "Stunty",
+      "Wrestle"
+     ],
+     "cost": 40000,
+     "limit": 16,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/gnome.gif",
+       "base": {
+        "x": 0,
+        "y": 0,
+        "w": 19,
+        "h": 23
+       },
+       "armour": {
+        "x": 33,
+        "y": 0,
+        "w": 19,
+        "h": 23
+       }
+      },
+      {
+       "sheet": "/assets/sprites/gnome.gif",
+       "base": {
+        "x": 0,
+        "y": 23,
+        "w": 19,
+        "h": 23
+       },
+       "armour": {
+        "x": 33,
+        "y": 23,
+        "w": 19,
+        "h": 23
+       }
+      },
+      {
+       "sheet": "/assets/sprites/gnome.gif",
+       "base": {
+        "x": 0,
+        "y": 46,
+        "w": 19,
+        "h": 23
+       },
+       "armour": {
+        "x": 33,
+        "y": 46,
+        "w": 19,
+        "h": 23
+       }
+      },
+      {
+       "sheet": "/assets/sprites/gnome.gif",
+       "base": {
+        "x": 0,
+        "y": 69,
+        "w": 19,
+        "h": 23
+       },
+       "armour": {
+        "x": 33,
+        "y": 69,
+        "w": 19,
+        "h": 23
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Woodland Fox",
+     "ma": 7,
+     "st": 2,
+     "ag": 2,
+     "pa": null,
+     "av": 6,
+     "skills": [
+      "Dodge",
+      "My Ball",
+      "Side Step",
+      "Stunty"
+     ],
+     "cost": 50000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/gnome.gif",
+       "base": {
+        "x": 0,
+        "y": 156,
+        "w": 16,
+        "h": 20
+       },
+       "armour": {
+        "x": 33,
+        "y": 156,
+        "w": 16,
+        "h": 20
+       }
+      },
+      {
+       "sheet": "/assets/sprites/gnome.gif",
+       "base": {
+        "x": 0,
+        "y": 176,
+        "w": 16,
+        "h": 20
+       },
+       "armour": {
+        "x": 33,
+        "y": 176,
+        "w": 16,
+        "h": 20
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Gnome Illusionist",
+     "ma": 5,
+     "st": 2,
+     "ag": 3,
+     "pa": 3,
+     "av": 7,
+     "skills": [
+      "Jump Up",
+      "Stunty",
+      "Trickster",
+      "Wrestle"
+     ],
+     "cost": 50000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/gnome.gif",
+       "base": {
+        "x": 0,
+        "y": 128,
+        "w": 23,
+        "h": 28
+       },
+       "armour": {
+        "x": 33,
+        "y": 128,
+        "w": 22,
+        "h": 28
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Gnome Beastmaster",
+     "ma": 5,
+     "st": 2,
+     "ag": 3,
+     "pa": 4,
+     "av": 8,
+     "skills": [
+      "Guard",
+      "Jump Up",
+      "Stunty",
+      "Wrestle"
+     ],
+     "cost": 55000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/gnome.gif",
+       "base": {
+        "x": 0,
+        "y": 92,
+        "w": 28,
+        "h": 36
+       },
+       "armour": {
+        "x": 33,
+        "y": 92,
+        "w": 22,
+        "h": 36
+       }
+      }
+     ]
+    },
+    {
+     "pos": "Altern Forest Treeman",
+     "ma": 2,
+     "st": 6,
+     "ag": 5,
+     "pa": 5,
+     "av": 11,
+     "skills": [
+      "Mighty Blow",
+      "Stand Firm",
+      "Strong Arm",
+      "Take Root",
+      "Thick Skull",
+      "Throw Team-Mate",
+      "Timmm-ber!"
+     ],
+     "cost": 120000,
+     "limit": 2,
+     "sprites": [
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 0,
+        "y": 426,
+        "w": 38,
+        "h": 40
+       },
+       "armour": {
+        "x": 38,
+        "y": 426,
+        "w": 38,
+        "h": 40
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 0,
+        "y": 346,
+        "w": 38,
+        "h": 40
+       },
+       "armour": {
+        "x": 38,
+        "y": 346,
+        "w": 38,
+        "h": 40
+       }
+      },
+      {
+       "sheet": "/assets/sprites/halfling.png",
+       "base": {
+        "x": 0,
+        "y": 386,
+        "w": 38,
+        "h": 40
+       },
+       "armour": {
+        "x": 38,
+        "y": 386,
+        "w": 38,
+        "h": 40
+       }
+      }
+     ]
+    }
+   ]
+  },
   "ogre": {
    "specialRules": [
     "Brawlin' Brutes",
@@ -10391,6 +10662,7 @@
   }
  },
  "skills": [
+  "Trickster",
   "Cloud Burster",
   "My Ball",
   "Fumblerooski",
@@ -10854,6 +11126,38 @@
    "Farandir",
    "Liandra",
    "Moranion"
+  ],
+  "gnome": [
+   "Pip Thistlewick",
+   "Bramble",
+   "Nibs",
+   "Fennel Mossbeard",
+   "Tock",
+   "Willet",
+   "Dabble",
+   "Hazel Underleaf",
+   "Wizzle Sparkfinger",
+   "Figgin",
+   "Toadstool Tom",
+   "Burdock",
+   "Russet",
+   "Vixen",
+   "Snuff",
+   "Barnaby Burrow",
+   "Clover",
+   "Dilly",
+   "Jinks",
+   "Mumble",
+   "Pocket",
+   "Quill",
+   "Rootle",
+   "Sprocket",
+   "Teasel",
+   "Tansy",
+   "Umber",
+   "Whistle",
+   "Old Knotty",
+   "Zander Zipp"
   ],
   "ogre": [
    "Grumgut Bellyslap",

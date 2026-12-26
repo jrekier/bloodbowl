@@ -28,6 +28,12 @@ const TEAMS: Record<string, Team> = {
         0-2|Phoenix Warrior (Thrower, Elf)|6|3|2+|2+|9+|• Cloud Burster• Pass• Safe Pass|A G P|S|90K
         0-2|Dragon Prince (Blitzer, Elf, Runner)|8|3|2+|4+|9+|• Block• My Ball• Steady Footing|A G|S|110K
         0-2|White Lion (Blitzer, Elf)|7|3|2+|3+|9+|• Claws• Wrestle|A G|P S|110K` },
+    gnome: { league: 'Halfling Thimble Cup', rules: [], rows: `
+        0-16|Gnome Lineman (Lineman, Gnome)|5|2|3+|4+|7+|• Jump Up• Right Stuff• Stunty• Wrestle|A|G S D|40K
+        0-2|Woodland Fox (Runner, Animal)|7|2|2+|-|6+|• Dodge• My Ball• Sidestep• Stunty|-|A|50K
+        0-2|Gnome Illusionist (Special, Gnome)|5|2|3+|3+|7+|• Jump Up• Stunty• Trickster• Wrestle|A P|G D|50K
+        0-2|Gnome Beastmaster (Blocker, Gnome)|5|2|3+|4+|8+|• Guard• Jump Up• Stunty• Wrestle|A|D G S|55K
+        0-2|Altern Forest Treeman (Big Guy, Treeman)|2|6|5+|5+|11+|• Mighty Blow• Stand Firm• Strong Arm• Take Root• Thick Skull• Throw Team-mate• Timmm-ber!|S|A G P|120K` },
 };
 /** The page's spellings that the app has otherwise. */
 const SPELT: Record<string, string> = { Sidestep: 'Side Step', 'Throw Team-mate': 'Throw Team-Mate', 'Loner (4+)': 'Loner', 'Dirty Player (+1)': 'Dirty Player' };

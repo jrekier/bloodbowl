@@ -33,7 +33,7 @@ export const RACE_NAMES: Record<string, string> = {
     humans: 'Humans', orcs: 'Orcs', skaven: 'Skaven', dwarfs: 'Dwarfs', imperialnobility: 'Imperial Nobility',
     chaosdwarf: 'Chaos Dwarfs', snotling: 'Snotlings', necromantic: 'Necromantic Horror', khorne: 'Khorne',
     bretonnian: 'Bretonnians', undead: 'Shambling Undead', woodelf: 'Wood Elves', halflings: 'Halflings', lizardmen: 'Lizardmen', amazon: 'Amazons', blackorc: 'Black Orcs', chaoschosen: 'Chaos Chosen', chaosrenegade: 'Chaos Renegades', darkelf: 'Dark Elves',
-    oldworldalliance: 'Old World Alliance', ogre: 'Ogres', underworld: 'Underworld Denizens', tombkings: 'Tomb Kings', slann: 'Slann', highelf: 'High Elves', elvenunion: 'Elven Union', vampire: 'Vampires', norse: 'Norse',
+    oldworldalliance: 'Old World Alliance', ogre: 'Ogres', underworld: 'Underworld Denizens', tombkings: 'Tomb Kings', slann: 'Slann', gnome: 'Gnomes', highelf: 'High Elves', elvenunion: 'Elven Union', vampire: 'Vampires', norse: 'Norse',
 };
 /** The leagues of BB2025: how the rulebook groups the teams. The team browser files each race under its league. */
 export const LEAGUES = ['Old World Classic', 'Badlands Brawl', 'Chaos Clash', 'Elven Kingdoms League', 'Halfling Thimble Cup',
@@ -51,6 +51,7 @@ const RACE_LEAGUE: Record<string, string> = {
     vampire: 'Sylvanian Spotlight',
     elvenunion: 'Elven Kingdoms League',
     highelf: 'Elven Kingdoms League',
+    gnome: 'Halfling Thimble Cup',      // or the Woodland League
     slann: 'Lustrian Superleague',         // the NAF's roster (NAF Regulations for Tournaments 2026), not one of GW's
     lizardmen: 'Lustrian Superleague', amazon: 'Lustrian Superleague',
     blackorc: 'Badlands Brawl', chaoschosen: 'Chaos Clash', chaosrenegade: 'Chaos Clash',
@@ -103,6 +104,7 @@ export const SKILLS_IN_PLAY = new Set([
     'Bloodlust (2+)', 'Hypnotic Gaze', 'Bloodlust (3+)',
     'Fumblerooski', 'Hail Mary Pass',
     'Cloud Burster', 'My Ball',
+    'Trickster',
     // Unsteady: may not Secure the Ball. Insignificant is a drafting limit, nothing to do in a match.
     'Unsteady', 'Insignificant',
 ]);
