@@ -34,8 +34,10 @@ export interface Weights {
     marked: number;
     /** The same for their men, tied up by ours. */
     tie: number;
+    /** Whether the ball can still get there in time counts. */
+    clock: boolean;
 }
-export const NEUTRAL: Weights = { hit: 0.6, marked: 0, tie: 0 };
+export const NEUTRAL: Weights = { hit: 0.6, marked: 0, tie: 0, clock: true };
 
 const odds = (z: number) => 1 / (1 + Math.exp(-z));
 /**
@@ -46,10 +48,15 @@ const odds = (z: number) => 1 / (1 + Math.exp(-z));
  */
 const SCORE = {
     /**
-     * We still have the ball after their turn, `next` is our chance of walking it in on the one after, and `ready` who is up
-     * the pitch for later (fitted on 4,600 turns of all 32 teams; `ready` counts at nearly four standard errors).
+     * We still have the ball after their turn: `next` is our chance of walking it in on the one after, `ready` who is up the
+     * pitch for later, `need` the turns it takes at a walk and `can` whether it can get there at all (clock). Fitted on 3,500
+     * turns of all 32 teams: from needing two turns fewer than are left to needing one more, they scored 45% to 1% of the
+     * time, and 3 times in 173 when it could no longer be done.
      */
-    kept: (rows: number, k: number, next: number, ready: number) => odds(0.7 - 0.084 * rows - 0.162 * (rows / k) + 2.51 * next + 0.46 * ready),
+    kept: (rows: number, k: number, next: number, ready: number, need: number, can: boolean) => (can ? 1 : 0.05)
+        * odds(0.33 - 0.031 * rows - 1.11 * Math.min(4, need / k) + 2.81 * next + 0.06 * ready - 2.07 * Math.max(0, need - k)),
+    /** The same without the clock (BB_OFF=clock, for measuring it). */
+    before: (rows: number, k: number, next: number, ready: number) => odds(0.7 - 0.084 * rows - 0.162 * (rows / k) + 2.51 * next + 0.46 * ready),
     keptTheirs: (rows: number, k: number) => odds(-4.33 + 0.098 * rows + 0.48 * k),
     /** They knocked it loose on their turn. */
     lost: (rows: number, k: number) => odds(-2.23 - 0.193 * rows + 0.77 * k),
@@ -63,7 +70,7 @@ export interface Value {
     v: number;
     why: string;
     /** What it expects of the next turn, for checking against what happens (test/forecast.ts). */
-    expect?: { lost: number; run: number; relay: number; next: number; hits: number; ready: number } | { theirTd: number; run: number; relay: number; gain: number; get: number; reach: number; hits: number };
+    expect?: { lost: number; run: number; relay: number; next: number; hits: number; ready: number; need: number; can: boolean } | { theirTd: number; run: number; relay: number; gain: number; get: number; reach: number; hits: number };
 }
 
 /**
@@ -146,6 +153,25 @@ function runners(s: MatchState, c: Player, me: Coach): number {
     return 1 - none;
 }
 
+/**
+ * The clock: how many turns the ball needs to get in at a walk (`need`), and whether it can get there at all in the `k`
+ * turns left, rushing all the way (`can`). By the carrier, or by a team-mate he can walk up to next turn and hand it to, who
+ * runs on in the same turn. The user's Orc game, 27 Dec: a goal down, the ball crept along with a man who moves 4 until
+ * no one could make it.
+ */
+export function clock(s: MatchState, c: Player, me: Coach, k: number): { need: number; can: boolean } {
+    const goal = endZoneRow(s, me);
+    let need = Infinity, can = false;
+    for (const m of Object.values(s.players)) {
+        if (m.team !== me || !m.at || m.state !== 'standing' || m.ma < 1 || has(m, 'No Ball') || has(m, 'No Hands')) continue;
+        if (m.id !== c.id && Math.max(Math.abs(m.at.x - c.at!.x), Math.abs(m.at.y - c.at!.y)) - 1 > c.ma) continue;
+        const left = Math.abs(m.at.y - goal);
+        need = Math.min(need, left / m.ma);
+        can ||= left <= k * (m.ma + 2);
+    }
+    return { need, can };
+}
+
 /** What the blocks between players standing toe to toe are worth to `att`'s side: each hits once, where it pays best. */
 function trades(s: MatchState, att: Coach, st: Stakes, skip: string | null): number {
     let sum = 0;
@@ -211,10 +237,11 @@ export function positionValue(s: MatchState, st: Stakes): Value {
         const ready = runners(s, c, me);
         if (k <= 0) return { v: hits, why: `the half ends; blocks ${hits.toFixed(2)}` };
         const rows = Math.abs(c.at.y - endZoneRow(s, me));
-        const kept = st.td(k) * SCORE.kept(rows, k, next, ready) - st.theirTd * SCORE.keptTheirs(rows, k);
+        const t = clock(s, c, me, k);
+        const kept = st.td(k) * (st.weights.clock ? SCORE.kept(rows, k, next, ready, t.need, t.can) : SCORE.before(rows, k, next, ready)) - st.theirTd * SCORE.keptTheirs(rows, k);
         const lost = st.td(k) * SCORE.lost(rows, k) - st.theirTd * SCORE.lostTheirs(rows, k);
         const v = (1 - x) * kept + x * lost + hits;
-        return { v, expect: { lost: x, run, relay: Math.max(0, ...relay), next, hits, ready }, why: `they get him ${pct(x)}; in next turn ${pct(next)} (run ${pct(run)}${relay.length ? `, by ${relay.map(pct).join(' / ')}` : ''}); blocks ${hits.toFixed(2)}` };
+        return { v, expect: { lost: x, run, relay: Math.max(0, ...relay), next, hits, ready, ...t }, why: `they get him ${pct(x)}; in next turn ${pct(next)} (run ${pct(run)}${relay.length ? `, by ${relay.map(pct).join(' / ')}` : ''}); blocks ${hits.toFixed(2)}` };
     }
     // the ball is theirs, or loose and theirs to pick up
     let b = s, holder = c, get = 1;

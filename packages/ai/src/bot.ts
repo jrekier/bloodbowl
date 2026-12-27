@@ -670,7 +670,7 @@ export class Bot {
     }
     private weights(s: MatchState): Weights {
         const c = this.character(s);
-        return { hit: Bot.knob('hit', NEUTRAL.hit) + c.hit, marked: Bot.knob('marked', NEUTRAL.marked) + c.clear, tie: Bot.knob('tie', NEUTRAL.tie) + c.grapple };
+        return { hit: Bot.knob('hit', NEUTRAL.hit) + c.hit, marked: Bot.knob('marked', NEUTRAL.marked) + c.clear, tie: Bot.knob('tie', NEUTRAL.tie) + c.grapple, clock: !Bot.off.has('clock') };
     }
 
     /** What the coach makes of a position as his turn ends (for measuring it: test/forecast.ts). */
@@ -1386,7 +1386,7 @@ export class Bot {
             const hof = Bot.off.has('forward') ? null : this.bestHandoff(s, carrier, acts, t => t.id !== blitzer && rowsC - Math.abs(t.at!.y - goalRow) >= 1);
             const hold = fwd || hof ? this.holdEV(s, carrier, to ?? carrier.at!) : 0;
             if (fwd || hof) this.note(`move the ball on? walk on and cage: ${hold.toFixed(2)} TD; hand-off forward: ${hof ? `${hof.ev.toFixed(2)} TD to ${this.nm(hof.to, s)}` : 'none'}; pass forward: ${fwd ? `${fwd.ev.toFixed(2)} TD, ${(fwd.p * 100).toFixed(0)}% caught` : 'none'} (needs +0.03 over walking on)`);
-            if (hof && hof.ev > hold + 0.03 && hof.ev >= (fwd?.ev ?? -Infinity)) return go(carrier.id, 'handoff', { kind: 'handoff', to: hof.to, via: hof.via });
+            if (hof && hof.ev > hold + (this.feels(s) && !Bot.off.has('clock') ? 0.01 : 0.03) && hof.ev >= (fwd?.ev ?? -Infinity)) return go(carrier.id, 'handoff', { kind: 'handoff', to: hof.to, via: hof.via });
             if (fwd && fwd.ev > hold + 0.03) Bot.onPass?.({ p: fwd.p, ev: fwd.ev, alt: hold, why: 'forward' });
             if (fwd && fwd.ev > hold + 0.03) return go(carrier.id, 'pass', { kind: 'pass', to: fwd.to });
             if (to) return go(carrier.id, 'move', { kind: 'move', to, why: 'advance' });

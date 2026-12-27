@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { apply, awaiting, blockDice, blockOdds, newMatch, viewFor, type Action, type Coach, type MatchSetup, type MatchState } from '@bb/rules';
 import { Bot } from '../src/index.js';
+import { clock } from '../src/position.js';
 import { ballExposure, hitOdds, intoCrowd } from '../src/exposure.js';
 
 type Saved = { setup: MatchSetup; log: { coach: Coach; action: Action }[]; ai: Coach };
@@ -148,5 +149,22 @@ describe('play-tested games', () => {
         }
         const others = Object.values(st.players).filter(p => p.team === 'away' && p.at && p.id !== st.ball.carrier);
         for (const p of others) expect(p.at!.y, p.name).toBeGreaterThan(start[p.id]!.at!.y);
+    });
+
+    it('27 Dec: knows when the ball can no longer get there in time', () => {
+        // same game, second half, a goal down: 12 rows to go on turn 4, two turns after it; the Lineman with the ball moves 4,
+        // a Goblin and another Orc he can hand it to could still walk it in; on turn 5 the Goblin has it 11 rows out, one turn left
+        const g = load('orcs-stood-still.json');
+        const at = (turn: number) => before(g, (s, a) => s.half === 2 && s.turn.away === turn && s.active === 'away' && a.t === 'endTurn');
+        const fourth = before(g, (s, a) => s.half === 2 && s.turn.away === 4 && s.active === 'away' && a.t === 'activate' && a.player === 'a4');
+        const lineman = fourth.players.a4!;
+        expect(clock(fourth, lineman, 'away', 2)).toEqual({ need: 2, can: true });
+        const alone = { ...fourth, players: { [lineman.id]: lineman } };
+        expect(clock(alone, lineman, 'away', 2).need).toBeGreaterThan(3);
+        const fifth = at(5);
+        expect(fifth.ball.carrier).toBe('a7');
+        const goblin = fifth.players.a7!;
+        expect(clock({ ...fifth, players: { [goblin.id]: goblin } }, goblin, 'away', 1).can).toBe(false);        // on his own
+        expect(clock(fifth, goblin, 'away', 1).can).toBe(true);        // a hand-off to the Blitzer further up
     });
 });
