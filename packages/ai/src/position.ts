@@ -1,0 +1,175 @@
+// What a position is worth as our turn ends: what they can do with their next turn, and what that leaves us with after it.
+// Everything is counted from routes, dice and prices, in touchdowns, for whoever is on the pitch. Nothing in here knows
+// about cages, screens or playing styles: a man on a corner is worth what he takes off their chance of reaching the ball,
+// a man up the pitch what a pass to him could bring, a man in contact what the blocks either way would cost.
+
+import {
+    adjacent, blockDice, blockOdds, endZoneRow, has, markers, moveOptions, other, rollChance,
+    type Coach, type MatchState, type MoveOption, type Player,
+} from '@bb/rules';
+import { passOdds } from './ev.js';
+import { ballExposure, freshFor, theirRoutes, type Routes } from './exposure.js';
+import { downCost, type Worth } from './strategy.js';
+
+/** What the coach knows about the match (score, clock, what players are worth), in touchdowns. */
+export interface Stakes {
+    me: Coach;
+    /** Our turns left in this half after this one. */
+    turnsAfter: number;
+    /** Share of the match still to play. */
+    gameShare: number;
+    /** A touchdown of ours k turns from now. */
+    td: (k: number) => number;
+    /** A touchdown of theirs. */
+    theirTd: number;
+    worth: (p: Player) => Worth;
+}
+
+const odds = (z: number) => 1 / (1 + Math.exp(-z));
+/**
+ * Who scores next before the half ends, from where the ball is as our turn ends: `rows` the ball has to go, `k` turns left
+ * after this one. Fitted on about 10,000 turns of 1,000 Sevens games between Humans, Orcs and Elven Union (27 Dec 2026,
+ * test/forecast.ts --frozen; on turns left out of the fit, a chance called 85% came off 80% of the time, 33% → 33%,
+ * 19% → 15%). Fit them again when the coach plays much better than it did then.
+ */
+const SCORE = {
+    /** We still have the ball after their turn, and `next` is our chance of walking it in on the one after. */
+    kept: (rows: number, k: number, next: number) => odds(0.55 - 0.08 * rows - 0.128 * (rows / k) + 2.85 * next),
+    keptTheirs: (rows: number, k: number) => odds(-4.33 + 0.098 * rows + 0.48 * k),
+    /** They knocked it loose on their turn. */
+    lost: (rows: number, k: number) => odds(-2.23 - 0.193 * rows + 0.77 * k),
+    lostTheirs: (rows: number, k: number) => odds(-3.29 + 0.121 * rows + 0.505 * k),
+    /** The ball is theirs, or loose and theirs with chance `get`: rows they have to go, what they can gain, whether they can walk it in, our reach of him. */
+    theirBall: (rows: number, gain: number, td: number, get: number, reach: number, k: number) => odds(-2.53 - 0.162 * rows + 0.12 * gain + 2.4 * td + 1.84 * get - 0.57 * reach + 0.373 * k),
+    theirBallUs: (rows: number, gain: number, td: number, get: number, reach: number, k: number) => odds(-5.59 + 0.133 * rows - 0.168 * gain - 0.78 * td - 0.16 * get + 1.57 * reach + 0.757 * k),
+};
+
+export interface Value {
+    v: number;
+    why: string;
+    /** What it expects of the next turn, for checking against what happens (test/forecast.ts). */
+    expect?: { lost: number; run: number; relay: number; next: number; hits: number } | { theirTd: number; run: number; relay: number; gain: number; get: number; reach: number; hits: number };
+}
+
+/**
+ * What we could do now is only there after their turn if they can't come and stop it. Someone they can't get next to keeps
+ * his chance; someone they can, mostly not (checked against what happened in 72 games, test/forecast.ts: with their
+ * reach left out, passes to score it called 90% came off 8% of the time).
+ */
+const COVERED = { run: 0.6, relay: 0.85 };
+
+/** How surely one of theirs can be next to this player at the end of their turn (1: someone already is). */
+function reachable(s: MatchState, routes: Routes, p: Player): number {
+    let best = 0;
+    for (const [id, r] of routes) {
+        const e = s.players[id]!;
+        if (e.state === 'standing' && !e.distracted && adjacent(e.at!, p.at!)) return 1;
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+            const o = r[`${p.at!.x + dx},${p.at!.y + dy}`];
+            if (o && o.pReroll > best) best = o.pReroll;
+        }
+    }
+    return best;
+}
+
+/**
+ * The chances `team` has of walking the ball in on its next turn, one for each way of doing it: the carrier himself, and
+ * each team-mate he could hand it or throw it to who could then run in.
+ */
+export function waysIn(s: MatchState, carrierId: string, team: Coach): { run: number; relay: { id: string; p: number }[]; gain: number } {
+    const f = freshFor(s, team), c = f.players[carrierId]!, goal = endZoneRow(s, team);
+    const rows = Math.abs(c.at!.y - goal);
+    const mine = Object.values(moveOptions(f, carrierId));
+    let run = 0, gain = 0;
+    for (const o of mine) {
+        if (o.to.y === goal) run = Math.max(run, o.pReroll);
+        gain = Math.max(gain, (rows - Math.abs(o.to.y - goal)) * o.pReroll);
+    }
+    const relay: { id: string; p: number }[] = [];
+    for (const m of Object.values(f.players)) {
+        if (m.team !== team || m.id === c.id || !m.at || m.state !== 'standing' || m.distracted || has(m, 'No Ball') || has(m, 'No Hands')) continue;
+        const left = Math.abs(m.at.y - goal);
+        if (left > m.ma + 2) continue;                              // he couldn't get in from there anyway
+        let get = c.pa !== null && c.state === 'standing' && !adjacent(m.at, c.at!) ? passOdds(f, c.id, m.at)?.complete ?? 0 : 0;
+        const beside = adjacent(m.at, c.at!) ? 1 : mine.reduce((b, o) => (adjacent(o.to, m.at!) ? Math.max(b, o.p) : b), 0);
+        if (beside > 0) {
+            const take = rollChance(m.ag, -markers(f, m.at, other(team)).length);
+            get = Math.max(get, beside * (has(m, 'Catch') ? take + (1 - take) * take : take));
+        }
+        if (get < 0.1) continue;
+        let on = left === 0 ? 1 : 0;
+        if (left) for (const o of Object.values(moveOptions(f, m.id))) if (o.to.y === goal) on = Math.max(on, o.p);
+        if (on * get > 0.02) relay.push({ id: m.id, p: on * get });
+    }
+    return { run, relay, gain };
+}
+
+/** What the blocks between players standing toe to toe are worth to `att`'s side: each hits once, where it pays best. */
+function trades(s: MatchState, att: Coach, st: Stakes, skip: string | null): number {
+    let sum = 0;
+    for (const a of Object.values(s.players)) {
+        if (a.team !== att || a.state !== 'standing' || !a.at || a.distracted) continue;
+        let best = 0;
+        for (const d of Object.values(s.players)) {
+            if (d.team === att || d.state !== 'standing' || !d.at || d.id === skip || !adjacent(a.at, d.at)) continue;
+            const { n, chooser } = blockDice(s, a.id, d.id);
+            const o = blockOdds(a, d, n, chooser, s.ball.carrier);
+            // his own fall ends his side's turn as well
+            const v = o.pDefDown * downCost(d, st.worth(d), st.gameShare, a) - o.pAttDown * (downCost(a, st.worth(a), st.gameShare, d) + 0.1);
+            best = Math.max(best, v);
+        }
+        sum += best;
+    }
+    return sum;
+}
+
+/** Someone of `team` who'd have a loose ball at `at` on their next turn, and how likely. */
+function picker(s: MatchState, team: Coach): { id: string; p: number } | null {
+    const f = freshFor(s, team), at = s.ball.at!;
+    let best: { id: string; p: number } | null = null;
+    for (const p of Object.values(f.players)) {
+        if (p.team !== team || !p.at || (p.state !== 'standing' && p.state !== 'prone') || has(p, 'No Ball') || has(p, 'No Hands')) continue;
+        const o: MoveOption | undefined = moveOptions(f, p.id)[`${at.x},${at.y}`];
+        if (o && (!best || o.pReroll > best.p)) best = { id: p.id, p: o.pReroll };
+    }
+    return best;
+}
+
+/** The position as our turn ends, in touchdowns (for us; theirs count against). */
+export function positionValue(s: MatchState, st: Stakes): Value {
+    const me = st.me, them = other(me), c = s.ball.carrier ? s.players[s.ball.carrier]! : null;
+    // blocks: they go first, then we do (some of ours are gone by then)
+    const hits = 0.6 * trades(s, me, st, null) - trades(freshFor(s, them), them, st, c?.team === me ? c.id : null);
+    if (c?.team === me && c.at) {
+        const routes = theirRoutes(s, them), x = ballExposure(s, c.id, routes).p;
+        const w = waysIn(s, c.id, me), k = st.turnsAfter;
+        const run = w.run && w.run * (1 - COVERED.run * reachable(s, routes, c));
+        const relay = w.relay.map(o => o.p * (1 - COVERED.relay * reachable(s, routes, s.players[o.id]!)));
+        // in next turn by any of the ways open to us; or a few rows a turn behind whatever protection he has now
+        const next = 1 - relay.reduce((a, p) => a * (1 - p), 1 - run);
+        if (k <= 0) return { v: hits, why: `the half ends; blocks ${hits.toFixed(2)}` };
+        const rows = Math.abs(c.at.y - endZoneRow(s, me));
+        const kept = st.td(Math.min(k, Math.max(1, Math.ceil(rows / 4)))) * SCORE.kept(rows, k, next) - st.theirTd * SCORE.keptTheirs(rows, k);
+        const lost = st.td(k) * SCORE.lost(rows, k) - st.theirTd * SCORE.lostTheirs(rows, k);
+        const v = (1 - x) * kept + x * lost + hits;
+        return { v, expect: { lost: x, run, relay: Math.max(0, ...relay), next, hits }, why: `they get him ${pct(x)}; in next turn ${pct(next)} (run ${pct(run)}${relay.length ? `, by ${relay.map(pct).join(' / ')}` : ''}); blocks ${hits.toFixed(2)}` };
+    }
+    // the ball is theirs, or loose and theirs to pick up
+    let b = s, holder = c, get = 1;
+    if (!holder && s.ball.at) {
+        const p = picker(s, them);
+        if (!p) return { v: hits, why: `they can't reach the ball; blocks ${hits.toFixed(2)}` };
+        holder = { ...s.players[p.id]!, at: { ...s.ball.at }, state: 'standing' };
+        get = p.p;
+        b = { ...s, ball: { ...s.ball, carrier: p.id }, players: { ...s.players, [p.id]: holder } };
+    }
+    if (!holder?.at) return { v: hits, why: 'no ball' };
+    const w = waysIn(b, holder.id, them);
+    const td = Math.max(w.run, ...w.relay.map(o => o.p), 0);
+    // our chance of hitting him after it, as he stands now: he will move, so only part of it counts
+    const hitHim = ballExposure(b, holder.id, theirRoutes(b, me)).p;
+    const rows = Math.abs(holder.at.y - endZoneRow(s, them)), k = st.turnsAfter;
+    const v = st.td(k) * SCORE.theirBallUs(rows, w.gain, td * get, get, hitHim, k) - st.theirTd * SCORE.theirBall(rows, w.gain, td * get, get, hitHim, k) + hits;
+    return { v, expect: { theirTd: td * get, run: w.run, relay: Math.max(0, ...w.relay.map(o => o.p)), gain: w.gain, get, reach: hitHim, hits }, why: `they walk it in ${pct(td * get)}, or gain ${w.gain.toFixed(1)} rows; we reach him ${pct(hitHim)}; blocks ${hits.toFixed(2)}` };
+}
+const pct = (p: number) => `${Math.round(p * 100)}%`;

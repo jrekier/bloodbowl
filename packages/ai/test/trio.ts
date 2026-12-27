@@ -5,6 +5,8 @@
 // once by the coach as it was on 27 Dec 2026 (test/frozen), always against that frozen coach, on the same seeds. So a team
 // is compared with itself, and what the rosters are worth cancels out.
 //
+// BB_ON=feel npx tsx test/trio.ts … tries the coach that places players by what a position is worth (src/position.ts).
+//
 // Winning is half of it. The other half is whether the team plays like itself, so every game is also measured for style:
 // how the ball is looked after, how fast it moves, whether it's passed, how much hitting and how much contact.
 import { spawn } from 'node:child_process';
@@ -14,6 +16,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { apply, awaiting, endZoneRow, markers, newMatch, other, RULES_VERSION, viewFor, type Coach, type MatchState, type TeamDef } from '@bb/rules';
 import { RACES } from '../../shared/src/races.js';
+import { ballExposure } from '../src/exposure.js';
 import { Bot } from '../src/index.js';
 import { Bot as Frozen } from './frozen/index.js';
 
@@ -37,11 +40,11 @@ export function team(race: string): TeamDef {
 
 /** What one team did in one game (sums; the report divides). */
 export interface Style {
-    turns: number; held: number; cage: number; alone: number; lost: number; steps: number; rows: number;
+    turns: number; held: number; cage: number; corners: number; wasted: number; exposed: number; alone: number; lost: number; steps: number; rows: number;
     passes: number; caught: number; handoffs: number; blocks: number; blitzes: number; dodges: number; fouls: number; turnovers: number;
     standing: number; marked: number; idle: number; drives: number; driveTds: number; tdTurns: number; tds: number; cas: number;
 }
-const blank = (): Style => ({ turns: 0, held: 0, cage: 0, alone: 0, lost: 0, steps: 0, rows: 0, passes: 0, caught: 0, handoffs: 0, blocks: 0, blitzes: 0, dodges: 0, fouls: 0, turnovers: 0, standing: 0, marked: 0, idle: 0, drives: 0, driveTds: 0, tdTurns: 0, tds: 0, cas: 0 });
+const blank = (): Style => ({ turns: 0, held: 0, cage: 0, corners: 0, wasted: 0, exposed: 0, alone: 0, lost: 0, steps: 0, rows: 0, passes: 0, caught: 0, handoffs: 0, blocks: 0, blitzes: 0, dodges: 0, fouls: 0, turnovers: 0, standing: 0, marked: 0, idle: 0, drives: 0, driveTds: 0, tdTurns: 0, tds: 0, cas: 0 });
 
 export interface Row { team: string; opp: string; seed: number; home: boolean; coach: 'new' | 'frozen'; f: number; a: number; ms: number; turnMs: number; maxTurnMs: number; style: Style }
 
@@ -86,7 +89,11 @@ export function play(race: string, opp: string, seed: number, home: boolean, coa
                 if (!e.turnover) st.idle += up.filter(p => !p.acted).length / Math.max(1, up.length);
                 const c = s.ball.carrier ? s.players[s.ball.carrier]! : null;
                 if (c?.team === me && c.at) {
-                    const corners = up.filter(p => Math.abs(p.at!.x - c.at!.x) === 1 && Math.abs(p.at!.y - c.at!.y) === 1).length;
+                    const on = up.filter(p => Math.abs(p.at!.x - c.at!.x) === 1 && Math.abs(p.at!.y - c.at!.y) === 1), corners = on.length;
+                    // a man on a corner who changes nothing: take him away and they are no likelier to get at the ball
+                    const x = ballExposure(s, c.id).p;
+                    st.exposed += x; st.corners += corners;
+                    st.wasted += on.filter(p => ballExposure({ ...s, players: { ...s.players, [p.id]: { ...p, at: null } } }, c.id).p < x + 0.005).length;
                     const near = up.filter(p => p !== c && Math.max(Math.abs(p.at!.x - c.at!.x), Math.abs(p.at!.y - c.at!.y)) <= 2).length;
                     st.held++; if (corners >= 3) st.cage++; if (near === 0) st.alone++;
                     const rows = Math.abs(c.at.y - endZoneRow(s, me));
@@ -107,6 +114,8 @@ const LINES: [string, (g: number, s: Style) => string][] = [
     ['rows gained per turn with the ball', (_, s) => num(s.rows, s.steps)],
     ['turns ended with the ball', (_, s) => pct(s.held, s.turns)],
     ['  … in a cage (3+ corners)', (_, s) => pct(s.cage, s.held)],
+    ['  … corner men who change nothing', (_, s) => pct(s.wasted, s.corners)],
+    ['  … their chance to knock him down', (_, s) => pct(s.exposed, s.held)],
     ['  … nobody within 2 squares', (_, s) => pct(s.alone, s.held)],
     ['  … and lost before the next', (_, s) => pct(s.lost, s.held)],
     ['passes per game (caught)', (g, s) => `${num(s.passes, g)} (${pct(s.caught, s.passes)})`],
