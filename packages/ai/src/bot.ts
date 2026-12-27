@@ -762,6 +762,29 @@ export class Bot {
         return next(moves);
     }
 
+    /**
+     * Men the formula leaves where they are because every square looks the same to it: they go up the pitch to where the
+     * ball will be after its next move, spread out in front of it, never back, as long as the position isn't worse for it.
+     * (User's game, 27 Dec: the ball picked up deep, out of everyone's reach, one blitz, and four Orcs standing still.)
+     */
+    private comeAlong(s: MatchState, players: Player[], carrier: Player): { player: string; to: Sq } | null {
+        if (!players.length) return null;
+        const goal = endZoneRow(s, this.me), rows = (q: Sq) => Math.abs(q.y - goal), c = carrier.at!;
+        const meet = Math.max(1, rows(c) - carrier.ma), st = this.stakes(s), now = positionValue(s, st).v;
+        const mates = this.mine(s).filter(p => p.id !== carrier.id);
+        const worth = (p: Player, q: Sq) => -Math.abs(rows(q) - meet) - Math.max(0, Math.abs(q.x - c.x) - 3) * 0.7
+            - mates.filter(m => m.id !== p.id && dist(m.at!, q) <= 1).length * 1.5 - markers(s, q, other(this.me)).length * 2 - this.crowdRisk(s, q);
+        for (const p of [...players].sort((a, b) => rows(a.at!) - rows(b.at!))) {
+            const from = worth(p, p.at!);
+            const best = Object.values(this.opts(s, p.id))
+                .filter(o => o.p >= this.st.supportSafe && rows(o.to) < rows(p.at!) && rows(o.to) >= meet - 1 && !playerAt(s, o.to))
+                .map(o => ({ to: o.to, v: worth(p, o.to) - o.path.length * 0.05 })).sort((a, b) => b.v - a.v).slice(0, 4)
+                .find(o => o.v > from + 0.9 && positionValue(this.placed(s, [{ player: p.id, to: o.to }]), st).v >= now - 0.003);
+            if (best) return { player: p.id, to: best.to };
+        }
+        return null;
+    }
+
     /** The board with these moves made. */
     private placed(s: MatchState, moves: { player: string; to: Sq }[]): MatchState {
         if (!moves.length) return s;
@@ -1375,6 +1398,12 @@ export class Bot {
             // safe moves first, then the blitz, then whoever has to roll to get where he's wanted
             const to = spare.length ? this.arrange(s, spare, false) : null;
             if (to) return go(to.player, 'move', { kind: 'move', to: to.to, why: 'place' });
+            // the formula has no opinion on the rest (nobody can reach anybody, say): they still come along with the ball
+            if (myBall && carrier?.at && !lastTurn && !Bot.off.has('along')) {
+                const hitter = weigh ? this.bestHit(s, ready.filter(p => p.id !== carrier.id), can, 0)?.att : undefined;
+                const al = this.comeAlong(s, spare.filter(p => p.id !== hitter && markers(s, p.at!, other(me)).length === 0), carrier);
+                if (al) return go(al.player, 'move', { kind: 'move', to: al.to, why: 'along' });
+            }
             const b = deferBlitz ? blitz() : null;
             if (b) return b;
             const off = spare.length ? this.arrange(s, spare, true) : null;

@@ -133,4 +133,20 @@ describe('play-tested games', () => {
         expect(hitOdds(st, goblin, carrier, n, chooser, 'h4').pDefDown).toBeCloseTo(0.556, 2);
         expect(intoCrowd(st, { x: 1, y: 5 }, { ...carrier, at: { x: 2, y: 5 } })).toBe(false);
     });
+
+    it('27 Dec: with the ball safe and deep, the whole team comes up the pitch', () => {
+        // the Goblin has it on row 2, out of everyone's reach: before, one Orc walked, one blitzed and four stood still
+        const g = load('orcs-stood-still.json');
+        let st = structuredClone(before(g, (s, a) => s.half === 1 && s.turn.away === 1 && s.active === 'away' && a.t === 'activate'));
+        const start = structuredClone(st.players);
+        st.rng = [2654435761, 3266489917, 668265263, 374761393];
+        const bot = new Bot('away', 1);
+        for (let n = 0; n < 300 && awaiting(st)?.coach === 'away'; n++) {
+            const r = apply(st, 'away', bot.decide(viewFor(st, 'away') as MatchState));
+            if (r.events.some(e => e.e === 'turnEnd')) break;
+            st = r.state;
+        }
+        const others = Object.values(st.players).filter(p => p.team === 'away' && p.at && p.id !== st.ball.carrier);
+        for (const p of others) expect(p.at!.y, p.name).toBeGreaterThan(start[p.id]!.at!.y);
+    });
 });
