@@ -2,7 +2,7 @@
 // which rolls and what chance; how many block dice and who picks. Nothing here
 // rolls dice or changes state — the coach still sends one `step` at a time.
 
-import { adjacent, assists, disturbance, has, isChomped, longLegs, tentacler, rulesOf, markers, maxRush, neighbours, playerAt, rushMod, sqEq, standCost, teamRerollReady, weatherMod } from './board.js';
+import { adjacent, assists, DIRS, disturbance, has, isChomped, longLegs, rulesOf, markers, maxRush, playerAt, rushMod, sqEq, standCost, teamRerollReady, weatherMod } from './board.js';
 import { blockOdds } from './odds.js';
 import { other, type Coach, type MatchState, type Player, type Sq } from './types.js';
 
@@ -34,23 +34,35 @@ export function rollChance(target: number, mod: number): number {
 
 export const sqKey = (s: Sq) => `${s.x},${s.y}`;
 
-interface Node { at: Sq; prob: number; path: Sq[]; rolls: PlannedRoll[]; skills: string[]; carrying: boolean; dir: number; turns: number; wander: number }
+/**
+ * A step of a route being worked out. Routes share their earlier steps (`from`), and a step holds only what comparing
+ * routes needs; the squares and rolls of a route are written out at the end, for the routes that are kept.
+ */
+interface Node { x: number; y: number; cell: number; prob: number; from: Node | null; rolls: PlannedRoll[] | null; skills: number; carrying: boolean; dir: number; turns: number; wander: number; len: number }
 
 const EPS = 1e-12;
 /**
  * Safer first. Among equally safe routes of the same length: the one that wanders least (counting each diagonal
  * step as two, so no needless diagonals and no step away from where it ends up), then the one with fewer turns.
  */
-const better = (a: Node, b: Node | undefined) => {
-    if (!b || a.prob > b.prob + EPS) return true;
-    if (Math.abs(a.prob - b.prob) > EPS || a.path.length !== b.path.length) return false;
-    return a.wander < b.wander || (a.wander === b.wander && a.turns < b.turns);
+const better = (prob: number, len: number, wander: number, turns: number, b: Node | undefined) => {
+    if (!b || prob > b.prob + EPS) return true;
+    if (Math.abs(prob - b.prob) > EPS || len !== b.len) return false;
+    return wander < b.wander || (wander === b.wander && turns < b.turns);
 };
+
+/** Skills a route can use once (bits of Node.skills). */
+const DODGE = 1, SURE_FEET = 2, SURE_HANDS = 4, BREAK_TACKLE = 8;
+/** `chance` with one more go at it. */
+const again = (chance: number) => chance + (1 - chance) * chance;
 
 /**
  * Every square the player can reach this activation, each with its safest route.
  * Works for a player who has not been activated yet (a prone player pays 3 MA
  * to stand) as well as one already moving.
+ *
+ * The computer coach asks for this hundreds of times a turn, so nothing is allocated for a step until it is known to be
+ * the best way there so far. `test/planner-speed.test.ts` holds it to the plain version's answers.
  */
 export function moveOptions(state: MatchState, playerId: string, opts: { secure?: boolean } = {}): Record<string, MoveOption> {
     const p = state.players[playerId];
@@ -64,97 +76,139 @@ export function moveOptions(state: MatchState, playerId: string, opts: { secure?
     const allowance = p.ma + maxRush(p) - used;
     const teamReroll = teamRerollReady(state, p.team);
     const loose = state.ball.carrier === null ? state.ball.at : null;
-    // Who stands where, and who marks each square, worked out once (the planner visits every square many times).
     const W = rulesOf(state).cols, H = rulesOf(state).rows;
-    const occupant: (Player | undefined)[] = new Array(W * H);
-    const marks: Player[][] = Array.from({ length: W * H }, () => []);
-    for (const q of Object.values(state.players)) {
-        if (!q.at) continue;
-        occupant[q.at.y * W + q.at.x] = q;
-        if (q.team === enemy && q.state === 'standing' && !q.distracted) for (const n of neighbours(state, q.at)) marks[n.y * W + n.x]!.push(q);
-    }
-    const markersAt = (q: Sq) => marks[q.y * W + q.x]!;
 
-    let layer = new Map<string, Node>([[sqKey(p.at), {
-        at: p.at, prob: 1, path: [], rolls: [], skills: [...p.usedThisTurn], carrying: state.ball.carrier === p.id, dir: -1, turns: 0, wander: 0,
-    }]]);
-    const best = new Map<string, Node>();
+    // Who stands where, and what marks each square, worked out once (every square is visited many times).
+    const blocked = new Uint8Array(W * H);
+    const marks = new Uint8Array(W * H), crowding = new Uint8Array(W * H), tackle = new Uint8Array(W * H), tails = new Uint8Array(W * H);
+    const grip = new Uint8Array(W * H);                            // the strongest Tentacles on the square (0: none)
+    const tentacles = (state.rules ?? 1) >= 4;
+    for (const id in state.players) {
+        const q = state.players[id]!;
+        if (!q.at) continue;
+        if (q.id !== p.id) blocked[q.at.y * W + q.at.x] = 1;
+        if (q.team !== enemy || q.state !== 'standing' || q.distracted) continue;
+        const big = !has(q, 'Titchy'), tk = has(q, 'Tackle'), tail = has(q, 'Prehensile Tail'), tent = tentacles && has(q, 'Tentacles');
+        for (const d of DIRS) {
+            const x: number = q.at.x + d.x, y: number = q.at.y + d.y;
+            if (x < 0 || y < 0 || x >= W || y >= H) continue;
+            const c = y * W + x;
+            marks[c]!++;
+            if (big) crowding[c]!++;
+            if (tk) tackle[c] = 1;
+            if (tail) tails[c]!++;
+            if (tent) grip[c] = Math.max(grip[c]!, q.st);
+        }
+    }
+
+    const hasDodge = has(p, 'Dodge'), hasBreak = has(p, 'Break Tackle'), sureFeet = has(p, 'Sure Feet'), sureHands = has(p, 'Sure Hands');
+    const stunty = has(p, 'Stunty'), titchy = has(p, 'Titchy') ? 1 : 0, breakBy = p.st >= 5 ? 2 : 1;
+    const ballCell = loose && !has(p, 'No Ball') ? loose.y * W + loose.x : -1;
+    const rushBy = rushMod(state, p), pRush = rollChance(2, rushBy);
+    const handBy = ballCell < 0 ? 0 : weatherMod(state, 'ball') - (secure ? 0 : marks[ballCell]!), handOn = secure ? 2 : p.ag;
+    const pHands = rollChance(handOn, handBy);
+    // the dodge's chance by modifier, filled in as they come up (−16 … +3)
+    const dodgeP: number[] = [];
+    const dodge = (mod: number) => (dodgeP[mod + 16] ??= rollChance(p.ag, mod));
+
+    const start = p.at.y * W + p.at.x;
+    const usedSkill = (k: string, bit: number) => (p.usedThisTurn.includes(k) ? bit : 0);
+    let layer: Node[] = [{
+        x: p.at.x, y: p.at.y, cell: start, prob: 1, from: null, rolls: null, carrying: state.ball.carrier === p.id, dir: -1, turns: 0, wander: 0, len: 0,
+        skills: usedSkill('Dodge', DODGE) | usedSkill('Sure Feet', SURE_FEET) | usedSkill('Sure Hands', SURE_HANDS) | usedSkill('Break Tackle', BREAK_TACKLE),
+    }];
+    const best: (Node | undefined)[] = new Array(W * H);
+    const reached: number[] = [];                                  // squares in the order they were first reached
 
     for (let k = 1; k <= allowance; k++) {
-        const next = new Map<string, Node>();
-        for (const node of layer.values()) {
+        // Keep the best route per square *and* heading, so a straight line can win the tie later on.
+        const next: Node[] = [], slot = new Int32Array(W * H * 9);
+        const rush = used + k - 1 >= p.ma;
+        for (const node of layer) {
             if (secure && node.carrying) continue;                 // the ball secured: his activation is over
-            const fromMarkers = markersAt(node.at);
-            const tackled = fromMarkers.some(e => has(e, 'Tackle'));
-            for (const to of neighbours(state, node.at)) {
-                const occ = occupant[to.y * W + to.x];
-                if (occ && occ.id !== p.id) continue;
-                const rolls: PlannedRoll[] = [];
-                const skills = [...node.skills];
-                const add = (test: PlannedRoll['test'], target: number, mod: number, skill: string | null) => {
-                    let chance = rollChance(target, mod);
-                    if (skill && has(p, skill) && !skills.includes(skill)) {
-                        chance = chance + (1 - chance) * chance;
-                        skills.push(skill);
-                    }
-                    rolls.push({ at: to, test, target, mod, p: chance });
-                };
-                const grabs = fromMarkers.length ? tentacler(state, node.at, p) : null;
-                if (grabs) {
-                    const hold = Math.min(6, Math.max(2, 6 - grabs.st + p.st));
-                    rolls.push({ at: to, test: 'tentacles', target: hold, mod: 0, p: 1 - (7 - hold) / 6 });
+            const marked = marks[node.cell]! > 0, held = grip[node.cell]!;
+            const hold = held ? Math.min(6, Math.max(2, 6 - held + p.st)) : 0;
+            const pGrip = held ? 1 - (7 - hold) / 6 : 1;
+            for (const d of DIRS) {
+                const x = node.x + d.x, y = node.y + d.y;
+                if (x < 0 || y < 0 || x >= W || y >= H) continue;
+                const cell = y * W + x;
+                if (blocked[cell]) continue;
+                let prob = node.prob, skills = node.skills, rp = 0, dp = 0, hp = 0, mod = 0;
+                if (held) prob *= pGrip;
+                if (rush) {
+                    rp = pRush;
+                    if (sureFeet && !(skills & SURE_FEET)) { rp = again(rp); skills |= SURE_FEET; }
+                    prob *= rp;
                 }
-                if (used + k - 1 >= p.ma) add('rush', 2, rushMod(state, p), 'Sure Feet');
-                if (fromMarkers.length > 0) {
+                if (marked) {
                     // −1 per marker where he lands (Stunty ignores those), −1 per Prehensile Tail on the square he leaves (as dodgeMod)
-                    const mod = (has(p, 'Titchy') ? 1 : 0) - (has(p, 'Stunty') ? 0 : markersAt(to).filter(e => !has(e, 'Titchy')).length)
-                        - fromMarkers.filter(e => has(e, 'Prehensile Tail')).length;
-                    add('dodge', p.ag, mod, tackled ? null : 'Dodge');
+                    mod = titchy - (stunty ? 0 : crowding[cell]!) - tails[node.cell]!;
+                    dp = dodge(mod);
+                    if (hasDodge && !tackle[node.cell] && !(skills & DODGE)) { dp = again(dp); skills |= DODGE; }
                     // Break Tackle (once per turn): +1, or +2 at ST 5+.
-                    if (has(p, 'Break Tackle') && !skills.includes('Break Tackle')) {
-                        const r = rolls[rolls.length - 1]!;
-                        const better = rollChance(p.ag, mod + (p.st >= 5 ? 2 : 1));
-                        if (better > rollChance(p.ag, mod)) { r.p = Math.max(r.p, better); skills.push('Break Tackle'); }
+                    if (hasBreak && !(skills & BREAK_TACKLE)) {
+                        const strong = dodge(mod + breakBy);
+                        if (strong > dodge(mod)) { dp = Math.max(dp, strong); skills |= BREAK_TACKLE; }
                     }
+                    prob *= dp;
                 }
-                let carrying = node.carrying;
-                if (!carrying && loose && sqEq(loose, to) && !has(p, 'No Ball')) {
-                    if (secure) add('pickup', 2, weatherMod(state, 'ball'), null);
-                    else add('pickup', p.ag, weatherMod(state, 'ball') - markersAt(to).length, 'Sure Hands');
-                    carrying = true;
+                const picks = cell === ballCell && !node.carrying;
+                if (picks) {
+                    hp = pHands;
+                    if (!secure && sureHands && !(skills & SURE_HANDS)) { hp = again(hp); skills |= SURE_HANDS; }
+                    prob *= hp;
                 }
-                const prob = rolls.reduce((acc, r) => acc * r.p, node.prob);
-                const dir = (to.y - node.at.y + 1) * 3 + (to.x - node.at.x + 1);
+                const dir = (d.y + 1) * 3 + d.x + 1;
                 const turns = node.turns + (node.dir >= 0 && node.dir !== dir ? 1 : 0);
-                // Keep the best route per square *and* heading, so a straight line can win the tie later on.
-                const key = `${sqKey(to)}|${dir}`;
-                const wander = node.wander + Math.abs(to.x - node.at.x) + Math.abs(to.y - node.at.y);
-                const cand: Node = { at: to, prob, path: [...node.path, to], rolls: [...node.rolls, ...rolls], skills, carrying, dir, turns, wander };
-                if (better(cand, next.get(key))) next.set(key, cand);
+                const wander = node.wander + (d.x && d.y ? 2 : 1);
+                const at = slot[cell * 9 + dir]!;                  // 1 + its place in `next`, 0 = nobody yet
+                if (!better(prob, k, wander, turns, at ? next[at - 1] : undefined)) continue;
+                let rolls: PlannedRoll[] | null = null;
+                if (held || rush || marked || picks) {
+                    rolls = [];
+                    const to = { x, y };
+                    if (held) rolls.push({ at: to, test: 'tentacles', target: hold, mod: 0, p: pGrip });
+                    if (rush) rolls.push({ at: to, test: 'rush', target: 2, mod: rushBy, p: rp });
+                    if (marked) rolls.push({ at: to, test: 'dodge', target: p.ag, mod, p: dp });
+                    if (picks) rolls.push({ at: to, test: 'pickup', target: handOn, mod: handBy, p: hp });
+                }
+                const cand: Node = { x, y, cell, prob, from: node, rolls, skills, carrying: node.carrying || picks, dir, turns, wander, len: k };
+                if (at) next[at - 1] = cand;
+                else { next.push(cand); slot[cell * 9 + dir] = next.length; }
             }
         }
-        for (const node of next.values()) {
-            const key = sqKey(node.at);
-            if (better(node, best.get(key))) best.set(key, node);
+        for (const node of next) {
+            const b = best[node.cell];
+            if (!better(node.prob, node.len, node.wander, node.turns, b)) continue;
+            if (!b) reached.push(node.cell);
+            best[node.cell] = node;
         }
         layer = next;
     }
-    best.delete(sqKey(p.at));
 
     const out: Record<string, MoveOption> = {};
-    for (const [key, n] of best) {
-        const slip = n.rolls.reduce((a, r) => (r.test === 'tentacles' ? a * r.p : a), 1);        // no re-roll against Tentacles
-        const ps = n.rolls.filter(r => r.test !== 'tentacles').map(r => r.p);
-        const all = ps.reduce((a, b) => a * b, 1);
+    for (const cell of reached) {
+        if (cell === start) continue;
+        const n = best[cell]!;
+        const path: Sq[] = new Array(n.len), steps: PlannedRoll[][] = [];
+        for (let s: Node = n; s.from; s = s.from) {
+            path[s.len - 1] = { x: s.x, y: s.y };
+            if (s.rolls) steps.push(s.rolls);
+        }
+        const rolls = steps.reverse().flat();
+        let slip = 1, all = 1;                                     // slip: no re-roll against Tentacles
+        const ps: number[] = [];
+        for (const r of rolls) if (r.test === 'tentacles') slip *= r.p; else { ps.push(r.p); all *= r.p; }
         let withReroll = all;
         if (teamReroll && ps.length) {
             withReroll = all + ps.reduce((acc, pi, i) =>
                 acc + (1 - pi) * pi * ps.reduce((a, pj, j) => (j === i ? a : a * pj), 1), 0);
         }
-        out[key] = {
-            to: n.at, path: n.path, rolls: n.rolls, p: all * slip, pReroll: withReroll * slip,
-            rush: n.rolls.some(r => r.test === 'rush'),
-            marked: markersAt(n.at).length > 0,
+        out[`${n.x},${n.y}`] = {
+            to: { x: n.x, y: n.y }, path, rolls, p: all * slip, pReroll: withReroll * slip,
+            rush: rolls.some(r => r.test === 'rush'),
+            marked: marks[cell]! > 0,
         };
     }
     return out;

@@ -34,8 +34,23 @@ export function faceValue(face: BlockFace, att: Player, def: Player, carrier: st
 
 export interface BlockOdds { pAttDown: number; pDefDown: number; ev: number }
 
+/** Block odds already worked out. They depend only on what `oddsKey` packs, and the computer coach asks thousands of times a turn. */
+const KNOWN = new Map<number, BlockOdds>();
+/** Everything faceOutcome and faceValue look at. A skill they start reading must be added here too. */
+const oddsKey = (att: Player, def: Player, n: number, chooser: Coach, carrier: string | null) =>
+    (has(att, 'Wrestle') || has(def, 'Wrestle') ? 1 : 0) | (has(att, 'Block') ? 2 : 0) | (has(def, 'Block') ? 4 : 0)
+    | (has(def, 'Dodge') && !has(att, 'Tackle') ? 8 : 0) | (chooser === att.team ? 16 : 0)
+    | (carrier === att.id ? 32 : 0) | (carrier === def.id ? 64 : 0) | (n << 7);
+
 /** Every way n dice can land, the chooser picking the face best for his side. */
 export function blockOdds(att: Player, def: Player, n: number, chooser: Coach, carrier: string | null): BlockOdds {
+    const key = oddsKey(att, def, n, chooser, carrier);
+    let o = KNOWN.get(key);
+    if (!o) KNOWN.set(key, o = workOut(att, def, n, chooser, carrier));
+    return { ...o };
+}
+
+function workOut(att: Player, def: Player, n: number, chooser: Coach, carrier: string | null): BlockOdds {
     let pa = 0, pd = 0, ev = 0, total = 0;
     const rec = (k: number, faces: BlockFace[]) => {
         if (k === n) {
