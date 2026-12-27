@@ -23,7 +23,19 @@ export interface Stakes {
     /** A touchdown of theirs. */
     theirTd: number;
     worth: (p: Player) => Worth;
+    /** The judgement in the formula: numbers nobody can work out from the rules, set by playing (see Weights). */
+    weights: Weights;
 }
+
+export interface Weights {
+    /** Our blocks next turn, against theirs which come first. */
+    hit: number;
+    /** What a marked man of average worth loses, times his chance of not getting away. */
+    marked: number;
+    /** The same for their men, tied up by ours. */
+    tie: number;
+}
+export const NEUTRAL: Weights = { hit: 0.6, marked: 0, tie: 0 };
 
 const odds = (z: number) => 1 / (1 + Math.exp(-z));
 /**
@@ -126,6 +138,25 @@ function trades(s: MatchState, att: Coach, st: Stakes, skip: string | null): num
     return sum;
 }
 
+/** Our men who start their next turn marked: each his worth times the chance that he doesn't get away (his best dodge). */
+function tiedUp(s: MatchState, team: Coach, st: Stakes): number {
+    const z = zonesFor(s, team);
+    let sum = 0;
+    for (const p of Object.values(s.players)) {
+        if (p.team !== team || !p.at || p.state !== 'standing' || p.id === s.ball.carrier) continue;
+        const from = p.at.y * z.W + p.at.x;
+        if (!z.marks[from]) continue;
+        let away = 0;
+        for (let x = Math.max(0, p.at.x - 1); x <= Math.min(z.W - 1, p.at.x + 1); x++) for (let y = Math.max(0, p.at.y - 1); y <= Math.min(z.H - 1, p.at.y + 1); y++) {
+            const c = y * z.W + x;
+            if (!z.taken[c]) away = Math.max(away, rollChance(p.ag, (has(p, 'Titchy') ? 1 : 0) - (has(p, 'Stunty') ? 0 : z.crowding[c]!) - z.tails[from]!));
+        }
+        if (has(p, 'Dodge') && !z.tackle[from]) away += (1 - away) * away;
+        sum += st.worth(p).rel * (1 - away);
+    }
+    return sum;
+}
+
 /** Someone of `team` who'd have a loose ball at `at` on their next turn, and how likely. */
 function picker(s: MatchState, team: Coach): { id: string; p: number } | null {
     const f = freshFor(s, team), at = s.ball.at!, z = zonesFor(f, team);
@@ -142,7 +173,7 @@ function picker(s: MatchState, team: Coach): { id: string; p: number } | null {
 export function positionValue(s: MatchState, st: Stakes): Value {
     const me = st.me, them = other(me), c = s.ball.carrier ? s.players[s.ball.carrier]! : null;
     // blocks: they go first, then we do (some of ours are gone by then)
-    const hits = 0.6 * trades(s, me, st, null) - trades(freshFor(s, them), them, st, c?.team === me ? c.id : null);
+    const hits = st.weights.hit * trades(s, me, st, null) - trades(freshFor(s, them), them, st, c?.team === me ? c.id : null) - (st.weights.marked ? st.weights.marked * tiedUp(s, me, st) : 0) + (st.weights.tie ? st.weights.tie * tiedUp(s, them, st) : 0);
     if (c?.team === me && c.at) {
         const routes = theirRoutes(s, them), x = ballExposure(s, c.id, routes).p;
         const w = waysIn(s, c.id, me), k = st.turnsAfter;

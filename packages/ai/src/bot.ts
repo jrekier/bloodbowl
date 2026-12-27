@@ -22,7 +22,8 @@ import { ballExposure, freshFor, theirRoutes, type Routes } from './exposure.js'
 import { blockOdds, faceOutcome, faceValue } from './odds.js';
 import { PLAYBOOKS, playbookFor, type Playbook, type Style } from './playbook.js';
 import { passOdds } from './ev.js';
-import { positionValue, type Stakes } from './position.js';
+import { characterOf, PLAIN, type Character } from './character.js';
+import { NEUTRAL, positionValue, type Stakes, type Weights } from './position.js';
 import { costOf, downCost, replyChance, roleOf, scoreWorth, worths, type Worth } from './strategy.js';
 
 type Goal =
@@ -348,7 +349,7 @@ export class Bot {
         const idle = this.mine(s).filter(m => m.id !== c.id && !m.acted && m.state === 'standing').length;
         const turnover = 0.03 * idle;
         const lost = o.intercepted * (this.lossAt(s, t.at) - 0.05) + o.loose * this.lossAt(s, o.fumbleShare > 0.5 ? c.at : t.at);
-        return { ev: o.complete * v + lost - (1 - o.complete) * turnover, p: o.complete };
+        return { ev: o.complete * (v + this.character(s).air) + lost - (1 - o.complete) * turnover, p: o.complete };
     }
 
     /** What team-mate t is worth with the ball in his hands where he stands: he scores if he can, runs clear, or holds it. */
@@ -654,8 +655,21 @@ export class Bot {
         return {
             me: this.me, turnsAfter: this.sit.turnsLeft - 1, gameShare: this.gameShare(s),
             td: k => this.tdValue(s, k), theirTd: this.worthTD(s, false),
-            worth: p => this.worth(s, p),
+            worth: p => this.worth(s, p), weights: this.weights(s),
         };
+    }
+
+    /** For measurements: BB_K=marked=0.1,hit=0.8 sets the weights. */
+    static knobs = new Map(((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BB_K ?? '').split(',').filter(Boolean).map(k => { const [n, v] = k.split('='); return [n!, Number(v)] as const; }));
+    static knob(name: string, usual: number): number { return Bot.knobs.get(name) ?? usual; }
+    /** How this team likes to play (character.ts), read off its players on first sight. */
+    private nature: Character | null = null;
+    private character(s: MatchState): Character {
+        return (this.nature ??= !Bot.off.has('character') && this.feels(s) ? characterOf(s, this.me) : PLAIN);
+    }
+    private weights(s: MatchState): Weights {
+        const c = this.character(s);
+        return { hit: Bot.knob('hit', NEUTRAL.hit) + c.hit, marked: Bot.knob('marked', NEUTRAL.marked) + c.clear, tie: Bot.knob('tie', NEUTRAL.tie) + c.grapple };
     }
 
     /** What the coach makes of a position as his turn ends (for measuring it: test/forecast.ts). */
@@ -1618,10 +1632,11 @@ export class Bot {
         const st = this.stakes(s), feel = this.feels(s) && !Bot.off.has('feelcarrier');
         const judged = (q: Sq) => {
             if (feel) {
+                const eager = this.character(s).hurry * (rowsNow - Math.abs(q.y - goalRow));
                 // the position with him there, bare and with the cage the free players could make: whichever leaves us better off
                 const there = this.placed(s, [{ player: c.id, to: q }]);
                 const cage = this.placed(there, this.cageAssign(s, c, this.cageCandidates(s, c), q));
-                return Math.max(positionValue(there, st).v, cage === there ? -Infinity : positionValue(cage, st).v) - this.crowdRisk(s, q) * 0.1;
+                return Math.max(positionValue(there, st).v, cage === there ? -Infinity : positionValue(cage, st).v) - this.crowdRisk(s, q) * 0.1 + eager;
             }
             const h = this.hold(s, c, q);
             const g = rowsNow - Math.abs(q.y - goalRow);

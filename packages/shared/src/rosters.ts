@@ -16,6 +16,7 @@ import cNobility from './teams/classic/team-imperialnobility.json' with { type: 
 import cOrcs from './teams/classic/team-orcs.json' with { type: 'json' };
 import cSkaven from './teams/classic/team-skaven.json' with { type: 'json' };
 import dwarfs from './teams/team-dwarfs.json' with { type: 'json' };
+import elves from './teams/team-elvenunion.json' with { type: 'json' };
 import humans from './teams/team-humans.json' with { type: 'json' };
 import nobility from './teams/team-imperialnobility.json' with { type: 'json' };
 import orcs from './teams/team-orcs.json' with { type: 'json' };
@@ -72,7 +73,7 @@ const load = (key: string, j: unknown): Roster => {
 
 export const ROSTERS: Roster[] = [
     load('humans', humans), load('orcs', orcs), load('dwarfs', dwarfs),
-    load('skaven', skaven), load('imperialnobility', nobility),
+    load('skaven', skaven), load('imperialnobility', nobility), load('elvenunion', elves),
 ];
 
 /** League teams (Sevens), experienced and kept apart from the stock practice teams: see teams/league/index.ts. */
