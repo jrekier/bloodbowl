@@ -45,8 +45,11 @@ const odds = (z: number) => 1 / (1 + Math.exp(-z));
  * 19% → 15%). Fit them again when the coach plays much better than it did then.
  */
 const SCORE = {
-    /** We still have the ball after their turn, and `next` is our chance of walking it in on the one after. */
-    kept: (rows: number, k: number, next: number) => odds(0.55 - 0.08 * rows - 0.128 * (rows / k) + 2.85 * next),
+    /**
+     * We still have the ball after their turn, `next` is our chance of walking it in on the one after, and `ready` who is up
+     * the pitch for later (fitted on 4,600 turns of all 32 teams; `ready` counts at nearly four standard errors).
+     */
+    kept: (rows: number, k: number, next: number, ready: number) => odds(0.7 - 0.084 * rows - 0.162 * (rows / k) + 2.51 * next + 0.46 * ready),
     keptTheirs: (rows: number, k: number) => odds(-4.33 + 0.098 * rows + 0.48 * k),
     /** They knocked it loose on their turn. */
     lost: (rows: number, k: number) => odds(-2.23 - 0.193 * rows + 0.77 * k),
@@ -60,7 +63,7 @@ export interface Value {
     v: number;
     why: string;
     /** What it expects of the next turn, for checking against what happens (test/forecast.ts). */
-    expect?: { lost: number; run: number; relay: number; next: number; hits: number } | { theirTd: number; run: number; relay: number; gain: number; get: number; reach: number; hits: number };
+    expect?: { lost: number; run: number; relay: number; next: number; hits: number; ready: number } | { theirTd: number; run: number; relay: number; gain: number; get: number; reach: number; hits: number };
 }
 
 /**
@@ -117,6 +120,30 @@ export function waysIn(s: MatchState, carrierId: string, team: Coach): { run: nu
         if (on * get > 0.02) relay.push({ id: m.id, p: on * get });
     }
     return { run, relay, gain };
+}
+
+/** The chance he gets out of one man's tackle zone into the open: what being marked costs him. */
+export function escape(p: Player): number {
+    const d = rollChance(p.ag, has(p, 'Titchy') ? 1 : 0);
+    return has(p, 'Dodge') ? d + (1 - d) * d : d;
+}
+
+/**
+ * Who we have up the pitch for the turns after next: each man nearer the line than the carrier, by his hands, his legs (a
+ * turn away from scoring range counts half) and his escape. The user's Orc game, 27 Dec: his Goblins would have gone up as
+ * runners on the first turn; the coach's stayed home, because nobody counted who couldn't score next turn.
+ */
+function runners(s: MatchState, c: Player, me: Coach): number {
+    const goal = endZoneRow(s, me), rows = Math.abs(c.at!.y - goal);
+    let none = 1;
+    for (const m of Object.values(s.players)) {
+        if (m.team !== me || m.id === c.id || !m.at || m.state !== 'standing' || has(m, 'No Ball') || has(m, 'No Hands')) continue;
+        const left = Math.abs(m.at.y - goal);
+        if (left >= rows) continue;
+        const take = rollChance(m.ag, 0), hands = has(m, 'Catch') ? take + (1 - take) * take : take;
+        none *= 1 - hands * escape(m) * 0.5 ** Math.max(0, Math.ceil((left - m.ma - 1) / m.ma));
+    }
+    return 1 - none;
 }
 
 /** What the blocks between players standing toe to toe are worth to `att`'s side: each hits once, where it pays best. */
@@ -181,12 +208,13 @@ export function positionValue(s: MatchState, st: Stakes): Value {
         const relay = w.relay.map(o => o.p * (1 - COVERED.relay * reachable(s, routes, s.players[o.id]!)));
         // in next turn by any of the ways open to us; or a few rows a turn behind whatever protection he has now
         const next = 1 - relay.reduce((a, p) => a * (1 - p), 1 - run);
+        const ready = runners(s, c, me);
         if (k <= 0) return { v: hits, why: `the half ends; blocks ${hits.toFixed(2)}` };
         const rows = Math.abs(c.at.y - endZoneRow(s, me));
-        const kept = st.td(k) * SCORE.kept(rows, k, next) - st.theirTd * SCORE.keptTheirs(rows, k);
+        const kept = st.td(k) * SCORE.kept(rows, k, next, ready) - st.theirTd * SCORE.keptTheirs(rows, k);
         const lost = st.td(k) * SCORE.lost(rows, k) - st.theirTd * SCORE.lostTheirs(rows, k);
         const v = (1 - x) * kept + x * lost + hits;
-        return { v, expect: { lost: x, run, relay: Math.max(0, ...relay), next, hits }, why: `they get him ${pct(x)}; in next turn ${pct(next)} (run ${pct(run)}${relay.length ? `, by ${relay.map(pct).join(' / ')}` : ''}); blocks ${hits.toFixed(2)}` };
+        return { v, expect: { lost: x, run, relay: Math.max(0, ...relay), next, hits, ready }, why: `they get him ${pct(x)}; in next turn ${pct(next)} (run ${pct(run)}${relay.length ? `, by ${relay.map(pct).join(' / ')}` : ''}); blocks ${hits.toFixed(2)}` };
     }
     // the ball is theirs, or loose and theirs to pick up
     let b = s, holder = c, get = 1;

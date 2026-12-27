@@ -18,7 +18,7 @@ def fit(name, rows, feats, y):
     loss = lambda v: (lambda q: -(y[~tr] * np.log(q) + (1 - y[~tr]) * np.log(1 - q)).mean())(np.clip(1 / (1 + np.exp(-X[~tr] @ v)), 1e-4, 1 - 1e-4))
     print(f'{name:13s} n {len(y):5d}  loss: in use {loss(old):.4f}, fitted {loss(w):.4f}, guess {loss(np.r_[np.log(y.mean() / (1 - y.mean())), np.zeros(len(w) - 1)]):.4f}\n   ', ' '.join(f'{v:+.3f}' for v in w), ' (was', ' '.join(f'{v:+.3f}' for v in old) + ')')
 O = [r for r in R if r['had'] and 'next' in r.get('e', {}) and r['k'] > 0]; K = [r for r in O if not r['lost']]; L = [r for r in O if r['lost']]
-fit('kept', K, lambda r: [r['rows'], r['rows'] / r['k'], r['e']['next']], lambda r: r['out'] > 0)
+fit('kept', K, lambda r: [r['rows'], r['rows'] / r['k'], r['e']['next'], r['e']['ready']], lambda r: r['out'] > 0)
 fit('keptTheirs', K, lambda r: [r['rows'], r['k']], lambda r: r['out'] < 0)
 fit('lost', L, lambda r: [r['rows'], r['k']], lambda r: r['out'] > 0)
 fit('lostTheirs', L, lambda r: [r['rows'], r['k']], lambda r: r['out'] < 0)

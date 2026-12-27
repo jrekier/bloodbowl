@@ -18,7 +18,7 @@ import {
     type Action, type ActivationFrame, type BlockFrame, type Coach, type MatchState, type MoveOption, type Player, type PushFrame,
     type RollFrame, type Sq,
 } from '@bb/rules';
-import { ballExposure, freshFor, theirRoutes, type Routes } from './exposure.js';
+import { ballExposure, crowd, hitOdds, intoCrowd, freshFor, theirRoutes, type Routes } from './exposure.js';
 import { blockOdds, faceOutcome, faceValue } from './odds.js';
 import { PLAYBOOKS, playbookFor, type Playbook, type Style } from './playbook.js';
 import { passOdds } from './ev.js';
@@ -155,6 +155,7 @@ export class Bot {
     /** What each player is worth and what he's for (strategy.ts), worked out on first sight. */
     private worthMap: Map<string, Worth> | null = null;
 
+    static { crowd.on = !Bot.off.has('crowd'); }
     constructor(readonly me: Coach, seed = 1, private overrides: Parameters<typeof playbookFor>[2] = {}) { this.r = (seed >>> 0) || 1; }
 
     /**
@@ -690,10 +691,6 @@ export class Bot {
     private arrange(s: MatchState, players: Player[], risky: boolean): { player: string; to: Sq } | null {
         // what getting there may cost: nothing on a safe route, else the chance of a fall times the fall
         // and the turn it ends (little: these moves come last)
-        const cost = (p: Player, q: Sq) => {
-            const o = sqEq(q, p.at) ? undefined : this.opts(s, p.id)[sqKey(q)];
-            return !o ? 0 : 0.004 + (o.p >= this.st.supportSafe ? 0 : (1 - o.p) * (0.03 + downCost(p, this.worth(s, p), this.gameShare(s))));
-        };
         const next = (moves: Map<string, Sq>) => {
             // whoever can walk to his place now (another may have to clear it first)
             for (const [id, to] of moves) {
@@ -720,6 +717,18 @@ export class Bot {
         const foes = this.theirs(s).filter(e => e.state === 'standing');
         const tries = new Map(players.map(p => [p.id, this.placesFor(s, p, ball, myBall ? goal : ours, foes, myBall)]));
         const start = value(s);
+        const fallen = new Map<string, number>();
+        const ifHeFalls = (p: Player) => {
+            let v = fallen.get(p.id);
+            if (v === undefined) fallen.set(p.id, v = positionValue({ ...s, players: { ...s.players, [p.id]: { ...p, state: 'prone' } } }, st).v - downCost(p, this.worth(s, p), this.gameShare(s)));
+            return v;
+        };
+        const cost = (p: Player, q: Sq) => {
+            const o = sqEq(q, p.at) ? undefined : this.opts(s, p.id)[sqKey(q)];
+            if (!o || o.p >= this.st.supportSafe) return o ? 0.004 : 0;
+            // he may fall where he stands: the position with him on the ground there, against the one he leaves
+            return 0.02 + (1 - o.p) * Math.max(0.03, start - ifHeFalls(p) + 0.03);
+        };
         const climb = (from: MatchState) => {
             let board = from, v = value(from);
             for (let round = 0; round < 3; round++) {
@@ -783,7 +792,7 @@ export class Bot {
                 if (as === 'blitz' && a.ma + 2 - o.path.length - (a.state === 'prone' ? 3 : 0) < 1) continue;
                 const get = o.pReroll * (as === 'blitz' && o.path.length + 1 > a.ma ? 5 / 6 : 1);
                 const b = as === 'block' ? s : { ...s, players: { ...s.players, [a.id]: { ...a, at: o.to, state: 'standing' as const } } };
-                const { n, chooser } = blockDice(b, a.id, d.id), odds = blockOdds(b.players[a.id]!, d, n, chooser, s.ball.carrier);
+                const { n, chooser } = blockDice(b, a.id, d.id), odds = hitOdds(b, b.players[a.id]!, d, n, chooser, s.ball.carrier);
                 all.push({ a, d, via: o.to, as, get, o: odds, b, rough: get * (odds.pDefDown * (s.ball.carrier === d.id ? 3 : 1) - odds.pAttDown) - (1 - get) });
             }
         }
@@ -792,7 +801,10 @@ export class Bot {
             const { a, d, b, o, get } = h, ca = downCost(a, this.worth(s, a), share, d), cd = downCost(d, this.worth(s, d), share, a);
             const back = { x: d.at!.x + Math.sign(d.at!.x - h.via.x), y: d.at!.y + Math.sign(d.at!.y - h.via.y) };
             const off = !onPitch(s, back), pushed = off || playerAt(b, back) ? b : { ...b, players: { ...b.players, [d.id]: { ...d, at: back } } };
-            const vDown = positionValue(down(pushed, d.id), st).v + cd, vPush = positionValue(pushed, st).v + (off ? cd * 2 : 0);
+            // off the pitch: he's gone for the drive at least, and a ball he held is thrown back in from there
+            const surf = intoCrowd(b, h.via, d);
+            const gone: MatchState = surf ? { ...b, players: { ...b.players, [d.id]: { ...d, at: null, state: 'reserve' } }, ball: b.ball.carrier === d.id ? { ...b.ball, carrier: null, at: { ...d.at! } } : b.ball } : b;
+            const vDown = surf ? positionValue(gone, st).v + cd * 2 : positionValue(down(pushed, d.id), st).v + cd, vPush = positionValue(pushed, st).v + (off ? cd * 2 : 0);
             const vFall = positionValue(down(b, a.id), st).v - ca - lost;
             const push = Math.max(0, 1 - o.pDefDown - o.pAttDown);
             const v = get * (o.pDefDown * vDown + push * vPush + o.pAttDown * vFall) + (1 - get) * vFall;
@@ -804,8 +816,8 @@ export class Bot {
 
     /** Squares worth trying for a free player: round the ball, next to theirs, and up the pitch (or back towards our line without the ball). */
     private placesFor(s: MatchState, p: Player, ball: Sq, line: number, foes: Player[], myBall: boolean): Sq[] {
-        // (a man who is marked has to dodge to go anywhere: the odds decide, not the marking)
-        const free = Object.values(this.opts(s, p.id)).filter(o => (o.p >= this.st.supportSafe || (o.p >= 0.6 && markers(s, p.at!, other(this.me)).length > 0 && Bot.on.has('leave'))) && !playerAt(s, o.to) && !(sqEq(o.to, s.ball.at) && !s.ball.carrier)).map(o => o.to);
+        // (a man who is marked has to dodge to go anywhere: without the ball the odds decide, not the marking; with it he stays)
+        const free = Object.values(this.opts(s, p.id)).filter(o => (o.p >= this.st.supportSafe || (o.p >= 0.6 && markers(s, p.at!, other(this.me)).length > 0 && !Bot.off.has('leave') && !myBall)) && !playerAt(s, o.to) && !(sqEq(o.to, s.ball.at) && !s.ball.carrier)).map(o => o.to);
         const near = (q: Sq) => dist(q, ball);
         const take = (l: Sq[], n: number, by: (q: Sq) => number) => [...l].sort((a, b) => by(a) - by(b)).slice(0, n);
         const out = new Map<string, Sq>();
@@ -1249,15 +1261,17 @@ export class Bot {
         // 3. a loose ball: the surest pair of hands goes for it. Secure the Ball (a flat 2+, but he stops on the ball)
         //    when it is clearly surer than a plain pick-up; a plain one keeps him free to run on with it.
         if (!carrier && s.ball.at && !inAir) {
-            let best: { id: string; p: number; as: 'move' | 'secure' } | null = null;
+            let best: { id: string; p: number; as: 'move' | 'secure'; v: number } | null = null;
             for (const p of ready) {
+                const give = this.feels(s) && !Bot.off.has('hands') ? this.givesUp(s, p) : 0;
                 const options: ['move' | 'secure', MoveOption | undefined][] = [
                     ['move', can(p.id, 'move') ? this.opts(s, p.id)[sqKey(s.ball.at)] : undefined],
                     ['secure', can(p.id, 'secure') ? moveOptions(s, p.id, { secure: true })[sqKey(s.ball.at)] : undefined],
                 ];
                 for (const [as, o] of options) {
                     const pr = o ? o.pReroll - (as === 'secure' ? 0.05 : 0) : -1;
-                    if (o && (!best || pr > best.p)) best = { id: p.id, p: pr, as };
+                    // the chance of having it, less what he stops doing once he carries it
+                    if (o && pr > 0 && (!best || pr - give > best.v)) best = { id: p.id, p: pr, as, v: pr - give };
                 }
             }
             if (best) this.note(`loose ball: best pick-up ${this.nm(best.id, s)} ${(best.p * 100).toFixed(0)}% (needs ${(this.st.pickupMin * 100).toFixed(0)}%)`);
@@ -1522,7 +1536,7 @@ export class Bot {
             for (const d of this.theirs(s)) {
                 if (d.state !== 'standing' || !adjacent(a.at!, d.at!)) continue;
                 const { n, chooser } = blockDice(s, a.id, d.id);
-                const odds = blockOdds(a, d, n, chooser, s.ball.carrier);
+                const odds = hitOdds(s, a, d, n, chooser, s.ball.carrier);
                 // one of theirs marking our carrier: knock him down or push him off and the carrier can move on
                 const c = s.ball.carrier ? s.players[s.ball.carrier] : null;
                 const freesCarrier = !!c?.at && c.team === this.me && !c.acted && adjacent(c.at, d.at!);
@@ -1551,7 +1565,7 @@ export class Bot {
                     const pRush = o.path.length + 1 > a.ma ? 5 / 6 : 1;
                     const moved: MatchState = { ...s, players: { ...s.players, [a.id]: { ...a, at: o.to } } };
                     const { n, chooser } = blockDice(moved, a.id, d.id);
-                    const odds = blockOdds(a, d, n, chooser, s.ball.carrier);
+                    const odds = hitOdds(moved, moved.players[a.id]!, d, n, chooser, s.ball.carrier);
                     const pGet = o.pReroll * pRush;
                     const isCarrier = carrier?.id === d.id;
                     const ours = s.ball.carrier ? s.players[s.ball.carrier] : null;
@@ -2027,6 +2041,19 @@ export class Bot {
         // he stands on it now, so no route reaches it yet: a spare man next to it, or who can walk next to it with a step to spare
         return spare.some(q => adjacent(q.at!, p.at!) || Object.values(this.opts(s, q.id)).some(r =>
             adjacent(r.to, p.at!) && r.p >= this.st.supportSafe && !r.rush && r.path.length < q.ma && markers(s, p.at!, other(this.me)).length === 0));
+    }
+
+    /**
+     * What a player gives up by carrying the ball, on the scale of the chance to pick it up: the blocks he'd have thrown
+     * over the next turns (two dice against an average man), less a little for legs and for getting out of trouble, which
+     * a carrier needs. The same chance of picking it up, and the Goblin takes it rather than the Blitzer.
+     */
+    private givesUp(s: MatchState, p: Player): number {
+        const plain: Player = { ...p, id: '-', team: other(this.me), st: 3, av: 9, skills: [] };
+        const n = p.st >= 3 ? 2 : -2, o = blockOdds(p, plain, Math.abs(n), n > 0 ? p.team : plain.team, null);
+        const hits = Math.max(0, o.pDefDown - o.pAttDown) * Math.min(3, this.sit.turnsLeft);
+        const dodge = rollChance(p.ag, 0), away = has(p, 'Dodge') ? dodge + (1 - dodge) * dodge : dodge;
+        return hits * 0.05 - (away - 0.67) * 0.15 - (p.ma - 6) * 0.01 - (has(p, 'Sure Hands') || has(p, 'Pass') ? 0.03 : 0);
     }
 
     /** A hitter: never held back for the cage, free to leave it to blitz. */

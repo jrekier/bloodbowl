@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { apply, awaiting, endZoneRow, newMatch, other, RULES_VERSION, viewFor, type Coach, type MatchState } from '@bb/rules';
 import { Bot } from '../src/index.js';
 import { Bot as Frozen } from './frozen/index.js';
-import { team, TRIO } from './trio.js';
+import { EVERYONE, team, TRIO } from './trio.js';
 
 if (process.argv[2] === '--sum') {
     const rows = process.argv.slice(3).flatMap(f => readFileSync(f, 'utf8').trim().split('\n').map(l => JSON.parse(l)));
@@ -31,7 +31,7 @@ if (process.argv[2] === '--sum') {
     const mean = (f: (r: any) => number) => v.reduce((a, r) => a + f(r), 0) / v.length, a = mean(r => r.v), b = mean(r => r.out);
     console.log(`  correlation ${(mean(r => (r.v - a) * (r.out - b)) / Math.sqrt(mean(r => (r.v - a) ** 2) * mean(r => (r.out - b) ** 2))).toFixed(3)}`);
 } else for (let g = Number(process.argv[2]); g < Number(process.argv[2]) + Number(process.argv[3]); g++) {
-    const x = TRIO[g % 3]!, y = TRIO[Math.floor(g / 3) % 3]!;
+    const pool = process.argv.includes('--all') ? EVERYONE : TRIO, x = pool[g % pool.length]!, y = pool[Math.floor(g / pool.length + g * 7) % pool.length]!;
     let s = newMatch({ seed: `forecast-${g}`, home: team(x), away: team(y), ruleset: 'bb7', rules: RULES_VERSION }).state;
     const ask = { home: new Bot('home'), away: new Bot('away') };
     // (--frozen: the old coach plays, ten times as fast; the forecasts are still the new one's)

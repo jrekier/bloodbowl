@@ -3,9 +3,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { apply, awaiting, newMatch, viewFor, type Action, type Coach, type MatchSetup, type MatchState } from '@bb/rules';
+import { apply, awaiting, blockDice, blockOdds, newMatch, viewFor, type Action, type Coach, type MatchSetup, type MatchState } from '@bb/rules';
 import { Bot } from '../src/index.js';
-import { ballExposure } from '../src/exposure.js';
+import { ballExposure, hitOdds, intoCrowd } from '../src/exposure.js';
 
 type Saved = { setup: MatchSetup; log: { coach: Coach; action: Action }[]; ai: Coach };
 const load = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, 'games', name), 'utf8')) as Saved;
@@ -94,5 +94,43 @@ describe('play-tested games', () => {
             if (a.t === 'endTurn') break;
         }
         expect(ballExposure(st, 'a5').p).toBeLessThanOrEqual(0.5);
+    });
+
+    // 27 Dec, the user's 2-0 against the Orcs: its Goblins hardly played
+    const orcTurn = (key: string, seed: number) => {
+        const g = load('orc-goblins.json');
+        const [half, turn] = key.split(':').map(Number);
+        let st = structuredClone(before(g, (s, a) => s.half === half && s.turn.away === turn && a.t === 'activate'));
+        st.rng = [Math.imul(seed, 2654435761) >>> 0, Math.imul(seed + 3, 40503) >>> 0, Math.imul(seed + 77, 3266489917) >>> 0, Math.imul(seed + 5, 668265263) >>> 0];
+        const bot = new Bot('away', 1);
+        for (let n = 0; n < 300 && awaiting(st)?.coach === 'away'; n++) {
+            const r = apply(st, 'away', bot.decide(viewFor(st, 'away') as MatchState));
+            if (r.events.some(e => e.e === 'turnEnd')) break;
+            st = r.state;
+        }
+        return st;
+    };
+
+    it('27 Dec: on the first turn a Goblin takes the ball, not the Blitzer, and the other Goblin goes up the pitch', () => {
+        const st = orcTurn('1:1', 1);
+        expect(st.players[st.ball.carrier ?? '']?.position).toBe('Goblin Lineman');
+        const other = Object.values(st.players).find(p => p.team === 'away' && p.position === 'Goblin Lineman' && p.at && p.id !== st.ball.carrier)!;
+        expect(other.at!.y).toBeGreaterThanOrEqual(8);                    // he started on row 3 and stayed there
+    });
+
+    it('27 Dec: a marked Goblin may dodge away to get in the way of their carrier', () => {
+        // (1,7), a Lineman next to him, two squares from the Catcher who scored next turn: before, a marked man never moved
+        const moved = [1, 2, 3, 4, 5, 6, 7, 8].filter(seed => { const at = orcTurn('2:2', seed).players.a7!.at; return !at || at.x !== 1 || at.y !== 7; }).length;
+        expect(moved).toBeGreaterThanOrEqual(5);
+    });
+
+    it('27 Dec: a push off the pitch counts as a hit that worked', () => {
+        const g = load('orc-goblins.json');
+        // the Goblin's two-dice-against blitz on the carrier at the sideline: 25% to knock him down, 56% to be rid of him
+        const st = before(g, (s, a) => s.half === 1 && s.turn.away === 4 && a.t === 'block' && a.target === 'h4');
+        const goblin = st.players.a8!, carrier = st.players.h4!, { n, chooser } = blockDice(st, 'a8', 'h4');
+        expect(blockOdds(goblin, carrier, n, chooser, 'h4').pDefDown).toBeCloseTo(0.25, 2);
+        expect(hitOdds(st, goblin, carrier, n, chooser, 'h4').pDefDown).toBeCloseTo(0.556, 2);
+        expect(intoCrowd(st, { x: 1, y: 5 }, { ...carrier, at: { x: 2, y: 5 } })).toBe(false);
     });
 });

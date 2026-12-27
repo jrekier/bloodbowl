@@ -8,6 +8,29 @@ import { adjacent, blockDice, blockOdds, has, maxRush, onPitch, other, playerAt,
 /** Squares of movement it costs him to stand up (Jump Up: none). */
 const standCost = (p: Player) => (has(p, 'Jump Up') ? 0 : Math.min(3, p.ma));
 
+/** Counting a push off the pitch as a hit that worked (BB_OFF=crowd to measure without). */
+export const crowd = { on: true };
+
+/**
+ * Whether a push from `by` sends him off the pitch: of the three squares behind him none on the pitch is free, and one is
+ * off it (as the engine pushes). Side Step takes him elsewhere when he has a free square; Stand Firm keeps him where he is.
+ */
+export function intoCrowd(s: MatchState, by: Sq, def: Player): boolean {
+    if (!crowd.on || !def.at || has(def, 'Stand Firm')) return false;
+    const t = def.at, dx = Math.sign(t.x - by.x), dy = Math.sign(t.y - by.y);
+    const back: Sq[] = dx && dy ? [{ x: t.x + dx, y: t.y + dy }, { x: t.x + dx, y: t.y }, { x: t.x, y: t.y + dy }]
+        : [-1, 0, 1].map(o => (dx ? { x: t.x + dx, y: t.y + o } : { x: t.x + o, y: t.y + dy }));
+    const free = (q: Sq) => { const p = playerAt(s, q); return !p || p.id === def.id; };
+    if (back.every(q => onPitch(s, q)) || back.some(q => onPitch(s, q) && free(q))) return false;
+    return !(has(def, 'Side Step') && AROUND.some(([x, y]) => { const q = { x: t.x + x, y: t.y + y }; return onPitch(s, q) && !playerAt(s, q); }));
+}
+
+/** The block's odds from where he stands, a push into the crowd counted as putting the other man down. */
+export function hitOdds(s: MatchState, att: Player, def: Player, n: number, chooser: Coach, carrier: string | null) {
+    const o = blockOdds(att, def, n, chooser, carrier);
+    return att.at && intoCrowd(s, att.at, def) ? { ...o, pDefDown: 1 - o.pAttDown } : o;
+}
+
 const AROUND = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const;
 
 /** The board as it will be when `them` start their turn. */
@@ -48,7 +71,7 @@ export function ballExposure(s: MatchState, carrierId: string, routes?: Routes):
     let survive = 1;
     for (const e of next) {
         const d = blockDice(f, e.id, c.id);
-        survive *= 1 - blockOdds(e, c, d.n, d.chooser, c.id).pDefDown;
+        survive *= 1 - hitOdds(f, e, c, d.n, d.chooser, c.id).pDefDown;
     }
     // the blitz: anyone else who can reach a free square next to him with a square to spare for the hit
     const free: Sq[] = AROUND.map(([dx, dy]) => ({ x: c.at!.x + dx, y: c.at!.y + dy })).filter(q => onPitch(f, q) && !playerAt(f, q));
@@ -73,7 +96,7 @@ export function ballExposure(s: MatchState, carrierId: string, routes?: Routes):
                 .filter(x => x.sq).slice(0, 2);
             for (const { h, sq } of helpers) hyp.players[h.id] = { ...h, at: sq! };
             const d = blockDice(hyp, e.id, c.id);
-            const p = pGet * extra * blockOdds(hyp.players[e.id]!, c, d.n, d.chooser, c.id).pDefDown;
+            const p = pGet * extra * hitOdds(hyp, hyp.players[e.id]!, c, d.n, d.chooser, c.id).pDefDown;
             if (!best || p > best.p) best = { id: e.id, p };
         }
     }

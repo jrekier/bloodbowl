@@ -58,6 +58,7 @@ const OTHERS: Record<string, string[]> = {
     woodelf: ['Loren Forest Treeman', 'Wardancer', 'Wood Elf Thrower', 'Wood Elf Catcher', 'Wood Elf Lineman', 'Wood Elf Lineman', 'Wood Elf Lineman'],
 };
 for (const [k, players] of Object.entries(OTHERS)) LINEUPS[k] = { players, rerolls: 2 };
+export const EVERYONE = Object.keys(LINEUPS);
 export function team(race: string): TeamDef {
     const l = LINEUPS[race]!, rules = (RACES[race]!.specialRules ?? []).filter(r => !/Favoured|Team Captain/.test(r));
     return {
