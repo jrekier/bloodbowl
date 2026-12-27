@@ -214,6 +214,109 @@ export function moveOptions(state: MatchState, playerId: string, opts: { secure?
     return out;
 }
 
+/** What stands on and marks each square for one side's moves (by cell, y × columns + x), worked out once per board. */
+export interface Zones { W: number; H: number; taken: Uint8Array; marks: Uint8Array; crowding: Uint8Array; tackle: Uint8Array; tails: Uint8Array; grip: Uint8Array }
+
+export function zonesFor(state: MatchState, team: Coach): Zones {
+    const W = rulesOf(state).cols, H = rulesOf(state).rows, n = W * H, enemy = other(team);
+    const z: Zones = { W, H, taken: new Uint8Array(n), marks: new Uint8Array(n), crowding: new Uint8Array(n), tackle: new Uint8Array(n), tails: new Uint8Array(n), grip: new Uint8Array(n) };
+    const tentacles = (state.rules ?? 1) >= 4;
+    for (const id in state.players) {
+        const q = state.players[id]!;
+        if (!q.at) continue;
+        z.taken[q.at.y * W + q.at.x] = 1;
+        if (q.team !== enemy || q.state !== 'standing' || q.distracted) continue;
+        const big = !has(q, 'Titchy'), tk = has(q, 'Tackle'), tail = has(q, 'Prehensile Tail'), tent = tentacles && has(q, 'Tentacles');
+        for (const d of DIRS) {
+            const x: number = q.at.x + d.x, y: number = q.at.y + d.y;
+            if (x < 0 || y < 0 || x >= W || y >= H) continue;
+            const c = y * W + x;
+            z.marks[c]!++;
+            if (big) z.crowding[c]!++;
+            if (tk) z.tackle[c] = 1;
+            if (tail) z.tails[c]!++;
+            if (tent) z.grip[c] = Math.max(z.grip[c]!, q.st);
+        }
+    }
+    return z;
+}
+
+/** How likely a player is to get to each square, by cell (y × W + x): `p` as MoveOption.p (0: out of reach), `pReroll`, steps and rushes. */
+export interface Reach { W: number; H: number; p: Float64Array; pReroll: Float64Array; len: Uint8Array; rush: Uint8Array }
+
+/**
+ * moveOptions without the routes: only how likely he gets to each square, for looking at many boards quickly. It keeps the
+ * safest way to each square after each number of steps, whatever the heading, so where a once-a-turn skill could be spent
+ * in two places it can come out a shade under moveOptions, never over (`test/planner-speed.test.ts`).
+ */
+export function reachOf(state: MatchState, playerId: string, zones?: Zones): Reach {
+    const p = state.players[playerId]!;
+    const z = zones ?? zonesFor(state, p.team), { W, H } = z, n = W * H;
+    const out: Reach = { W, H, p: new Float64Array(n), pReroll: new Float64Array(n), len: new Uint8Array(n), rush: new Uint8Array(n) };
+    if (!p.at || (p.state !== 'standing' && p.state !== 'prone') || (p.rooted && p.state === 'standing') || isChomped(p) || has(p, 'Ball & Chain')) return out;
+    const used = p.state === 'prone' ? standCost(p) : p.moveUsed, allowance = p.ma + maxRush(p) - used;
+    const teamReroll = teamRerollReady(state, p.team), loose = state.ball.carrier === null ? state.ball.at : null;
+    const hasDodge = has(p, 'Dodge'), hasBreak = has(p, 'Break Tackle'), sureFeet = has(p, 'Sure Feet'), sureHands = has(p, 'Sure Hands');
+    const stunty = has(p, 'Stunty'), titchy = has(p, 'Titchy') ? 1 : 0, breakBy = p.st >= 5 ? 2 : 1;
+    const ballCell = loose && !has(p, 'No Ball') ? loose.y * W + loose.x : -1;
+    const pRush = rollChance(2, rushMod(state, p));
+    const pHands = ballCell < 0 ? 0 : rollChance(p.ag, weatherMod(state, 'ball') - z.marks[ballCell]!);
+    const dodgeP: number[] = [];
+    const dodge = (mod: number) => (dodgeP[mod + 16] ??= rollChance(p.ag, mod));
+    const usedSkill = (k: string, bit: number) => (p.usedThisTurn.includes(k) ? bit : 0);
+    const start = p.at.y * W + p.at.x;
+    // the layer being left and the one being entered: chance, sum of the chances to fail (for the re-roll), skills spent (16: has the ball)
+    let prob = new Float64Array(n), miss = new Float64Array(n), spent = new Uint8Array(n), rushed = new Uint8Array(n);
+    let prob2 = new Float64Array(n), miss2 = new Float64Array(n), spent2 = new Uint8Array(n), rushed2 = new Uint8Array(n);
+    let cells = [start];
+    prob[start] = 1;
+    spent[start] = usedSkill('Dodge', DODGE) | usedSkill('Sure Feet', SURE_FEET) | usedSkill('Sure Hands', SURE_HANDS) | usedSkill('Break Tackle', BREAK_TACKLE) | (state.ball.carrier === p.id ? 16 : 0);
+    for (let k = 1; k <= allowance; k++) {
+        const next: number[] = [], rush = used + k - 1 >= p.ma;
+        for (const from of cells) {
+            const x0 = from % W, y0 = (from - x0) / W, marked = z.marks[from]! > 0, held = z.grip[from]!;
+            const base = prob[from]! * (held ? 1 - (7 - Math.min(6, Math.max(2, 6 - held + p.st))) / 6 : 1);
+            for (const d of DIRS) {
+                const x = x0 + d.x, y = y0 + d.y;
+                if (x < 0 || y < 0 || x >= W || y >= H) continue;
+                const c = y * W + x;
+                if (z.taken[c] && c !== start) continue;
+                let pr = base, m = miss[from]!, sk = spent[from]!;
+                if (rush) {
+                    let r = pRush;
+                    if (sureFeet && !(sk & SURE_FEET)) { r = again(r); sk |= SURE_FEET; }
+                    pr *= r; m += 1 - r;
+                }
+                if (marked) {
+                    const mod = titchy - (stunty ? 0 : z.crowding[c]!) - z.tails[from]!;
+                    let r = dodge(mod);
+                    if (hasDodge && !z.tackle[from] && !(sk & DODGE)) { r = again(r); sk |= DODGE; }
+                    if (hasBreak && !(sk & BREAK_TACKLE)) {
+                        const strong = dodge(mod + breakBy);
+                        if (strong > dodge(mod)) { r = Math.max(r, strong); sk |= BREAK_TACKLE; }
+                    }
+                    pr *= r; m += 1 - r;
+                }
+                if (c === ballCell && !(sk & 16)) {
+                    let r = pHands;
+                    if (sureHands && !(sk & SURE_HANDS)) { r = again(r); sk |= SURE_HANDS; }
+                    pr *= r; m += 1 - r; sk |= 16;
+                }
+                if (pr <= prob2[c]! + EPS) continue;
+                if (!prob2[c]) next.push(c);
+                prob2[c] = pr; miss2[c] = m; spent2[c] = sk; rushed2[c] = rushed[from]! || rush ? 1 : 0;
+            }
+        }
+        for (const c of next) if (c !== start && prob2[c]! > out.p[c]! + EPS) {
+            out.p[c] = prob2[c]!; out.pReroll[c] = teamReroll ? prob2[c]! * (1 + miss2[c]!) : prob2[c]!; out.len[c] = k; out.rush[c] = rushed2[c]!;
+        }
+        for (const c of cells) prob[c] = 0;
+        [prob, prob2] = [prob2, prob]; [miss, miss2] = [miss2, miss]; [spent, spent2] = [spent2, spent]; [rushed, rushed2] = [rushed2, rushed];
+        cells = next;
+    }
+    return out;
+}
+
 /**
  * The best square to come at a target from, for a blitz, a foul or a hand-off: among the squares next to him the
  * player can reach this activation, the one that scores best on

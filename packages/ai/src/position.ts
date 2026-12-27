@@ -4,8 +4,8 @@
 // a man up the pitch what a pass to him could bring, a man in contact what the blocks either way would cost.
 
 import {
-    adjacent, blockDice, blockOdds, endZoneRow, has, markers, moveOptions, other, rollChance,
-    type Coach, type MatchState, type MoveOption, type Player,
+    adjacent, blockDice, blockOdds, endZoneRow, has, markers, other, reachOf, rollChance, zonesFor,
+    type Coach, type MatchState, type Player,
 } from '@bb/rules';
 import { passOdds } from './ev.js';
 import { ballExposure, freshFor, theirRoutes, type Routes } from './exposure.js';
@@ -65,8 +65,8 @@ function reachable(s: MatchState, routes: Routes, p: Player): number {
         const e = s.players[id]!;
         if (e.state === 'standing' && !e.distracted && adjacent(e.at!, p.at!)) return 1;
         for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-            const o = r[`${p.at!.x + dx},${p.at!.y + dy}`];
-            if (o && o.pReroll > best) best = o.pReroll;
+            const x = p.at!.x + dx, y = p.at!.y + dy;
+            if (x >= 0 && y >= 0 && x < r.W && y < r.H) best = Math.max(best, r.pReroll[y * r.W + x]!);
         }
     }
     return best;
@@ -79,11 +79,13 @@ function reachable(s: MatchState, routes: Routes, p: Player): number {
 export function waysIn(s: MatchState, carrierId: string, team: Coach): { run: number; relay: { id: string; p: number }[]; gain: number } {
     const f = freshFor(s, team), c = f.players[carrierId]!, goal = endZoneRow(s, team);
     const rows = Math.abs(c.at!.y - goal);
-    const mine = Object.values(moveOptions(f, carrierId));
+    const z = zonesFor(f, team), mine = reachOf(f, carrierId, z);
     let run = 0, gain = 0;
-    for (const o of mine) {
-        if (o.to.y === goal) run = Math.max(run, o.pReroll);
-        gain = Math.max(gain, (rows - Math.abs(o.to.y - goal)) * o.pReroll);
+    for (let y = 0; y < z.H; y++) {
+        let best = 0;
+        for (let x = 0; x < z.W; x++) best = Math.max(best, mine.pReroll[y * z.W + x]!);
+        if (y === goal) run = best;
+        gain = Math.max(gain, (rows - Math.abs(y - goal)) * best);
     }
     const relay: { id: string; p: number }[] = [];
     for (const m of Object.values(f.players)) {
@@ -91,14 +93,15 @@ export function waysIn(s: MatchState, carrierId: string, team: Coach): { run: nu
         const left = Math.abs(m.at.y - goal);
         if (left > m.ma + 2) continue;                              // he couldn't get in from there anyway
         let get = c.pa !== null && c.state === 'standing' && !adjacent(m.at, c.at!) ? passOdds(f, c.id, m.at)?.complete ?? 0 : 0;
-        const beside = adjacent(m.at, c.at!) ? 1 : mine.reduce((b, o) => (adjacent(o.to, m.at!) ? Math.max(b, o.p) : b), 0);
+        let beside = adjacent(m.at, c.at!) ? 1 : 0;
+        if (!beside) for (let x = Math.max(0, m.at.x - 1); x <= Math.min(z.W - 1, m.at.x + 1); x++) for (let y = Math.max(0, m.at.y - 1); y <= Math.min(z.H - 1, m.at.y + 1); y++) beside = Math.max(beside, mine.p[y * z.W + x]!);
         if (beside > 0) {
             const take = rollChance(m.ag, -markers(f, m.at, other(team)).length);
             get = Math.max(get, beside * (has(m, 'Catch') ? take + (1 - take) * take : take));
         }
         if (get < 0.1) continue;
         let on = left === 0 ? 1 : 0;
-        if (left) for (const o of Object.values(moveOptions(f, m.id))) if (o.to.y === goal) on = Math.max(on, o.p);
+        if (left) { const his = reachOf(f, m.id, z); for (let x = 0; x < z.W; x++) on = Math.max(on, his.p[goal * z.W + x]!); }
         if (on * get > 0.02) relay.push({ id: m.id, p: on * get });
     }
     return { run, relay, gain };
@@ -125,12 +128,12 @@ function trades(s: MatchState, att: Coach, st: Stakes, skip: string | null): num
 
 /** Someone of `team` who'd have a loose ball at `at` on their next turn, and how likely. */
 function picker(s: MatchState, team: Coach): { id: string; p: number } | null {
-    const f = freshFor(s, team), at = s.ball.at!;
+    const f = freshFor(s, team), at = s.ball.at!, z = zonesFor(f, team);
     let best: { id: string; p: number } | null = null;
     for (const p of Object.values(f.players)) {
         if (p.team !== team || !p.at || (p.state !== 'standing' && p.state !== 'prone') || has(p, 'No Ball') || has(p, 'No Hands')) continue;
-        const o: MoveOption | undefined = moveOptions(f, p.id)[`${at.x},${at.y}`];
-        if (o && (!best || o.pReroll > best.p)) best = { id: p.id, p: o.pReroll };
+        const get = reachOf(f, p.id, z).pReroll[at.y * z.W + at.x]!;
+        if (get > (best?.p ?? 0)) best = { id: p.id, p: get };
     }
     return best;
 }
@@ -149,7 +152,7 @@ export function positionValue(s: MatchState, st: Stakes): Value {
         const next = 1 - relay.reduce((a, p) => a * (1 - p), 1 - run);
         if (k <= 0) return { v: hits, why: `the half ends; blocks ${hits.toFixed(2)}` };
         const rows = Math.abs(c.at.y - endZoneRow(s, me));
-        const kept = st.td(Math.min(k, Math.max(1, Math.ceil(rows / 4)))) * SCORE.kept(rows, k, next) - st.theirTd * SCORE.keptTheirs(rows, k);
+        const kept = st.td(k) * SCORE.kept(rows, k, next) - st.theirTd * SCORE.keptTheirs(rows, k);
         const lost = st.td(k) * SCORE.lost(rows, k) - st.theirTd * SCORE.lostTheirs(rows, k);
         const v = (1 - x) * kept + x * lost + hits;
         return { v, expect: { lost: x, run, relay: Math.max(0, ...relay), next, hits }, why: `they get him ${pct(x)}; in next turn ${pct(next)} (run ${pct(run)}${relay.length ? `, by ${relay.map(pct).join(' / ')}` : ''}); blocks ${hits.toFixed(2)}` };

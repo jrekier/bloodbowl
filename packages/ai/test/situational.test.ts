@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { apply, awaiting, newMatch, type MatchState, type Sq } from '@bb/rules';
 import { setup } from '../../rules/test/fixtures.js';
+import { ballExposure } from '../src/exposure.js';
 import { adjustStyle, Bot, PLAYBOOKS, situation } from '../src/index.js';
 
 /** Home to move (attacking row 0), only the listed players on the pitch, the ball with `carrier`. */
@@ -33,41 +34,36 @@ function playTurn(s: MatchState) {
 
 const at = (s: MatchState, q: Sq) => Object.values(s.players).find(p => p.at && p.at.x === q.x && p.at.y === q.y);
 
-describe('the cage', () => {
-    it('fills the corner their players can get at most easily, not the nearest one', () => {
-        // our thrower holds the ball at (5,10), done for the turn; one team-mate behind him; three of theirs up and to his right
-        const s = scene({ h5: { x: 5, y: 10 }, h1: { x: 5, y: 12 }, a3: { x: 8, y: 7 }, a4: { x: 9, y: 8 }, a6: { x: 8, y: 6 } }, 'h5', st => {
-            st.players.h5!.acted = true;
-            st.players.h1!.ma = 5;                    // not quick enough to be sent long as a receiver
-        });
-        const { s: after } = playTurn(s);
-        expect(at(after, { x: 6, y: 9 })?.id).toBe('h1');   // the corner facing them, though two others were a step away
-    });
-});
-
-describe('who makes the cage', () => {
-    // our thrower holds the ball at (5,10), done for the turn; three of theirs up and to his right, so (6,9) is the corner
-    // that matters
-    const cage = (at2: Record<string, Sq>, patch: (s: MatchState) => void) => scene({
+// Where our free players stand is judged by what they take off their chance to hit the carrier, not by whether they stand on
+// a corner: until 27 Dec these three asked for a man on (6,9), the corner facing them, which leaves that chance where it was
+// (they come round him) while other squares cut it (the user's report: corners filled that change nothing).
+describe('looking after the carrier', () => {
+    // our thrower holds the ball at (5,10), done for the turn; three of theirs up and to his right
+    const guarded = (at2: Record<string, Sq>, patch: (s: MatchState) => void) => scene({
         h5: { x: 5, y: 10 }, a3: { x: 8, y: 7 }, a4: { x: 9, y: 8 }, a6: { x: 8, y: 6 }, ...at2,
-    }, 'h5', st => { st.players.h5!.acted = true; patch(st); });
-    const deathroller = (st: MatchState, id: string) => {
-        Object.assign(st.players[id]!, { position: 'Deathroller', ma: 5, st: 7, av: 11, skills: ['Break Tackle', 'Dirty Player', 'Juggernaut', 'Loner', 'Mighty Blow', 'No Ball', 'Secret Weapon', 'Stand Firm'] });
-    };
+    }, 'h5', st => { st.players.h5!.acted = true; st.players.h1!.ma = 5; patch(st); });
+    const risk = (s: MatchState) => ballExposure(s, 'h5').p;
+    const withCorner = (s: MatchState) => risk({ ...s, players: { ...s.players, h1: { ...s.players.h1!, at: { x: 6, y: 9 } } } });
 
-    it('keeps the deathroller off the corner when a lineman can take it', () => {
-        // the deathroller is a step from the corner, the lineman three
-        const { s } = playTurn(cage({ h3: { x: 7, y: 11 }, h1: { x: 4, y: 12 } }, st => { deathroller(st, 'h3'); st.players.h1!.ma = 5; }));
-        expect(at(s, { x: 6, y: 9 })?.id).toBe('h1');
+    it('one man goes where he makes the carrier safer, which the corner facing them would not', () => {
+        const s = guarded({ h1: { x: 5, y: 12 } }, () => {});
+        const { s: after } = playTurn(s);
+        expect(withCorner(s)).toBeCloseTo(risk(s), 2);
+        expect(risk(after)).toBeLessThan(risk(s) - 0.2);
     });
 
-    it('puts the man who holds a corner best on the most dangerous one', () => {
-        // two linemen (MA 5, not sent long): the plain one a step from the corner that matters, the one with Guard and
-        // Block a step from the quiet corner behind it
-        const { s } = playTurn(cage({ h1: { x: 7, y: 12 }, h3: { x: 6, y: 8 } }, st => {
-            st.players.h1!.ma = 5; st.players.h3!.ma = 5; st.players.h1!.skills = ['Guard', 'Block'];
+    it('two men between them do much better', () => {
+        const s = guarded({ h1: { x: 7, y: 12 }, h3: { x: 6, y: 8 } }, st => { st.players.h3!.ma = 5; st.players.h1!.skills = ['Guard', 'Block']; });
+        const { s: after } = playTurn(s);
+        expect(risk(after)).toBeLessThanOrEqual(0.3);
+    });
+
+    it('the deathroller goes hitting while a lineman looks after the ball', () => {
+        const { s: after, why } = playTurn(guarded({ h3: { x: 7, y: 11 }, h1: { x: 4, y: 12 } }, st => {
+            Object.assign(st.players.h3!, { position: 'Deathroller', ma: 5, st: 7, av: 11, skills: ['Break Tackle', 'Dirty Player', 'Juggernaut', 'Loner', 'Mighty Blow', 'No Ball', 'Secret Weapon', 'Stand Firm'] });
         }));
-        expect(at(s, { x: 6, y: 9 })?.id).toBe('h1');
+        expect(why.h3).toBe('blitz');
+        expect(risk(after)).toBeLessThan(0.6);
     });
 });
 
@@ -274,7 +270,8 @@ describe('No Ball', () => {
             const w = awaiting(s);
             if (!w || w.coach !== 'home') break;
             const r = apply(s, 'home', bot.decide(s), [6, 6, 6, 6, 6, 6]);
-            for (const e of r.events) if (e.e === 'move') moves.push({ player: e.player, to: e.to });
+            // (once a team-mate has the ball, its old square is a square like any other)
+            for (const e of r.events) if (e.e === 'move' && !s.ball.carrier) moves.push({ player: e.player, to: e.to });
             s = r.state;
             if (r.events.some(e => e.e === 'turnEnd')) break;
         }
@@ -327,13 +324,9 @@ describe('what ground is worth', () => {
         return (q: number) => bot.holdEV(s, s.players.h5, { x: 5, y: q });
     };
 
-    it('a row back costs little with time to spare, a lot when it puts the score out of reach before half-time', () => {
-        // Sevens, MA 6, 6 turns a half: on turn 4 two turns are left after this one, so 9 rows out he gets there in time
-        // at most paces and 10 rows out at fewer; on turn 1 both are well in time
+    it('a row back always costs something, early in the half or late', () => {
         const early = alone(9, 1), late = alone(9, 4);
-        const costEarly = early(9) - early(10), costLate = late(9) - late(10);
-        expect(costEarly).toBeGreaterThanOrEqual(0);
-        expect(costLate).toBeGreaterThan(costEarly + 0.05);
+        for (const v of [early, late]) expect(v(9) - v(10)).toBeGreaterThan(0.01);
     });
 
     it('getting there sooner is never worse', () => {

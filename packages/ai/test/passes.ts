@@ -1,4 +1,4 @@
-// BB_ON=feel npx tsx test/passes.ts <from> <seeds> — every pass the coach throws: the odds it saw against what became of it.
+// npx tsx test/passes.ts <from> <seeds> — every pass the coach throws: the odds it saw against what became of it.
 import { apply, awaiting, newMatch, RULES_VERSION, viewFor, type MatchState } from '@bb/rules';
 import { passOdds } from '../src/ev.js';
 import { Bot } from '../src/index.js';

@@ -3,7 +3,7 @@
 // the planner's own (dodges through our tackle zones, rushes, standing up), on the board as it will be when their turn
 // starts: their players fresh, their team re-roll in hand.
 
-import { adjacent, blockDice, blockOdds, has, maxRush, moveOptions, onPitch, other, playerAt, sqKey, type Coach, type MatchState, type MoveOption, type Player, type Sq } from '@bb/rules';
+import { adjacent, blockDice, blockOdds, has, maxRush, onPitch, other, playerAt, reachOf, zonesFor, type Coach, type MatchState, type Player, type Reach, type Sq } from '@bb/rules';
 
 /** Squares of movement it costs him to stand up (Jump Up: none). */
 const standCost = (p: Player) => (has(p, 'Jump Up') ? 0 : Math.min(3, p.ma));
@@ -27,12 +27,12 @@ export interface Exposure {
 }
 
 /** Their players' routes on a board, worked out once and reused for boards that differ only a little. */
-export type Routes = Map<string, Record<string, MoveOption>>;
+export type Routes = Map<string, Reach>;
 
 export function theirRoutes(s: MatchState, them: Coach): Routes {
     const f = freshFor(s, them);
-    const out: Routes = new Map();
-    for (const e of Object.values(f.players)) if (e.team === them && e.at && (e.state === 'standing' || e.state === 'prone')) out.set(e.id, moveOptions(f, e.id));
+    const out: Routes = new Map(), z = zonesFor(f, them);
+    for (const e of Object.values(f.players)) if (e.team === them && e.at && (e.state === 'standing' || e.state === 'prone')) out.set(e.id, reachOf(f, e.id, z));
     return out;
 }
 
@@ -55,24 +55,25 @@ export function ballExposure(s: MatchState, carrierId: string, routes?: Routes):
     let best: { id: string; p: number } | null = null;
     for (const e of theirs) {
         if (next.includes(e)) continue;
-        const routes = R.get(e.id) ?? {};
+        const routes = R.get(e.id);
+        if (!routes) continue;
         const stand = e.state === 'prone' ? standCost(e) : 0;
         for (const q of free) {
-            const r = routes[sqKey(q)];
-            if (!r) continue;
-            const steps = r.path.length + 1;                        // the block costs a square on a blitz
+            const cell = q.y * routes.W + q.x, pGet = routes.pReroll[cell]!;
+            if (!pGet) continue;
+            const steps = routes.len[cell]! + 1;                        // the block costs a square on a blitz
             if (steps > e.ma + maxRush(e) - stand) continue;
-            const extra = steps > e.ma - stand && !r.rush ? 5 / 6 : 1;
-            if (r.pReroll * extra <= (best?.p ?? 0)) continue;
+            const extra = steps > e.ma - stand && !routes.rush[cell] ? 5 / 6 : 1;
+            if (pGet * extra <= (best?.p ?? 0)) continue;
             // the others who can walk to another free square next to him first, for assists (up to two)
             const hyp: MatchState = { ...f, players: { ...f.players, [e.id]: { ...e, at: q } } };
             const helpers = theirs
                 .filter(h => h !== e && !next.includes(h) && h.state === 'standing')
-                .map(h => ({ h, sq: free.filter(k => !(k.x === q.x && k.y === q.y)).find(k => (R.get(h.id)?.[sqKey(k)]?.pReroll ?? 0) >= 0.8) }))
+                .map(h => ({ h, sq: free.filter(k => !(k.x === q.x && k.y === q.y)).find(k => (R.get(h.id)?.pReroll[k.y * routes.W + k.x] ?? 0) >= 0.8) }))
                 .filter(x => x.sq).slice(0, 2);
             for (const { h, sq } of helpers) hyp.players[h.id] = { ...h, at: sq! };
             const d = blockDice(hyp, e.id, c.id);
-            const p = r.pReroll * extra * blockOdds(hyp.players[e.id]!, c, d.n, d.chooser, c.id).pDefDown;
+            const p = pGet * extra * blockOdds(hyp.players[e.id]!, c, d.n, d.chooser, c.id).pDefDown;
             if (!best || p > best.p) best = { id: e.id, p };
         }
     }

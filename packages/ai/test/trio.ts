@@ -1,11 +1,9 @@
-// npx tsx test/trio.ts [seeds] [--from n] [--procs n] [--only new|frozen] [--team humans|orcs|elvenunion] [--json file]
+// npx tsx test/trio.ts [seeds] [--from n] [--procs n] [--only new|frozen] [--team humans,orcs|others] [--json file]
 //
 // The benchmark for the new coach: three teams that stand for three ways of playing (Humans: a bit of everything, Orcs:
 // grind, Elven Union: run and pass). Each plays each of the three, home and away, once coached by the coach in src and
 // once by the coach as it was on 27 Dec 2026 (test/frozen), always against that frozen coach, on the same seeds. So a team
 // is compared with itself, and what the rosters are worth cancels out.
-//
-// BB_ON=feel npx tsx test/trio.ts … tries the coach that places players by what a position is worth (src/position.ts).
 //
 // Winning is half of it. The other half is whether the team plays like itself, so every game is also measured for style:
 // how the ball is looked after, how fast it moves, whether it's passed, how much hitting and how much contact.
@@ -27,10 +25,43 @@ const LINEUPS: Record<string, { players: string[]; rerolls: number }> = {
     elvenunion: { players: ['Elf Thrower', 'Elf Catcher', 'Elf Lineman', 'Elf Lineman', 'Elf Lineman', 'Elf Lineman', 'Elf Lineman'], rerolls: 1 },
 };
 export const TRIO = Object.keys(LINEUPS);
+/** The other teams (--team skaven,dwarfs or --team others), against the same three: plain line-ups, not made equal in value. */
+const OTHERS: Record<string, string[]> = {
+    amazon: ['Jaguar Warrior', 'Piranha Warrior', 'Python Warrior', 'Eagle Warrior', 'Eagle Warrior', 'Eagle Warrior', 'Eagle Warrior'],
+    blackorc: ['Trained Troll', 'Black Orc', 'Black Orc', 'Goblin Bruiser', 'Goblin Bruiser', 'Goblin Bruiser', 'Goblin Bruiser'],
+    bretonnian: ['Grail Knight', 'Grail Knight', 'Bretonnian Knight Catcher', 'Bretonnian Knight Thrower', 'Bretonnian Squire', 'Bretonnian Squire', 'Bretonnian Squire'],
+    chaoschosen: ['Minotaur', 'Chaos Chosen', 'Chaos Chosen', 'Beastman Lineman', 'Beastman Lineman', 'Beastman Lineman', 'Beastman Lineman'],
+    chaosdwarf: ['Bull Centaur', 'Chaos Dwarf Blocker', 'Chaos Dwarf Blocker', 'Chaos Dwarf Blocker', 'Hobgoblin Lineman', 'Hobgoblin Lineman', 'Hobgoblin Lineman', 'Hobgoblin Lineman'],
+    chaosrenegade: ['Renegade Ogre', 'Renegade Human Thrower', 'Renegade Skaven', 'Renegade Goblin', 'Renegade Lineman', 'Renegade Lineman', 'Renegade Lineman'],
+    darkelf: ['Dark Elf Runner', 'Dark Elf Assassin', 'Witch Elf', 'Dark Elf Blitzer', 'Dark Elf Lineman', 'Dark Elf Lineman', 'Dark Elf Lineman'],
+    dwarfs: ['Dwarf Blitzer', 'Dwarf Blitzer', 'Dwarf Runner', 'Dwarf Lineman', 'Dwarf Lineman', 'Dwarf Lineman', 'Dwarf Lineman'],
+    gnome: ['Altern Forest Treeman', 'Gnome Beastmaster', 'Gnome Illusionist', 'Gnome Illusionist', 'Woodland Fox', 'Gnome Lineman', 'Gnome Lineman', 'Gnome Lineman'],
+    goblin: ['Trained Troll', 'Fanatic', 'Looney', 'Doom Diver', '\'Ooligan', 'Pogoer', 'Bomma', 'Goblin Lineman', 'Goblin Lineman'],
+    halflings: ['Altern Forest Treeman', 'Halfling Hefty', 'Halfling Catcher', 'Halfling Hopeful', 'Halfling Hopeful', 'Halfling Hopeful', 'Halfling Hopeful'],
+    highelf: ['Dragon Prince', 'Dragon Prince', 'White Lion', 'Phoenix Warrior', 'High Elf Lineman', 'High Elf Lineman', 'High Elf Lineman'],
+    imperialnobility: ['Bodyguard', 'Bodyguard', 'Noble Blitzer', 'Noble Blitzer', 'Imperial Retainer', 'Imperial Retainer', 'Imperial Retainer'],
+    khorne: ['Bloodseeker', 'Bloodseeker', 'Khorngor', 'Khorngor', 'Bloodborn Marauder', 'Bloodborn Marauder', 'Bloodborn Marauder'],
+    lizardmen: ['Kroxigor', 'Saurus Blocker', 'Chameleon Skink', 'Chameleon Skink', 'Skink Lineman', 'Skink Lineman', 'Skink Lineman'],
+    necromantic: ['Werewolf', 'Flesh Golem', 'Flesh Golem', 'Ghoul Runner', 'Zombie Lineman', 'Zombie Lineman', 'Zombie Lineman'],
+    nightgoblin: ['Trained Troll', 'Cave Squig', 'Squig Wrangler', 'Squig Hopper', 'Squig Herder', 'Night Goblin Lineman', 'Night Goblin Lineman', 'Night Goblin Lineman'],
+    norse: ['Yhetee', 'Ulfwerener', 'Norse Berserker', 'Valkyrie', 'Norse Raider', 'Norse Raider', 'Beer Boar'],
+    nurgle: ['Rotspawn', 'Bloater', 'Bloater', 'Pestigor', 'Rotter', 'Rotter', 'Rotter'],
+    ogre: ['Ogre Runt Punter', 'Ogre Blocker', 'Ogre Blocker', 'Gnoblar Lineman', 'Gnoblar Lineman', 'Gnoblar Lineman', 'Gnoblar Lineman'],
+    oldworldalliance: ['Ogre', 'Troll Slayer', 'Dwarf Blitzer', 'Human Catcher', 'Halfling Hopeful', 'Human Lineman', 'Human Lineman'],
+    skaven: ['Gutter Runner', 'Gutter Runner', 'Skaven Blitzer', 'Skaven Blitzer', 'Skaven Clanrat', 'Skaven Clanrat', 'Skaven Clanrat'],
+    slann: ['Kroxigor', 'Slann Blitzer', 'Slann Catcher', 'Slann Catcher', 'Slann Lineman', 'Slann Lineman', 'Slann Lineman'],
+    snotling: ['Trained Troll', 'Trained Troll', 'Pump Wagon', 'Pump Wagon', 'Snotling Lineman', 'Snotling Lineman', 'Snotling Lineman', 'Snotling Lineman', 'Snotling Lineman'],
+    tombkings: ['Tomb Guardian', 'Tomb Guardian', 'Tomb Kings Blitzer', 'Tomb Kings Thrower', 'Skeleton Lineman', 'Skeleton Lineman', 'Skeleton Lineman'],
+    undead: ['Mummy', 'Wight Blitzer', 'Ghoul Runner', 'Zombie Lineman', 'Zombie Lineman', 'Skeleton Lineman', 'Skeleton Lineman'],
+    underworld: ['Rat Ogre', 'Skaven Blitzer', 'Gutter Runner', 'Skaven Clanrat', 'Goblin Lineman', 'Goblin Lineman', 'Snotling Lineman'],
+    vampire: ['Vargheist', 'Vampire Blitzer', 'Vampire Thrower', 'Vampire Runner', 'Thrall Lineman', 'Thrall Lineman', 'Thrall Lineman', 'Thrall Lineman'],
+    woodelf: ['Loren Forest Treeman', 'Wardancer', 'Wood Elf Thrower', 'Wood Elf Catcher', 'Wood Elf Lineman', 'Wood Elf Lineman', 'Wood Elf Lineman'],
+};
+for (const [k, players] of Object.entries(OTHERS)) LINEUPS[k] = { players, rerolls: 2 };
 export function team(race: string): TeamDef {
-    const l = LINEUPS[race]!;
+    const l = LINEUPS[race]!, rules = (RACES[race]!.specialRules ?? []).filter(r => !/Favoured|Team Captain/.test(r));
     return {
-        name: race, rerolls: l.rerolls, apothecary: false,
+        name: race, rerolls: l.rerolls, apothecary: false, ...(TRIO.includes(race) ? {} : { specialRules: rules }),
         players: l.players.map((n, i) => {
             const p = RACES[race]!.positions.find(q => q.pos === n)!;
             return { name: `${n} ${i + 1}`, position: p.pos, ma: p.ma, st: p.st, ag: p.ag, pa: p.pa, av: p.av, skills: [...p.skills], ...(p.loner ? { loner: p.loner } : {}) };
@@ -135,7 +166,8 @@ const sum = (rows: Row[]) => { const t = blank(); for (const r of rows) for (con
 
 function report(rows: Row[]) {
     const coaches = (['frozen', 'new'] as const).filter(c => rows.some(r => r.coach === c));
-    for (const race of TRIO.filter(t => rows.some(r => r.team === t))) {
+    const teams = Object.keys(LINEUPS).filter(t => rows.some(r => r.team === t));
+    for (const race of teams.length > 3 ? [] : teams) {
         const by = coaches.map(c => rows.filter(r => r.team === race && r.coach === c));
         const line = (name: string, f: (r: Row[]) => string) => console.log(name.padEnd(36) + by.map(r => f(r).padStart(16)).join(''));
         console.log(`\n── ${race} ──`.padEnd(37) + coaches.map(c => c.padStart(16)).join(''));
@@ -147,7 +179,7 @@ function report(rows: Row[]) {
     }
     // the same team on the same seeds under both coaches: the difference game by game, with its standard error
     const pts = (r: Row) => Math.sign(r.f - r.a);
-    for (const race of ['all', ...TRIO]) {
+    for (const race of ['all', ...teams]) {
         const d: number[] = [], td: number[] = [];
         for (const n of rows.filter(r => r.coach === 'new' && (race === 'all' || r.team === race))) {
             const o = rows.find(r => r.coach === 'frozen' && r.team === n.team && r.opp === n.opp && r.seed === n.seed && r.home === n.home);
@@ -158,7 +190,7 @@ function report(rows: Row[]) {
         const se = (x: number[]) => Math.sqrt(x.reduce((a, b) => a + (b - mean(x)) ** 2, 0) / Math.max(1, x.length - 1) / x.length);
         const show = (x: number[]) => `${mean(x) >= 0 ? '+' : ''}${mean(x).toFixed(2)} ± ${se(x).toFixed(2)}`;
         if (race === 'all') console.log('\nnew coach against the frozen one, per game (± one standard error; under two of them it may be chance)');
-        console.log(`  ${race.padEnd(12)} wins less losses ${show(d)}   touchdown difference ${show(td)}   (${d.length} pairs)`);
+        console.log(`  ${race.padEnd(17)} wins less losses ${show(d)}   touchdown difference ${show(td)}   (${d.length} pairs)`);
     }
 }
 
@@ -166,9 +198,10 @@ const arg = (n: string) => { const i = process.argv.indexOf(n); return i < 0 ? u
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (arg('--report')) { report(readFileSync(arg('--report')!, 'utf8').trim().split('\n').map(l => JSON.parse(l) as Row)); process.exit(0); }
     const seeds = Number(process.argv[2]?.startsWith('--') ? 4 : process.argv[2] ?? 4), from = Number(arg('--from') ?? 0);
+    const asked = !arg('--team') ? TRIO : arg('--team') === 'others' ? Object.keys(OTHERS) : arg('--team')!.split(',');
     const jobs: [string, string, number, boolean, 'new' | 'frozen'][] = [];
-    for (let g = from; g < from + seeds; g++) for (const c of ['frozen', 'new'] as const) for (const x of TRIO) for (const y of TRIO) for (const h of [true, false])
-        if ((!arg('--only') || arg('--only') === c) && (!arg('--team') || arg('--team') === x)) jobs.push([x, y, g, h, c]);
+    for (let g = from; g < from + seeds; g++) for (const c of ['frozen', 'new'] as const) for (const x of asked) for (const y of TRIO) for (const h of [true, false])
+        if ((!arg('--only') || arg('--only') === c)) jobs.push([x, y, g, h, c]);
     const part = arg('--part');
     if (part) {
         // a worker: its share of the games, one JSON line each

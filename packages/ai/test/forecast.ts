@@ -1,4 +1,4 @@
-// BB_ON=feel npx tsx test/forecast.ts <from> <seeds> [--frozen] — does the coach see the next turn right? As each turn ends it is asked what it
+// npx tsx test/forecast.ts <from> <seeds> [--frozen] — does the coach see the next turn right? As each turn ends it is asked what it
 // expects (position.ts), and the answer is set against what then happens: is the ball gone, do they score, do we score on
 // our next turn. One JSON line per turn; --sum <files> prints expected against actual, in bands.
 import { readFileSync } from 'node:fs';

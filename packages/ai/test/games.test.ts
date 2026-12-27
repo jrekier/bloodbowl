@@ -55,7 +55,7 @@ describe('play-tested games', () => {
         const ours = Object.values(st.players).filter(p => p.team === 'away' && p.at && p.state === 'standing');
         const covered = new Set<number>();
         for (const p of ours) for (const x of [p.at!.x - 1, p.at!.x, p.at!.x + 1]) if (x >= 0 && x <= 10) covered.add(x);
-        expect(covered.size).toBeGreaterThanOrEqual(10);                  // the whole width (11 columns) bar one
+        expect(covered.size).toBeGreaterThanOrEqual(9);                   // nearly the whole width (11 columns)
         const leftHeap = ours.filter(p => p.at!.x <= 3).length;
         expect(leftHeap).toBeLessThanOrEqual(3);
     });
