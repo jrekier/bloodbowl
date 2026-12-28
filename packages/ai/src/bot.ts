@@ -20,6 +20,7 @@ import {
 } from '@bb/rules';
 import { ballExposure, breath, crowd, fire, hitOdds, intoCrowd, freshFor, theirRoutes, type Routes } from './exposure.js';
 import { blockOdds, faceOutcome, faceValue } from './odds.js';
+import { clashes, faceWorth, secondBlock } from './clash.js';
 import { PLAYBOOKS, playbookFor, type Playbook, type Style } from './playbook.js';
 import { lookAhead } from './ahead.js';
 import { passOdds } from './ev.js';
@@ -174,7 +175,7 @@ export class Bot {
 
     static knobs = new Map(((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BB_K ?? '').split(',').filter(Boolean).map(k => { const [n, v] = k.split('='); return [n!, Number(v)] as const; }));
     static knob(name: string, usual: number): number { return Bot.knobs.get(name) ?? usual; }
-    static { HOPS.on = !Bot.off.has('hops'); crowd.on = !Bot.off.has('crowd'); breath.on = !Bot.off.has('breath'); }
+    static { HOPS.on = !Bot.off.has('hops'); crowd.on = !Bot.off.has('crowd'); clashes.on = !Bot.off.has('clash'); breath.on = !Bot.off.has('breath'); }
     constructor(readonly me: Coach, seed = 1, private overrides: Parameters<typeof playbookFor>[2] = {}) { this.r = (seed >>> 0) || 1; }
 
     /**
@@ -905,7 +906,7 @@ export class Bot {
                 if (as === 'blitz' && a.ma + 2 - o.path.length - (a.state === 'prone' ? 3 : 0) < 1) continue;
                 const get = o.pReroll * (as === 'blitz' && o.path.length + 1 > a.ma ? 5 / 6 : 1);
                 const b = as === 'block' ? s : { ...s, players: { ...s.players, [a.id]: { ...a, at: o.to, state: 'standing' as const } } };
-                const { n, chooser } = blockDice(b, a.id, d.id), odds = hitOdds(b, b.players[a.id]!, d, n, chooser, s.ball.carrier);
+                const { n, chooser } = blockDice(b, a.id, d.id), odds = hitOdds(b, b.players[a.id]!, d, n, chooser, s.ball.carrier, as === 'blitz');
                 all.push({ a, d, via: o.to, as, get, o: odds, b, rough: get * (odds.pDefDown * (s.ball.carrier === d.id ? 3 : 1) - odds.pAttDown) - (1 - get) });
             }
         }
@@ -1021,7 +1022,7 @@ export class Bot {
         // Brawler / Hatred: re-roll the one die we'd otherwise have to take, when it's bad for us
         if (by('rerollDie').length && top.kind === 'block' && s.players[top.attId]?.team === me) {
             const att = s.players[top.attId]!, def = s.players[top.defId]!;
-            const vals = top.dice.map(d => faceValue(d, att, def, s.ball.carrier));
+            const face = this.faces(s, top), vals = top.dice.map(d => face(d).ev);
             const got = top.chooser === att.team ? Math.max(...vals) : Math.min(...vals);
             const pick = by('rerollDie').find(a => vals[a.i] === got && got < 0);
             if (pick) { this.note(`${pick.skill}: re-roll the ${top.dice[pick.i]} (${got.toFixed(1)})`); return pick; }
@@ -1120,9 +1121,15 @@ export class Bot {
         return opts.reduce((b, a) => (score(a.player) > score(b.player) ? a : b));
     }
 
+    /** What each face is worth to the blocker in this block (clash.ts); the plain values with BB_OFF=clash. */
+    private faces(s: MatchState, f: BlockFrame) {
+        const att = s.players[f.attId]!, def = s.players[f.defId]!;
+        if (clashes.on && att.at && def.at) return faceWorth(s, att, def, !!f.blitz, !!f.second, intoCrowd);
+        return (face: BlockFrame['dice'][number]) => { const o = faceOutcome(face, att, def); return { a: o.attDown ? 1 : 0, d: o.defDown ? 1 : 0, ev: faceValue(face, att, def, s.ball.carrier), down: o.defDown }; };
+    }
     private chooseDie(s: MatchState, f: BlockFrame, opts: Act<'chooseDie'>[]) {
         const att = s.players[f.attId]!, def = s.players[f.defId]!;
-        const val = (i: number) => faceValue(f.dice[i]!, att, def, s.ball.carrier);
+        const face = this.faces(s, f), val = (i: number) => face(f.dice[i]!).ev;
         const attacking = att.team === this.me;
         return opts.reduce((b, a) => ((attacking ? val(a.i) > val(b.i) : val(a.i) < val(b.i)) ? a : b));
     }
@@ -1150,12 +1157,12 @@ export class Bot {
         if (top.kind === 'block') {
             const att = s.players[top.attId]!, def = s.players[top.defId]!;
             if (att.team !== me) return { t: 'reroll', use: false };
-            const vals = top.dice.map(d => faceValue(d, att, def, s.ball.carrier));
+            const worth = this.faces(s, top), vals = top.dice.map(d => worth(d).ev);
             const got = top.chooser === att.team ? Math.max(...vals) : Math.min(...vals);
             // a disaster (we go down: a turnover) when it matters; or their carrier still standing with a walk-in on —
             // knocking him down is worth the re-roll even without a turnover
             const face = top.dice[vals.indexOf(got)];
-            const carrierUp = s.ball.carrier === def.id && !!face && !faceOutcome(face, att, def).defDown;
+            const carrierUp = s.ball.carrier === def.id && !!face && !worth(face).down;
             const urgent = carrierUp && !Bot.off.has('reroll') && this.threatNow(s, def.id).td >= 0.5;
             const use = (got < 0 && this.rerollMatters(s)) || urgent;
             this.note(`block dice re-roll? best face for us ${face} (${got.toFixed(1)}); ${use ? (urgent ? 'yes: their carrier still up with a walk-in on' : 'yes: a turnover that matters') : got < 0 ? 'no: the turnover doesn\'t matter enough' : 'no: the result is fine'}`);
@@ -1189,10 +1196,14 @@ export class Bot {
         const mine = target.team !== this.me;
         const edge = (q: Sq) => Math.min(q.x, rulesOf(s).cols - 1 - q.x);
         const off = (q: Sq) => !onPitch(s, q);
+        // Frenzy: he'll be hit again where he ends up, so where that block is best (or worst, if it is our man they push)
+        const blk = [...s.stack].reverse().find((x): x is BlockFrame => x.kind === 'block' && x.defId === target.id), by = blk ? s.players[blk.attId] : undefined;
+        const again = clashes.on && by?.at && blk && !blk.second && !blk.knockDef && has(by, 'Frenzy') ? (q: Sq) => secondBlock(s, by, target, q, !!blk.blitz, intoCrowd) ?? 0 : null;
         const score = (q: Sq) => {
             if (off(q)) return mine ? 100 : -100;
             let v = -edge(q) * 2;
             if (mine) v += Math.abs(q.y - endZoneRow(s, target.team));          // shove them back toward their own goal… away from scoring
+            if (again) return (mine ? 1 : -1) * again(q) * 10 + (mine ? v : -v) * 0.1;
             return mine ? v : -v;
         };
         return opts.reduce((b, a) => (score(a.to) > score(b.to) ? a : b));
@@ -1534,7 +1545,7 @@ export class Bot {
             const b = blitzBest(); if (!b) return false;
             const a = s.players[b.att]!, d = s.players[b.def]!, moved = { ...s, players: { ...s.players, [a.id]: { ...a, at: b.via } } }, { n, chooser } = blockDice(moved, a.id, d.id);
             const o = sqEq(b.via, a.at) ? 1 : this.opts(s, a.id)[sqKey(b.via)]?.p ?? 1;
-            return 1 - o * (1 - blockOdds(a, d, n, chooser, s.ball.carrier).pAttDown) > 0.15;
+            return 1 - o * (1 - hitOdds(moved, moved.players[a.id]!, d, n, chooser, s.ball.carrier, true).pAttDown) > 0.15;
         };
         const deferBlitz = myBall ? !carrierMarked && !lastTurn && (!carrierToMove || !!plan || this.carrierAdvance(s, carrier!) !== null)
             : feel && !lastTurn && !!carrier && !Bot.off.has('late') && chancy();
@@ -1809,7 +1820,7 @@ export class Bot {
             for (const { q, p } of from) {
                 if (p <= best) continue;
                 const b: MatchState = { ...s, players: { ...s.players, [a.id]: { ...a, at: q, state: 'standing' } } }, { n, chooser } = blockDice(b, a.id, d.id);
-                best = Math.max(best, p * hitOdds(b, b.players[a.id]!, d, n, chooser, d.id).pDefDown);
+                best = Math.max(best, p * hitOdds(b, b.players[a.id]!, d, n, chooser, d.id, !sqEq(q, a.at)).pDefDown);
             }
         }
         return best;
@@ -1928,7 +1939,7 @@ export class Bot {
                     const pRush = o.path.length + 1 > a.ma ? 5 / 6 : 1;
                     const moved: MatchState = { ...s, players: { ...s.players, [a.id]: { ...a, at: o.to } } };
                     const { n, chooser } = blockDice(moved, a.id, d.id);
-                    const odds = hitOdds(moved, moved.players[a.id]!, d, n, chooser, s.ball.carrier);
+                    const odds = hitOdds(moved, moved.players[a.id]!, d, n, chooser, s.ball.carrier, true);
                     const pGet = o.pReroll * pRush;
                     const isCarrier = carrier?.id === d.id;
                     const ours = s.ball.carrier ? s.players[s.ball.carrier] : null;
@@ -2142,7 +2153,7 @@ export class Bot {
         const odds = (b: MatchState) => {
             const moved: MatchState = { ...b, players: { ...b.players, [a.id]: { ...b.players[a.id]!, at: bl.via } } };
             const { n, chooser } = blockDice(moved, a.id, d.id);
-            return blockOdds(a, d, n, chooser, s.ball.carrier).pDefDown;
+            return hitOdds(moved, moved.players[a.id]!, d, n, chooser, s.ball.carrier, true).pDefDown;
         };
         const base = odds(s);
         const isCarrier = s.ball.carrier === d.id;
@@ -2589,7 +2600,7 @@ export class Bot {
         };
         // Squig Rage: he must hit someone — whoever he's least likely to go down against
         if (f.mustBlock && !f.blockDone && by('block').length) {
-            const risk = (id: string) => { const d = s.players[id]!, { n, chooser } = blockDice(s, p.id, id); return blockOdds(p, d, n, chooser, s.ball.carrier).pAttDown; };
+            const risk = (id: string) => { const d = s.players[id]!, { n, chooser } = blockDice(s, p.id, id); return hitOdds(s, p, d, n, chooser, s.ball.carrier).pAttDown; };
             return by('block').reduce((b, a) => (risk(a.target) < risk(b.target) ? a : b));
         }
         if (f.as === 'chain') {

@@ -4,11 +4,11 @@
 // a man up the pitch what a pass to him could bring, a man in contact what the blocks either way would cost.
 
 import {
-    adjacent, blockDice, blockOdds, endZoneRow, has, markers, other, reachOf, rollChance, zonesFor,
+    adjacent, blockDice, endZoneRow, has, markers, other, reachOf, rollChance, zonesFor,
     type Coach, type MatchState, type Player,
 } from '@bb/rules';
 import { passOdds } from './ev.js';
-import { ballExposure, freshFor, theirRoutes, type Routes } from './exposure.js';
+import { ballExposure, freshFor, hitOdds, theirRoutes, type Routes } from './exposure.js';
 import { downCost, type Worth } from './strategy.js';
 import { throwNext } from './throwmate.js';
 
@@ -207,7 +207,7 @@ function trades(s: MatchState, att: Coach, st: Stakes, skip: string | null): num
         for (const d of Object.values(s.players)) {
             if (d.team === att || d.state !== 'standing' || !d.at || d.id === skip || !adjacent(a.at, d.at)) continue;
             const { n, chooser } = blockDice(s, a.id, d.id);
-            const o = blockOdds(a, d, n, chooser, s.ball.carrier);
+            const o = hitOdds(s, a, d, n, chooser, s.ball.carrier);
             // his own fall ends his side's turn as well
             const v = o.pDefDown * downCost(d, st.worth(d), st.gameShare, a) - o.pAttDown * (downCost(a, st.worth(a), st.gameShare, d) + 0.1);
             best = Math.max(best, v);

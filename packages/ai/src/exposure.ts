@@ -3,7 +3,8 @@
 // the planner's own (dodges through our tackle zones, rushes, standing up), on the board as it will be when their turn
 // starts: their players fresh, their team re-roll in hand.
 
-import { adjacent, blockDice, blockOdds, has, maxRush, onPitch, other, playerAt, reachOf, zonesFor, type Coach, type MatchState, type Player, type Reach, type Sq } from '@bb/rules';
+import { clash } from './clash.js';
+import { adjacent, blockDice, has, maxRush, onPitch, other, playerAt, reachOf, zonesFor, type Coach, type MatchState, type Player, type Reach, type Sq } from '@bb/rules';
 
 /** Squares of movement it costs him to stand up (Jump Up: none). */
 const standCost = (p: Player) => (has(p, 'Jump Up') ? 0 : Math.min(3, p.ma));
@@ -31,11 +32,11 @@ export const fire = (def: Player) => (def.st >= 5 ? { pDefDown: 2 / 6, pAttDown:
 export const breath = { on: true };
 
 /** The block's odds from where he stands, a push into the crowd counted as putting the other man down. */
-export function hitOdds(s: MatchState, att: Player, def: Player, n: number, chooser: Coach, carrier: string | null) {
-    let o = blockOdds(att, def, n, chooser, carrier);
+export function hitOdds(s: MatchState, att: Player, def: Player, n: number, chooser: Coach, carrier: string | null, blitz = false) {
+    let o = clash(s, att, def, n, chooser, carrier, blitz, intoCrowd);
     // Breathe Fire in place of the block: on a 1 he goes down himself; on a 4 or more (5 against ST 5) the other man does
     if (has(att, 'Breathe Fire') && breath.on) { const f = fire(def); if (f.pDefDown - f.pAttDown > o.pDefDown - o.pAttDown) o = { ...o, ...f, ev: f.pDefDown - f.pAttDown }; }
-    return att.at && intoCrowd(s, att.at, def) ? { ...o, pDefDown: 1 - o.pAttDown } : o;
+    return o;
 }
 
 const AROUND = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const;
@@ -103,7 +104,7 @@ export function ballExposure(s: MatchState, carrierId: string, routes?: Routes):
                 .filter(x => x.sq).slice(0, 2);
             for (const { h, sq } of helpers) hyp.players[h.id] = { ...h, at: sq! };
             const d = blockDice(hyp, e.id, c.id);
-            const p = pGet * extra * hitOdds(hyp, hyp.players[e.id]!, c, d.n, d.chooser, c.id).pDefDown;
+            const p = pGet * extra * hitOdds(hyp, hyp.players[e.id]!, c, d.n, d.chooser, c.id, true).pDefDown;
             if (!best || p > best.p) best = { id: e.id, p };
         }
     }

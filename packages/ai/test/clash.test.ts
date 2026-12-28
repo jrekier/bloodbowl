@@ -1,0 +1,60 @@
+// The odds of a block with the skills that change it, against the engine's own dice.
+import { describe, expect, it } from 'vitest';
+import { apply, awaiting, blockDice, legalActions, newMatch, type MatchState, type Player, type Sq } from '@bb/rules';
+import { setup } from '../../rules/test/fixtures.js';
+import { hitOdds } from '../src/exposure.js';
+import { Bot } from '../src/index.js';
+
+function scene(at: Record<string, Sq>, who: Record<string, Partial<Player>>): MatchState {
+    const { state } = newMatch(setup(), [1], { quickStart: true });
+    for (const p of Object.values(state.players)) { p.at = at[p.id] ?? null; p.state = p.at ? 'standing' : 'reserve'; p.skills = []; p.ma = 6; p.st = 3; p.ag = 3; p.av = 12; p.position = 'Lineman'; Object.assign(p, who[p.id] ?? {}); }
+    state.ball = { ...state.ball, at: { x: 0, y: 19 }, carrier: null };
+    state.rerolls = { home: 0, away: 0 };
+    return state;
+}
+/** How often each goes down when h1 blocks (or blitzes, already beside him) a1, played `N` times by the coach's own choices. */
+function played(s: MatchState, as: 'block' | 'blitz', N = 2500) {
+    let a = 0, d = 0;
+    for (let i = 0; i < N; i++) {
+        let st: MatchState = { ...s, rng: [Math.imul(i + 1, 2654435761) >>> 0, Math.imul(i + 1, 3266489917) >>> 0, Math.imul(i + 1, 668265263) >>> 0, 1] }, fell = false, down = false;
+        const b = { home: new Bot('home', i + 1), away: new Bot('away', i + 7) };
+        st = apply(st, 'home', { t: 'activate', player: 'h1', as }).state;
+        for (let k = 0; k < 40; k++) {
+            const w = awaiting(st); if (!w) break;
+            const acts = legalActions(st, w.coach), block = acts.find(x => x.t === 'block' && x.target === 'a1');
+            const top = st.stack.at(-1)!;
+            if (top.kind === 'activation' ? !block : top.kind !== 'block' && top.kind !== 'push' && top.kind !== 'followUp' && top.kind !== 'roll') break;
+            const r = apply(st, w.coach, top.kind === 'activation' ? block! : b[w.coach].decide(st)); st = r.state;
+            for (const e of r.events) if (e.e === 'knockedDown') { if (e.player === 'h1') fell = true; if (e.player === 'a1') down = true; }
+            if (st.players.a1!.state !== 'standing') down = true;
+            if (fell || st.active !== 'home') break;
+        }
+        if (fell) a++; if (down) d++;
+    }
+    return { a: a / N, d: d / N };
+}
+const pair = { h1: { x: 5, y: 9 }, a1: { x: 5, y: 8 } };
+const CASES: [string, Record<string, Sq>, Record<string, Partial<Player>>, 'block' | 'blitz'][] = [
+    ['plain', pair, {}, 'block'],
+    ['Dauntless against ST 5', pair, { h1: { skills: ['Dauntless'] }, a1: { st: 5 } }, 'block'],
+    ['Dauntless and Block against ST 4', pair, { h1: { skills: ['Dauntless', 'Block'] }, a1: { st: 4 } }, 'block'],
+    ['Frenzy', pair, { h1: { skills: ['Frenzy'] } }, 'block'],
+    ['Frenzy and Block with an assist, against Dodge', { ...pair, h2: { x: 4, y: 7 } }, { h1: { skills: ['Frenzy', 'Block'] }, a1: { skills: ['Dodge'] } }, 'block'],
+    ['Frenzy into their cover', { ...pair, a2: { x: 4, y: 6 }, a3: { x: 6, y: 6 } }, { h1: { skills: ['Frenzy'] } }, 'block'],
+    ['Frenzy against Fend', pair, { h1: { skills: ['Frenzy'] }, a1: { skills: ['Fend'] } }, 'block'],
+    ['Frenzy against Stand Firm', pair, { h1: { skills: ['Frenzy', 'Block'] }, a1: { skills: ['Stand Firm'] } }, 'block'],
+    ['Brawler', pair, { h1: { skills: ['Brawler'] } }, 'block'],
+    ['Juggernaut on a blitz', pair, { h1: { skills: ['Juggernaut'] } }, 'blitz'],
+    ['Horns on a blitz', pair, { h1: { skills: ['Horns'] } }, 'blitz'],
+    ['Foul Appearance', pair, { h1: { skills: ['Block'] }, a1: { skills: ['Foul Appearance'] } }, 'block'],
+    ['Troll Slayer', pair, { h1: { skills: ['Dauntless', 'Hatred (Troll)', 'Block', 'Frenzy'] }, a1: { st: 5, position: 'Trained Troll' } }, 'block'],
+];
+
+describe('block odds with skills', () => {
+    for (const [name, at, who, as] of CASES) it(name, () => {
+        const s = scene(at, who), h = s.players.h1!, a = s.players.a1!, { n, chooser } = blockDice(s, 'h1', 'a1');
+        const o = hitOdds(s, h, a, n, chooser, null, as === 'blitz'), p = played(s, as);
+        expect(Math.abs(p.d - o.pDefDown), `down: said ${o.pDefDown.toFixed(3)}, was ${p.d.toFixed(3)}`).toBeLessThan(0.035);
+        expect(Math.abs(p.a - o.pAttDown), `fell: said ${o.pAttDown.toFixed(3)}, was ${p.a.toFixed(3)}`).toBeLessThan(0.035);
+    }, 60_000);
+});
