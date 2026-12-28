@@ -13,7 +13,7 @@
 // Everything is in touchdowns: a touchdown is 1, so a pass, a run, a block or a foul can be weighed against each other
 // by expected value (chance of each outcome × what it's worth).
 
-import { has, rulesOf, type Coach, type MatchState, type Player } from '@bb/rules';
+import { has, injuryResult, rulesOf, type Coach, type MatchState, type Player } from '@bb/rules';
 import { RACES } from '@bb/shared';
 
 /** Each position's price, from the race list. */
@@ -25,7 +25,7 @@ for (const r of Object.values(RACES)) for (const p of r.positions) {
     if (p.limit >= 10 || /lineman/i.test(p.pos)) LINE.add(p.pos);
 }
 
-const STRONG = new Set(['Block', 'Dodge', 'Guard', 'Mighty Blow', 'Tackle', 'Sure Hands', 'Catch', 'Pass', 'Stand Firm', 'Claw', 'Juggernaut', 'Wrestle', 'Sidestep', 'Leap', 'Strip Ball', 'Dirty Player']);
+const STRONG = new Set(['Block', 'Dodge', 'Guard', 'Mighty Blow', 'Tackle', 'Sure Hands', 'Catch', 'Pass', 'Stand Firm', 'Claws', 'Juggernaut', 'Wrestle', 'Side Step', 'Leap', 'Strip Ball', 'Dirty Player']);
 const WEAK = new Set(['Loner', 'Bone Head', 'Really Stupid', 'Animal Savagery', 'Wild Animal', 'Take Root', 'No Hands', 'Secret Weapon', 'Stunty', 'Titchy']);
 
 /** A rough price from the stat line, for positions not in the race list. */
@@ -51,7 +51,7 @@ export function roleOf(p: Player): Role {
     if (LINE.has(p.position) || /lineman/i.test(p.position)) return 'line';
     if (has(p, 'Pass') || has(p, 'Catch') || has(p, 'Sure Hands')) return 'handler';
     if (p.ma >= 8 || (has(p, 'Dodge') && p.ma >= 7 && p.st <= 2)) return 'runner';
-    if (has(p, 'Block') || has(p, 'Mighty Blow') || has(p, 'Tackle') || has(p, 'Juggernaut') || has(p, 'Frenzy') || has(p, 'Claw')) return 'hitter';
+    if (has(p, 'Block') || has(p, 'Mighty Blow') || has(p, 'Tackle') || has(p, 'Juggernaut') || has(p, 'Frenzy') || has(p, 'Claws')) return 'hitter';
     return 'line';
 }
 
@@ -95,14 +95,40 @@ export function twoD6AtLeast(n: number): number {
 
 /**
  * What knocking him down costs his side, in touchdowns, with `gameShare` of the match still to play: the armour roll
- * (Mighty Blow / Claw from the hitter), then out of the match (casualty) or out for a while (KO, back about half the
+ * (Mighty Blow, Claws from the hitter; hurt, below), then out of the match (casualty) or out for a while (KO, back about half the
  * time at a kick-off), plus a turn or two on the ground.
  */
 export function downCost(def: Player, w: Worth, gameShare: number, hitter?: Player): number {
-    const av = hitter && has(hitter, 'Claw') ? Math.min(def.av, 8) : def.av;
-    const pBreak = twoD6AtLeast(av - (hitter && has(hitter, 'Mighty Blow') ? 1 : 0));
-    const pOut = 6 / 36 + (9 / 36) * 0.6;
-    return w.td * (pBreak * pOut * gameShare + 0.08);
+    return w.td * (hurt(def, hitter).lost * gameShare + 0.08);
+}
+
+/** Off (BB_OFF=hurt) the armour and injury rolls are the plain ones, to measure without. */
+export const injuries = { on: true };
+const hurts = new Map<string, { ko: number; cas: number; lost: number }>();
+/**
+ * What the armour and injury rolls do to him when he goes down, by the engine's rules: Claws, Mighty Blow (on whichever roll
+ * needs it), Iron Hard Skin; Stunty and Thick Skull on the injury; Regeneration after it. `lost`: how much of him is gone, a
+ * knock-out counted for 0.6 of a casualty (he may come round for the next drive).
+ */
+export function hurt(def: Player, hitter?: Player): { ko: number; cas: number; lost: number } {
+    const on = injuries.on, ihs = on && has(def, 'Iron Hard Skin'), claws = on && !!hitter && has(hitter, 'Claws') && !ihs, mb = hitter && has(hitter, 'Mighty Blow') ? 1 : 0;
+    const stunty = on && has(def, 'Stunty'), thick = on && has(def, 'Thick Skull'), regen = on && has(def, 'Regeneration');
+    const key = [def.av, ihs, claws, mb, stunty, thick, regen, on].map(Number).join();
+    let out = hurts.get(key);
+    if (out) return out;
+    let ko = 0, cas = 0;
+    for (let a = 2; a <= 12; a++) {
+        const pa = (6 - Math.abs(a - 7)) / 36, helped = !ihs && mb > 0 && a < def.av && a + mb >= def.av;
+        if (!(a >= def.av || helped || (claws && a >= 8))) continue;
+        const left = helped || !on ? 0 : mb;                     // (the plain odds put it on the armour only)
+        for (let i = 2; i <= 12; i++) {
+            const p = pa * ((6 - Math.abs(i - 7)) / 36), res = injuryResult({ ...def, skills: [...(stunty ? ['Stunty'] : []), ...(thick ? ['Thick Skull'] : [])] }, i + left);
+            if (res === 'cas') cas += p; else if (res === 'ko') ko += p;
+        }
+    }
+    out = { ko, cas, lost: ko * 0.6 + cas * (regen ? 0.55 : 1) };
+    hurts.set(key, out);
+    return out;
 }
 
 /** Where the drive stands: turns left to get it in, and the turns that would take. */

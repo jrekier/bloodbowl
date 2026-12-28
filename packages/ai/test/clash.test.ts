@@ -4,6 +4,7 @@ import { apply, awaiting, blockDice, legalActions, newMatch, type MatchState, ty
 import { setup } from '../../rules/test/fixtures.js';
 import { hitOdds } from '../src/exposure.js';
 import { Bot } from '../src/index.js';
+import { hurt } from '../src/strategy.js';
 
 function scene(at: Record<string, Sq>, who: Record<string, Partial<Player>>): MatchState {
     const { state } = newMatch(setup(), [1], { quickStart: true });
@@ -56,5 +57,30 @@ describe('block odds with skills', () => {
         const o = hitOdds(s, h, a, n, chooser, null, as === 'blitz'), p = played(s, as);
         expect(Math.abs(p.d - o.pDefDown), `down: said ${o.pDefDown.toFixed(3)}, was ${p.d.toFixed(3)}`).toBeLessThan(0.035);
         expect(Math.abs(p.a - o.pAttDown), `fell: said ${o.pAttDown.toFixed(3)}, was ${p.a.toFixed(3)}`).toBeLessThan(0.035);
+    }, 60_000);
+});
+
+describe('armour and injury', () => {
+    // a POW every time (three dice, his to choose), so the rolls after it are what is counted
+    const CASES: [string, Partial<Player>, Partial<Player>][] = [
+        ['plain', {}, { av: 9 }], ['Claws', { skills: ['Claws'] }, { av: 10 }], ['Mighty Blow', { skills: ['Mighty Blow'] }, { av: 9 }],
+        ['Claws and Mighty Blow', { skills: ['Claws', 'Mighty Blow'] }, { av: 10 }], ['Iron Hard Skin', { skills: ['Claws', 'Mighty Blow'] }, { av: 9, skills: ['Iron Hard Skin'] }],
+        ['Stunty', {}, { av: 8, skills: ['Stunty'] }], ['Thick Skull', {}, { av: 8, skills: ['Thick Skull'] }],
+    ];
+    for (const [name, by, on] of CASES) it(name, () => {
+        const s = scene(pair, { h1: { ...by, st: 7, skills: ['Block', 'Tackle', ...(by.skills ?? [])] }, a1: on }), said = hurt(s.players.a1!, s.players.h1!);
+        let n = 0, ko = 0, cas = 0;
+        for (let i = 0; i < 6000; i++) {
+            let st: MatchState = { ...s, rng: [Math.imul(i + 1, 2654435761) >>> 0, Math.imul(i + 1, 3266489917) >>> 0, Math.imul(i + 1, 668265263) >>> 0, 1] };
+            st = apply(st, 'home', { t: 'activate', player: 'h1', as: 'block' }).state;
+            const events = []; const bot = new Bot('home', 1);
+            for (let k = 0; k < 12 && awaiting(st)?.coach === 'home' && st.stack.at(-1)!.kind !== 'turn'; k++) { const a = legalActions(st, 'home').find(x => x.t === 'block') ?? bot.decide(st); const r = apply(st, 'home', a); events.push(...r.events); st = r.state; }
+            if (!events.some(e => e.e === 'knockedDown' && e.player === 'a1')) continue;
+            n++;
+            for (const e of events) if (e.e === 'injury' && e.player === 'a1') { if (e.result === 'ko') ko++; if (e.result === 'cas') cas++; }
+        }
+        expect(n).toBeGreaterThan(3000);
+        expect(Math.abs(ko / n - said.ko), `ko: said ${said.ko.toFixed(3)}, was ${(ko / n).toFixed(3)}`).toBeLessThan(0.02);
+        expect(Math.abs(cas / n - said.cas), `casualty: said ${said.cas.toFixed(3)}, was ${(cas / n).toFixed(3)}`).toBeLessThan(0.02);
     }, 60_000);
 });

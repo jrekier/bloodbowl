@@ -28,7 +28,7 @@ import { bestBomb } from './bombs.js';
 import { bestThrow, comeDown, obeys, runsIn } from './throwmate.js';
 import { characterOf, PLAIN, type Character } from './character.js';
 import { NEUTRAL, positionValue, type Stakes, type Weights } from './position.js';
-import { costOf, downCost, replyChance, roleOf, scoreWorth, worths, type Worth } from './strategy.js';
+import { costOf, downCost, injuries, replyChance, roleOf, scoreWorth, worths, type Worth } from './strategy.js';
 
 type Goal =
     | { kind: 'ttm'; missile: string; to: Sq; via: Sq }
@@ -175,7 +175,7 @@ export class Bot {
 
     static knobs = new Map(((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BB_K ?? '').split(',').filter(Boolean).map(k => { const [n, v] = k.split('='); return [n!, Number(v)] as const; }));
     static knob(name: string, usual: number): number { return Bot.knobs.get(name) ?? usual; }
-    static { HOPS.on = !Bot.off.has('hops'); crowd.on = !Bot.off.has('crowd'); clashes.on = !Bot.off.has('clash'); breath.on = !Bot.off.has('breath'); }
+    static { HOPS.on = !Bot.off.has('hops'); crowd.on = !Bot.off.has('crowd'); clashes.on = !Bot.off.has('clash'); injuries.on = !Bot.off.has('hurt'); breath.on = !Bot.off.has('breath'); }
     constructor(readonly me: Coach, seed = 1, private overrides: Parameters<typeof playbookFor>[2] = {}) { this.r = (seed >>> 0) || 1; }
 
     /**
