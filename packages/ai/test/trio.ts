@@ -76,9 +76,9 @@ export function team(race: string, own = false): TeamDef {
 export interface Style {
     turns: number; held: number; cage: number; corners: number; wasted: number; exposed: number; alone: number; lost: number; steps: number; rows: number;
     passes: number; caught: number; handoffs: number; blocks: number; blitzes: number; dodges: number; fouls: number; turnovers: number;
-    standing: number; marked: number; idle: number; drives: number; driveTds: number; tdTurns: number; tds: number; cas: number;
+    standing: number; marked: number; idle: number; drives: number; driveTds: number; tdTurns: number; tds: number; cas: number; throws?: number; throwTds?: number;
 }
-const blank = (): Style => ({ turns: 0, held: 0, cage: 0, corners: 0, wasted: 0, exposed: 0, alone: 0, lost: 0, steps: 0, rows: 0, passes: 0, caught: 0, handoffs: 0, blocks: 0, blitzes: 0, dodges: 0, fouls: 0, turnovers: 0, standing: 0, marked: 0, idle: 0, drives: 0, driveTds: 0, tdTurns: 0, tds: 0, cas: 0 });
+const blank = (): Style => ({ turns: 0, held: 0, cage: 0, corners: 0, wasted: 0, exposed: 0, alone: 0, lost: 0, steps: 0, rows: 0, passes: 0, caught: 0, handoffs: 0, blocks: 0, blitzes: 0, dodges: 0, fouls: 0, turnovers: 0, standing: 0, marked: 0, idle: 0, drives: 0, driveTds: 0, tdTurns: 0, tds: 0, cas: 0, throws: 0, throwTds: 0 });
 
 export interface Row { team: string; opp: string; seed: number; home: boolean; coach: 'new' | 'frozen'; f: number; a: number; ms: number; turnMs: number; maxTurnMs: number; style: Style }
 
@@ -89,7 +89,7 @@ export function play(race: string, opp: string, seed: number, home: boolean, coa
     const brains = { home: mk('home', seed * 2 + 1), away: mk('away', seed * 2 + 8) };
     let s = newMatch({ seed: `trio-${race}-${opp}-${seed}-${home}`, home: teams.home, away: teams.away, ruleset: 'bb7', rules: RULES_VERSION }).state;
     const st = blank(), t0 = performance.now();
-    let think = 0, longest = 0, all = 0, heldAt = null as { half: number; rows: number } | null, passing = false, receiving = false, driveTurns = 0;
+    let think = 0, longest = 0, all = 0, heldAt = null as { half: number; rows: number } | null, passing = false, flying = false, receiving = false, driveTurns = 0;
     const of = (b: MatchState, id: string) => b.players[id]!.team;
     for (let n = 0; s.status === 'play'; n++) {
         if (n > 60000) throw new Error('the game does not end');
@@ -102,13 +102,14 @@ export function play(race: string, opp: string, seed: number, home: boolean, coa
         for (const e of r.events) {
             if (e.e === 'driveStart') { receiving = e.kicker !== me; driveTurns = 0; heldAt = null; if (receiving) st.drives++; }
             else if (e.e === 'turnStart' && e.coach === me) {
-                all = 0; driveTurns++;
+                all = 0; driveTurns++; flying = false;
                 const c = r.state.ball.carrier;
                 if (heldAt?.half === e.half && (!c || of(r.state, c) !== me)) { st.lost++; heldAt = null; }
-            } else if (e.e === 'touchdown' && e.coach === me) { st.tds++; st.tdTurns += driveTurns; if (receiving) st.driveTds++; }
+            } else if (e.e === 'touchdown' && e.coach === me) { st.tds++; if (flying) st.throwTds!++; st.tdTurns += driveTurns; if (receiving) st.driveTds++; }
             else if (e.e === 'turnover' && e.coach === me) st.turnovers++;
             else if (e.e === 'pass') { passing = of(s, e.player) === me; if (passing) st.passes++; }
             else if (e.e === 'catch' && passing) { if (of(s, e.player) === me) st.caught++; passing = false; }
+            else if (e.e === 'throwMate' && of(s, e.player) === me) { st.throws!++; flying = true; }
             else if (e.e === 'handoff' && of(s, e.player) === me) st.handoffs++;
             else if (e.e === 'blockDice' && of(s, e.att) === me) st.blocks++;
             else if (e.e === 'foul' && of(s, e.player) === me) st.fouls++;
@@ -160,12 +161,13 @@ const LINES: [string, (g: number, s: Style) => string][] = [
     ['our players left in contact', (_, s) => pct(s.marked, s.standing)],
     ['our players who did nothing', (_, s) => pct(s.idle, s.turns)],
     ['turns ended by a turnover', (_, s) => pct(s.turnovers, s.turns)],
+    ['team-mates thrown per game (scoring)', (g, s) => `${num(s.throws ?? 0, g)} (${s.throwTds ?? 0})`],
     ['casualties caused per game', (g, s) => num(s.cas, g)],
     ['fouls per game', (g, s) => num(s.fouls, g)],
 ];
 const pct = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : '–');
 const num = (a: number, b: number) => (b ? (a / b).toFixed(1) : '–');
-const sum = (rows: Row[]) => { const t = blank(); for (const r of rows) for (const k in t) t[k as keyof Style] += r.style[k as keyof Style]; return t; };
+const sum = (rows: Row[]) => { const t = blank(); for (const r of rows) for (const k in t) t[k as keyof Style] = (t[k as keyof Style] ?? 0) + (r.style[k as keyof Style] ?? 0); return t; };
 
 function report(rows: Row[]) {
     const coaches = (['frozen', 'new'] as const).filter(c => rows.some(r => r.coach === c));
