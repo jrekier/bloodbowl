@@ -876,7 +876,7 @@ export class Bot {
      * falls and the turn is over), its chance times what the position is worth after it. The best one that gains, or none.
      * `lost`: what the rest of the turn is still worth, gone if this fails.
      */
-    private bestHit(s: MatchState, players: Player[], can: (id: string, as: Act<'activate'>['as']) => boolean, lost: number): { att: string; def: string; via: Sq; as: 'block' | 'blitz'; gain: number; why: string } | null {
+    private bestHit(s: MatchState, players: Player[], can: (id: string, as: Act<'activate'>['as']) => boolean, lost: number): { att: string; def: string; via: Sq; as: 'block' | 'blitz'; gain: number; fall: number; why: string } | null {
         const st = this.stakes(s), share = this.gameShare(s), now = positionValue(s, st).v;
         const down = (b: MatchState, id: string): MatchState => {
             const p = b.players[id]!, had = b.ball.carrier === id;
@@ -897,7 +897,7 @@ export class Bot {
                 all.push({ a, d, via: o.to, as, get, o: odds, b, rough: get * (odds.pDefDown * (s.ball.carrier === d.id ? 3 : 1) - odds.pAttDown) - (1 - get) });
             }
         }
-        let best: { att: string; def: string; via: Sq; as: 'block' | 'blitz'; gain: number; why: string } | null = null;
+        let best: { att: string; def: string; via: Sq; as: 'block' | 'blitz'; gain: number; fall: number; why: string } | null = null;
         for (const h of all.sort((x, y) => y.rough - x.rough).slice(0, this.mode.quick ? 8 : 24)) {
             const { a, d, b, o, get } = h, ca = downCost(a, this.worth(s, a), share, d), cd = downCost(d, this.worth(s, d), share, a);
             const back = { x: d.at!.x + Math.sign(d.at!.x - h.via.x), y: d.at!.y + Math.sign(d.at!.y - h.via.y) };
@@ -909,7 +909,7 @@ export class Bot {
             const vFall = positionValue(down(b, a.id), st).v - ca - lost;
             const push = Math.max(0, 1 - o.pDefDown - o.pAttDown);
             const v = get * (o.pDefDown * vDown + push * vPush + o.pAttDown * vFall) + (1 - get) * vFall;
-            if (v > now + 0.01 && (!best || v - now > best.gain)) best = { att: a.id, def: d.id, via: h.via, as: h.as, gain: v - now,
+            if (v > now + 0.01 && (!best || v - now > best.gain)) best = { att: a.id, def: d.id, via: h.via, as: h.as, gain: v - now, fall: 1 - get + get * o.pAttDown,
                 why: `${now.toFixed(2)} now; down ${(o.pDefDown * get * 100).toFixed(0)}% → ${vDown.toFixed(2)}, pushed → ${vPush.toFixed(2)}, we fall ${((1 - get + get * o.pAttDown) * 100).toFixed(0)}% → ${vFall.toFixed(2)}` };
         }
         return best;
@@ -1412,6 +1412,12 @@ export class Bot {
             const wanted = spare.length ? this.arrange(s, spare, false) : null;
             const h = this.bestHit(s, ready.filter(p => p.id !== carrier?.id || !myBall), can, wanted ? this.layout!.gain : 0);
             if (!h) return null;
+            // a gamble worth less than the safe moves still to come: those first, he's still there to be hit after them
+            // (user's game, 28 Dec: a block 33% to end the turn, for +0.01 TD, with five men still to take their places for +0.31)
+            if (wanted && h.fall > 0.15 && h.gain < this.layout!.gain && !Bot.off.has('safefirst')) {
+                this.note(`safe moves first (+${this.layout!.gain.toFixed(2)} TD), then the hit (+${h.gain.toFixed(2)}, ${(h.fall * 100).toFixed(0)}% to end the turn)`);
+                return go(wanted.player, 'move', { kind: 'move', to: wanted.to, why: 'place' });
+            }
             this.note(`best hit: +${h.gain.toFixed(2)} TD (${h.why})`);
             return go(h.att, h.as, h.as === 'block' ? { kind: 'block', target: h.def } : { kind: 'blitz', target: h.def, via: h.via });
         };

@@ -167,4 +167,13 @@ describe('play-tested games', () => {
         expect(clock({ ...fifth, players: { [goblin.id]: goblin } }, goblin, 'away', 1).can).toBe(false);        // on his own
         expect(clock(fifth, goblin, 'away', 1).can).toBe(true);        // a hand-off to the Blitzer further up
     });
+
+    it('28 Dec: safe moves before a gamble that is worth less than they are', () => {
+        // the elves' turn 2, the blitz done: before, a block 33% to end the turn, for +0.01 TD, with five men still to take
+        // their places round the ball for +0.31; the man was knocked out and nobody else moved
+        const g = load('elves-block-first.json');
+        const s = before(g, (st, a) => st.half === 1 && st.turn.away === 2 && st.active === 'away' && a.t === 'activate' && a.player === 'a4');
+        const a = new Bot('away', 1).decide(viewFor(s, 'away') as MatchState);
+        expect(a).toMatchObject({ t: 'activate', as: 'move' });
+    });
 });
