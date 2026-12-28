@@ -21,6 +21,7 @@ import {
 import { ballExposure, crowd, hitOdds, intoCrowd, freshFor, theirRoutes, type Routes } from './exposure.js';
 import { blockOdds, faceOutcome, faceValue } from './odds.js';
 import { PLAYBOOKS, playbookFor, type Playbook, type Style } from './playbook.js';
+import { lookAhead } from './ahead.js';
 import { passOdds } from './ev.js';
 import { characterOf, PLAIN, type Character } from './character.js';
 import { NEUTRAL, positionValue, type Stakes, type Weights } from './position.js';
@@ -95,6 +96,16 @@ type BallPlan =
     | { kind: 'handoff'; p: number; to: string; via: Sq }
     | { kind: 'pass'; p: number; to: string; at: Sq };
 
+/** Changes to the usual weights for one turn. */
+export interface Mode {
+    /** Less thorough, for playing turns on (ahead.ts). */
+    quick?: boolean;
+    /** Playing a turn on, not the match: no looking ahead from there. */
+    trial?: boolean;
+    hit?: number; marked?: number; tie?: number; fear?: number; air?: number; hurry?: number; scoreMin?: number; blitz?: number;
+    /** Where the carrier takes the ball this turn (his own square: he stays), or who he gives it to first. */
+    to?: Sq; relay?: { id: string; as: 'handoff' | 'pass'; via: Sq } }
+
 export class Bot {
     /** Why the last decision was taken: the rule that picked it and the numbers behind it (read with explain()). */
     private trace: string[] = [];
@@ -155,6 +166,8 @@ export class Bot {
     /** What each player is worth and what he's for (strategy.ts), worked out on first sight. */
     private worthMap: Map<string, Worth> | null = null;
 
+    static knobs = new Map(((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BB_K ?? '').split(',').filter(Boolean).map(k => { const [n, v] = k.split('='); return [n!, Number(v)] as const; }));
+    static knob(name: string, usual: number): number { return Bot.knobs.get(name) ?? usual; }
     static { crowd.on = !Bot.off.has('crowd'); }
     constructor(readonly me: Coach, seed = 1, private overrides: Parameters<typeof playbookFor>[2] = {}) { this.r = (seed >>> 0) || 1; }
 
@@ -186,8 +199,10 @@ export class Bot {
         this.theirsNow = this.theirs(s);
         const carrier = s.ball.carrier ? s.players[s.ball.carrier] : null;
         this.cur = adjustStyle(pb.style, this.sit, carrier?.team === this.me);
+        if (this.mode.scoreMin !== undefined) this.cur = { ...this.cur, scoreMin: Math.min(this.cur.scoreMin, this.mode.scoreMin) };
+        if (this.mode.blitz) this.cur = { ...this.cur, blitzMin: this.cur.blitzMin - this.mode.blitz };
         const turnKey = `${s.half}:${s.turn[this.me]}:${s.active}`;
-        if (turnKey !== this.planTurn) { this.plans.clear(); this.planTurn = turnKey; }
+        if (turnKey !== this.planTurn) { this.toldDone = false; if (this.looked) this.mode = {}; this.plans.clear(); this.planTurn = turnKey; }
         const top = s.stack[s.stack.length - 1]!;
         const by = <T extends Action['t']>(t: T) => acts.filter((a): a is Act<T> => a.t === t);
         const choice = this.prompt(s, top, acts, by);
@@ -661,16 +676,79 @@ export class Bot {
     }
 
     /** For measurements: BB_K=marked=0.1,hit=0.8 sets the weights. */
-    static knobs = new Map(((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BB_K ?? '').split(',').filter(Boolean).map(k => { const [n, v] = k.split('='); return [n!, Number(v)] as const; }));
-    static knob(name: string, usual: number): number { return Bot.knobs.get(name) ?? usual; }
     /** How this team likes to play (character.ts), read off its players on first sight. */
+    /** How to play this turn, when looking ahead tries the turn several ways (ahead.ts): changes to the usual weights. */
+    mode: Mode = {};
+    private toldDone = false;
+    private joined = false;
+    /**
+     * The turn it last looked ahead for (once a turn, when the ball is ours and its carrier has yet to act). Off unless
+     * BB_ON=ahead: what it needs to choose well takes twice the time a turn may take (ahead.ts).
+     */
+    private looked = '';
+    private ponder(s: MatchState, c: Player) {
+        if (this.mode.quick || this.mode.trial || this.looked === this.planTurn || !this.feels(s) || !Bot.on.has('ahead') || this.sit.lastTurn) return;
+        this.looked = this.planTurn;
+        const cur = this.cur, sit = this.sit, ways = this.ways(s);
+        if (!ways.length) return;
+        const { best, trials } = lookAhead(s, this.me, ways, 1 + Math.floor(this.rnd() * 1e6), (side, seed) => new Bot(side, seed));
+        this.cur = cur; this.sit = sit;
+        const say = (m: Mode) => (m.to ? (sqEq(m.to, c.at) ? 'stay' : `to (${m.to.x},${m.to.y})`) : m.relay ? `${m.relay.as} to ${this.nm(m.relay.id, s)}` : 'as usual');
+        this.note(`looking ahead (${trials.reduce((a, t) => a + t.got.length, 0)} trials): ${trials.map(t => `${say(t.mode)} ${t.mean.toFixed(2)}`).join(', ')} → ${say(best ?? {})}`);
+        if (best) { this.mode = best; this.toldDone = false; this.advFor = null; this.planFor = null; }
+    }
+    /** The stakes on this board (ahead.ts). */
+    stakesAt(s: MatchState): Stakes { this.sit = situation(s, this.me); return this.stakes(s); }
+    /**
+     * The turns worth trying with the ball ours: it goes to a wing or the middle, held back, on, or well on (the best square
+     * of each by the formula), or straight to a team-mate by hand or through the air. The user's advice for agile teams (28
+     * Dec): they have one blitz a turn; shield the ball, change wing, and use the man sent up earlier.
+     */
+    ways(s: MatchState): Mode[] {
+        this.sit = situation(s, this.me); this.theirsNow = this.theirs(s); this.cur = adjustStyle(this.playbook(s).style, this.sit, true);
+        const c = s.ball.carrier ? s.players[s.ball.carrier]! : null;
+        const top = s.stack[s.stack.length - 1];
+        if (!c?.at || c.team !== this.me || (c.acted && !(top?.kind === 'activation' && top.playerId === c.id))) return [];
+        const goal = endZoneRow(s, this.me), st = this.stakes(s), rows = Math.abs(c.at.y - goal), W = rulesOf(s).cols, them = other(this.me);
+        const best = new Map<string, { to: Sq; v: number }>();
+        const opts = this.opts(s, c.id);
+        const near = this.cageCandidates(s, c);
+        const rough = new Map<string, { to: Sq; v: number; p: number }[]>();
+        for (const o of Object.values(opts)) {
+            if (o.pReroll < 0.5) continue;
+            const on = rows - Math.abs(o.to.y - goal);
+            const key = o.to.y === goal ? 'score' : `${Math.min(2, Math.floor((o.to.x * 3) / W))}${on <= 0 ? 'back' : on <= 4 ? 'on' : 'far'}`;
+            const v = o.pReroll * 4 + on * 0.1 - markers(s, o.to, them).length * 0.5 - this.crowdRisk(s, o.to) * 0.3;
+            (rough.get(key) ?? rough.set(key, []).get(key)!).push({ to: o.to, v, p: o.pReroll });
+        }
+        for (const [key, l] of rough) for (const q of l.sort((a, b) => b.v - a.v).slice(0, key === 'score' ? 1 : 6)) {
+            const there = this.placed(s, [{ player: c.id, to: q.to }]), cage = this.placed(there, this.cageAssign(s, c, near, q.to));
+            const v = key === 'score' ? q.p * 2 : q.p * Math.max(positionValue(there, st).v, positionValue(cage, st).v) - (1 - q.p) * 0.5;
+            if (!best.has(key) || v > best.get(key)!.v) best.set(key, { to: q.to, v });
+        }
+        const out: { m: Mode; v: number }[] = [...best.values()].map(b => ({ m: { to: b.to }, v: b.v }));
+        out.push({ m: { to: { ...c.at } }, v: positionValue(s, st).v });
+        const here: MoveOption = { to: c.at, path: [], rolls: [], p: 1, pReroll: 1, rush: false, marked: false };
+        for (const t of s.stack[s.stack.length - 1]?.kind === 'activation' ? [] : this.mine(s)) {
+            if (t.id === c.id || t.state !== 'standing' || t.distracted || has(t, 'No Ball') || has(t, 'No Hands')) continue;
+            const take = rollChance(t.ag, has(t, 'Nerves of Steel') ? 0 : -markers(s, t.at!, them).length), hands = has(t, 'Catch') || s.rerolls[this.me] > 0 ? take + (1 - take) * take : take;
+            const via = s.used.handoff ? undefined : [here, ...Object.values(opts)].filter(o => adjacent(o.to, t.at!)).sort((a, b) => b.pReroll - a.pReroll)[0];
+            const h = via ? via.pReroll * hands : 0, pp = !s.used.pass && c.pa !== null && dist(t.at!, c.at) > 1 ? passOdds(s, c.id, t.at!)?.complete ?? 0 : 0;
+            const p = Math.max(h, pp); if (p < 0.5) continue;
+            const got = { ...s, ball: { ...s.ball, carrier: t.id } }, reach = t.acted ? 0 : t.ma, left = Math.abs(t.at!.y - goal);
+            out.push({ m: { relay: { id: t.id, as: h >= pp ? 'handoff' : 'pass', via: via?.to ?? c.at } }, v: p * (left <= reach + 1 ? 1 : positionValue(got, st).v + 0.03 * Math.min(reach, left)) - (1 - p) * 0.5 });
+        }
+        return out.sort((a, b) => b.v - a.v).map(o => o.m);
+    }
     private nature: Character | null = null;
     private character(s: MatchState): Character {
-        return (this.nature ??= !Bot.off.has('character') && this.feels(s) ? characterOf(s, this.me) : PLAIN);
+        const n = (this.nature ??= !Bot.off.has('character') && this.feels(s) ? characterOf(s, this.me) : PLAIN), m = this.mode;
+        return m.air || m.hurry ? { ...n, air: n.air + (m.air ?? 0), hurry: n.hurry + (m.hurry ?? 0) } : n;
     }
     private weights(s: MatchState): Weights {
         const c = this.character(s);
-        return { hit: Bot.knob('hit', NEUTRAL.hit) + c.hit, marked: Bot.knob('marked', NEUTRAL.marked) + c.clear, tie: Bot.knob('tie', NEUTRAL.tie) + c.grapple, clock: !Bot.off.has('clock') };
+        const m = this.mode;
+        return { hit: Bot.knob('hit', NEUTRAL.hit) + c.hit + (m.hit ?? 0), marked: Bot.knob('marked', NEUTRAL.marked) + c.clear + (m.marked ?? 0), tie: Bot.knob('tie', NEUTRAL.tie) + c.grapple + (m.tie ?? 0), fear: Bot.knob('fear', 0) + (m.fear ?? 0), clock: !Bot.off.has('clock') };
     }
 
     /** What the coach makes of a position as his turn ends (for measuring it: test/forecast.ts). */
@@ -731,7 +809,7 @@ export class Bot {
         };
         const climb = (from: MatchState) => {
             let board = from, v = value(from);
-            for (let round = 0; round < 3; round++) {
+            for (let round = 0; round < (this.mode.quick ? 1 : 3); round++) {
                 let moved = false;
                 for (const p of players) {
                     const now = board.players[p.id]!.at!;
@@ -820,7 +898,7 @@ export class Bot {
             }
         }
         let best: { att: string; def: string; via: Sq; as: 'block' | 'blitz'; gain: number; why: string } | null = null;
-        for (const h of all.sort((x, y) => y.rough - x.rough).slice(0, 24)) {
+        for (const h of all.sort((x, y) => y.rough - x.rough).slice(0, this.mode.quick ? 8 : 24)) {
             const { a, d, b, o, get } = h, ca = downCost(a, this.worth(s, a), share, d), cd = downCost(d, this.worth(s, d), share, a);
             const back = { x: d.at!.x + Math.sign(d.at!.x - h.via.x), y: d.at!.y + Math.sign(d.at!.y - h.via.y) };
             const off = !onPitch(s, back), pushed = off || playerAt(b, back) ? b : { ...b, players: { ...b.players, [d.id]: { ...d, at: back } } };
@@ -842,7 +920,7 @@ export class Bot {
         // (a man who is marked has to dodge to go anywhere: without the ball the odds decide, not the marking; with it he stays)
         const free = Object.values(this.opts(s, p.id)).filter(o => (o.p >= this.st.supportSafe || (o.p >= 0.6 && markers(s, p.at!, other(this.me)).length > 0 && !Bot.off.has('leave') && !myBall)) && !playerAt(s, o.to) && !(sqEq(o.to, s.ball.at) && !s.ball.carrier)).map(o => o.to);
         const near = (q: Sq) => dist(q, ball);
-        const take = (l: Sq[], n: number, by: (q: Sq) => number) => [...l].sort((a, b) => by(a) - by(b)).slice(0, n);
+        const take = (l: Sq[], n: number, by: (q: Sq) => number) => [...l].sort((a, b) => by(a) - by(b)).slice(0, this.mode.quick ? Math.ceil(n / 2) : n);
         const out = new Map<string, Sq>();
         const add = (l: Sq[]) => { for (const q of l) out.set(sqKey(q), q); };
         add(take(free.filter(q => near(q) <= 2), 12, near));
@@ -1218,8 +1296,20 @@ export class Bot {
             if (r && r.p >= this.st.supportSafe && carrier.at && adjacent(e.to, carrier.at)) return go(e.id, 'move', { kind: 'move', to: e.to, why: 'escort' });
         }
 
+        // looking ahead tries a turn with the ball going somewhere in particular (ways below)
+        if (myBall && carrier && ready.includes(carrier) && can(carrier.id, 'move')) this.ponder(s, carrier);
+        const told = this.mode.to || this.mode.relay ? this.mode : null;
+        if (told && myBall && carrier && ready.includes(carrier) && !this.toldDone) {
+            const m = told.relay;
+            if (m && can(carrier.id, m.as) && s.players[m.id]?.at) { this.toldDone = true; return go(carrier.id, m.as, m.as === 'handoff' ? { kind: 'handoff', to: m.id, via: m.via } : { kind: 'pass', to: s.players[m.id]!.at! }); }
+            const o = told.to && !sqEq(told.to, carrier.at) && can(carrier.id, 'move') ? this.opts(s, carrier.id)[sqKey(told.to)] : null;
+            if (o) { this.toldDone = true; return go(carrier.id, 'move', { kind: 'move', to: o.to, why: 'told' }); }
+        }
+        const stays = !!told?.to && myBall && !!carrier && ready.includes(carrier) && sqEq(told.to, carrier.at);
+
         // 1. the ball carrier: score (or hold it to score on the last turn), hand off to someone who can, or a safe step forward (if it's worth it)
         let stalling = !!carrier && myBall && this.plans.get(carrier.id)?.kind === 'move' && (this.plans.get(carrier.id) as { why?: string }).why === 'stall';
+        if (stays) stalling = true;
         if (!stalling && myBall && carrier && ready.includes(carrier) && can(carrier.id, 'move')) {
             const opts = this.opts(s, carrier.id);
             const tds = Object.values(opts).filter(o => o.to.y === goalRow);
@@ -1257,7 +1347,7 @@ export class Bot {
         }
 
         // holding the ball for the last turn: the cage stays, everyone else has nothing better to do than hit people
-        if (stalling) {
+        if (stalling && !stays) {
             this.cur = { ...this.cur, blitzMin: this.cur.blitzMin - 0.3, riskyMargin: this.cur.riskyMargin - 0.05, foulAppetite: Math.min(1, this.cur.foulAppetite + 0.3) };
         }
 
@@ -2276,8 +2366,17 @@ export class Bot {
                 }
             }
         }
+        // (a turn played on from here, by a coach who wasn't there for the pick-up)
+        if (!goal && this.mode.trial && !this.joined && s.ball.carrier === p.id && f.as === 'move') goal = { kind: 'move', to: p.at!, why: 'pickup' };
+        this.joined = true;
         // picked up the ball on the way: now he's the carrier
-        if (s.ball.carrier === p.id && goal?.kind === 'move' && goal.why === 'pickup') {
+        if (s.ball.carrier === p.id && goal?.kind === 'move' && goal.why === 'pickup' && by('step').length) this.ponder(s, p);
+        const told = s.ball.carrier === p.id && goal?.kind === 'move' && goal.why === 'pickup' && !this.toldDone ? this.mode.to : undefined;
+        if (told) {
+            this.toldDone = true;
+            goal = { kind: 'move', to: told, why: 'told' };
+            this.plans.set(p.id, goal);
+        } else if (s.ball.carrier === p.id && goal?.kind === 'move' && goal.why === 'pickup') {
             const tds = this.shouldStall(s, p) ? [] : Object.values(this.opts(s, p.id)).filter(o => o.to.y === endZoneRow(s, this.me) && o.pReroll >= Math.min(0.7, this.st.scoreMin));
             const to = tds.sort((a, b) => b.pReroll - a.pReroll)[0]?.to ?? this.carrierAdvance(s, p);
             goal = to ? { kind: 'move', to, why: 'advance' } : undefined;

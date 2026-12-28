@@ -3,21 +3,21 @@
     "race": "elvenunion",
     "colour": [20, 130, 140],
     "awayColour": [225, 170, 40],
-    "rerolls": 1,
+    "rerolls": 0,
     "bribes": 0,
     "cheerleaders": 0,
     "assistantCoaches": 0,
     "fanFactor": 1,
     "apothecary": false,
-    "tv": 600000,
+    "tv": 590000,
     "specialRules": [],
     "players": [
-        {"name": "Corvell Goldboot", "pos": "Elf Thrower", "ma": 6, "st": 3, "ag": 2, "pa": 2, "av": 8, "skills": ["Hail Mary Pass", "Pass"]},
+        {"name": "Corvell Goldboot", "pos": "Elf Blitzer", "ma": 7, "st": 3, "ag": 2, "pa": 3, "av": 9, "skills": ["Block", "Side Step"]},
         {"name": "Zephyr Highstep", "pos": "Elf Catcher", "ma": 8, "st": 3, "ag": 2, "pa": 4, "av": 8, "skills": ["Catch", "Diving Catch", "Nerves of Steel"]},
         {"name": "Aerandir", "pos": "Elf Lineman", "veteran": true, "ma": 5, "st": 3, "ag": 2, "pa": 3, "av": 8, "skills": ["Fumblerooski"]},
         {"name": "Jaelith", "pos": "Elf Lineman", "ma": 6, "st": 3, "ag": 2, "pa": 3, "av": 8, "skills": ["Fumblerooski"]},
         {"name": "Tharion", "pos": "Elf Lineman", "ma": 6, "st": 3, "ag": 2, "pa": 3, "av": 8, "skills": ["Fumblerooski"]},
         {"name": "Ysandre", "pos": "Elf Lineman", "ma": 6, "st": 3, "ag": 2, "pa": 3, "av": 8, "skills": ["Fumblerooski"]},
-        {"name": "Quellan", "pos": "Elf Lineman", "ma": 6, "st": 3, "ag": 2, "pa": 3, "av": 8, "skills": ["Fumblerooski"]}
+        {"name": "Quellan", "pos": "Elf Blitzer", "ma": 7, "st": 3, "ag": 2, "pa": 3, "av": 9, "skills": ["Block", "Side Step"]}
     ]
 }

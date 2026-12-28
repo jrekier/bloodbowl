@@ -266,21 +266,24 @@ export function reachOf(state: MatchState, playerId: string, zones?: Zones): Rea
     const usedSkill = (k: string, bit: number) => (p.usedThisTurn.includes(k) ? bit : 0);
     const start = p.at.y * W + p.at.x;
     // the layer being left and the one being entered: chance, sum of the chances to fail (for the re-roll), skills spent (16: has the ball)
-    let prob = new Float64Array(n), miss = new Float64Array(n), spent = new Uint8Array(n), rushed = new Uint8Array(n);
-    let prob2 = new Float64Array(n), miss2 = new Float64Array(n), spent2 = new Uint8Array(n), rushed2 = new Uint8Array(n);
+    let { prob, miss, spent, rushed, prob2, miss2, spent2, rushed2 } = scratch(n);
+    const near = nearby(W, H);
     let cells = [start];
-    prob[start] = 1;
-    spent[start] = usedSkill('Dodge', DODGE) | usedSkill('Sure Feet', SURE_FEET) | usedSkill('Sure Hands', SURE_HANDS) | usedSkill('Break Tackle', BREAK_TACKLE) | (state.ball.carrier === p.id ? 16 : 0);
+    const sure = new Float64Array(n);            // the best chance of being there in fewer steps
+    const spentBy = new Uint8Array(n);
+    sure[start] = prob[start] = 1;
+    miss[start] = rushed[start] = 0;
+    spentBy[start] = spent[start] = usedSkill('Dodge', DODGE) | usedSkill('Sure Feet', SURE_FEET) | usedSkill('Sure Hands', SURE_HANDS) | usedSkill('Break Tackle', BREAK_TACKLE) | (state.ball.carrier === p.id ? 16 : 0);
     for (let k = 1; k <= allowance; k++) {
         const next: number[] = [], rush = used + k - 1 >= p.ma;
         for (const from of cells) {
-            const x0 = from % W, y0 = (from - x0) / W, marked = z.marks[from]! > 0, held = z.grip[from]!;
+            const marked = z.marks[from]! > 0, held = z.grip[from]!;
             const base = prob[from]! * (held ? 1 - (7 - Math.min(6, Math.max(2, 6 - held + p.st))) / 6 : 1);
-            for (const d of DIRS) {
-                const x = x0 + d.x, y = y0 + d.y;
-                if (x < 0 || y < 0 || x >= W || y >= H) continue;
-                const c = y * W + x;
+            const round = near[from]!, free = base >= 1;      // (nothing beats a square already certain)
+            for (let i = 0; i < round.length; i++) {
+                const c = round[i]!;
                 if (z.taken[c] && c !== start) continue;
+                if (free && sure[c]! >= base) continue;
                 let pr = base, m = miss[from]!, sk = spent[from]!;
                 if (rush) {
                     let r = pRush;
@@ -302,7 +305,8 @@ export function reachOf(state: MatchState, playerId: string, zones?: Zones): Rea
                     if (sureHands && !(sk & SURE_HANDS)) { r = again(r); sk |= SURE_HANDS; }
                     pr *= r; m += 1 - r; sk |= 16;
                 }
-                if (pr <= prob2[c]! + EPS) continue;
+                // (as likely in fewer steps before, with no more skills spent: coming here later adds nothing)
+                if (pr <= prob2[c]! + EPS || (pr <= sure[c]! + EPS && !(spentBy[c]! & ~sk))) continue;
                 if (!prob2[c]) next.push(c);
                 prob2[c] = pr; miss2[c] = m; spent2[c] = sk; rushed2[c] = rushed[from]! || rush ? 1 : 0;
             }
@@ -310,11 +314,27 @@ export function reachOf(state: MatchState, playerId: string, zones?: Zones): Rea
         for (const c of next) if (c !== start && prob2[c]! > out.p[c]! + EPS) {
             out.p[c] = prob2[c]!; out.pReroll[c] = teamReroll ? prob2[c]! * (1 + miss2[c]!) : prob2[c]!; out.len[c] = k; out.rush[c] = rushed2[c]!;
         }
+        for (const c of next) if (prob2[c]! > sure[c]!) { sure[c] = prob2[c]!; spentBy[c] = spent2[c]!; }
         for (const c of cells) prob[c] = 0;
         [prob, prob2] = [prob2, prob]; [miss, miss2] = [miss2, miss]; [spent, spent2] = [spent2, spent]; [rushed, rushed2] = [rushed2, rushed];
         cells = next;
     }
+    for (const c of cells) prob[c] = 0;           // left clean for the next call
     return out;
+}
+
+/** Working space for reachOf, kept between calls (it leaves `prob` and `prob2` all zero). */
+let space: { n: number; prob: Float64Array; miss: Float64Array; spent: Uint8Array; rushed: Uint8Array; prob2: Float64Array; miss2: Float64Array; spent2: Uint8Array; rushed2: Uint8Array } | null = null;
+function scratch(n: number) {
+    if (space?.n !== n) space = { n, prob: new Float64Array(n), miss: new Float64Array(n), spent: new Uint8Array(n), rushed: new Uint8Array(n), prob2: new Float64Array(n), miss2: new Float64Array(n), spent2: new Uint8Array(n), rushed2: new Uint8Array(n) };
+    return space;
+}
+/** The squares round each square, by cell, for a pitch this size (in the order of DIRS). */
+const around = new Map<number, number[][]>();
+function nearby(W: number, H: number): number[][] {
+    let l = around.get(W * 1000 + H);
+    if (!l) around.set(W * 1000 + H, l = Array.from({ length: W * H }, (_, c) => DIRS.map(d => ({ x: c % W + d.x, y: Math.floor(c / W) + d.y })).filter(q => q.x >= 0 && q.y >= 0 && q.x < W && q.y < H).map(q => q.y * W + q.x)));
+    return l;
 }
 
 /**

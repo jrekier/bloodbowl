@@ -36,8 +36,10 @@ export interface Weights {
     tie: number;
     /** Whether the ball can still get there in time counts. */
     clock: boolean;
+    /** More (or less) than its worth off for the chance that they get at our carrier; without the ball, that they walk it in. */
+    fear: number;
 }
-export const NEUTRAL: Weights = { hit: 0.6, marked: 0, tie: 0, clock: true };
+export const NEUTRAL: Weights = { hit: 0.6, marked: 0, tie: 0, clock: true, fear: 0 };
 
 const odds = (z: number) => 1 / (1 + Math.exp(-z));
 /**
@@ -240,7 +242,7 @@ export function positionValue(s: MatchState, st: Stakes): Value {
         const t = clock(s, c, me, k);
         const kept = st.td(k) * (st.weights.clock ? SCORE.kept(rows, k, next, ready, t.need, t.can) : SCORE.before(rows, k, next, ready)) - st.theirTd * SCORE.keptTheirs(rows, k);
         const lost = st.td(k) * SCORE.lost(rows, k) - st.theirTd * SCORE.lostTheirs(rows, k);
-        const v = (1 - x) * kept + x * lost + hits;
+        const v = (1 - x) * kept + x * lost + hits - st.weights.fear * x;
         return { v, expect: { lost: x, run, relay: Math.max(0, ...relay), next, hits, ready, ...t }, why: `they get him ${pct(x)}; in next turn ${pct(next)} (run ${pct(run)}${relay.length ? `, by ${relay.map(pct).join(' / ')}` : ''}); blocks ${hits.toFixed(2)}` };
     }
     // the ball is theirs, or loose and theirs to pick up
@@ -258,7 +260,7 @@ export function positionValue(s: MatchState, st: Stakes): Value {
     // our chance of hitting him after it, as he stands now: he will move, so only part of it counts
     const hitHim = ballExposure(b, holder.id, theirRoutes(b, me)).p;
     const rows = Math.abs(holder.at.y - endZoneRow(s, them)), k = st.turnsAfter;
-    const v = st.td(k) * SCORE.theirBallUs(rows, w.gain, td * get, get, hitHim, k) - st.theirTd * SCORE.theirBall(rows, w.gain, td * get, get, hitHim, k) + hits;
+    const v = st.td(k) * SCORE.theirBallUs(rows, w.gain, td * get, get, hitHim, k) - st.theirTd * SCORE.theirBall(rows, w.gain, td * get, get, hitHim, k) + hits - st.weights.fear * td * get;
     return { v, expect: { theirTd: td * get, run: w.run, relay: Math.max(0, ...w.relay.map(o => o.p)), gain: w.gain, get, reach: hitHim, hits }, why: `they walk it in ${pct(td * get)}, or gain ${w.gain.toFixed(1)} rows; we reach him ${pct(hitHim)}; blocks ${hits.toFixed(2)}` };
 }
 const pct = (p: number) => `${Math.round(p * 100)}%`;

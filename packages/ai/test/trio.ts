@@ -25,6 +25,8 @@ const LINEUPS: Record<string, { players: string[]; rerolls: number }> = {
     elvenunion: { players: ['Elf Thrower', 'Elf Catcher', 'Elf Lineman', 'Elf Lineman', 'Elf Lineman', 'Elf Lineman', 'Elf Lineman'], rerolls: 1 },
 };
 export const TRIO = Object.keys(LINEUPS);
+/** Trying another line-up: BB_LINEUP='elvenunion=Elf Blitzer*2,Elf Lineman*5;0' (players; re-rolls), for the team measured, not its opponents. */
+const OWN = (process.env.BB_LINEUP ?? '').match(/^(\w+)=(.*);(\d)$/);
 /** The other teams (--team skaven,dwarfs or --team others), against the same three: plain line-ups, not made equal in value. */
 const OTHERS: Record<string, string[]> = {
     amazon: ['Jaguar Warrior', 'Piranha Warrior', 'Python Warrior', 'Eagle Warrior', 'Eagle Warrior', 'Eagle Warrior', 'Eagle Warrior'],
@@ -59,8 +61,8 @@ const OTHERS: Record<string, string[]> = {
 };
 for (const [k, players] of Object.entries(OTHERS)) LINEUPS[k] = { players, rerolls: 2 };
 export const EVERYONE = Object.keys(LINEUPS);
-export function team(race: string): TeamDef {
-    const l = LINEUPS[race]!, rules = (RACES[race]!.specialRules ?? []).filter(r => !/Favoured|Team Captain/.test(r));
+export function team(race: string, own = false): TeamDef {
+    const l = own && OWN?.[1] === race ? { players: OWN[2]!.split(',').flatMap(x => Array.from({ length: Number(x.split('*')[1] ?? 1) }, () => x.split('*')[0]!)), rerolls: Number(OWN[3]) } : LINEUPS[race]!, rules = (RACES[race]!.specialRules ?? []).filter(r => !/Favoured|Team Captain/.test(r));
     return {
         name: race, rerolls: l.rerolls, apothecary: false, ...(TRIO.includes(race) ? {} : { specialRules: rules }),
         players: l.players.map((n, i) => {
@@ -82,7 +84,7 @@ export interface Row { team: string; opp: string; seed: number; home: boolean; c
 
 export function play(race: string, opp: string, seed: number, home: boolean, coach: 'new' | 'frozen'): Row {
     const me: Coach = home ? 'home' : 'away', them = other(me);
-    const teams = { [me]: team(race), [them]: team(opp) } as Record<Coach, TeamDef>;
+    const teams = { [me]: team(race, true), [them]: team(opp) } as Record<Coach, TeamDef>;
     const mk = (side: Coach, n: number) => (side === me && coach === 'new' ? new Bot(side, n) : new Frozen(side, n));
     const brains = { home: mk('home', seed * 2 + 1), away: mk('away', seed * 2 + 8) };
     let s = newMatch({ seed: `trio-${race}-${opp}-${seed}-${home}`, home: teams.home, away: teams.away, ruleset: 'bb7', rules: RULES_VERSION }).state;
