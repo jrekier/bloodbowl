@@ -13,7 +13,7 @@
 // foul on the last turn of a half, when a turnover costs nothing.
 
 import {
-    adjacent, awaiting, blockDice, endZoneRow, has, hasRule, legalActions, markers, moveOptions, other, passPreview, playerAt,
+    adjacent, awaiting, blockDice, endZoneRow, has, hasRule, legalActions, markers, moveOptions, other, passPreview, playerAt, HOPS,
     onPitch, reachOf, rollChance, rulesOf, sqEq, sqKey, zonesFor,
     type Action, type ActivationFrame, type BlockFrame, type Coach, type MatchState, type MoveOption, type Player, type PushFrame,
     type RollFrame, type Sq,
@@ -135,7 +135,7 @@ export class Bot {
         if (this.routesFor !== s) { this.routes.clear(); this.routesFor = s; }
         let o = this.routes.get(id);
         if (!o) {
-            o = moveOptions(s, id);
+            o = moveOptions(s, id, { hops: HOPS.on });
             // A No Ball player stepping onto a loose ball only knocks it away (it bounces off him): his routes go round it.
             const loose = s.ball.carrier === null ? s.ball.at : null;
             const p = s.players[id];
@@ -170,7 +170,7 @@ export class Bot {
 
     static knobs = new Map(((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BB_K ?? '').split(',').filter(Boolean).map(k => { const [n, v] = k.split('='); return [n!, Number(v)] as const; }));
     static knob(name: string, usual: number): number { return Bot.knobs.get(name) ?? usual; }
-    static { crowd.on = !Bot.off.has('crowd'); }
+    static { HOPS.on = !Bot.off.has('hops'); crowd.on = !Bot.off.has('crowd'); }
     constructor(readonly me: Coach, seed = 1, private overrides: Parameters<typeof playbookFor>[2] = {}) { this.r = (seed >>> 0) || 1; }
 
     /**
@@ -438,7 +438,7 @@ export class Bot {
         const f = freshFor(b, c.team);
         const goal = endZoneRow(b, c.team);
         const rowsC = Math.abs(c.at.y - goal);
-        const mine = moveOptions(f, carrierId);
+        const mine = moveOptions(f, carrierId, { hops: HOPS.on });
         let gain = 0, td = 0;
         for (const o of Object.values(mine)) {
             if (o.to.y === goal) td = Math.max(td, o.pReroll);
@@ -451,7 +451,7 @@ export class Bot {
             .sort((x, y) => Math.abs(x.at!.y - goal) - Math.abs(y.at!.y - goal)).slice(0, 2);
         for (const m of mates) {
             // what he does with it: his own routes from where he stands
-            const mr = Object.values(moveOptions(f, m.id));
+            const mr = Object.values(moveOptions(f, m.id, { hops: HOPS.on }));
             const runOn = (p: number) => {
                 if (p <= 0) return;
                 if (m.at!.y === goal) td = Math.max(td, p);
@@ -597,7 +597,7 @@ export class Bot {
         for (const e of this.theirs(s)) {
             if (e.state !== 'standing' && e.state !== 'prone') continue;
             if (has(e, 'No Hands') || has(e, 'No Ball')) continue;
-            const o = sqEq(e.at, s.ball.at) ? { pReroll: 1 } : moveOptions(f, e.id)[sqKey(s.ball.at)];
+            const o = sqEq(e.at, s.ball.at) ? { pReroll: 1 } : moveOptions(f, e.id, { hops: HOPS.on })[sqKey(s.ball.at)];
             if (!o) continue;
             const v = o.pReroll * rollChance(e.ag, 0);
             if (!best || v > best.v) best = { p: e, v };
@@ -623,7 +623,7 @@ export class Bot {
         if (before.td < 0.05 && before.gain < 2) return null;            // nothing to cut
         const goal = endZoneRow(s, c.team);
         // squares worth trying: round him, and on or beside the paths of his most dangerous routes
-        const routes = Object.values(moveOptions(freshFor(s, c.team), c.id))
+        const routes = Object.values(moveOptions(freshFor(s, c.team), c.id, { hops: HOPS.on }))
             .map(o => ({ o, v: (Math.abs(c.at!.y - goal) - Math.abs(o.to.y - goal)) * o.pReroll + (o.to.y === goal ? 5 * o.pReroll : 0) }))
             .sort((a, b) => b.v - a.v).slice(0, 4);
         const cand = new Map<string, Sq>();
@@ -2483,7 +2483,7 @@ export class Bot {
             if (sqEq(p.at, to)) return null;
             const o = this.opts(s, p.id)[sqKey(to)];
             const next = o?.path[0];
-            return next ? acts.find(a => a.t === 'step' && sqEq(a.to, next)) ?? null : null;
+            return next ? acts.find(a => (a.t === 'step' || (HOPS.on && (a.t === 'pogo' || a.t === 'jump'))) && sqEq(a.to, next)) ?? null : null;
         };
         // Squig Rage: he must hit someone — whoever he's least likely to go down against
         if (f.mustBlock && !f.blockDone && by('block').length) {

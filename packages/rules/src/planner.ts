@@ -9,7 +9,7 @@ import { other, type Coach, type MatchState, type Player, type Sq } from './type
 export interface PlannedRoll {
     at: Sq;
     /** `tentacles`: a marker's roll to hold him (`target` is what holds him; `p` the chance he gets away). */
-    test: 'rush' | 'dodge' | 'pickup' | 'tentacles';
+    test: 'rush' | 'dodge' | 'pickup' | 'tentacles' | 'jump';
     target: number;
     mod: number;
     /** Chance of passing, including a skill reroll (Dodge, Sure Feet, Sure Hands) if one applies. */
@@ -17,7 +17,7 @@ export interface PlannedRoll {
 }
 export interface MoveOption {
     to: Sq;
-    path: Sq[];             // squares entered, in order (excludes the start)
+    path: Sq[];             // squares entered, in order (excludes the start); a hop's landing square twice, one for each square of movement
     rolls: PlannedRoll[];
     p: number;              // chance the whole route succeeds, no team reroll
     pReroll: number;        // … if the team reroll is spent on the first failure (equals p when none is available)
@@ -38,7 +38,7 @@ export const sqKey = (s: Sq) => `${s.x},${s.y}`;
  * A step of a route being worked out. Routes share their earlier steps (`from`), and a step holds only what comparing
  * routes needs; the squares and rolls of a route are written out at the end, for the routes that are kept.
  */
-interface Node { x: number; y: number; cell: number; prob: number; from: Node | null; rolls: PlannedRoll[] | null; skills: number; carrying: boolean; dir: number; turns: number; wander: number; len: number }
+interface Node { x: number; y: number; cell: number; prob: number; from: Node | null; rolls: PlannedRoll[] | null; skills: number; carrying: boolean; dir: number; turns: number; wander: number; len: number; hop?: boolean }
 
 const EPS = 1e-12;
 /**
@@ -61,10 +61,12 @@ const again = (chance: number) => chance + (1 - chance) * chance;
  * Works for a player who has not been activated yet (a prone player pays 3 MA
  * to stand) as well as one already moving.
  *
+ * `hops`: Pogo and Leap count as well (the computer coach's routes; the app offers those moves on their own).
+ *
  * The computer coach asks for this hundreds of times a turn, so nothing is allocated for a step until it is known to be
  * the best way there so far. `test/planner-speed.test.ts` holds it to the plain version's answers.
  */
-export function moveOptions(state: MatchState, playerId: string, opts: { secure?: boolean } = {}): Record<string, MoveOption> {
+export function moveOptions(state: MatchState, playerId: string, opts: { secure?: boolean; hops?: boolean } = {}): Record<string, MoveOption> {
     const p = state.players[playerId];
     if (!p || !p.at || (p.state !== 'standing' && p.state !== 'prone')) return {};
     if (p.rooted && p.state === 'standing') return {};            // Take Root: Rooted, he can't move
@@ -111,6 +113,7 @@ export function moveOptions(state: MatchState, playerId: string, opts: { secure?
     const dodgeP: number[] = [];
     const dodge = (mod: number) => (dodgeP[mod + 16] ??= rollChance(p.ag, mod));
 
+    const hop = opts.hops ? hopper(state, p, marks) : null, landing: Node[][] = [];     // (hops land a layer later)
     const start = p.at.y * W + p.at.x;
     const usedSkill = (k: string, bit: number) => (p.usedThisTurn.includes(k) ? bit : 0);
     let layer: Node[] = [{
@@ -124,11 +127,37 @@ export function moveOptions(state: MatchState, playerId: string, opts: { secure?
         // Keep the best route per square *and* heading, so a straight line can win the tie later on.
         const next: Node[] = [], slot = new Int32Array(W * H * 9);
         const rush = used + k - 1 >= p.ma;
+        for (const cand of landing[k] ?? []) {
+            const at = slot[cand.cell * 9 + cand.dir]!;
+            if (!better(cand.prob, cand.len, cand.wander, cand.turns, at ? next[at - 1] : undefined)) continue;
+            if (at) next[at - 1] = cand; else { next.push(cand); slot[cand.cell * 9 + cand.dir] = next.length; }
+        }
         for (const node of layer) {
             if (secure && node.carrying) continue;                 // the ball secured: his activation is over
             const marked = marks[node.cell]! > 0, held = grip[node.cell]!;
             const hold = held ? Math.min(6, Math.max(2, 6 - held + p.st)) : 0;
             const pGrip = held ? 1 - (7 - hold) / 6 : 1;
+            // over the square between, to one two away: two squares of movement, an Agility test, no dodge
+            if (hop && k + 1 <= allowance) for (const cell of ring(W, H)[node.cell]!) {
+                if (blocked[cell]) continue;
+                const x = cell % W, y = (cell - x) / W, to = { x, y }, rolls: PlannedRoll[] = [], pj = hop.p(node.cell, cell);
+                let prob = node.prob * pj, skills = node.skills;
+                if (held && !hop.pogo) { prob *= pGrip; rolls.push({ at: to, test: 'tentacles', target: hold, mod: 0, p: pGrip }); }
+                for (const late of [used + k - 1 >= p.ma, used + k >= p.ma]) if (late) {
+                    let rp = pRush;
+                    if (sureFeet && !(skills & SURE_FEET)) { rp = again(rp); skills |= SURE_FEET; }
+                    prob *= rp; rolls.push({ at: to, test: 'rush', target: 2, mod: rushBy, p: rp });
+                }
+                rolls.push({ at: to, test: 'jump', target: p.ag, mod: 0, p: pj });
+                const picks = cell === ballCell && !node.carrying;
+                if (picks) {
+                    let hp = pHands;
+                    if (!secure && sureHands && !(skills & SURE_HANDS)) { hp = again(hp); skills |= SURE_HANDS; }
+                    prob *= hp; rolls.push({ at: to, test: 'pickup', target: handOn, mod: handBy, p: hp });
+                }
+                const dir = (Math.sign(y - node.y) + 1) * 3 + Math.sign(x - node.x) + 1;
+                (landing[k + 1] ??= []).push({ x, y, cell, prob, from: node, rolls, skills, carrying: node.carrying || picks, dir, turns: node.turns + (node.dir >= 0 && node.dir !== dir ? 1 : 0), wander: node.wander + 3, len: k + 1, hop: true });
+            }
             for (const d of DIRS) {
                 const x = node.x + d.x, y = node.y + d.y;
                 if (x < 0 || y < 0 || x >= W || y >= H) continue;
@@ -194,6 +223,7 @@ export function moveOptions(state: MatchState, playerId: string, opts: { secure?
         const path: Sq[] = new Array(n.len), steps: PlannedRoll[][] = [];
         for (let s: Node = n; s.from; s = s.from) {
             path[s.len - 1] = { x: s.x, y: s.y };
+            if (s.hop) path[s.len - 2] = { x: s.x, y: s.y };
             if (s.rolls) steps.push(s.rolls);
         }
         const rolls = steps.reverse().flat();
@@ -266,6 +296,8 @@ export function reachOf(state: MatchState, playerId: string, zones?: Zones): Rea
     const usedSkill = (k: string, bit: number) => (p.usedThisTurn.includes(k) ? bit : 0);
     const start = p.at.y * W + p.at.x;
     // the layer being left and the one being entered: chance, sum of the chances to fail (for the re-roll), skills spent (16: has the ball)
+    const hop = HOPS.on ? hopper(state, p, z.marks) : null, far = hop && ring(W, H);
+    let landed: { c: number; pr: number; m: number; sk: number; rush: number }[] = [];
     let { prob, miss, spent, rushed, prob2, miss2, spent2, rushed2 } = scratch(n);
     const near = nearby(W, H);
     let cells = [start];
@@ -276,9 +308,32 @@ export function reachOf(state: MatchState, playerId: string, zones?: Zones): Rea
     spentBy[start] = spent[start] = usedSkill('Dodge', DODGE) | usedSkill('Sure Feet', SURE_FEET) | usedSkill('Sure Hands', SURE_HANDS) | usedSkill('Break Tackle', BREAK_TACKLE) | (state.ball.carrier === p.id ? 16 : 0);
     for (let k = 1; k <= allowance; k++) {
         const next: number[] = [], rush = used + k - 1 >= p.ma;
+        // (hops begun a step earlier come down now)
+        const down = landed; landed = [];
+        for (const { c, pr, m, sk, rush: r } of down) {
+            if (pr <= prob2[c]! + EPS || (pr <= sure[c]! + EPS && !(spentBy[c]! & ~sk))) continue;
+            if (!prob2[c]) next.push(c);
+            prob2[c] = pr; miss2[c] = m; spent2[c] = sk; rushed2[c] = r;
+        }
         for (const from of cells) {
             const marked = z.marks[from]! > 0, held = z.grip[from]!;
             const base = prob[from]! * (held ? 1 - (7 - Math.min(6, Math.max(2, 6 - held + p.st))) / 6 : 1);
+            if (hop && k + 1 <= allowance) for (const c of far![from]!) {
+                if (z.taken[c] && c !== start) continue;
+                const pj = hop.p(from, c), late = rush ? 2 : used + k >= p.ma ? 1 : 0;
+                let pr = (hop.pogo ? prob[from]! : base) * pj, m = miss[from]! + 1 - pj, sk = spent[from]!;
+                for (let i = 0; i < late; i++) {
+                    let r = pRush;
+                    if (sureFeet && !(sk & SURE_FEET)) { r = again(r); sk |= SURE_FEET; }
+                    pr *= r; m += 1 - r;
+                }
+                if (c === ballCell && !(sk & 16)) {
+                    let r = pHands;
+                    if (sureHands && !(sk & SURE_HANDS)) { r = again(r); sk |= SURE_HANDS; }
+                    pr *= r; m += 1 - r; sk |= 16;
+                }
+                if (pr > sure[c]! + EPS) landed.push({ c, pr, m, sk, rush: rushed[from]! || late ? 1 : 0 });
+            }
             const round = near[from]!, free = base >= 1;      // (nothing beats a square already certain)
             for (let i = 0; i < round.length; i++) {
                 const c = round[i]!;
@@ -321,6 +376,27 @@ export function reachOf(state: MatchState, playerId: string, zones?: Zones): Rea
     }
     for (const c of cells) prob[c] = 0;           // left clean for the next call
     return out;
+}
+
+/** Whether Pogo and Leap count in how far a player gets (reachOf). */
+export const HOPS = { on: true };
+/** How well he hops from one square to another two away: Pogo whatever marks him; Leap by the markers (board.ts, jumpMod). Null: he can't. */
+function hopper(state: MatchState, p: Player, marks: Uint8Array): { pogo: boolean; p: (from: number, to: number) => number } | null {
+    if (has(p, 'Pogo')) { const pj = rollChance(p.ag, 0); return { pogo: true, p: () => pj }; }
+    if (!has(p, 'Leap')) return null;
+    const legs = longLegs(state, p) ? 1 : 0;
+    return { pogo: false, p: (from, to) => { const m = -Math.max(marks[from]!, marks[to]!); return rollChance(p.ag, (m < -1 ? m + 1 : m) + legs); } };
+}
+/** The squares two away from each square, by cell. */
+const rings = new Map<number, number[][]>();
+function ring(W: number, H: number): number[][] {
+    let l = rings.get(W * 1000 + H);
+    if (!l) rings.set(W * 1000 + H, l = Array.from({ length: W * H }, (_, c) => {
+        const x0 = c % W, y0 = Math.floor(c / W), out: number[] = [];
+        for (let y = y0 - 2; y <= y0 + 2; y++) for (let x = x0 - 2; x <= x0 + 2; x++) if (Math.max(Math.abs(x - x0), Math.abs(y - y0)) === 2 && x >= 0 && y >= 0 && x < W && y < H) out.push(y * W + x);
+        return out;
+    }));
+    return l;
 }
 
 /** Working space for reachOf, kept between calls (it leaves `prob` and `prob2` all zero). */
