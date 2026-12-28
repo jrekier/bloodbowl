@@ -65,7 +65,9 @@ export function flight(s: MatchState, t: Player, m: Player, to: Sq, face: Sq | n
         }
     };
     const air = comeDown(s, to, face);
-    come(air, superb, 0); come(air, wide, -1); come(scatter(s, t.at!, 1), fumble, -1);
+    come(air, superb, 0); come(air, wide, -1);
+    // (a kick fumbled never leaves the ground, and he is hurt: Kick Team-mate)
+    if (has(t, 'Kick Team-Mate')) gone += fumble; else come(scatter(s, t.at!, 1), fumble, -1);
     return { lands: [...lands.values()], gone };
 }
 

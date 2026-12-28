@@ -210,7 +210,7 @@ export class Bot {
         if (this.feels(s) && !Bot.off.has('dirty')) { const d = this.character(s).dirty; if (d > this.cur.foulAppetite && !(this.sit.lead > 0 && this.sit.turnsLeft <= 2)) this.cur = { ...this.cur, foulAppetite: d }; }
         if (this.mode.blitz) this.cur = { ...this.cur, blitzMin: this.cur.blitzMin - this.mode.blitz };
         const turnKey = `${s.half}:${s.turn[this.me]}:${s.active}`;
-        if (turnKey !== this.planTurn) { this.toldDone = false; if (this.looked) this.mode = {}; this.plans.clear(); this.planTurn = turnKey; }
+        if (turnKey !== this.planTurn) { this.toldDone = false; this.biting = ''; if (this.looked) this.mode = {}; this.plans.clear(); this.planTurn = turnKey; }
         const top = s.stack[s.stack.length - 1]!;
         const by = <T extends Action['t']>(t: T) => acts.filter((a): a is Act<T> => a.t === t);
         const choice = this.prompt(s, top, acts, by);
@@ -689,6 +689,8 @@ export class Bot {
     mode: Mode = {};
     /** Who was thrown this turn to score: he goes for it when he has landed. */
     private flown: { turn: string; id: string } | null = null;
+    /** The squig who was sent in to bite, not to block. */
+    private biting = '';
     private toldDone = false;
     private joined = false;
     /**
@@ -973,7 +975,13 @@ export class Bot {
             return ks.reduce((b, a) => (dist(a.to, want) < dist(b.to, want) ? a : b));
         }
         if (by('touchback').length) return this.touchback(s, by('touchback'));
-        if (by('highKick').length) return by('highKick').find(a => a.player === null) ?? by('highKick')[0]!;
+        if (by('highKick').length) {
+            // whoever has the best hands stands under it (nobody lumbering, nobody who may not hold it)
+            const spot = this.kickSpot(s), hands = (id: string) => { const p = s.players[id]!, c = rollChance(p.ag, spot ? -markers(s, spot, other(me)).length : 0); return has(p, 'No Ball') || has(p, 'No Hands') || p.st >= 5 ? 0 : (has(p, 'Catch') ? c + (1 - c) * c : c) + p.ma * 0.01; };
+            const best = by('highKick').filter(a => a.player).sort((a, b) => hands(b.player!) - hands(a.player!))[0];
+            if (best && hands(best.player!) >= 0.5 && !Bot.off.has('special')) return best;
+            return by('highKick').find(a => a.player === null) ?? by('highKick')[0]!;
+        }
         if (by('intercept').length) return by('intercept').find(a => a.player !== null) ?? by('intercept')[0]!;
         if (by('divingTackle').length) return by('divingTackle').find(a => a.player !== null) ?? by('divingTackle')[0]!;
         if (by('apothecary').length) return { t: 'apothecary', use: true };
@@ -1265,8 +1273,21 @@ export class Bot {
             this.note(`→ ${this.nm(p.id, s)}: gaze at ${this.nm(e.id, s)}, who marks our carrier`);
             return a;
         }
+        const stare = this.stare(s, by('activate'));
+        if (stare) return stare;
         const next = this.planNext(s, acts, by);
         if (next.t !== 'endTurn') return next;
+        // a squig who has done nothing yet bites somebody beside him: their carrier above all, else whoever would run furthest
+        if (!Bot.off.has('special') && this.feels(s)) for (const a of by('activate')) {
+            const p = s.players[a.player]!;
+            if (a.as !== 'block' || p.state !== 'standing' || !has(p, 'Monstrous Mouth')) continue;
+            const prey = this.theirs(s).filter(e => e.state === 'standing' && adjacent(e.at!, p.at!) && !e.chomped?.length).sort((x, y) => (y.id === s.ball.carrier ? 99 : y.ma) - (x.id === s.ball.carrier ? 99 : x.ma))[0];
+            if (!prey) continue;
+            this.plans.set(p.id, { kind: 'block', target: prey.id });
+            this.biting = p.id;
+            this.note(`→ ${this.nm(p.id, s)}: block, block on ${this.nm(prey.id, s)}, to bite`);
+            return a;
+        }
         for (const a of by('activate')) {
             const p = s.players[a.player]!;
             if (a.as === 'block' && has(p, 'Chainsaw') && p.state === 'standing') {
@@ -1280,6 +1301,41 @@ export class Bot {
             }
         }
         return next;
+    }
+
+    /**
+     * Hypnotic Gaze where it opens something up this turn (he comes to as soon as he is activated): a guard who no longer counts
+     * when we go for their carrier, or a man who no longer bars our carrier's way to the line.
+     */
+    private stare(s: MatchState, acts: Act<'activate'>[]): Action | null {
+        const gazers = acts.filter(a => a.as === 'gaze' && s.players[a.player]!.state === 'standing' && a.player !== s.ball.carrier), c = s.ball.carrier ? s.players[s.ball.carrier]! : null;
+        if (!gazers.length || !c?.at || !this.feels(s) || Bot.off.has('special')) return null;
+        const ours = c.team === this.me, goal = endZoneRow(s, this.me);
+        if (ours ? c.acted : s.used.blitz && !this.mine(s).some(p => !p.acted && adjacent(p.at!, c.at!))) return null;
+        const chance = (b: MatchState) => {
+            if (!ours) return this.shot(b, b.players[c.id]!);
+            const o = reachOf(b, c.id); let v = 0;
+            for (let x = 0; x < o.W; x++) v = Math.max(v, o.pReroll[goal * o.W + x]!);
+            return v;
+        };
+        const now = chance(s);
+        let best: { a: Act<'activate'>; e: Player; via: Sq; v: number } | null = null;
+        for (const a of gazers) {
+            const p = s.players[a.player]!, o = Object.values(this.opts(s, p.id));
+            for (const e of this.theirs(s)) {
+                if (e.state !== 'standing' || e.distracted || !e.at || (!ours && e.id !== c.id && dist(e.at, c.at) > 2)) continue;
+                const way = adjacent(p.at!, e.at) ? { to: p.at!, p: 1 } : o.filter(q => adjacent(q.to, e.at!) && q.p >= 0.9).sort((x, y) => y.p - x.p || x.path.length - y.path.length)[0];
+                if (!way) continue;
+                // (a 3+; and he has used his own turn on it)
+                const b: MatchState = { ...s, players: { ...s.players, [e.id]: { ...e, distracted: true }, [p.id]: { ...p, at: way.to, acted: true } } };
+                const v = (2 / 3) * (chance(b) - now);
+                if (v > (ours ? 0.1 : 0.05) && (!best || v > best.v)) best = { a, e, via: way.to, v };
+            }
+        }
+        if (!best) return null;
+        this.plans.set(best.a.player, { kind: 'gaze', target: best.e.id, via: best.via });
+        this.note(`→ ${this.nm(best.a.player, s)}: gaze at ${this.nm(best.e.id, s)}: ${ours ? 'our way to the line' : 'our best shot at their carrier'} ${(now * 100).toFixed(0)}%, +${(best.v * 100).toFixed(0)}`);
+        return best.a;
     }
 
     private planNext(s: MatchState, acts: Action[], by: <T extends Action['t']>(t: T) => Act<T>[]): Action {
@@ -1336,7 +1392,7 @@ export class Bot {
             if (t) {
                 const quiet = Math.max(ready.includes(carrier) && can(carrier.id, 'move') ? this.advanceEV(s, carrier) : this.standing(s, carrier, carrier.at!).v, own * this.tdValue(s) + (1 - own) * this.lossAt(s, carrier.at!));
                 this.note(`throw a team-mate to score: ${this.nm(t.by, s)} throws ${this.nm(t.missile, s)} at (${t.to.x},${t.to.y})${t.hand ? ', handed the ball first' : ''}: ${(t.p * 100).toFixed(0)}%, ${t.ev.toFixed(2)} TD; otherwise ${quiet.toFixed(2)}`);
-                if (t.p > 0.05 && t.ev > quiet + 0.03) return t.hand ? go(carrier.id, 'handoff', { kind: 'handoff', to: t.missile, via: t.hand }) : go(t.by, 'ttm', { kind: 'ttm', missile: t.missile, to: t.to, via: t.via });
+                if (t.p > 0.05 && t.ev > quiet + 0.03) return t.hand ? go(carrier.id, 'handoff', { kind: 'handoff', to: t.missile, via: t.hand }) : go(t.by, has(s.players[t.by]!, 'Kick Team-Mate') ? 'ktm' : 'ttm', { kind: 'ttm', missile: t.missile, to: t.to, via: t.via });
             }
         }
         if (!stalling && myBall && carrier && ready.includes(carrier) && can(carrier.id, 'move')) {
@@ -1814,8 +1870,9 @@ export class Bot {
      * thrown), so he sets it up: 30% more touchdowns that way for level results, kept because it is how these teams play.
      */
     private throwToScore(s: MatchState, c: Player, can: (id: string, as: Act<'activate'>['as']) => boolean): { p: number; ev: number; by: string; missile: string; to: Sq; via: Sq; hand: Sq | null } | null {
-        if (s.used.ttm || !c.at || Bot.off.has('ttm') || !this.feels(s)) return null;
-        const throwers = this.mine(s).filter(t => t.id !== c.id && t.state === 'standing' && has(t, 'Throw Team-Mate') && can(t.id, 'ttm'));
+        if (!c.at || Bot.off.has('ttm') || !this.feels(s)) return null;
+        const boots = (t: Player) => !Bot.off.has('special') && !s.used.ktm && has(t, 'Kick Team-Mate') && can(t.id, 'ktm');
+        const throwers = this.mine(s).filter(t => t.id !== c.id && t.state === 'standing' && ((!s.used.ttm && has(t, 'Throw Team-Mate') && can(t.id, 'ttm')) || boots(t)));
         if (!throwers.length) return null;
         const men: { m: Player; p: number; hand: Sq | null }[] = [];
         if (has(c, 'Right Stuff') && c.state === 'standing') men.push({ m: c, p: 1, hand: null });
@@ -2634,6 +2691,13 @@ export class Bot {
         const block = acts.find(a => a.t === 'block' && a.target === target);
         const saw = acts.find(a => a.t === 'saw' && a.target === target);
         if (saw) return saw;
+        // Monstrous Mouth: held on a 3+ with nobody at risk of falling, when that beats the block
+        const chomp = Bot.off.has('special') ? undefined : acts.find(a => a.t === 'chomp' && a.target === target);
+        if (chomp && this.biting === p.id) return chomp;
+        if (chomp && this.feels(s) && s.ball.carrier === target) {
+            const { n, chooser } = blockDice(s, p.id, target);
+            if (!block || blockOdds(p, s.players[target]!, n, chooser, s.ball.carrier).pDefDown < 0.45) { this.note(`bites ${this.nm(target, s)}, to hold him where he is`); return chomp; }
+        }
         const breathe = breath.on ? acts.find(a => a.t === 'breathe' && a.target === target) : undefined;
         if (breathe && block) {
             const d = s.players[target]!, { n, chooser } = blockDice(s, p.id, target), o = blockOdds(p, d, n, chooser, s.ball.carrier), f = fire(d);
