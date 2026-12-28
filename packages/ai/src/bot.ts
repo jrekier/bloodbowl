@@ -13,7 +13,7 @@
 // foul on the last turn of a half, when a turnover costs nothing.
 
 import {
-    adjacent, awaiting, blockDice, endZoneRow, has, hasRule, legalActions, markers, moveOptions, other, passPreview, playerAt, HOPS,
+    adjacent, awaiting, blockDice, endZoneRow, has, hasRule, legalActions, markers, moveOptions, other, passPreview, playerAt, HOPS, losRow,
     onPitch, reachOf, rollChance, rulesOf, sqEq, sqKey, zonesFor,
     type Action, type ActivationFrame, type BlockFrame, type Coach, type MatchState, type MoveOption, type Player, type PushFrame,
     type RollFrame, type Sq,
@@ -152,6 +152,8 @@ export class Bot {
 
     private pb: Playbook | null = null;
     private formed = false;
+    /** Who goes where in the team's own set-up. */
+    private spots: Map<string, Sq> | null = null;
     private sit!: Situation;
     /** The team-mate covering this turn's breakaway, and where he goes once the carrier has run. */
     private escort: { id: string; to: Sq; turn: string } | null = null;
@@ -205,6 +207,7 @@ export class Bot {
         this.cur = adjustStyle(pb.style, this.sit, carrier?.team === this.me);
         if (this.flown?.turn === `${s.half}:${s.turn[this.me]}:${s.active}` && this.flown.id === s.ball.carrier) this.cur = { ...this.cur, scoreMin: Math.min(this.cur.scoreMin, 0.4) };
         if (this.mode.scoreMin !== undefined) this.cur = { ...this.cur, scoreMin: Math.min(this.cur.scoreMin, this.mode.scoreMin) };
+        if (this.feels(s) && !Bot.off.has('dirty')) { const d = this.character(s).dirty; if (d > this.cur.foulAppetite && !(this.sit.lead > 0 && this.sit.turnsLeft <= 2)) this.cur = { ...this.cur, foulAppetite: d }; }
         if (this.mode.blitz) this.cur = { ...this.cur, blitzMin: this.cur.blitzMin - this.mode.blitz };
         const turnKey = `${s.half}:${s.turn[this.me]}:${s.active}`;
         if (turnKey !== this.planTurn) { this.toldDone = false; if (this.looked) this.mode = {}; this.plans.clear(); this.planTurn = turnKey; }
@@ -1530,7 +1533,9 @@ export class Bot {
         // 6. everyone who is free goes where he changes most what they can do next, and what we can after it
         if (feel && !inAir) {
             const boom = lastTurn && myBall ? null : this.bomb(s, standing.filter(p => p.id !== carrier?.id && can(p.id, 'bomb')));
-            const spare = standing.filter(p => p.id !== carrier?.id && p.id !== blitzer && p.id !== boom?.by && can(p.id, 'move'));
+            // a dirty team keeps a man back for whoever is lying about (unless our carrier needs him more)
+            const boot = !s.used.foul && !(myBall && carrier?.at && ballExposure(s, carrier.id).p >= 0.25) && this.st.foulAppetite >= 0.35 && !Bot.off.has('dirty') ? this.foulOption(s, standing.filter(p => p.id !== carrier?.id && p.id !== blitzer && p.id !== boom?.by && can(p.id, 'foul') && !keep.has(p.id) && !(myBall && this.inCage(p, carrier)))) : null;
+            const spare = standing.filter(p => p.id !== carrier?.id && p.id !== blitzer && p.id !== boom?.by && p.id !== boot?.att && can(p.id, 'move'));
             // safe moves first, then the blitz, then whoever has to roll to get where he's wanted
             const to = spare.length ? this.arrange(s, spare, false) : null;
             if (to) return go(to.player, 'move', { kind: 'move', to: to.to, why: 'place' });
@@ -1648,7 +1653,20 @@ export class Bot {
     private setup(s: MatchState, f: Extract<MatchState['stack'][number], { kind: 'setup' }>, acts: Action[], by: <T extends Action['t']>(t: T) => Act<T>[]): Action {
         const done = by('setupDone')[0];
         if (f.mode !== 'setup') return done ?? acts[0]!;            // Solid / Alert Defence, Quick Snap: stand pat
-        if (!this.formed) { this.formed = true; return by('setupAuto')[0] ?? done ?? acts[0]!; }
+        if (!this.formed) { this.formed = true; this.spots = null; return by('setupAuto')[0] ?? done ?? acts[0]!; }
+        // from the default set-up to the team's own shape, man by man
+        const shape = this.feels(s) && !Bot.off.has('shape') ? this.character(s).shape : undefined;
+        if (shape && f.coach === this.me) {
+            const line = losRow(s, this.me), at = ([x, d]: readonly [number, number]): Sq => ({ x, y: this.me === 'home' ? line + d : line - d });
+            this.spots ??= new Map((s.kicker === this.me ? shape.kick : shape.receive).flatMap(([from, to]) => { const p = playerAt(s, at(from)); return p ? [[p.id, at(to)] as const] : []; }));
+            for (const [id, to] of this.spots) {
+                if (sqEq(s.players[id]!.at, to) || playerAt(s, to)) continue;
+                const a = by('setupMove').find(m => m.player === id && m.to && sqEq(m.to, to));
+                this.spots.delete(id);
+                if (a) return a;
+            }
+            if (!done) { this.spots = new Map(); this.formed = false; return by('setupAuto')[0] ?? acts[0]!; }     // not allowed after all
+        }
         this.formed = false;
         return done ?? by('setupAuto')[0] ?? acts[0]!;
     }
