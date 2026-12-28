@@ -3,7 +3,7 @@
 // Secret Weapons sent off). Behaviour follows the v1 engine.
 
 import {
-    rulesOf, wideSide, DIRS, adjacent, has, hasRule, inSetupZone, inWideZone, isStanding, kickTargetOk, losRow, onPitch, playerAt, sqEq, onTheBallPlayers,
+    setupDepth, rulesOf, wideSide, DIRS, adjacent, has, hasRule, inSetupZone, inWideZone, isStanding, kickTargetOk, losRow, onPitch, playerAt, sqEq, onTheBallPlayers,
 } from './board.js';
 import { roll, type Ctx } from './rng.js';
 import { popFrame, pushFrame, secretWeaponOff, startTurn, takeRet, type Legal, type Proc } from './procedures.js';
@@ -152,9 +152,6 @@ function ownSetup(s: MatchState, team: Coach, own: (FormationSpot & { player: st
         p.at = at; p.state = 'standing'; placed++;
     }
 }
-
-/** How many rows a team sets up in (its line of scrimmage is row 0): Sevens 7, Classic 13. */
-export const setupDepth = (ruleset: RulesetId) => { const r = rulesOf({ ruleset }); return r.rows - r.los.home; };
 
 /**
  * What is wrong with a saved formation, for the editor (empty when nothing). A formation with fewer players than take

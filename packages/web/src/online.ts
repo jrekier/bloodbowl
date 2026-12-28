@@ -6,6 +6,7 @@
 import { awaiting, legalActions, type Action, type GameEvent, type MatchState } from '@bb/rules';
 import type { ClientMsg, MatchInfo, Roster, Seat, ServerMsg } from '@bb/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { wsUrl } from './api';
 import { addScars, type Scar } from './decor';
 import { newsFrom } from './hotseat';
 import { describeAll, type LogLine } from './text';
@@ -33,11 +34,6 @@ function legalFor(state: MatchState, seat: Seat, a: Action) {
 }
 
 const lines = (events: GameEvent[], s: MatchState) => describeAll(events, s);
-
-export function wsUrl() {
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    return `${proto}://${location.host}/ws`;
-}
 
 export function useOnline(matchId: string, token: string | null) {
     const [game, setGame] = useState<OnlineGame | null>(null);

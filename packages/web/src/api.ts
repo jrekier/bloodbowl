@@ -33,3 +33,9 @@ export function useMe() {
     }, []);
     return { me, setMe, signOut };
 }
+
+/** The address of the live connection (the lobby and online matches). */
+export function wsUrl() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    return `${proto}://${location.host}/ws`;
+}

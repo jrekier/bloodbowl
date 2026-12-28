@@ -182,6 +182,9 @@ export function markers(state: MatchState, s: Sq, team: Coach, exceptId?: string
         p.team === team && p.id !== exceptId && isStanding(p) && (includeDistracted || !p.distracted) && adjacent(p.at!, s));
 }
 
+/** How many rows a team sets up in (its line of scrimmage is row 0): Sevens 7, Classic 13. */
+export const setupDepth = (ruleset: RulesetId) => { const r = rulesOf({ ruleset }); return r.rows - r.los.home; };
+
 // ── Set-up geometry: each team sets up from its line of scrimmage back to its end zone;
 // wide zones are the outer `wide` columns each side.
 export const losRow = (s: HasRules, team: Coach) => rulesOf(s).los[team];

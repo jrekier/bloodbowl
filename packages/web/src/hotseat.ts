@@ -9,11 +9,12 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { viewFor, type Coach, type RulesetId } from '@bb/rules';
 import type { Bot } from '@bb/ai';
+import { orReload } from './lazy';
 
 /** The computer coach, loaded only when a game against him starts (it keeps him out of the main bundle). */
 type AiModule = typeof import('@bb/ai');
 let aiModule: Promise<AiModule> | null = null;
-const loadAi = () => (aiModule ??= import('@bb/ai'));
+const loadAi = () => (aiModule ??= orReload(() => import('@bb/ai')));
 import { ROSTERS, toTeamDef, type Roster } from './kits';
 import { addScars, type Scar } from './decor';
 import { describeAll, type LogLine } from './text';

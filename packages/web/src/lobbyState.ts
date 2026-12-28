@@ -2,7 +2,7 @@
 
 import type { ChatLine, ClientMsg, LobbyState, ServerMsg } from '@bb/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { wsUrl } from './online';
+import { wsUrl } from './api';
 
 export function useLobby() {
     const [state, setState] = useState<LobbyState | null>(null);
