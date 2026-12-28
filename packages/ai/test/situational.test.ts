@@ -412,3 +412,13 @@ describe('passing', () => {
         }
     });
 });
+
+describe('a loose ball', () => {
+    it('goes to who can pick it up and run it in, before a surer pair of hands with no legs', () => {
+        const s = scene({ h1: { x: 5, y: 5 }, h2: { x: 5, y: 6 }, a3: { x: 0, y: 15 } }, 'h1', st => {
+            st.ball = { ...st.ball, at: { x: 5, y: 4 }, carrier: null };
+            Object.assign(st.players.h1!, { ma: 2, ag: 2, skills: [] }); Object.assign(st.players.h2!, { ma: 8, ag: 3, skills: [] });
+        });
+        expect(new Bot('home', 1).decide(s)).toMatchObject({ t: 'activate', player: 'h2' });
+    });
+});

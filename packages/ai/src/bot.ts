@@ -1375,6 +1375,15 @@ export class Bot {
         //    when it is clearly surer than a plain pick-up; a plain one keeps him free to run on with it.
         if (!carrier && s.ball.at && !inAir) {
             let best: { id: string; p: number; as: 'move' | 'secure'; v: number } | null = null;
+            // picking it up and running it in with the same move is worth half as much again as only having it (the user, 28
+            // Dec: hit, scoop, run, then hit, scoop, then hit. Choosing the hit, or keeping a man back, with the loose ball in
+            // mind was tried too and cost a little: it comes loose on one turn in five)
+            const ball = s.ball.at, rows = Math.abs(ball.y - goalRow);
+            const run = (p: Player, as: 'move' | 'secure', o: MoveOption) => {
+                if (as === 'secure' || !this.feels(s) || Bot.off.has('scooprun')) return 0;
+                const left = p.ma - (p.state === 'prone' ? 3 : 0) - p.moveUsed - o.path.length - rows;
+                return 0.5 * (left >= 0 ? 1 : left >= -2 ? (5 / 6) ** -left : 0) * (markers(s, ball, other(me)).length ? rollChance(p.ag, 0) : 1);
+            };
             for (const p of ready) {
                 const give = this.feels(s) && !Bot.off.has('hands') ? this.givesUp(s, p) : 0;
                 const options: ['move' | 'secure', MoveOption | undefined][] = [
@@ -1384,7 +1393,7 @@ export class Bot {
                 for (const [as, o] of options) {
                     const pr = o ? o.pReroll - (as === 'secure' ? 0.05 : 0) : -1;
                     // the chance of having it, less what he stops doing once he carries it
-                    if (o && pr > 0 && (!best || pr - give > best.v)) best = { id: p.id, p: pr, as, v: pr - give };
+                    if (o && pr > 0 && (!best || pr * (1 + run(p, as, o)) - give > best.v)) best = { id: p.id, p: pr, as, v: pr * (1 + run(p, as, o)) - give };
                 }
             }
             if (best) this.note(`loose ball: best pick-up ${this.nm(best.id, s)} ${(best.p * 100).toFixed(0)}% (needs ${(this.st.pickupMin * 100).toFixed(0)}%)`);
