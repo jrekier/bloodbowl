@@ -233,7 +233,10 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .phone .odds b { font-size: 22px; }
 .phone .panel .btns .btn:not(.small) { height: 40px; }
 .phone .bug-info { flex-wrap: nowrap; gap: 8px; white-space: nowrap; }
-.phone .bug-info .to-play { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* a long name shortens, but its shield (and the shield's gold edge) stays whole */
+.phone .bug-info .to-play { min-width: 0; }
+.to-play-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.phone .bug-info .to-play .dot-team { flex: none; }
 .plan-mini { gap: 6px !important; }
 .plan-mini .h .sub { font-family: var(--ui); font-size: 14px; font-style: italic; }
 .plan-mini .pm-odds b { font-family: var(--display); font-weight: 400; font-size: 22px; color: var(--ink); }
