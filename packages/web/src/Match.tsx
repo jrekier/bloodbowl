@@ -21,7 +21,7 @@ import { prelude } from './Prelude';
 import { markPennantsSeen, Pennants, pennantsKey, pennantsSeen, pregameRolls } from './Pennants';
 import { DieFace, FACE_FLAVOUR } from './BlockDie';
 import { openRules, RuleChip } from './Rules';
-import { proclaim, type Proclamation, type Scar } from './decor';
+import { nameFit, proclaim, type Proclamation, type Scar } from './decor';
 
 /** What the match screen needs from a runner: hot-seat (local) or online (server). */
 export interface Runner {
@@ -895,7 +895,7 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, endLabel, armed, ca
     const side = (c: Coach) => (
         <div className={`bug-team ${c}${light(colours[c]) ? ' light' : ''}`} style={{ background: css(colours[c]) }}>
             {LOGOS[rosters[c].race] ? <img src={LOGOS[rosters[c].race]} alt="" className="logo" /> : <Initials name={s.teams[c].name} className="logo" />}
-            <span className="bug-name">{s.teams[c].name}</span>
+            <span className={'bug-name' + nameFit(s.teams[c].name)}>{s.teams[c].name}</span>
             {desktop && <span className="bug-rr">RR {s.rerolls[c]}</span>}
         </div>
     );
