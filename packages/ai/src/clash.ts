@@ -11,7 +11,8 @@ export const clashes = { on: true };
 const FACES: BlockFace[] = ['ATT_DOWN', 'BOTH_DOWN', 'PUSH', 'PUSH', 'STUMBLE', 'POW'];
 type Result = 'att' | 'both' | 'def' | 'push' | 'none';
 interface Rules { aBlock: boolean; dBlock: boolean; wrestle: boolean; dodge: boolean; jug: boolean; brawler: boolean; hatred: boolean; mine: boolean; hisBall: boolean; ourBall: boolean; strip: boolean; crowd: boolean }
-interface Next { a: number; d: number; ev: number }
+/** `b`: both down, counted in `a` and `d` as well. */
+interface Next { a: number; d: number; b: number; ev: number }
 
 function result(face: BlockFace, r: Rules): Result {
     switch (face) {
@@ -28,25 +29,25 @@ function result(face: BlockFace, r: Rules): Result {
 /** What a result does and how good it is for the attacking side; `then`: Frenzy's second block, if a push brings one. */
 function worth(x: Result, r: Rules, then: Next | null): Next {
     const down = 1 + (r.hisBall ? 1.5 : 0), fall = 1.6 + (r.ourBall ? 2 : 0);
-    if (x === 'att') return { a: 1, d: 0, ev: -fall };
-    if (x === 'both') return { a: 1, d: 1, ev: down - fall };
-    if (x === 'def' || (x === 'push' && r.crowd)) return { a: 0, d: 1, ev: down };
-    if (x === 'none') return { a: 0, d: 0, ev: 0 };
+    if (x === 'att') return { a: 1, d: 0, b: 0, ev: -fall };
+    if (x === 'both') return { a: 1, d: 1, b: 1, ev: down - fall };
+    if (x === 'def' || (x === 'push' && r.crowd)) return { a: 0, d: 1, b: 0, ev: down };
+    if (x === 'none') return { a: 0, d: 0, b: 0, ev: 0 };
     // (Strip Ball: a push is enough to shake the ball loose)
-    if (r.strip) return { a: then?.a ?? 0, d: 1, ev: down - 0.3 };
-    return then ?? { a: 0, d: 0, ev: r.hisBall ? 0.2 : 0 };
+    if (r.strip) return { a: then?.a ?? 0, d: 1, b: then?.a ?? 0, ev: down - 0.3 };
+    return then ?? { a: 0, d: 0, b: 0, ev: r.hisBall ? 0.2 : 0 };
 }
 
 const known = new Map<string, Next>();
 /** Every way the dice can land, each side choosing (and re-rolling a die, if the blocker's skills let him) as suits it. */
 function pool(n: number, r: Rules, then: Next | null): Next {
-    const key = `${n}${[r.aBlock, r.dBlock, r.wrestle, r.dodge, r.jug, r.brawler, r.hatred, r.mine, r.hisBall, r.ourBall, r.strip, r.crowd].map(Number).join('')}${then ? `${then.a.toFixed(3)},${then.d.toFixed(3)},${then.ev.toFixed(3)}` : ''}`;
+    const key = `${n}${[r.aBlock, r.dBlock, r.wrestle, r.dodge, r.jug, r.brawler, r.hatred, r.mine, r.hisBall, r.ourBall, r.strip, r.crowd].map(Number).join('')}${then ? `${then.a.toFixed(3)},${then.d.toFixed(3)},${then.b.toFixed(3)},${then.ev.toFixed(3)}` : ''}`;
     let out = known.get(key);
     if (out) return out;
     const each = new Map(FACES.map(f => [f, worth(result(f, r), r, then)]));
     const take = (dice: BlockFace[]) => dice.reduce((b, f) => (r.mine ? each.get(f)!.ev > each.get(b)!.ev : each.get(f)!.ev < each.get(b)!.ev) ? f : b);
-    out = { a: 0, d: 0, ev: 0 };
-    const count = (w: Next, p: number) => { out!.a += w.a * p; out!.d += w.d * p; out!.ev += w.ev * p; };
+    out = { a: 0, d: 0, b: 0, ev: 0 };
+    const count = (w: Next, p: number) => { out!.a += w.a * p; out!.d += w.d * p; out!.b += w.b * p; out!.ev += w.ev * p; };
     const roll = (dice: BlockFace[]) => {
         if (dice.length < n) { for (const f of FACES) roll([...dice, f]); return; }
         const p = 1 / 6 ** n, got = take(dice);
@@ -107,10 +108,10 @@ function stage(s: MatchState, a: Player, d: Player, carrier: string | null, blit
     // Dauntless: a D6 and his strength beat the other man's, and they fight as equals
     if (has(a, 'Dauntless') && d.st > st) {
         const up = Math.max(0, 6 - (d.st - st)) / 6, eq = at(d.st);
-        out = { a: out.a * (1 - up) + eq.a * up, d: out.d * (1 - up) + eq.d * up, ev: out.ev * (1 - up) + eq.ev * up };
+        out = { a: out.a * (1 - up) + eq.a * up, d: out.d * (1 - up) + eq.d * up, b: out.b * (1 - up) + eq.b * up, ev: out.ev * (1 - up) + eq.ev * up };
     }
     // Foul Appearance: on a 1 he never throws it
-    if (has(d, 'Foul Appearance')) out = { a: out.a * 5 / 6, d: out.d * 5 / 6, ev: out.ev * 5 / 6 };
+    if (has(d, 'Foul Appearance')) out = { a: out.a * 5 / 6, d: out.d * 5 / 6, b: out.b * 5 / 6, ev: out.ev * 5 / 6 };
     return out;
 }
 
@@ -118,10 +119,10 @@ const EXTRA_A = new Set(['Dauntless', 'Frenzy', 'Brawler', 'Hatred (Troll)', 'Ho
 /** The odds of `att` blocking `def` from where they stand on this board. `n`, `chooser`: the dice without the skills, already worked out. */
 export function clash(s: MatchState, att: Player, def: Player, n: number, chooser: Coach, carrier: string | null, blitz: boolean, off: Crowd): BlockOdds {
     const plain = !clashes.on || !att.at || !def.at || !adjacent(att.at, def.at) || (!att.skills.some(k => EXTRA_A.has(k)) && !has(def, 'Foul Appearance'));
-    if (plain) { const o = blockOdds(att, def, n, chooser, carrier); return att.at && off(s, att.at, def) ? { ...o, pDefDown: 1 - o.pAttDown } : o; }
+    if (plain) { const o = blockOdds(att, def, n, chooser, carrier); return att.at && off(s, att.at, def) ? { ...o, pDefDown: 1 - o.pAttDown + (o.pBoth ?? 0) } : o; }
     const b = s.players[att.id]?.at === att.at && s.players[def.id]?.at === def.at ? s : { ...s, players: { ...s.players, [att.id]: att, [def.id]: def } };
     const o = stage(b, att, def, carrier, blitz, false, off);
-    return { pAttDown: o.a, pDefDown: o.d, ev: o.ev };
+    return { pAttDown: o.a, pDefDown: o.d, pBoth: o.b, ev: o.ev };
 }
 
 /** How good each face is for the blocker's side in this very block, second block and all: for choosing a die, or a re-roll. */

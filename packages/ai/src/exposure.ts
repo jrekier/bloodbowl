@@ -35,7 +35,7 @@ export const breath = { on: true };
 export function hitOdds(s: MatchState, att: Player, def: Player, n: number, chooser: Coach, carrier: string | null, blitz = false) {
     let o = clash(s, att, def, n, chooser, carrier, blitz, intoCrowd);
     // Breathe Fire in place of the block: on a 1 he goes down himself; on a 4 or more (5 against ST 5) the other man does
-    if (has(att, 'Breathe Fire') && breath.on) { const f = fire(def); if (f.pDefDown - f.pAttDown > o.pDefDown - o.pAttDown) o = { ...o, ...f, ev: f.pDefDown - f.pAttDown }; }
+    if (has(att, 'Breathe Fire') && breath.on) { const f = fire(def); if (f.pDefDown - f.pAttDown > o.pDefDown - o.pAttDown) o = { ...o, ...f, pBoth: 0, ev: f.pDefDown - f.pAttDown }; }
     return o;
 }
 

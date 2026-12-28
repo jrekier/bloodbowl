@@ -32,7 +32,8 @@ export function faceValue(face: BlockFace, att: Player, def: Player, carrier: st
     return v;
 }
 
-export interface BlockOdds { pAttDown: number; pDefDown: number; ev: number }
+/** `pBoth`: both of them down, counted in the other two as well. */
+export interface BlockOdds { pAttDown: number; pDefDown: number; pBoth?: number; ev: number }
 
 /** Block odds already worked out. They depend only on what `oddsKey` packs, and the computer coach asks thousands of times a turn. */
 const KNOWN = new Map<number, BlockOdds>();
@@ -51,7 +52,7 @@ export function blockOdds(att: Player, def: Player, n: number, chooser: Coach, c
 }
 
 function workOut(att: Player, def: Player, n: number, chooser: Coach, carrier: string | null): BlockOdds {
-    let pa = 0, pd = 0, ev = 0, total = 0;
+    let pa = 0, pd = 0, both = 0, ev = 0, total = 0;
     const rec = (k: number, faces: BlockFace[]) => {
         if (k === n) {
             const vals = faces.map(f => faceValue(f, att, def, carrier));
@@ -60,11 +61,12 @@ function workOut(att: Player, def: Player, n: number, chooser: Coach, carrier: s
             total++;
             if (o.attDown) pa++;
             if (o.defDown) pd++;
+            if (o.attDown && o.defDown) both++;
             ev += vals[pickIdx]!;
             return;
         }
         for (const f of FACES) rec(k + 1, [...faces, f]);
     };
     rec(0, []);
-    return { pAttDown: pa / total, pDefDown: pd / total, ev: ev / total };
+    return { pAttDown: pa / total, pDefDown: pd / total, pBoth: both / total, ev: ev / total };
 }

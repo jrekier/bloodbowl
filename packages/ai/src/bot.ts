@@ -910,7 +910,10 @@ export class Bot {
                 all.push({ a, d, via: o.to, as, get, o: odds, b, rough: get * (odds.pDefDown * (s.ball.carrier === d.id ? 3 : 1) - odds.pAttDown) - (1 - get) });
             }
         }
-        let best: { att: string; def: string; via: Sq; as: 'block' | 'blitz'; gain: number; fall: number; why: string } | null = null;
+        type Hit = { att: string; def: string; via: Sq; as: 'block' | 'blitz'; gain: number; fall: number; why: string };
+        const good: Hit[] = [];
+        // (a man of ours on the ground is worth about as much here as one toe to toe with them, who can be hit. A price for lying
+        // down, 0.03 TD, lost games: -0.05, standard error 0.04)
         for (const h of all.sort((x, y) => y.rough - x.rough).slice(0, this.mode.quick ? 8 : 24)) {
             const { a, d, b, o, get } = h, ca = downCost(a, this.worth(s, a), share, d), cd = downCost(d, this.worth(s, d), share, a);
             const back = { x: d.at!.x + Math.sign(d.at!.x - h.via.x), y: d.at!.y + Math.sign(d.at!.y - h.via.y) };
@@ -920,11 +923,19 @@ export class Bot {
             const gone: MatchState = surf ? { ...b, players: { ...b.players, [d.id]: { ...d, at: null, state: 'reserve' } }, ball: b.ball.carrier === d.id ? { ...b.ball, carrier: null, at: { ...d.at! } } : b.ball } : b;
             const vDown = surf ? positionValue(gone, st).v + cd * 2 : positionValue(down(pushed, d.id), st).v + cd, vPush = positionValue(pushed, st).v + (off ? cd * 2 : 0);
             const vFall = positionValue(down(b, a.id), st).v - ca - lost;
-            const push = Math.max(0, 1 - o.pDefDown - o.pAttDown);
-            const v = get * (o.pDefDown * vDown + push * vPush + o.pAttDown * vFall) + (1 - get) * vFall;
-            if (v > now + 0.01 && (!best || v - now > best.gain)) best = { att: a.id, def: d.id, via: h.via, as: h.as, gain: v - now, fall: 1 - get + get * o.pAttDown,
-                why: `${now.toFixed(2)} now; down ${(o.pDefDown * get * 100).toFixed(0)}% → ${vDown.toFixed(2)}, pushed → ${vPush.toFixed(2)}, we fall ${((1 - get + get * o.pAttDown) * 100).toFixed(0)}% → ${vFall.toFixed(2)}` };
+            // (both down is in either chance: he goes down, and so does our man, and the turn ends)
+            const both = Bot.off.has('both') ? 0 : o.pBoth ?? 0, vBoth = both ? positionValue(down(down(b, d.id), a.id), st).v + cd - ca - lost : 0;
+            const push = Math.max(0, 1 - o.pDefDown - o.pAttDown + both);
+            const v = get * ((o.pDefDown - both) * vDown + both * vBoth + push * vPush + (o.pAttDown - both) * vFall) + (1 - get) * vFall;
+            if (v > now + 0.01) good.push({ att: a.id, def: d.id, via: h.via, as: h.as, gain: v - now, fall: 1 - get + get * o.pAttDown,
+                why: `${now.toFixed(2)} now; down ${(o.pDefDown * get * 100).toFixed(0)}% → ${vDown.toFixed(2)}, pushed → ${vPush.toFixed(2)}, we fall ${((1 - get + get * o.pAttDown) * 100).toFixed(0)}% → ${vFall.toFixed(2)}` });
         }
+        if (!good.length) return null;
+        let best = good.reduce((x, y) => (y.gain > x.gain ? y : x));
+        // two hits worth throwing: the one that puts less of the other at risk goes first (user's game, 28 Dec: a Goblin threw two
+        // dice against him, 56% to end the turn, with the Big Un's good block still to come)
+        if (!Bot.off.has('order')) for (const h of good) if (h.att !== best.att && h.def !== best.def && !(h.as === 'blitz' && best.as === 'blitz') && best.fall * h.gain > h.fall * best.gain + 1e-9)
+            best = { ...h, why: `${h.why}; before ${this.nm(best.att, s)}'s, ${(best.fall * 100).toFixed(0)}% to end the turn` };
         return best;
     }
 

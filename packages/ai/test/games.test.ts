@@ -127,12 +127,19 @@ describe('play-tested games', () => {
 
     it('27 Dec: a push off the pitch counts as a hit that worked', () => {
         const g = load('orc-goblins.json');
-        // the Goblin's two-dice-against blitz on the carrier at the sideline: 25% to knock him down, 56% to be rid of him
+        // the Goblin's two-dice-against blitz on the carrier at the sideline: 25% to knock him down, 69% to be rid of him (both down is one of them)
         const st = before(g, (s, a) => s.half === 1 && s.turn.away === 4 && a.t === 'block' && a.target === 'h4');
         const goblin = st.players.a8!, carrier = st.players.h4!, { n, chooser } = blockDice(st, 'a8', 'h4');
         expect(blockOdds(goblin, carrier, n, chooser, 'h4').pDefDown).toBeCloseTo(0.25, 2);
-        expect(hitOdds(st, goblin, carrier, n, chooser, 'h4').pDefDown).toBeCloseTo(0.556, 2);
+        expect(hitOdds(st, goblin, carrier, n, chooser, 'h4').pDefDown).toBeCloseTo(0.694, 2);
         expect(intoCrowd(st, { x: 1, y: 5 }, { ...carrier, at: { x: 2, y: 5 } })).toBe(false);
+    });
+
+    it('28 Dec: a good block goes before a gamble', () => {
+        // no re-roll left: the Goblin threw two dice against him (56% to end the turn), the Big Un's own good block still to come
+        const g = load('goblin-gamble.json');
+        const st = before(g, (s, a) => s.half === 1 && s.turn.away === 3 && a.t === 'activate' && a.player === 'a8');
+        expect(new Bot('away', 1).decide(viewFor(st, 'away') as MatchState)).toMatchObject({ t: 'activate', player: 'a1', as: 'block' });
     });
 
     it('27 Dec: with the ball safe and deep, the whole team comes up the pitch', () => {

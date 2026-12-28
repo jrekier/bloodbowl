@@ -91,3 +91,10 @@ describe('armour and injury', () => {
         expect(Math.abs(cas / n - said.cas), `casualty: said ${said.cas.toFixed(3)}, was ${(cas / n).toFixed(3)}`).toBeLessThan(0.02);
     }, 60_000);
 });
+
+it('both down is counted once: with every other result it makes one', () => {
+    const s = scene(pair, {});
+    const o = hitOdds(s, s.players.h1!, s.players.a1!, 1, 'home', null);
+    expect(o.pBoth).toBeCloseTo(1 / 6, 10);
+    expect(1 - o.pDefDown - o.pAttDown + o.pBoth!).toBeCloseTo(1 / 3, 10);
+});
