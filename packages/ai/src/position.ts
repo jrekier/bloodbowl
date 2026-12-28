@@ -10,6 +10,7 @@ import {
 import { passOdds } from './ev.js';
 import { ballExposure, freshFor, theirRoutes, type Routes } from './exposure.js';
 import { downCost, type Worth } from './strategy.js';
+import { throwNext } from './throwmate.js';
 
 /** What the coach knows about the match (score, clock, what players are worth), in touchdowns. */
 export interface Stakes {
@@ -38,8 +39,10 @@ export interface Weights {
     clock: boolean;
     /** More (or less) than its worth off for the chance that they get at our carrier; without the ball, that they walk it in. */
     fear: number;
+    /** A team-mate thrown next turn counts as a way in. */
+    throws: boolean;
 }
-export const NEUTRAL: Weights = { hit: 0.6, marked: 0, tie: 0, clock: true, fear: 0 };
+export const NEUTRAL: Weights = { hit: 0.6, marked: 0, tie: 0, clock: true, fear: 0, throws: true };
 
 const odds = (z: number) => 1 / (1 + Math.exp(-z));
 /**
@@ -156,6 +159,27 @@ function runners(s: MatchState, c: Player, me: Coach): number {
 }
 
 /**
+ * A throw next turn: the carrier, or someone beside him to hand it to, with a standing thrower who can walk up to that man.
+ * He is thrown with his own move to come, so it covers rows nobody could walk.
+ */
+function thrown(s: MatchState, c: Player, me: Coach): { id: string; p: number } | null {
+    const goal = endZoneRow(s, me);
+    let best: { id: string; p: number } | null = null;
+    for (const t of Object.values(s.players)) {
+        if (t.team !== me || !t.at || t.id === c.id || t.state !== 'standing' || !has(t, 'Throw Team-Mate')) continue;
+        for (const m of Object.values(s.players)) {
+            if (m.team !== me || !m.at || m.id === t.id || m.state !== 'standing' || !has(m, 'Right Stuff') || has(m, 'No Ball')) continue;
+            if (m.id !== c.id && !adjacent(m.at, c.at!)) continue;
+            // a step or two to him is no trouble, unless the thrower is marked
+            if (Math.max(Math.abs(t.at.x - m.at.x), Math.abs(t.at.y - m.at.y)) - 1 > (markers(s, t.at, other(me)).length ? 0 : Math.max(0, t.ma - 1))) continue;
+            const p = throwNext(s, t, m, Math.abs(t.at.y - goal)) * (m.id === c.id ? 1 : rollChance(m.ag, 0));
+            if (p > (best?.p ?? 0.03)) best = { id: m.id, p };
+        }
+    }
+    return best;
+}
+
+/**
  * The clock: how many turns the ball needs to get in at a walk (`need`), and whether it can get there at all in the `k`
  * turns left, rushing all the way (`can`). By the carrier, or by a team-mate he can walk up to next turn and hand it to, who
  * runs on in the same turn. The user's Orc game, 27 Dec: a goal down, the ball crept along with a man who moves 4 until
@@ -233,6 +257,8 @@ export function positionValue(s: MatchState, st: Stakes): Value {
         const routes = theirRoutes(s, them), x = ballExposure(s, c.id, routes).p;
         const w = waysIn(s, c.id, me), k = st.turnsAfter;
         const run = w.run && w.run * (1 - COVERED.run * reachable(s, routes, c));
+        const fly = st.weights.throws ? thrown(s, c, me) : null;
+        if (fly) w.relay.push(fly);
         const relay = w.relay.map(o => o.p * (1 - COVERED.relay * reachable(s, routes, s.players[o.id]!)));
         // in next turn by any of the ways open to us; or a few rows a turn behind whatever protection he has now
         const next = 1 - relay.reduce((a, p) => a * (1 - p), 1 - run);
@@ -240,6 +266,8 @@ export function positionValue(s: MatchState, st: Stakes): Value {
         if (k <= 0) return { v: hits, why: `the half ends; blocks ${hits.toFixed(2)}` };
         const rows = Math.abs(c.at.y - endZoneRow(s, me));
         const t = clock(s, c, me, k);
+        // (out of reach on foot, but not through the air)
+        if (fly) { const left = Math.abs(s.players[fly.id]!.at!.y - endZoneRow(s, me)), ma = s.players[fly.id]!.ma; t.can ||= left <= k * (ma + 2) + 7; t.need = Math.min(t.need, Math.max(1, (left - 6) / ma)); }
         const kept = st.td(k) * (st.weights.clock ? SCORE.kept(rows, k, next, ready, t.need, t.can) : SCORE.before(rows, k, next, ready)) - st.theirTd * SCORE.keptTheirs(rows, k);
         const lost = st.td(k) * SCORE.lost(rows, k) - st.theirTd * SCORE.lostTheirs(rows, k);
         const v = (1 - x) * kept + x * lost + hits - st.weights.fear * x;

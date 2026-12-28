@@ -18,11 +18,12 @@ import {
     type Action, type ActivationFrame, type BlockFrame, type Coach, type MatchState, type MoveOption, type Player, type PushFrame,
     type RollFrame, type Sq,
 } from '@bb/rules';
-import { ballExposure, crowd, hitOdds, intoCrowd, freshFor, theirRoutes, type Routes } from './exposure.js';
+import { ballExposure, breath, crowd, fire, hitOdds, intoCrowd, freshFor, theirRoutes, type Routes } from './exposure.js';
 import { blockOdds, faceOutcome, faceValue } from './odds.js';
 import { PLAYBOOKS, playbookFor, type Playbook, type Style } from './playbook.js';
 import { lookAhead } from './ahead.js';
 import { passOdds } from './ev.js';
+import { bestBomb } from './bombs.js';
 import { bestThrow, comeDown, obeys, runsIn } from './throwmate.js';
 import { characterOf, PLAIN, type Character } from './character.js';
 import { NEUTRAL, positionValue, type Stakes, type Weights } from './position.js';
@@ -30,6 +31,7 @@ import { costOf, downCost, replyChance, roleOf, scoreWorth, worths, type Worth }
 
 type Goal =
     | { kind: 'ttm'; missile: string; to: Sq; via: Sq }
+    | { kind: 'bomb'; to: Sq }
     | { kind: 'move'; to: Sq; why: string }
     | { kind: 'block'; target: string }
     | { kind: 'blitz'; target: string; via: Sq }
@@ -170,7 +172,7 @@ export class Bot {
 
     static knobs = new Map(((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BB_K ?? '').split(',').filter(Boolean).map(k => { const [n, v] = k.split('='); return [n!, Number(v)] as const; }));
     static knob(name: string, usual: number): number { return Bot.knobs.get(name) ?? usual; }
-    static { HOPS.on = !Bot.off.has('hops'); crowd.on = !Bot.off.has('crowd'); }
+    static { HOPS.on = !Bot.off.has('hops'); crowd.on = !Bot.off.has('crowd'); breath.on = !Bot.off.has('breath'); }
     constructor(readonly me: Coach, seed = 1, private overrides: Parameters<typeof playbookFor>[2] = {}) { this.r = (seed >>> 0) || 1; }
 
     /**
@@ -753,7 +755,7 @@ export class Bot {
     private weights(s: MatchState): Weights {
         const c = this.character(s);
         const m = this.mode;
-        return { hit: Bot.knob('hit', NEUTRAL.hit) + c.hit + (m.hit ?? 0), marked: Bot.knob('marked', NEUTRAL.marked) + c.clear + (m.marked ?? 0), tie: Bot.knob('tie', NEUTRAL.tie) + c.grapple + (m.tie ?? 0), fear: Bot.knob('fear', 0) + (m.fear ?? 0), clock: !Bot.off.has('clock') };
+        return { hit: Bot.knob('hit', NEUTRAL.hit) + c.hit + (m.hit ?? 0), marked: Bot.knob('marked', NEUTRAL.marked) + c.clear + (m.marked ?? 0), tie: Bot.knob('tie', NEUTRAL.tie) + c.grapple + (m.tie ?? 0), fear: Bot.knob('fear', 0) + (m.fear ?? 0), clock: !Bot.off.has('clock'), throws: !Bot.off.has('ttm') && !Bot.off.has('ttmplan') };
     }
 
     /** What the coach makes of a position as his turn ends (for measuring it: test/forecast.ts). */
@@ -1149,6 +1151,8 @@ export class Bot {
             return { t: 'reroll', use };
         }
         // our own pass: it was chosen counting on the re-roll (ev.ts), so a wide or fumbled throw gets one
+        // (a bomb thrown wide goes off all the same: only one about to go off in his hands is worth it)
+        if (top.kind === 'pass' && top.bomb && !Bot.off.has('bomb')) return { t: 'reroll', use: s.players[top.passerId]?.team === me && top.result === 'fumble' };
         if (top.kind === 'pass') return { t: 'reroll', use: s.players[top.passerId]?.team === me };
         if (top.kind === 'roll') {
             const f = top as RollFrame;
@@ -1525,7 +1529,8 @@ export class Bot {
 
         // 6. everyone who is free goes where he changes most what they can do next, and what we can after it
         if (feel && !inAir) {
-            const spare = standing.filter(p => p.id !== carrier?.id && p.id !== blitzer && can(p.id, 'move'));
+            const boom = lastTurn && myBall ? null : this.bomb(s, standing.filter(p => p.id !== carrier?.id && can(p.id, 'bomb')));
+            const spare = standing.filter(p => p.id !== carrier?.id && p.id !== blitzer && p.id !== boom?.by && can(p.id, 'move'));
             // safe moves first, then the blitz, then whoever has to roll to get where he's wanted
             const to = spare.length ? this.arrange(s, spare, false) : null;
             if (to) return go(to.player, 'move', { kind: 'move', to: to.to, why: 'place' });
@@ -1535,6 +1540,7 @@ export class Bot {
                 const al = this.comeAlong(s, spare.filter(p => p.id !== hitter && markers(s, p.at!, other(me)).length === 0), carrier);
                 if (al) return go(al.player, 'move', { kind: 'move', to: al.to, why: 'along' });
             }
+            if (boom) { this.note(`a bomb at (${boom.to.x},${boom.to.y}): +${boom.v.toFixed(2)} TD`); return go(boom.by, 'bomb', { kind: 'bomb', to: boom.to }); }
             const b = deferBlitz ? blitz() : null;
             if (b) return b;
             const off = spare.length ? this.arrange(s, spare, true) : null;
@@ -1760,13 +1766,34 @@ export class Bot {
         return best;
     }
 
+    /** The bomb worth throwing now, if any: by what the position gains from each man it may knock down, theirs and ours. */
+    private bomb(s: MatchState, bombers: Player[]): { by: string; to: Sq; v: number } | null {
+        if (!bombers.length || s.used.bomb || !this.feels(s) || Bot.off.has('bomb')) return null;
+        const st = this.stakes(s), now = positionValue(s, st).v, share = this.gameShare(s), known = new Map<string, number>();
+        const worth = (p: Player) => {
+            let v = known.get(p.id);
+            if (v === undefined) {
+                const had = s.ball.carrier === p.id;
+                const down: MatchState = { ...s, players: { ...s.players, [p.id]: { ...p, state: 'prone' } }, ball: had ? { ...s.ball, carrier: null, at: { ...p.at! } } : s.ball };
+                const cost = downCost(p, this.worth(s, p), share);
+                // one of ours on the ground ends the turn as well
+                const gain = positionValue(down, st).v - now;
+                known.set(p.id, v = p.team === this.me ? Math.min(gain - cost - 0.15, -0.3) : gain + cost);
+            }
+            return v;
+        };
+        let best: { by: string; to: Sq; v: number } | null = null;
+        for (const b of bombers) { const w = bestBomb(s, b, worth, 0.3); if (w && (!best || w.v > best.v)) best = { by: b.id, to: w.to, v: w.v }; }
+        return best && best.v > 0 ? best : null;
+    }
+
     /**
      * Throw Team-mate for a touchdown this turn: our ball in the hands of someone who can be thrown, by a thrower who is
      * beside him or can walk there; or handed to such a man first. A man who has yet to act runs on after he lands. By
      * expected value: it comes off and we score; he comes down with the ball further up; or the ball is loose up there.
      * Measured with the nine teams that have both men (28 Dec): +0.036 wins less losses a game (standard error 0.016), 1,134
-     * pairs; 25% expected to score, 24% did. (Counting a throw next turn in what a position is worth made it 30% more
-     * common and no better.)
+     * pairs; 25% expected to score, 24% did. A throw next turn counts in what a position is worth as well (position.ts,
+     * thrown), so he sets it up: 30% more touchdowns that way for level results, kept because it is how these teams play.
      */
     private throwToScore(s: MatchState, c: Player, can: (id: string, as: Act<'activate'>['as']) => boolean): { p: number; ev: number; by: string; missile: string; to: Sq; via: Sq; hand: Sq | null } | null {
         if (s.used.ttm || !c.at || Bot.off.has('ttm') || !this.feels(s)) return null;
@@ -2560,6 +2587,10 @@ export class Bot {
                 if (m?.at && adjacent(p.at!, m.at) && (sqEq(p.at, goal.via) || !this.opts(s, p.id)[sqKey(goal.via)])) { this.flown = { turn: this.planTurn, id: m.id }; return acts.find(a => a.t === 'throwMate' && a.missile === m.id && sqEq(a.to, to)) ?? by('endActivation')[0] ?? this.fallback(acts, by); }
                 return stepTo(goal.via) ?? by('endActivation')[0] ?? this.fallback(acts, by);
             }
+            case 'bomb': {
+                const to = goal.to;
+                return acts.find(a => a.t === 'throw' && !a.hail && sqEq(a.to, to)) ?? by('endActivation')[0] ?? this.fallback(acts, by);
+            }
             case 'chain':
                 return by('endActivation')[0] ?? this.fallback(acts, by);
             case 'gaze': {
@@ -2585,6 +2616,11 @@ export class Bot {
         const block = acts.find(a => a.t === 'block' && a.target === target);
         const saw = acts.find(a => a.t === 'saw' && a.target === target);
         if (saw) return saw;
+        const breathe = breath.on ? acts.find(a => a.t === 'breathe' && a.target === target) : undefined;
+        if (breathe && block) {
+            const d = s.players[target]!, { n, chooser } = blockDice(s, p.id, target), o = blockOdds(p, d, n, chooser, s.ball.carrier), f = fire(d);
+            if (f.pDefDown - f.pAttDown > o.pDefDown - o.pAttDown) { this.note(`breathes fire instead: down ${(f.pDefDown * 100).toFixed(0)}% against ${(o.pDefDown * 100).toFixed(0)}% for the block`); return breathe; }
+        }
         const stab = acts.find(a => (a.t === 'stab' || a.t === 'vomit') && a.target === target);
         if (stab && block) {
             const d = s.players[target]!;

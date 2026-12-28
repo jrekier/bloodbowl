@@ -25,9 +25,16 @@ export function intoCrowd(s: MatchState, by: Sq, def: Player): boolean {
     return !(has(def, 'Side Step') && AROUND.some(([x, y]) => { const q = { x: t.x + x, y: t.y + y }; return onPitch(s, q) && !playerAt(s, q); }));
 }
 
+/** Breathe Fire's odds against this man. */
+export const fire = (def: Player) => (def.st >= 5 ? { pDefDown: 2 / 6, pAttDown: 2 / 6 } : { pDefDown: 3 / 6, pAttDown: 1 / 6 });
+/** Breathe Fire counted (BB_OFF=breath to measure without). */
+export const breath = { on: true };
+
 /** The block's odds from where he stands, a push into the crowd counted as putting the other man down. */
 export function hitOdds(s: MatchState, att: Player, def: Player, n: number, chooser: Coach, carrier: string | null) {
-    const o = blockOdds(att, def, n, chooser, carrier);
+    let o = blockOdds(att, def, n, chooser, carrier);
+    // Breathe Fire in place of the block: on a 1 he goes down himself; on a 4 or more (5 against ST 5) the other man does
+    if (has(att, 'Breathe Fire') && breath.on) { const f = fire(def); if (f.pDefDown - f.pAttDown > o.pDefDown - o.pAttDown) o = { ...o, ...f, ev: f.pDefDown - f.pAttDown }; }
     return att.at && intoCrowd(s, att.at, def) ? { ...o, pDefDown: 1 - o.pAttDown } : o;
 }
 

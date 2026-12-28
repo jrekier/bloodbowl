@@ -3,7 +3,7 @@
 // good dozen rows in a turn. The odds follow the engine's rules (rules/procedures.ts, Ttm) and are checked against it by
 // playing throws out (test/throwmate.test.ts).
 
-import { endZoneRow, has, markers, MAX_TTM, onPitch, other, passDistance, playerAt, reachOf, rollChance, ttmPreview, zonesFor, type MatchState, type Player, type Sq } from '@bb/rules';
+import { endZoneRow, has, markers, MAX_TTM, onPitch, other, passDistance, playerAt, reachOf, rollChance, rulesOf, ttmPreview, zonesFor, type MatchState, type Player, type Sq } from '@bb/rules';
 
 const DIRS = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const;
 
@@ -113,4 +113,23 @@ export function obeys(s: MatchState, t: Player, at: Sq): number {
         return minded ? 5 / 6 : 1 / 2;
     }
     return has(t, 'Bone Head') ? 5 / 6 : 1;
+}
+
+const known = new Map<string, number>();
+/**
+ * Roughly how likely a throw next turn ends in a touchdown, on a pitch with nobody in the way: by the thrower, the thrown man
+ * and the rows to go (worked out once for each). For seeing the chance coming (position.ts), not for taking it.
+ */
+export function throwNext(s: MatchState, t: Player, m: Player, rows: number): number {
+    const H = rulesOf(s).rows, goal = endZoneRow(s, m.team), y = goal === 0 ? rows : goal - rows;
+    if (y < 1 || y > H - 2) return 0;
+    const key = [rows, t.pa, t.skills.join(), m.ma, m.ag, m.skills.join(), s.rerolls[m.team] > 0].join('|');
+    let p = known.get(key);
+    if (p === undefined) {
+        const T: Player = { ...t, at: { x: 5, y }, state: 'standing' }, M: Player = { ...m, at: { x: 4, y }, state: 'standing', acted: false, moveUsed: 0, usedThisTurn: [] };
+        const b: MatchState = { ...s, players: { [T.id]: T, [M.id]: M }, ball: { ...s.ball, carrier: M.id, at: { ...M.at! } } };
+        p = (bestThrow(b, T, M, runsIn(b, M, true))[0]?.p ?? 0) * (has(t, 'Really Stupid') || has(t, 'Bone Head') ? 5 / 6 : 1);
+        known.set(key, p);
+    }
+    return p;
 }
