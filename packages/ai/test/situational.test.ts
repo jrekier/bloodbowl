@@ -422,3 +422,23 @@ describe('a loose ball', () => {
         expect(new Bot('home', 1).decide(s)).toMatchObject({ t: 'activate', player: 'h2' });
     });
 });
+
+describe('getting at their carrier', () => {
+    // their carrier (5,8) stands by a guard; one of ours can blitz him at even strength, another can walk in to help first
+    const s = () => scene({ h1: { x: 5, y: 13 }, h2: { x: 3, y: 12 }, h3: { x: 7, y: 12 }, a3: { x: 5, y: 8 }, a4: { x: 4, y: 7 } }, 'a3', st => {
+        for (const id of ['h1', 'h2', 'h3']) Object.assign(st.players[id]!, { ma: 6, st: 3, skills: [] });
+        for (const id of ['a3', 'a4']) Object.assign(st.players[id]!, { ma: 6, st: 3, skills: [] });
+    });
+
+    it('helpers close in before the hit, not after it', () => {
+        let st = s(); const bot = new Bot('home', 1); let helpers = 0;
+        for (let n = 0; n < 100; n++) {
+            const a = bot.decide(st);
+            if (a.t === 'activate' && a.as === 'blitz') break;
+            if (a.t === 'activate' && bot.explain().some(x => x.startsWith('closing in'))) helpers++;
+            st = apply(st, 'home', a).state;
+        }
+        expect(helpers).toBeGreaterThan(0);
+        expect(st.used.blitz).toBeFalsy();
+    });
+});
