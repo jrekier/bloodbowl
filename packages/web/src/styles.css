@@ -368,7 +368,7 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 
 .center-msg { height: 100dvh; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; }
 .center-msg .h { color: var(--parch); }
-.conn-banner { position: fixed; top: 8px; left: 50%; transform: translateX(-50%) rotate(-1deg); z-index: 40; padding: 6px 14px; border-radius: 3px; background: var(--parch) var(--noise); border: 2px solid var(--ink2); color: var(--ink); font-size: 13px; font-weight: 800; box-shadow: 0 4px 10px rgba(0,0,0,.5); }
+.conn-banner { position: fixed; pointer-events: none; /* it hangs over the menu */ top: 8px; left: 50%; transform: translateX(-50%) rotate(-1deg); z-index: 40; padding: 6px 14px; border-radius: 3px; background: var(--parch) var(--noise); border: 2px solid var(--ink2); color: var(--ink); font-size: 13px; font-weight: 800; box-shadow: 0 4px 10px rgba(0,0,0,.5); }
 .conn-banner.err { border-color: var(--rubric); color: var(--rubric); top: 44px; }
 .invite { border-radius: 3px; padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: inset 0 0 30px rgba(110,65,20,.35), 0 6px 14px rgba(0,0,0,.5); transform: rotate(-.5deg); }
 .invite .pick-h { color: var(--rubric); }
@@ -1412,9 +1412,10 @@ a.hb-name:hover { text-decoration: underline; text-decoration-thickness: 1px; }
 /* ── the count of what waits on thee, and the phone's tab bar ── */
 .tb-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 5px; border-radius: 999px; background: #b8321f; color: #fff; font: 700 11px system-ui, sans-serif; vertical-align: 2px; box-shadow: 0 0 0 1.5px rgba(20,13,8,.9); }
 .tabbar { display: none; }
-@media (max-width: 600px) {
-    .tb-nav { display: none; }
-    .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+@media (max-width: 600px) { .tb-nav { display: none; } }
+@media (max-width: 740px) {   /* below this the five entries and the coach's name don't fit on one line */
+    .topbar:has(+ .tabbar) .tb-nav { display: none; }
+    .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
               padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: linear-gradient(#1a120c, #100a06);
               border-top: 2px solid #3a2a1a; box-shadow: 0 -4px 14px rgba(0,0,0,.45); }
     .tabbar a, .tabbar button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 0 3px; background: none; border: 0;
