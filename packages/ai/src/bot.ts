@@ -1027,6 +1027,13 @@ export class Bot {
             const pick = by('rerollDie').find(a => vals[a.i] === got && got < 0);
             if (pick) { this.note(`${pick.skill}: re-roll the ${top.dice[pick.i]} (${got.toFixed(1)})`); return pick; }
         }
+        // (our own choice of dice: the re-roll is offered along with them. Until 28 Dec he always took a die, and so never threw a
+        // bad block of ours again: +0.08 wins less losses a game, standard error 0.04. Counting on the re-roll when choosing the
+        // block was tried too, and cost games: he took more risks and had none left for the pick-up)
+        if (by('chooseDie').length && top.kind === 'block' && by('reroll').length && !Bot.off.has('rrown')) {
+            const again = this.reroll(s, top);
+            if (again.t === 'reroll' && again.use) return again;
+        }
         if (by('chooseDie').length && top.kind === 'block') return this.chooseDie(s, top, by('chooseDie'));
         if (by('reroll').length) {
             const r = this.reroll(s, top);

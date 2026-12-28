@@ -60,6 +60,13 @@ describe('block odds with skills', () => {
     }, 60_000);
 });
 
+it('our own choice of dice: two skulls are thrown again while there is a re-roll, a push is kept', () => {
+    const s = scene(pair, { h1: { st: 4 } }); s.rerolls.home = 2;
+    const dice = (faces: number[]) => { const st = apply(s, 'home', { t: 'activate', player: 'h1', as: 'block' }).state; return new Bot('home', 1).decide(apply(st, 'home', { t: 'block', target: 'a1' }, faces).state); };
+    expect(dice([1, 1])).toEqual({ t: 'reroll', use: true });
+    expect(dice([1, 3])).toEqual({ t: 'chooseDie', i: 1 });
+});
+
 describe('armour and injury', () => {
     // a POW every time (three dice, his to choose), so the rolls after it are what is counted
     const CASES: [string, Partial<Player>, Partial<Player>][] = [
