@@ -236,7 +236,8 @@ export interface PassFrame {
     rolls: number[]; result: PassResult | null;
     /** A Bombardier's bomb is thrown, not the ball. */
     bomb?: boolean;
-    passSkillUsed: boolean; teamRerollUsed: boolean; offer: 'Pass' | 'Veteran' | 'team' | null;
+    passSkillUsed: boolean; teamRerollUsed: boolean; offer: 'Pass' | 'Veteran' | 'Pro' | 'team' | null;
+    proUsed?: boolean;                   // Pro's re-roll went on this pass
     vetUsed?: boolean;                   // the Veteran's once-a-game re-roll went on this pass
     setPiece?: boolean;                  // Set Piece: accurate on a 2+, caught on a 2+
     landing: Sq | null; interceptors: string[];
@@ -521,7 +522,7 @@ export type Action =
     /** Breathe Fire, in place of a Block (or a Blitz's Block). */
     | { t: 'breathe'; target: string }
     /** Brawler (one Both Down) or Hatred (one Player Down against its keyword): re-roll that one block die. */
-    | { t: 'rerollDie'; skill: 'Brawler' | 'Hatred'; i: number }
+    | { t: 'rerollDie'; skill: 'Brawler' | 'Hatred' | 'Pro'; i: number }
     /** Pogo: jump to a square two away, over whatever is between. */
     | { t: 'pogo'; to: Sq }
     | { t: 'otb'; player: string | null }
