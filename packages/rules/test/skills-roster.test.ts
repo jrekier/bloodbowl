@@ -176,3 +176,16 @@ describe('Pogo', () => {
         expect(legalActions(tired, 'home').some(a => a.t === 'pogo')).toBe(false);
     });
 });
+
+describe('Pro on block dice', () => {
+    it('is offered next to the team re-roll; a 3+ re-rolls that one die, a 2 leaves the dice as they are', () => {
+        const r = block(scene(give('h2', 'Pro')), [1]);
+        expect(legalActions(r.state, 'home')).toContainEqual({ t: 'rerollDie', skill: 'Pro', i: 0 });
+        const ok = act(r.state, { t: 'rerollDie', skill: 'Pro', i: 0 }, [3, 6]);
+        expect((ok.state.stack.at(-1) as { dice: string[] }).dice).toEqual(['POW']);
+        expect(ok.state.players.h2!.usedPro).toBe(true);
+        const no = act(r.state, { t: 'rerollDie', skill: 'Pro', i: 0 }, [2]);
+        expect((no.state.stack.at(-1) as { dice: string[] }).dice).toEqual(['ATT_DOWN']);
+        expect(legalActions(no.state, 'home').some(a => a.t === 'rerollDie' || a.t === 'reroll')).toBe(false);
+    });
+});

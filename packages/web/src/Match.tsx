@@ -1022,7 +1022,7 @@ function PanelContent(props: {
                 <div className="warn">{pf.result === 'fumble' ? 'If you accept, the ball bounces from the thrower and your turn ends.' : 'If you accept, the ball scatters three times from the target — and a catch there is at −1.'}</div>
                 <div className="btns two">
                     <button className="btn sec" onClick={() => onAct({ t: 'reroll', use: false })}>Accept{desktop && <kbd>A</kbd>}</button>
-                    <button className="btn pri" onClick={() => onAct({ t: 'reroll', use: true })}>{pf.offer === 'Pass' ? 'Use Pass skill' : pf.offer === 'Veteran' ? "Veteran's re-roll (once a game)" : `Team reroll · ${s.rerolls[w!.coach]} left`}{desktop && <kbd>R</kbd>}</button>
+                    <button className="btn pri" onClick={() => onAct({ t: 'reroll', use: true })}>{pf.offer === 'Pass' ? 'Use Pass skill' : pf.offer === 'Pro' ? 'Use Pro (3+ to reroll)' : pf.offer === 'Veteran' ? "Veteran's re-roll (once a game)" : `Team reroll · ${s.rerolls[w!.coach]} left`}{desktop && <kbd>R</kbd>}</button>
                 </div>
             </div>
         );
@@ -1131,7 +1131,7 @@ function PanelContent(props: {
                     {has(a => a.t === 'reroll' && a.use) && <button className="btn pri" onClick={() => onAct({ t: 'reroll', use: true })}>Team reroll · {s.rerolls[s.players[bf.attId]!.team]} left</button>}
                 </div>}
                 {legal.filter((a): a is Extract<Action, { t: 'rerollDie' }> => a.t === 'rerollDie').map(a => (
-                    <button key={a.skill} className="btn sec" onClick={() => onAct(a)}>{a.skill}: re-roll the {faceLabel(bf.dice[a.i]!)}</button>
+                    <button key={`${a.skill}${a.i}`} className="btn sec" onClick={() => onAct(a)}>{a.skill}{a.skill === 'Pro' ? ' (3+)' : ''}: re-roll the {faceLabel(bf.dice[a.i]!)}</button>
                 ))}
                 {!offer && has(a => a.t === 'reroll' && a.use) && <button className="btn sec" onClick={() => onAct({ t: 'reroll', use: true })}>Team reroll · {s.rerolls[s.players[bf.attId]!.team]} left{desktop && <kbd>R</kbd>}</button>}
             </div>

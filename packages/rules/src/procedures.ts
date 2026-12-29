@@ -1074,6 +1074,9 @@ const SKILL_REROLL: Partial<Record<RollTest, string>> = {
 /** Sevens Veteran: once a game, a failed pick-up or catch (passes and his own blocks are handled where they happen). */
 const vetCanReroll = (p: Player, test?: RollTest) => !!p.veteran && !p.veteranUsed && (test === undefined || test === 'pickup' || test === 'catch');
 
+/** Pro: once an activation, for the active coach's player. */
+const proCanReroll = (s: MatchState, p: Player) => has(p, 'Pro') && !p.usedPro && p.team === s.active;
+
 function rollFailed(s: MatchState, f: RollFrame, p: Player): StepResult {
     if (!f.rerolled) {
         const skill = f.swoop ? 'Swoop' : SKILL_REROLL[f.test];
@@ -1083,7 +1086,7 @@ function rollFailed(s: MatchState, f: RollFrame, p: Player): StepResult {
             return 'go';                                // roll again
         }
         if (vetCanReroll(p, f.test)) { f.offer = 'Veteran'; f.phase = 'offer'; return 'await'; }
-        if (has(p, 'Pro') && !p.usedPro && p.team === s.active) { f.offer = 'Pro'; f.phase = 'offer'; return 'await'; }
+        if (proCanReroll(s, p)) { f.offer = 'Pro'; f.phase = 'offer'; return 'await'; }
         if (teamRerollAvailable(s, p.team)) { f.offer = 'team'; f.phase = 'offer'; return 'await'; }
     }
     s.ret = 'fail';
@@ -1145,7 +1148,7 @@ const Roll: Proc<RollFrame> = {
         if (a.t !== 'reroll') return;
         if (!a.use) {
             // turned one down: the next one he could use, if any
-            if (f.offer === 'Veteran' && has(p, 'Pro') && !p.usedPro && p.team === s.active) { f.offer = 'Pro'; return; }
+            if (f.offer === 'Veteran' && proCanReroll(s, p)) { f.offer = 'Pro'; return; }
             if ((f.offer === 'Veteran' || f.offer === 'Pro') && teamRerollAvailable(s, p.team)) { f.offer = 'team'; return; }
             s.ret = 'fail'; popFrame(s, f); return;
         }
@@ -1997,6 +2000,14 @@ const Block: Proc<BlockFrame> = {
             // Brawler / Hatred: that one die again; no other re-roll for this pool after it
             const was = f.dice[a.i]!;
             if (a.skill === 'Brawler') att.usedThisTurn.push('Brawler');      // once an activation
+            if (a.skill === 'Pro') {
+                // Pro: a D6 first; on 3+ that die is rolled again, otherwise the dice stand (and no other re-roll for this pool)
+                att.usedPro = true;
+                const d = roll(s, ctx);
+                ctx.events.push({ e: 'skill', player: att.id, skill: 'Pro', detail: `rolled ${d}${d >= 3 ? ' — reroll' : ' — no luck'}` });
+                f.rerolled = true;
+                if (d < 3) { f.phase = 'choose'; return; }
+            }
             f.dice[a.i] = FACES[roll(s, ctx) - 1]!;
             f.rerolled = true;
             ctx.events.push({ e: 'skill', player: att.id, skill: a.skill, detail: `${FACE_NAME[was]} re-rolled: ${FACE_NAME[f.dice[a.i]!]}` });
@@ -2119,7 +2130,9 @@ function dieRerolls(s: MatchState, f: BlockFrame): Action[] {
     const brawler = has(att, 'Brawler') && !f.blitz && !att.usedThisTurn.includes('Brawler');
     const hatred = att.skills.some(k => k === 'Hatred (Troll)') && isTroll(def);
     const out: Action[] = [];
+    const pro = proCanReroll(s, att);
     f.dice.forEach((face, i) => {
+        if (pro) out.push({ t: 'rerollDie', skill: 'Pro', i });
         if (brawler && face === 'BOTH_DOWN' && !out.some(a => a.t === 'rerollDie' && a.skill === 'Brawler')) out.push({ t: 'rerollDie', skill: 'Brawler', i });
         if (hatred && face === 'ATT_DOWN' && !out.some(a => a.t === 'rerollDie' && a.skill === 'Hatred')) out.push({ t: 'rerollDie', skill: 'Hatred', i });
     });
@@ -2298,11 +2311,11 @@ const Pass: Proc<PassFrame> = {
                 const below = d !== 1 && passFumbles(s, p, d, mods, !!f.bomb);
                 f.result = d === 1 || below ? 'fumble' : d === 6 || d >= f.target ? 'accurate' : 'inaccurate';
                 if (f.hail && f.result === 'accurate') f.result = 'inaccurate';
-                const reroll = f.rolls.length > 1 ? (f.passSkillUsed ? 'Pass' : f.vetUsed ? 'Veteran' : 'team') : undefined;
+                const reroll = f.rolls.length > 1 ? (f.passSkillUsed ? 'Pass' : f.vetUsed ? 'Veteran' : f.proUsed ? 'Pro' : 'team') : undefined;
                 ctx.events.push({ e: 'pass', player: p.id, to: f.to, range: f.rangeLabel, die: d, target: f.target, result: f.result, ...(reroll ? { reroll } : {}) });
-                const rerolled = f.passSkillUsed || f.teamRerollUsed || f.vetUsed;
+                const rerolled = f.passSkillUsed || f.teamRerollUsed || f.vetUsed || f.proUsed;
                 if (f.result !== 'accurate' && !rerolled && !(f.hail && f.result === 'inaccurate')) {
-                    f.offer = has(p, 'Pass') ? 'Pass' : vetCanReroll(p) ? 'Veteran' : teamRerollAvailable(s, p.team) ? 'team' : null;
+                    f.offer = has(p, 'Pass') ? 'Pass' : vetCanReroll(p) ? 'Veteran' : proCanReroll(s, p) ? 'Pro' : teamRerollAvailable(s, p.team) ? 'team' : null;
                     if (f.offer) { f.phase = 'offer'; return 'await'; }
                 }
                 f.phase = 'flight';
@@ -2381,6 +2394,12 @@ const Pass: Proc<PassFrame> = {
                 else if (f.offer === 'Veteran') {
                     f.vetUsed = true; p.veteranUsed = true;
                     ctx.events.push({ e: 'skill', player: p.id, skill: 'Veteran', detail: 'his once-a-game re-roll' });
+                } else if (f.offer === 'Pro') {
+                    p.usedPro = true;
+                    const d = roll(s, ctx);
+                    ctx.events.push({ e: 'skill', player: p.id, skill: 'Pro', detail: `rolled ${d}${d >= 3 ? ' — reroll' : ' — no luck'}` });
+                    if (d < 3) { f.offer = null; f.phase = 'flight'; return; }
+                    f.proUsed = true;
                 } else {
                     f.teamRerollUsed = true;
                     if (!spendTeamReroll(s, ctx, p)) { f.offer = null; f.phase = 'flight'; return; }
@@ -2388,7 +2407,9 @@ const Pass: Proc<PassFrame> = {
                 f.offer = null; f.phase = 'roll';
             } else if (f.offer === 'Pass' && vetCanReroll(p)) {
                 f.offer = 'Veteran';
-            } else if ((f.offer === 'Pass' || f.offer === 'Veteran') && teamRerollAvailable(s, p.team)) {
+            } else if ((f.offer === 'Pass' || f.offer === 'Veteran') && proCanReroll(s, p)) {
+                f.offer = 'Pro';
+            } else if ((f.offer === 'Pass' || f.offer === 'Veteran' || f.offer === 'Pro') && teamRerollAvailable(s, p.team)) {
                 f.offer = 'team';
             } else {
                 f.offer = null; f.phase = 'flight';
