@@ -16,9 +16,9 @@ import {
     adjacent, awaiting, blockDice, endZoneRow, has, hasRule, legalActions, markers, moveOptions, other, passPreview, playerAt, HOPS, losRow,
     onPitch, reachOf, rollChance, rulesOf, sqEq, sqKey, zonesFor,
     type Action, type ActivationFrame, type BlockFrame, type Coach, type MatchState, type MoveOption, type Player, type PushFrame,
-    type RollFrame, type Sq,
+    type RollFrame, type Sq, standCost,
 } from '@bb/rules';
-import { ballExposure, breath, crowd, fire, hitOdds, intoCrowd, freshFor, theirRoutes, type Routes } from './exposure.js';
+import { ballExposure, breath, getUp, crowd, fire, hitOdds, intoCrowd, freshFor, theirRoutes, type Routes } from './exposure.js';
 import { blockOdds, faceOutcome, faceValue } from './odds.js';
 import { clashes, faceWorth, secondBlock } from './clash.js';
 import { PLAYBOOKS, playbookFor, type Playbook, type Style } from './playbook.js';
@@ -175,7 +175,7 @@ export class Bot {
 
     static knobs = new Map(((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BB_K ?? '').split(',').filter(Boolean).map(k => { const [n, v] = k.split('='); return [n!, Number(v)] as const; }));
     static knob(name: string, usual: number): number { return Bot.knobs.get(name) ?? usual; }
-    static { HOPS.on = !Bot.off.has('hops'); crowd.on = !Bot.off.has('crowd'); clashes.on = !Bot.off.has('clash'); injuries.on = !Bot.off.has('hurt'); breath.on = !Bot.off.has('breath'); }
+    static { HOPS.on = !Bot.off.has('hops'); crowd.on = !Bot.off.has('crowd'); clashes.on = !Bot.off.has('clash'); injuries.on = !Bot.off.has('hurt'); breath.on = !Bot.off.has('breath'); getUp.on = !Bot.off.has('getup'); }
     constructor(readonly me: Coach, seed = 1, private overrides: Parameters<typeof playbookFor>[2] = {}) { this.r = (seed >>> 0) || 1; }
 
     /**
@@ -901,10 +901,13 @@ export class Bot {
             if (d.state !== 'standing' || !d.at || !a.at) continue;
             const options: ['block' | 'blitz', MoveOption][] = [];
             if (a.state === 'standing' && adjacent(a.at, d.at) && can(a.id, 'block')) options.push(['block', { ...here, to: a.at }]);
+            // (on the ground beside him: up, and hit him from there)
+            if (a.state === 'prone' && adjacent(a.at, d.at) && !s.used.blitz && can(a.id, 'blitz') && !Bot.off.has('getup')) options.push(['blitz', { ...here, to: a.at }]);
             if (!s.used.blitz && can(a.id, 'blitz')) for (const o of Object.values(this.opts(s, a.id))) if (adjacent(o.to, d.at)) options.push(['blitz', o]);
             for (const [as, o] of options) {
+                const up = Bot.off.has('getup') ? 0 : standCost(a);
                 if (as === 'blitz' && a.ma + 2 - o.path.length - (a.state === 'prone' ? 3 : 0) < 1) continue;
-                const get = o.pReroll * (as === 'blitz' && o.path.length + 1 > a.ma ? 5 / 6 : 1);
+                const get = o.pReroll * (as === 'blitz' && o.path.length + up + 1 > a.ma ? 5 / 6 : 1);
                 const b = as === 'block' ? s : { ...s, players: { ...s.players, [a.id]: { ...a, at: o.to, state: 'standing' as const } } };
                 const { n, chooser } = blockDice(b, a.id, d.id), odds = hitOdds(b, b.players[a.id]!, d, n, chooser, s.ball.carrier, as === 'blitz');
                 all.push({ a, d, via: o.to, as, get, o: odds, b, rough: get * (odds.pDefDown * (s.ball.carrier === d.id ? 3 : 1) - odds.pAttDown) - (1 - get) });
@@ -1524,7 +1527,8 @@ export class Bot {
             // a corner may step out to blitz when his corner is quiet or someone free can take it over (players rotate)
             const spare = standing.filter(q => q.id !== carrier?.id && !keep.has(q.id) && can(q.id, 'move') && markers(s, q.at!, other(me)).length === 0 && !(myBall && this.inCage(q, carrier)));
             const mayLeave = (p: Player) => !(myBall && this.inCage(p, carrier) && !lastTurn && !this.hitter(p) && !carrierMarked) || this.cornerCovered(s, p, spare);
-            const bl = this.blitzOptions(s, standing.filter(p => p.id !== carrier?.id && can(p.id, 'blitz') && !keep.has(p.id) && mayLeave(p)), carrier);
+            // (a man on the ground gets up to blitz as well: until 29 Dec he never did without the ball)
+            const bl = this.blitzOptions(s, (Bot.off.has('getup') ? standing : ready).filter(p => p.id !== carrier?.id && can(p.id, 'blitz') && !keep.has(p.id) && mayLeave(p)), carrier);
             return bl && bl.score >= this.st.blitzMin ? bl : null;
         };
         // (measured apart: BB_OFF=hit)
@@ -1826,7 +1830,9 @@ export class Bot {
         for (const a of this.mine(s)) {
             if (a.acted || (a.state !== 'standing' && a.state !== 'prone')) continue;
             const from: { q: Sq; p: number }[] = a.state === 'standing' && adjacent(a.at!, d.at!) ? [{ q: a.at!, p: 1 }] : [];
+            const lies = a.state === 'prone' && adjacent(a.at!, d.at!) && !Bot.off.has('getup');
             if (!s.used.blitz) {
+                if (lies) from.push({ q: a.at!, p: standCost(a) + 1 > a.ma ? 5 / 6 : 1 });
                 const o = reachOf(s, a.id, z);
                 for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
                     const q = { x: d.at!.x + dx, y: d.at!.y + dy }, c = q.y * z.W + q.x;
@@ -1838,7 +1844,7 @@ export class Bot {
             for (const { q, p } of from) {
                 if (p <= best) continue;
                 const b: MatchState = { ...s, players: { ...s.players, [a.id]: { ...a, at: q, state: 'standing' } } }, { n, chooser } = blockDice(b, a.id, d.id);
-                best = Math.max(best, p * hitOdds(b, b.players[a.id]!, d, n, chooser, d.id, !sqEq(q, a.at)).pDefDown);
+                best = Math.max(best, p * hitOdds(b, b.players[a.id]!, d, n, chooser, d.id, lies || !sqEq(q, a.at)).pDefDown);
             }
         }
         return best;
@@ -1954,7 +1960,7 @@ export class Bot {
                     // the block costs a square of movement on a blitz
                     const left = a.ma + 2 - o.path.length - (a.state === 'prone' ? 3 : 0);
                     if (left < 1) continue;
-                    const pRush = o.path.length + 1 > a.ma ? 5 / 6 : 1;
+                    const pRush = o.path.length + (Bot.off.has('getup') ? 0 : standCost(a)) + 1 > a.ma ? 5 / 6 : 1;
                     const moved: MatchState = { ...s, players: { ...s.players, [a.id]: { ...a, at: o.to } } };
                     const { n, chooser } = blockDice(moved, a.id, d.id);
                     const odds = hitOdds(moved, moved.players[a.id]!, d, n, chooser, s.ball.carrier, true);
@@ -2675,7 +2681,8 @@ export class Bot {
                     return by('endActivation')[0] ?? this.fallback(acts, by);
                 }
                 const tgt = s.players[goal.target];
-                if (tgt?.at && adjacent(p.at!, tgt.at)) {
+                // (from the square he had in mind, whose dice he counted on, not from the first one beside him)
+                if (tgt?.at && adjacent(p.at!, tgt.at) && (Bot.off.has('via') || sqEq(p.at, goal.via) || !adjacent(goal.via, tgt.at) || !this.opts(s, p.id)[sqKey(goal.via)])) {
                     const hit = this.strike(s, p, goal.target, acts);
                     if (hit) return hit;
                 }

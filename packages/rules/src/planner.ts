@@ -413,6 +413,11 @@ function nearby(W: number, H: number): number[][] {
     return l;
 }
 
+/** No route at all: he acts from where he is (once he has got up). */
+export function stay(state: MatchState, p: Player): MoveOption {
+    return { to: { ...p.at! }, path: [], rolls: [], p: 1, pReroll: 1, rush: false, marked: markers(state, p.at!, other(p.team)).length > 0 };
+}
+
 /**
  * The best square to come at a target from, for a blitz, a foul or a hand-off: among the squares next to him the
  * player can reach this activation, the one that scores best on
@@ -428,7 +433,10 @@ export function bestApproach(state: MatchState, playerId: string, targetId: stri
     const spent = used ?? (p.state === 'prone' ? standCost(p) : p.moveUsed);
     const enemy = other(p.team);
     let best: { option: MoveOption; dice?: { n: 1 | 2 | 3; chooser: Coach }; score: number } | null = null;
-    for (const o of Object.values(opts)) {
+    // Beside his man already (a prone blitzer gets up and hits him from there): never a dodge away and round first. A coach who
+    // wants another square walks him there himself.
+    const ways = kind === 'blitz' && adjacent(p.at, t.at) ? [stay(state, p)] : Object.values(opts);
+    for (const o of ways) {
         if (!adjacent(o.to, t.at)) continue;
         const exposed = markers(state, o.to, enemy).filter(e => e.id !== targetId).length;
         let score: number, dice: { n: 1 | 2 | 3; chooser: Coach } | undefined;

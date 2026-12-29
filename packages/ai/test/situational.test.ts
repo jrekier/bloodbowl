@@ -74,8 +74,7 @@ describe('a broken cage', () => {
         const s0 = scene({ h5: { x: 5, y: 10 }, h1: { x: 4, y: 9 }, h3: { x: 4, y: 11 }, a1: { x: 6, y: 10 } }, 'h5', st => {
             st.players.h1!.skills = ['Block']; st.players.h1!.ma = 5; st.players.h3!.ma = 5;
         });
-        const { why } = playTurn(s0);
-        expect(Object.values(why)).toContain('blitz');
+        expect(new Bot('home', 1).decide(s0)).toMatchObject({ t: 'activate', player: 'h1', as: 'blitz' });
     });
 });
 

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { apply, awaiting, blockDice, legalActions, newMatch, type MatchState, type Player, type Sq } from '@bb/rules';
 import { setup } from '../../rules/test/fixtures.js';
-import { hitOdds } from '../src/exposure.js';
+import { ballExposure, hitOdds } from '../src/exposure.js';
 import { Bot } from '../src/index.js';
 import { hurt } from '../src/strategy.js';
 
@@ -97,4 +97,21 @@ it('both down is counted once: with every other result it makes one', () => {
     const o = hitOdds(s, s.players.h1!, s.players.a1!, 1, 'home', null);
     expect(o.pBoth).toBeCloseTo(1 / 6, 10);
     expect(1 - o.pDefDown - o.pAttDown + o.pBoth!).toBeCloseTo(1 / 3, 10);
+});
+
+describe('a prone man blitzes from where he lies', () => {
+    it('ours: up, and the block, not a step', () => {
+        const s = scene({ h1: { x: 5, y: 9 }, a1: { x: 5, y: 8 }, a2: { x: 9, y: 2 }, h2: { x: 5, y: 16 } }, { h1: { state: 'prone', st: 4, skills: ['Block'] } });
+        s.ball = { ...s.ball, at: { x: 5, y: 8 }, carrier: 'a1' };
+        const bot = new Bot('home', 1); let st = s; const did: string[] = [];
+        for (let i = 0; i < 40 && awaiting(st)?.coach === 'home'; i++) { const a = bot.decide(st); if (did.at(-1) !== 'block') did.push(a.t === 'activate' ? `${a.player} ${a.as}` : a.t); st = apply(st, 'home', a).state; if (did.at(-1) === 'block') break; }
+        expect(did.slice(did.indexOf('h1 blitz'))).toEqual(['h1 blitz', 'block']);
+    });
+    it('theirs: a man of theirs on the ground beside our carrier is a threat', () => {
+        // walled in: he can go nowhere, but he can get up and hit
+        const s = scene({ h1: { x: 0, y: 9 }, a1: { x: 0, y: 8 }, h2: { x: 1, y: 7 }, h3: { x: 0, y: 7 }, h4: { x: 1, y: 8 }, h5: { x: 1, y: 9 } }, { a1: { state: 'prone', st: 5 } });
+        s.ball = { ...s.ball, at: { x: 0, y: 9 }, carrier: 'h1' };
+        const e = ballExposure(s, 'h1');
+        expect(e.blitz?.id).toBe('a1'); expect(e.p).toBeGreaterThan(0.1);
+    });
 });

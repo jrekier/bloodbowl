@@ -1,7 +1,7 @@
 // The planner's approach square for a blitz, a foul or a hand-off: not just the likeliest route,
 // but the square that makes the action best and leaves him least exposed.
 import { describe, expect, it } from 'vitest';
-import { bestApproach, blockDice, moveOptions, newMatch, type MatchState } from '../src/index.js';
+import { apply, legalActions, bestApproach, blockDice, moveOptions, newMatch, type MatchState } from '../src/index.js';
 import { setup } from './fixtures.js';
 
 /** An empty pitch but for the players named, at the squares given. */
@@ -39,5 +39,17 @@ describe('bestApproach', () => {
         const s = scene({ h2: [5, 14], a1: [5, 5] });                  // 8 squares away, MA 7 + 2 rushes
         const app = bestApproach(s, 'h2', 'a1', 'blitz');
         if (app) expect(app.option.path.length).toBeLessThan(7 + 2);
+    });
+
+    it('blitz: a prone man beside his target gets up and hits him from there', () => {
+        // (user, 29 Dec: he got up, dodged away and came back round)
+        const s = scene({ h2: [5, 11], a1: [5, 10], a3: [4, 10], h1: [6, 9] });
+        s.players.h2!.state = 'prone';
+        const app = bestApproach(s, 'h2', 'a1', 'blitz')!;
+        expect(app.option).toMatchObject({ to: { x: 5, y: 11 }, path: [], rolls: [], p: 1 });
+        expect(app.dice).toEqual(blockDice(s, 'h2', 'a1'));
+        const st = apply(s, 'home', { t: 'activate', player: 'h2', as: 'blitz' }).state;
+        expect(st.players.h2).toMatchObject({ state: 'standing', at: { x: 5, y: 11 } });
+        expect(legalActions(st, 'home')).toContainEqual({ t: 'block', target: 'a1' });
     });
 });

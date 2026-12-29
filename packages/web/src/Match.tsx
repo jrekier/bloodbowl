@@ -203,10 +203,9 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
         if (!declaring && !blitzing) return null;
         const t = s.players[targetId];
         if (!t?.at || t.team === selP.team || t.state !== 'standing') return null;
-        const used = declaring ? (selP.state === 'prone' && !selP.skills.includes('Jump Up') ? 3 : 0) : selP.moveUsed;
         const opts = declaring ? moveOptions(s, selP.id) : options;
         // the best square to hit him from: odds of getting there × the block's odds from there, minus exposure
-        const app = bestApproach(s, selP.id, targetId, 'blitz', opts, used);
+        const app = bestApproach(s, selP.id, targetId, 'blitz', opts);
         if (!app) return null;
         const best = app.option;
         return {
@@ -1216,7 +1215,7 @@ function PanelContent(props: {
         return (
             <div className="card plan-mini">
                 <div className="row spread">
-                    <div className="h">{plan.label} · {plan.path.length} sq<span className="sub">{then}</span></div>
+                    <div className="h">{plan.label} · {plan.path.length ? `${plan.path.length} sq` : selP?.state === 'prone' ? 'gets up' : 'on the spot'}<span className="sub">{then}</span></div>
                     <div className="pm-odds"><b>{pct(o?.p ?? 1)}</b>{o && o.pReroll > o.p + 1e-9 && <span className="gold"> / {pct(o.pReroll)} RR</span>}</div>
                 </div>
                 <div className="sub pm-rolls">{rolls.length ? `${rolls.map(r => `${ROLL_NAME[r.test]} ${neededLabel(r.target, r.mod)}`).join(', ')} · a fail ends your turn` : 'Safe: nothing to roll.'}</div>
@@ -1236,7 +1235,7 @@ function PanelContent(props: {
                 {desktop && <div className="card">{playerCard}</div>}
                 <div className="card">
                     <div className="row spread">
-                        <div className="h">{plan.label} · {plan.path.length} {plan.path.length === 1 ? 'square' : 'squares'}</div>
+                        <div className="h">{plan.label} · {plan.path.length ? `${plan.path.length} ${plan.path.length === 1 ? 'square' : 'squares'}` : selP?.state === 'prone' ? 'gets up where he lies' : 'where he stands'}</div>
                         {plan.targetId && <div className="sub">{({ Blitz: 'then block', Foul: 'then foul', Gaze: 'then gaze at', 'Hand-off': 'then hand off to' } as Record<string, string>)[plan.label] ?? 'then'} {n(plan.targetId)}{plan.dice ? ` · ${plan.dice.n}D${plan.dice.chooser !== selP?.team ? ' them' : ''}` : ''}</div>}
                     </div>
                     <div className="odds">

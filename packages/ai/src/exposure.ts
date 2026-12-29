@@ -31,6 +31,9 @@ export const fire = (def: Player) => (def.st >= 5 ? { pDefDown: 2 / 6, pAttDown:
 /** Breathe Fire counted (BB_OFF=breath to measure without). */
 export const breath = { on: true };
 
+/** A prone man may get up and blitz from where he lies (BB_OFF=getup to measure without). */
+export const getUp = { on: true };
+
 /** The block's odds from where he stands, a push into the crowd counted as putting the other man down. */
 export function hitOdds(s: MatchState, att: Player, def: Player, n: number, chooser: Coach, carrier: string | null, blitz = false) {
     let o = clash(s, att, def, n, chooser, carrier, blitz, intoCrowd);
@@ -89,15 +92,17 @@ export function ballExposure(s: MatchState, carrierId: string, routes?: Routes):
         const routes = R.get(e.id);
         if (!routes) continue;
         const stand = e.state === 'prone' ? standCost(e) : 0;
-        for (const q of free) {
-            const cell = q.y * routes.W + q.x, pGet = routes.pReroll[cell]!;
+        // (on the ground beside him: he gets up and hits from there)
+        const lies = getUp.on && e.state === 'prone' && adjacent(e.at!, c.at!);
+        for (const q of lies ? [e.at!, ...free] : free) {
+            const cell = q.y * routes.W + q.x, pGet = q === e.at ? 1 : routes.pReroll[cell]!;
             if (!pGet) continue;
             const steps = routes.len[cell]! + 1;                        // the block costs a square on a blitz
             if (steps > e.ma + maxRush(e) - stand) continue;
             const extra = steps > e.ma - stand && !routes.rush[cell] ? 5 / 6 : 1;
             if (pGet * extra <= (best?.p ?? 0)) continue;
             // the others who can walk to another free square next to him first, for assists (up to two)
-            const hyp: MatchState = { ...f, players: { ...f.players, [e.id]: { ...e, at: q } } };
+            const hyp: MatchState = { ...f, players: { ...f.players, [e.id]: { ...e, at: q, state: 'standing' } } };
             const helpers = theirs
                 .filter(h => h !== e && !next.includes(h) && h.state === 'standing')
                 .map(h => ({ h, sq: free.filter(k => !(k.x === q.x && k.y === q.y)).find(k => (R.get(h.id)?.pReroll[k.y * routes.W + k.x] ?? 0) >= 0.8) }))
