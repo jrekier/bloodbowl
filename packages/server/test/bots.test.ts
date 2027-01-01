@@ -54,6 +54,19 @@ describe('computer coaches in a league', () => {
         expect(() => L.challenge('ann', lid, { from: 'ta', to: bots[0]!.teamId, mode: 'table' })).toThrow(/no hands/);
     });
 
+    it('one still in the old white away kit gets a colour, once', () => {
+        const { L, lid, store, team } = setup();
+        L.addBot('ann', lid, { race: 'goblin' });
+        const b = L.view('ann', lid).teams.find(t => t.bot)!;
+        store.appendEntry(b.teamId, { kind: 'colours', colour: [200, 120, 20], awayColour: [235, 235, 235] }, b.coach);
+        L.dressBots();
+        const n = store.entries(b.teamId).length;
+        expect(team(b.teamId)).toMatchObject({ colour: [200, 120, 20] });
+        expect(team(b.teamId)!.awayColour).not.toEqual([235, 235, 235]);
+        L.dressBots();
+        expect(store.entries(b.teamId)).toHaveLength(n);
+    });
+
     it('a round among themselves: played to the end, the results in the table', async () => {
         const { L, lid, R } = setup();
         for (let i = 0; i < 2; i++) L.addBot('ann', lid, {});

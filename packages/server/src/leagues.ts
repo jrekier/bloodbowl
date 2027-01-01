@@ -19,7 +19,7 @@ import {
 } from '@bb/shared';
 import { HttpError } from './errors.js';
 import { career, leagueRecords, matchFacts, type GameFacts, type LeagueRecords, type PlayerPage, type RecordGame } from '@bb/shared';
-import { nameable, namedSkills, namer, autoPicks, draftTeam, RACE_KEYS, raceName } from '@bb/shared';
+import { nameable, namedSkills, namer, autoPicks, draftTeam, PLAIN_AWAY, sameColour, secondKit, RACE_KEYS, raceName } from '@bb/shared';
 import { BOT_NAMES, pickAdvance, refill, skillWorth } from './bots.js';
 import type { Applied, Store, StoredGame, StoredLeague } from './store.js';
 
@@ -658,6 +658,14 @@ export class Leagues {
             this.s.setLeagueTeam(l.id, tid, 'active');
         });
         this.d.changed?.();
+    }
+
+    /** Computer teams drafted before they had away kits of their own all wore white: each gets a colour (once; called at the start). */
+    dressBots() {
+        for (const n of BOT_NAMES) if (this.s.isBot(n)) for (const tid of this.s.teamIds(n)) {
+            const t = this.d.team(tid);
+            if (t && sameColour(t.awayColour, PLAIN_AWAY)) this.s.appendEntry(tid, { kind: 'colours', colour: t.colour, awayColour: secondKit(t.colour, rnd) }, n, 'manual', 'A proper away kit');
+        }
     }
 
     /**

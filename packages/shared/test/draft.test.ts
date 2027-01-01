@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draftCost, draftFold, draftTeam, RACE_KEYS, teamCost, teamWarnings, BUDGET, validEntry, type Team } from '../src/index.js';
+import { draftCost, draftFold, draftTeam, PLAIN_AWAY, RACE_KEYS, teamCost, teamWarnings, BUDGET, validEntry, type Team } from '../src/index.js';
 
 const dice = (seed: number) => () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 describe('the computer drafts a team', () => {
@@ -14,6 +14,13 @@ describe('the computer drafts a team', () => {
             expect(c.players.length).toBeGreaterThanOrEqual(11);
             expect(draftCost(c, 'bb11')).toBeLessThanOrEqual(1_000_000);
             expect(teamWarnings(c, 'bb11')).toEqual([]);
+        }
+    });
+    it.each(RACE_KEYS)('%s: an away kit in a colour of its own, unlike the home one', race => {
+        for (let k = 1; k <= 20; k++) {
+            const t = draftFold(draftTeam(race, 'bb7', dice(k * 31)));
+            expect(t.awayColour).not.toEqual(PLAIN_AWAY);
+            expect(t.awayColour.reduce((s, v, i) => s + Math.abs(v - t.colour[i]!), 0)).toBeGreaterThanOrEqual(240);
         }
     });
     it('no two players of one name, and a team name not taken', () => {

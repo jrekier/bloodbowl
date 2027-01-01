@@ -3,8 +3,9 @@
 // caller brings the randomness.
 
 import type { RulesetId } from '@bb/rules';
-import { FAVOUR_RULE, FAVOURS, PLAYER_NAMES, position, RACES, prices, type PositionDef } from './races.js';
+import { COLOURS, FAVOUR_RULE, FAVOURS, PLAYER_NAMES, position, RACES, prices, type PositionDef } from './races.js';
 import { foldTeam, teamWarnings, type EntryBody, type Team } from './ledger.js';
+import type { RGB } from './rosters.js';
 import { DRAFT, SEVENS_POSITIONALS, teamRecord } from './enrol.js';
 
 const NAMES = ['Gutter Grinders', 'Iron Mockery', 'Ruinous Racket', 'Cogwork Crushers', 'Bolt and Chain', 'Unlucky Thirteens', 'Ditch Diggers', 'Sour Ale Stompers', 'Mudville Maulers', 'Broken Teeth',
@@ -21,12 +22,20 @@ export function newPlayerName(race: string, pos: string, taken: Iterable<string>
 /** The position a team fills its numbers with. */
 export const mainLineman = (race: string): PositionDef => RACES[race]!.positions.find(p => p.lineman && p.limit >= 12) ?? RACES[race]!.positions.find(p => p.lineman) ?? RACES[race]!.positions[0]!;
 
+/** The white every computer team once wore away. */
+export const PLAIN_AWAY: RGB = [235, 235, 235];
+/** An away kit for a team in this colour: far enough from it that a team too like the one is never too like the other (see `kitColours`). */
+export function secondKit(home: RGB, rnd: () => number): RGB {
+    const far = COLOURS.map(c => c.rgb).filter(c => c.reduce((s, v, i) => s + Math.abs(v - home[i]!), 0) >= 240);
+    return far.length ? far[Math.floor(rnd() * far.length)]! : PLAIN_AWAY;
+}
+
 export function draftTeam(race: string, ruleset: RulesetId, rnd: () => number, taken: string[] = []): EntryBody[] {
     const R = RACES[race]!, sevens = ruleset !== 'bb11', line = mainLineman(race);
     const format = sevens ? 'bb7' : 'bb11', { budget: gold, min: fewest } = DRAFT[format], cost = prices(race, format), rerolls = sevens ? 1 : 2;
     const pick = <T>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)]!;
     const free = NAMES.filter(n => !taken.includes(n));
-    const create: EntryBody = { kind: 'create', race, name: free.length ? pick(free) : `${pick(NAMES)} ${Math.floor(rnd() * 900 + 100)}`, colour: R.colour, awayColour: R.colour.every(v => v > 200) ? [40, 40, 40] : [235, 235, 235] };
+    const create: EntryBody = { kind: 'create', race, name: free.length ? pick(free) : `${pick(NAMES)} ${Math.floor(rnd() * 900 + 100)}`, colour: R.colour, awayColour: secondKit(R.colour, rnd) };
 
     const attempt = (): { bodies: EntryBody[]; notes: number; spent: number } => {
         let n = (sevens ? 8 : 12) + (line.cost <= 30_000 ? 2 : 0);
