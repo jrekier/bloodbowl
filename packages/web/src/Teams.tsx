@@ -10,7 +10,7 @@ import {
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from './api';
 import { go, link } from './nav';
-import { ago, Logo, Page, Sprite } from './Shell';
+import { ago, CoachLink, Logo, Page, Sprite } from './Shell';
 import { css, light } from './kits';
 import { Formations, sameSpots } from './Formations';
 import { RuleChip } from './Rules';
@@ -390,7 +390,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                 <span className={`tc-banner big ${light(t.colour) ? 'light' : ''}`} style={{ background: css(t.colour) }}><Logo race={t.race} size={48} /></span>
                 <div className="grow">
                     <EditableName value={t.name} editable={mine} onSave={name => add({ kind: 'rename', name })} className="page-h" />
-                    <div className="sub">{raceName(t.race)} · coached by {mine ? 'thee' : t.owner}{t.retired ? ' · retired' : ''}</div>
+                    <div className="sub">{raceName(t.race)} · coached by <CoachLink name={t.owner}>{mine ? 'thee' : t.owner}</CoachLink>{t.retired ? ' · retired' : ''}</div>
                     {play && play.leagues.length > 0 && (
                         <div className="team-leagues">{play.leagues.map(l => (
                             <a key={l.id} className="chip-link" {...link(`/leagues/${l.id}`)}>{l.name}{l.status === 'pending' ? ' (awaiting approval)' : l.phase === 'playoffs' ? ' · play-offs' : l.phase === 'finished' ? ' · finished' : ''}</a>
@@ -424,7 +424,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                     {drafting && <h2 className="section-h">Thy squad <small className="count">{t.players.length} of 7–11</small></h2>}
                     {t.players.length === 0 && <div className="empty">Nobody signed yet. {mine && <a href="#hire">Hire some brutes.</a>}</div>}
                     {t.players.map((p, i) => (
-                        <PlayerRow key={p.pid} p={p} race={t.race} sprite={roster.players[i]!.sprite} colour={t.colour} mine={mine} busy={busy}
+                        <PlayerRow key={p.pid} career={v.team.players.some(x => x.pid === p.pid) ? `/teams/${t.id}/players/${p.pid}` : undefined} p={p} race={t.race} sprite={roster.players[i]!.sprite} colour={t.colour} mine={mine} busy={busy}
                                    onRename={name => add({ kind: 'renamePlayer', pid: p.pid, name })}
                                    onStat={(stat, delta) => add({ kind: 'stat', pid: p.pid, stat, delta })}
                                    onValue={delta => add({ kind: 'value', pid: p.pid, delta })}
@@ -437,7 +437,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                     {!!t.fallen?.length && (
                         <div className="fallen card parchment">
                             <h2 className="card-h">The fallen</h2>
-                            {t.fallen.map(p => <div key={p.pid}><b>{p.name}</b> <span className="sub">{p.position}{p.by ? ` · killed by ${p.by}` : ''} · {ago(p.at)}{p.extra.length ? ` · ${p.extra.join(', ')}` : ''}</span></div>)}
+                            {t.fallen.map(p => <div key={p.pid}><a className="name-link" {...link(`/teams/${t.id}/players/${p.pid}`)}><b>{p.name}</b></a> <span className="sub">{p.position}{p.by ? ` · killed by ${p.by}` : ''} · {ago(p.at)}{p.extra.length ? ` · ${p.extra.join(', ')}` : ''}</span></div>)}
                         </div>
                     )}
                 </div>
@@ -535,8 +535,10 @@ export function Stats({ p, c }: { p: { ma: number; st: number; ag: number; pa: n
     );
 }
 
-function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onStat, onValue, onVeteran, onCaptain, onFit, onFire }: {
+function PlayerRow({ career, p, race, sprite, colour, mine, busy, onRename, onSkill, onStat, onValue, onVeteran, onCaptain, onFit, onFire }: {
     p: Team['players'][number]; race: string; sprite: Parameters<typeof Sprite>[0]['sprite']; colour: RGB; mine: boolean; busy: boolean;
+    /** His page (none yet for one just hired and not saved). */
+    career?: string;
     onRename: (n: string) => void; onSkill: (s: string, on: boolean) => void;
     onStat: (stat: StatKey, delta: number) => void; onValue: (delta: number) => void; onVeteran: () => void; onFire: () => void;
     /** Only for a team with the Team Captain rule. */
@@ -579,6 +581,7 @@ function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onS
                             </RuleChip>
                         );
                     })}
+                    {career && <a className="skill add" {...link(career)}>Career</a>}
                     {mine && <button className="skill add" onClick={() => setPicking(!picking)}>{picking ? 'Close' : '+ Skill'}</button>}
                     {mine && <button className="skill add" onClick={() => setAdjusting(!adjusting)}>{adjusting ? 'Done' : 'Stats & value'}</button>}
                     {mine && lineman && !p.veteran && <button className="skill add" disabled={busy} title="One Lineman per Sevens team: MA −1, a re-roll once a game" onClick={onVeteran}>Make Veteran</button>}

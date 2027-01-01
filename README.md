@@ -83,6 +83,12 @@ Then:
 4. Settings → Networking → Generate Domain.
 5. Keep it to one replica: live matches are held by the one server process.
 
+The keeper of the site is the first account made (or the coach named in `SITE_KEEPER`). On a coach's
+profile he can make a link with which that coach sets a new password (once, within 24 hours), and on
+his own he can download a copy of the database. The server also makes a copy a day in `backups/` beside
+the database and keeps the last seven; they are on the same volume, so keep one elsewhere now and then.
+To restore one, stop the server and put it in place of `bloodbowl.db` (remove the `-wal` and `-shm` files).
+
 Every push to `main` redeploys. Matches in progress survive it: they are rebuilt from
 their stored moves, and players' browsers reconnect on their own.
 

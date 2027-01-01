@@ -11,6 +11,7 @@ const files = {
     teams: () => import('./Teams'),
     leagues: () => import('./Leagues'),
     leagueGame: () => import('./LeagueGame'),
+    coach: () => import('./Coach'),
     credits: () => import('./Credits'),
     demo: () => import('./Demo'),
 };
@@ -25,6 +26,9 @@ const TeamPage = screen(files.teams, m => m.TeamPage);
 const LeaguesList = screen(files.leagues, m => m.LeaguesList);
 const LeaguePage = screen(files.leagues, m => m.LeaguePage);
 const LeagueGame = screen(files.leagueGame, m => m.LeagueGame);
+const CoachPage = screen(files.coach, m => m.CoachPage);
+const PlayerPage = screen(files.coach, m => m.PlayerPage);
+const ResetPage = screen(files.coach, m => m.ResetPage);
 const Credits = screen(files.credits, m => m.Credits);
 const DemoGame = screen(files.demo, m => m.DemoGame);
 const DemoLeague = screen(files.demo, m => m.DemoLeague);
@@ -66,19 +70,26 @@ function Screens() {
     if (pathname === '/practice') return <Practice me={me ?? null} onSignOut={signOut} />;
     if (pathname === '/credits') return <Credits me={me ?? null} onSignOut={async () => { await signOut(); go('/'); }} />;
 
+    const reset = pathname.match(/^\/reset\/([\w-]+)$/);
+    if (reset) return <ResetPage token={reset[1]!} onSignedIn={setMe} />;
+
     if (me === undefined) return <Opening />;
     if (!me) return <SignIn onSignedIn={setMe} />;
 
+    const pl = pathname.match(/^\/teams\/([\w-]+)\/players\/([\w-]+)$/);
+    const co = pathname.match(/^\/coaches\/([^/]+)$/);
     const t = pathname.match(/^\/teams\/([\w-]+)$/);
     const lg = pathname.match(/^\/leagues\/([\w-]+)$/);
     const gm = pathname.match(/^\/games\/([\w-]+)$/);
-    const here = pathname.startsWith('/teams') ? 'teams' : gm ? 'game' : pathname.startsWith('/leagues') ? 'leagues' : 'home';
+    const here = pathname.startsWith('/teams') ? 'teams' : gm ? 'game' : pathname.startsWith('/leagues') ? 'leagues' : co ? 'coach' : 'home';
     return (
         <>
             <TopBar me={me} onSignOut={async () => { await signOut(); go('/'); }} here={here} todo={todo} />
             <Suspense fallback={<Opening />}>
                 {pathname === '/teams' ? <TeamsList />
                     : pathname === '/teams/new' ? <NewTeam />
+                    : pl ? <PlayerPage key={pathname} teamId={pl[1]!} pid={pl[2]!} />
+                    : co ? <CoachPage key={co[1]} name={decodeURIComponent(co[1]!)} />
                     : t ? <TeamPage key={t[1]} id={t[1]!} me={me} />
                     : pathname === '/leagues' ? <LeaguesList />
                     : lg ? <LeaguePage key={lg[1]} id={lg[1]!} me={me} tab={new URLSearchParams(path.split('?')[1] ?? '').get('tab')} />

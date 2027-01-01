@@ -13,11 +13,12 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { GameEvent as MatchEvent, RulesetId } from '@bb/rules';
 import {
-    advanceError, buildReport, fitTeam, NO_PICKS, prepState, validPicks, fixtureName, makeBracket, penaltyWinner, podium, PRIZES, QUALIFIERS, recordWinner, undoBlocked, undoWinner, CHALLENGE_DAYS, FIXABLE, struckBy, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
+    advanceError, buildReport, fitTeam, foldTeam, NO_PICKS, prepState, validPicks, fixtureName, makeBracket, penaltyWinner, podium, PRIZES, QUALIFIERS, recordWinner, undoBlocked, undoWinner, CHALLENGE_DAYS, FIXABLE, struckBy, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
     type EntryBody, type GameReport, type GameView, type LeagueChallenge, type LeagueGameSummary, type LeagueSummary, type LeagueTeam,
     type Finish, type Picks, type Playoffs, type LeagueView, type Learnable, type LoggedEvent, type Side, type SkillPick, type TableEvent, type Team, type TeamGame, type TeamPlay, type Todo,
 } from '@bb/shared';
 import { HttpError } from './errors.js';
+import { career, leagueRecords, matchFacts, type GameFacts, type LeagueRecords, type PlayerPage, type RecordGame } from '@bb/shared';
 import type { Applied, Store, StoredGame, StoredLeague } from './store.js';
 
 export interface LeagueDeps {
@@ -587,10 +588,50 @@ export class Leagues {
         if (g.mode !== 'app' || !g.matchId) return { log: own, matchOver: false };
         const m = this.d.matchOf(g.matchId);
         if (!m) return { log: own, matchOver: false };
-        const pids: Record<string, string> = {};
-        for (const s of SIDES) g.teams[s].players.forEach((p, i) => { pids[`${s[0]}${i + 1}`] = p.pid; });
+        const pids = this.pids(g);
         const fromMatch = highlightsFromMatch(m.events, m.names, pids).map(e => ({ ...e, id: -e.id }));
         return { log: [...fromMatch, ...own.map(e => ({ ...e, half: 3, turn: 0 }))], matchOver: m.over };
+    }
+
+    private pids(g: StoredGame): Record<string, string> {
+        return Object.fromEntries(SIDES.flatMap(s => g.teams[s].players.map((p, i) => [`${s[0]}${i + 1}`, p.pid])));
+    }
+    private factsOf(g: StoredGame, at: number): GameFacts {
+        const m = g.mode === 'app' && g.matchId ? this.d.matchOf(g.matchId) : null;
+        return { at, report: this.report(g), match: m ? matchFacts(m.events, this.pids(g)) : null };
+    }
+
+    /** Every confirmed game as the record reads it (one confirmed before facts were kept gets them now). */
+    record(): RecordGame[] {
+        const names = new Map(this.s.leagues().map(l => [l.id, l.name]));
+        return this.s.confirmedGames().map(g => {
+            let f = g.facts;
+            if (!f) { f = this.factsOf(g, g.updated); this.s.setFacts(g.id, f); }
+            return { ...f, id: g.id, league: g.leagueId ? { id: g.leagueId, name: names.get(g.leagueId) ?? 'League' } : null, playoff: !!g.fixture, mode: g.mode, teams: g.teams };
+        });
+    }
+    records(leagueId: string): LeagueRecords {
+        this.need(leagueId);
+        return leagueRecords(this.record().filter(g => g.league?.id === leagueId));
+    }
+
+    /** A player's page, also once he is dead or gone: then as he last stood. */
+    playerPage(teamId: string, pid: string): PlayerPage {
+        const t = this.d.team(teamId);
+        if (!t) throw new HttpError(404, 'No such team.');
+        const alive = t.players.find(p => p.pid === pid), dead = t.fallen?.find(p => p.pid === pid);
+        let gone: Team['players'][number] | undefined;
+        if (!alive && !dead) {
+            const es = this.s.entries(teamId);
+            const i = es.map(e => e.body.kind === 'fire' && e.body.pid === pid).lastIndexOf(true);
+            gone = i >= 0 ? foldTeam(teamId, t.owner, es.slice(0, i)).players.find(p => p.pid === pid) : undefined;
+        }
+        const player = alive ?? dead ?? gone;
+        if (!player) throw new HttpError(404, 'No such player.');
+        return {
+            teamId, team: t.name, race: t.race, coach: t.owner, colour: t.colour, awayColour: t.awayColour, player,
+            status: alive ? 'active' : dead ? 'dead' : 'gone', killedBy: dead?.by ?? null, ...career(this.record(), teamId, pid),
+        };
     }
 
     private report(g: StoredGame, settings = (l => leagueSettings(l.settings, l.ruleset))(this.leagueOf(g))): GameReport {
@@ -841,7 +882,7 @@ export class Leagues {
      * A game confirmed again (after a reopen) writes only what changed since. `played` false: the game is called off.
      */
     private apply(g: StoredGame, author: string, r: GameReport, played = true) {
-        if (!g.leagueId) return;   // a friendly changes neither team
+        if (!g.leagueId) { this.s.setFacts(g.id, this.factsOf(g, g.facts?.at ?? Date.now())); return; }   // a friendly changes neither team
         const before: Applied = g.applied ?? { treasury: {}, fans: {}, spp: {} };
         const now: Applied = { treasury: {}, fans: {}, spp: {}, skills: { ...before.skills }, offers: { ...before.offers }, injuries: { ...before.injuries }, recovered: { ...before.recovered } };
         const source = `league:${g.leagueId}:${g.id}`;
@@ -920,6 +961,7 @@ export class Leagues {
             }
         }
         this.s.updateGame(g.id, { applied: now });
+        if (played) this.s.setFacts(g.id, this.factsOf(g, g.facts?.at ?? Date.now()));
     }
 }
 

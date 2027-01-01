@@ -5,9 +5,10 @@
 // broadcast; clients only ever receive viewFor() — never the dice to come.
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { extname, join, normalize, resolve } from 'node:path';
+import { createHash, randomBytes } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
@@ -16,7 +17,7 @@ import {
 } from '@bb/rules';
 import {
     fitTeam, foldTeam, inducementList, revokedBy, teamRules, withInducements, rosterByKey, teamCost, teamDef, teamRoster, teamValue, teamWarnings, toTeamDef, validEntry,
-    type Challenge, type ClientMsg, type CreateMatchRequest, type EntryBody, type LobbyState, type MatchInfo, type MatchReport, type MatchSummary, type Picks,
+    coachRecord, RACES, type CoachProfile, type Trophy, type Challenge, type ClientMsg, type CreateMatchRequest, type EntryBody, type LobbyState, type MatchInfo, type MatchReport, type MatchSummary, type Picks,
     type Roster, type Seat, type ServerMsg, type Team, type TeamGame, type TeamPlay, type Todo,
 } from '@bb/shared';
 import { checkPassword, hashPassword, readCookie, sessionCookie, validPassword, validUsername } from './auth.js';
@@ -158,7 +159,7 @@ function needUser(req: IncomingMessage) {
 type Handler = (req: IncomingMessage, res: ServerResponse, params: string[]) => Promise<void> | void;
 const routes: [string, RegExp, Handler][] = [];
 const route = (method: string, path: string, h: Handler) =>
-    routes.push([method, new RegExp('^' + path.replace(/:[a-z]+/g, '([\\w-]+)') + '$'), h]);
+    routes.push([method, new RegExp('^' + path.replace(/:[a-z]+/g, '([\\w%-]+)') + '$'), h]);
 
 route('GET', '/api/health', (_q, res) => { res.writeHead(200).end('ok'); });
 
@@ -213,6 +214,95 @@ route('POST', '/api/auth/logout', (req, res) => {
     if (t) store.deleteSession(t);
     json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, null) });
 });
+
+// ── the site's keeper: password links and copies of the database ─────────
+
+const keeper = () => process.env.SITE_KEEPER?.trim() || store.firstUser();
+const isKeeper = (u: string) => u.toLowerCase() === keeper()?.toLowerCase();
+function needKeeper(req: IncomingMessage) { const u = needUser(req); if (!isKeeper(u)) throw new HttpError(403, 'Only the keeper of the site can do that.'); return u; }
+const resetHash = (t: string) => createHash('sha256').update(t).digest('hex');
+const RESET_HOURS = 24;
+
+/** A link with which a coach sets a new password, once, within a day. The keeper hands it to him. */
+route('POST', '/api/coaches/:name/reset', (req, res, [name]) => {
+    const u = needKeeper(req), c = store.getUser(decodeURIComponent(name!));
+    if (!c) throw new HttpError(404, 'No such coach.');
+    const t = token(24);
+    store.addReset(resetHash(t), c.username, Date.now() + RESET_HOURS * 3_600_000);
+    console.log(`password link for ${c.username}, made by ${u}`);
+    json(res, 200, { path: `/reset/${t}`, hours: RESET_HOURS });
+});
+route('GET', '/api/reset/:token', (_q, res, [t]) => {
+    const u = store.resetUser(resetHash(t!));
+    if (!u) throw new HttpError(404, 'This link has been used or is too old. Ask for another.');
+    json(res, 200, { username: u });
+});
+route('POST', '/api/reset/:token', async (req, res, [t]) => {
+    if (!loginLimit(ipOf(req))) throw new HttpError(429, 'Too many tries. Rest a while, then try again.');
+    const { password } = await readBody(req);
+    if (!validPassword(password)) throw new HttpError(400, 'The password needs at least 8 characters.');
+    const hash = await hashPassword(password);
+    const u = store.resetUser(resetHash(t!));
+    if (!u) throw new HttpError(404, 'This link has been used or is too old. Ask for another.');
+    store.setPassword(u, hash);
+    const s = token(24);
+    store.createSession(s, u);
+    json(res, 200, { username: u }, { 'Set-Cookie': sessionCookie(req, s) });
+});
+
+const BACKUPS = join(dirname(DB), 'backups'), KEEP_BACKUPS = 7;
+/** One copy a day beside the database, the last week's kept. A half-written one never takes a good one's name. */
+async function backup() {
+    try {
+        await mkdir(BACKUPS, { recursive: true });
+        const day = new Date().toISOString().slice(0, 10), file = join(BACKUPS, `bloodbowl-${day}.db`), part = `${file}.part`;
+        if (await stat(file).then(() => true, () => false)) return;
+        await rm(part, { force: true });
+        store.copyTo(part);
+        await rename(part, file);
+        const old = (await readdir(BACKUPS)).filter(f => /^bloodbowl-\d{4}-\d\d-\d\d\.db$/.test(f)).sort().slice(0, -KEEP_BACKUPS);
+        for (const f of old) await rm(join(BACKUPS, f), { force: true });
+        console.log(`backup: ${file}`);
+    } catch (e) { console.error('backup failed:', e); }
+}
+if (DB !== ':memory:') { setTimeout(backup, 10_000).unref(); setInterval(backup, 3_600_000).unref(); }
+/** A fresh copy for the keeper to keep somewhere else: the daily ones live on the same disk as the original. */
+route('GET', '/api/backup', async (req, res) => {
+    needKeeper(req);
+    await mkdir(BACKUPS, { recursive: true });
+    const file = join(BACKUPS, `download-${token(6)}.part`);
+    store.copyTo(file);
+    const gone = () => { rm(file, { force: true }).catch(() => {}); };
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="bloodbowl-${new Date().toISOString().slice(0, 10)}.db"` });
+    createReadStream(file).on('error', () => res.destroy()).pipe(res);
+    res.on('close', gone);
+});
+
+// ── coaches ─────────────────────────────────────────────────────────────
+
+function coachProfile(viewer: string, name: string): CoachProfile {
+    const p = store.profile(name);
+    if (!p) throw new HttpError(404, 'No such coach.');
+    const { byTeam, ...r } = coachRecord(leagues.record(), p.username);
+    const teams = store.teamIds(p.username).map(id => team(id)!);
+    const mine = new Map(teams.map(t => [t.id, t.name]));
+    const trophies = store.leagues().flatMap(l => (l.finish?.places ?? []).flatMap((t, i): Trophy[] => (t && mine.has(t) ? [{ league: l.name, leagueId: l.id, place: (i + 1) as Trophy['place'], team: mine.get(t)! }] : [])));
+    const none = { played: 0, won: 0, drawn: 0, lost: 0, tdFor: 0, tdAgainst: 0, casFor: 0, casAgainst: 0 };
+    return {
+        ...p, ...r, me: p.username.toLowerCase() === viewer.toLowerCase(), keeper: isKeeper(viewer), trophies,
+        teams: teams.map(t => ({ id: t.id, name: t.name, race: t.race, colour: t.colour, retired: t.retired, tally: byTeam.get(t.id) ?? none })),
+    };
+}
+route('GET', '/api/coaches/:name', (req, res, [name]) => { json(res, 200, coachProfile(needUser(req), decodeURIComponent(name!))); });
+route('POST', '/api/me/profile', async (req, res) => {
+    const u = needUser(req), b = await readBody(req);
+    if (b.crest !== null && !(typeof b.crest === 'string' && RACES[b.crest])) throw new HttpError(400, 'No such crest.');
+    if (b.motto !== null && typeof b.motto !== 'string') throw new HttpError(400, 'Bad motto.');
+    store.setProfile(u, b.crest as string | null, (b.motto as string | null)?.trim().slice(0, 100) || null);
+    json(res, 200, coachProfile(u, u));
+});
+route('GET', '/api/teams/:id/players/:pid', (req, res, [id, pid]) => { needUser(req); json(res, 200, leagues.playerPage(id!, pid!)); });
+route('GET', '/api/leagues/:id/records', (req, res, [id]) => { needUser(req); json(res, 200, leagues.records(id!)); });
 
 route('GET', '/api/me', (req, res) => {
     const u = userOf(req);

@@ -1,6 +1,6 @@
 // Playing a match: online, or a practice game on this device. Loaded when first needed (App.tsx), with the board and the rules engine.
 
-import type { RulesetId, TeamDef } from '@bb/rules';
+import { awaiting, type RulesetId, type TeamDef } from '@bb/rules';
 import { autoPicks, gp, inducementList, leagueRostersFor, NO_PICKS, pettyCash, picksCost, raceName, rostersFor, teamDef, teamRoster, withInducements, type Me, type Picks, type Roster } from '@bb/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from './api';
@@ -10,6 +10,7 @@ import { kitColours, toTeamDef } from './kits';
 import { Match } from './Match';
 import { go, link } from './nav';
 import { useOnline } from './online';
+import { useWakeLock } from './wake';
 import { Page, TopBar } from './Shell';
 import { TeamChooser, type Choice } from './TeamChooser';
 import type { TeamView } from './Teams';
@@ -19,6 +20,16 @@ const DEBUG = typeof location !== 'undefined' && new URLSearchParams(location.se
 
 export function OnlineMatch({ id, token }: { id: string; token: string | null }) {
     const r = useOnline(id, token);
+    const playing = r.seat !== 'spectator' && !!r.game && r.game.state.status !== 'over';
+    const myMove = playing && awaiting(r.game!.state)?.coach === r.seat;
+    useWakeLock(playing);
+    // seen from another tab: the title says when it is thy move
+    useEffect(() => {
+        if (!playing) return;
+        const was = document.title;
+        document.title = myMove ? '● Thy move! · Blood Bowl' : 'Waiting… · Blood Bowl';
+        return () => { document.title = was; };
+    }, [playing, myMove]);
     const [told, setTold] = useState<string | null>(null);
     useEffect(() => { if (!told) return; const t = window.setTimeout(() => setTold(null), 4000); return () => window.clearTimeout(t); }, [told]);
     const report = (text: string) => { api('POST', `/api/matches/${id}/report`, { text }).then(() => setTold('Noted, with the move it happened at. Play on.'), x => setTold(x instanceof ApiError ? x.message : 'It could not be sent.')); };

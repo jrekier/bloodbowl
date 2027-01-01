@@ -650,7 +650,7 @@ export function highlightsFromMatch(events: MatchEvent[], names: Record<string, 
 // ── the report ──────────────────────────────────────────────────────────
 
 export interface PlayerSpp { name: string; td: number; cas: number; comp: number; int: number; defl: number; ttm: number; mvp: number; spp: number }
-export interface Injury { side: Side; player?: string; name: string; result: Casualty; /** Who did it (a name). */ by?: string }
+export interface Injury { side: Side; player?: string; name: string; result: Casualty; /** Who did it: his name, and his id if he is on the roster. */ by?: string; byPlayer?: string }
 export interface GameReport {
     score: Record<Side, number>;
     cas: Record<Side, number>;              // casualties caused (any way)
@@ -695,7 +695,7 @@ export function buildReport(log: LoggedEvent[], settings: LeagueSettings, dedica
             case 'cas':
                 r.cas[b.side] += 1;
                 if (b.how === 'block') add(b.side, b.player, b.name, 'cas', V.cas);
-                if (!b.saved) r.injuries.push({ side: otherSide(b.side), ...(b.victim ? { player: b.victim } : {}), name: b.victimName ?? b.victim ?? 'A player', result: b.result, ...(b.name ? { by: b.name } : {}) });
+                if (!b.saved) r.injuries.push({ side: otherSide(b.side), ...(b.victim ? { player: b.victim } : {}), name: b.victimName ?? b.victim ?? 'A player', result: b.result, ...(b.name ? { by: b.name } : {}), ...(b.player ? { byPlayer: b.player } : {}) });
                 break;
             case 'completion': add(b.side, b.player, b.name, 'comp', V.comp); break;
             case 'interception': add(b.side, b.player, b.name, 'int', V.int); break;

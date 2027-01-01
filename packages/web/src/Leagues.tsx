@@ -9,7 +9,8 @@ import { CHALLENGE_DAYS, gp, raceName, type GameMode, type LeagueChallenge, type
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { go, link } from './nav';
-import { ago, Logo, Page } from './Shell';
+import { ago, CoachLink, Logo, Page } from './Shell';
+import { Records } from './Records';
 import { css, light } from './kits';
 import type { TeamView } from './Teams';
 
@@ -96,7 +97,7 @@ function NewLeague() {
 
 // ── a league ────────────────────────────────────────────────────────────
 
-type Tab = 'table' | 'playoffs' | 'teams' | 'challenges' | 'games' | 'settings';
+type Tab = 'table' | 'records' | 'playoffs' | 'teams' | 'challenges' | 'games' | 'settings';
 
 export function LeaguePage({ id, me, tab: asked }: { id: string; me: Me; tab?: string | null }) {
     const [v, setV] = useState<LeagueView | null>(null);
@@ -131,6 +132,7 @@ export function LeaguePage({ id, me, tab: asked }: { id: string; me: Me; tab?: s
         ['table', regular ? 'Standings' : 'Table'],
         ...((!regular || comm) ? [['playoffs', 'Play-offs'] as [Tab, string]] : []),
         ['teams', 'Teams'],
+        ['records', 'Records'],
         ...(regular || v.challenges.length ? [['challenges', `Challenges${forMe.length ? ` (${forMe.length})` : ''}`] as [Tab, string]] : []),
         ['games', 'Games'],
         ...(comm ? [['settings', 'Settings'] as [Tab, string]] : []),
@@ -157,6 +159,7 @@ export function LeaguePage({ id, me, tab: asked }: { id: string; me: Me; tab?: s
             )}
             <div className="tabs">{tabs.map(([k, label]) => <button key={k} className={shown === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}</div>
             {shown === 'table' && <>{!regular && <div className="sub light">The regular season’s final table.</div>}<Standings v={v} byId={byId} /></>}
+            {shown === 'records' && <Records id={id} />}
             {shown === 'playoffs' && <PlayoffsTab v={v} byId={byId} me={meL} comm={comm} act={act} />}
             {shown === 'teams' && (
                 <div className="league-teams">
@@ -229,7 +232,7 @@ export function Standings({ v, byId }: { v: LeagueView; byId: Map<string, League
                                     <span className="st-team">{t && <Banner t={t} />}
                                         <span className="st-names">
                                             <span className={'st-name' + nameFit(t?.name)}>{t?.name ?? '?'}</span>
-                                            <span className="st-sub">{t && <><span className="st-race">{raceName(t.race)} · </span>{t.coach}</>}</span>
+                                            <span className="st-sub">{t && <><span className="st-race">{raceName(t.race)} · </span><CoachLink name={t.coach} /></>}</span>
                                         </span>
                                     </span>
                                 </td>
@@ -260,7 +263,7 @@ function TeamRow({ t, me, comm, mine, onChallenge, onStatus }: {
                 <Banner t={t} />
                 <div className="grow">
                     <a className="lt-name" {...link(`/teams/${t.teamId}`)}>{t.name}</a>
-                    <div className="sub">{raceName(t.race)} · TV {gp(t.tv)} · {own ? 'thine' : t.coach}{t.status === 'pending' ? ' · awaiting approval' : ''}</div>
+                    <div className="sub">{raceName(t.race)} · TV {gp(t.tv)} · {own ? 'thine' : <CoachLink name={t.coach} />}{t.status === 'pending' ? ' · awaiting approval' : ''}</div>
                 </div>
                 {t.status === 'active' && !own && mine.length > 0 && !open && <button className="btn pri small" onClick={() => setOpen(true)}>Challenge</button>}
                 {t.status === 'pending' && comm && <button className="btn sec small" onClick={() => onStatus('approve')}>Approve</button>}

@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Action, Coach, MatchSetup } from '@bb/rules';
-import type { ChatLine, ChallengeStatus, Finish, LeaguePhase, Playoffs, EntryBody, GameMode, GameStatus, LeagueTeamStatus, LoggedEvent, MatchSummary, Picks, Role, Roster, TableEvent, Team, TeamEntry } from '@bb/shared';
+import type { GameFacts, ChatLine, ChallengeStatus, Finish, LeaguePhase, Playoffs, EntryBody, GameMode, GameStatus, LeagueTeamStatus, LoggedEvent, MatchSummary, Picks, Role, Roster, TableEvent, Team, TeamEntry } from '@bb/shared';
 import type { DatabaseSync as DB } from 'node:sqlite';
 
 // Loaded via require: bundlers (vitest) don't know node:sqlite is a builtin yet.
@@ -56,6 +56,8 @@ export interface StoredGame {
     /** A friendly (no league: leagueId ''): its format. */
     ruleset: 'bb7' | 'bb11' | null;
     prep: Prep | null;
+    /** What a confirmed game leaves for the record (shared/facts.ts). */
+    facts: GameFacts | null;
 }
 
 export class Store {
@@ -118,6 +120,9 @@ export class Store {
                 id INTEGER PRIMARY KEY AUTOINCREMENT, game_id TEXT NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS league_game_events_game ON league_game_events (game_id, id);
+            CREATE TABLE IF NOT EXISTS resets (
+                token_hash TEXT PRIMARY KEY, username TEXT NOT NULL COLLATE NOCASE, expires INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS reports (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, match_id TEXT NOT NULL, seq INTEGER NOT NULL, half INTEGER NOT NULL, turn INTEGER NOT NULL,
                 username TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL
@@ -146,6 +151,11 @@ export class Store {
         this.addColumn('league_games', 'fixture', 'TEXT');
         // Friendlies played on the table: a game with no league (league_id ''), its format kept on the game.
         this.addColumn('league_games', 'ruleset', 'TEXT');
+        // The report and the facts of a confirmed game, for profiles and records.
+        this.addColumn('league_games', 'facts', 'TEXT');
+        // A coach's profile.
+        this.addColumn('users', 'crest', 'TEXT');
+        this.addColumn('users', 'motto', 'TEXT');
         // Inducements chosen before an app game's match.
         this.addColumn('league_games', 'prep', 'TEXT');
         // A lobby challenge says where it would be played: in the app, or on the table (a friendly with the companion).
@@ -211,6 +221,38 @@ export class Store {
         const r = this.db.prepare('SELECT username, password_hash FROM users WHERE username = ?').get(username) as Row | undefined;
         return r ? { username: r.username as string, hash: r.password_hash as string } : null;
     }
+    /** The coach who looks after the site: the first account, unless SITE_KEEPER names another. */
+    firstUser(): string | null { return ((this.db.prepare('SELECT username FROM users ORDER BY created, rowid LIMIT 1').get() as Row | undefined)?.username as string) ?? null; }
+    profile(username: string): { username: string; joined: number; crest: string | null; motto: string | null } | null {
+        const r = this.db.prepare('SELECT username, created, crest, motto FROM users WHERE username = ?').get(username) as Row | undefined;
+        return r ? { username: r.username as string, joined: r.created as number, crest: (r.crest as string) ?? null, motto: (r.motto as string) ?? null } : null;
+    }
+    setProfile(username: string, crest: string | null, motto: string | null) { this.db.prepare('UPDATE users SET crest = ?, motto = ? WHERE username = ?').run(crest, motto, username); }
+
+    /** A password link: one at a time per coach. Only the token's hash is kept. */
+    addReset(hash: string, username: string, expires: number) {
+        this.db.prepare('DELETE FROM resets WHERE username = ? OR expires < ?').run(username, Date.now());
+        this.db.prepare('INSERT INTO resets (token_hash, username, expires) VALUES (?, ?, ?)').run(hash, username, expires);
+    }
+    resetUser(hash: string): string | null {
+        return ((this.db.prepare('SELECT username FROM resets WHERE token_hash = ? AND expires > ?').get(hash, Date.now()) as Row | undefined)?.username as string) ?? null;
+    }
+    /** A new password: the link is spent and the coach is signed out everywhere. */
+    setPassword(username: string, hash: string) {
+        this.transaction(() => {
+            this.db.prepare('UPDATE users SET password_hash = ? WHERE username = ?').run(hash, username);
+            this.db.prepare('DELETE FROM resets WHERE username = ?').run(username);
+            this.db.prepare('DELETE FROM sessions WHERE username = ? COLLATE NOCASE').run(username);
+        });
+    }
+
+    /** A copy of the whole database in one file, without the sessions and password links (nobody can sign in with them). */
+    copyTo(path: string) {
+        this.db.prepare('VACUUM INTO ?').run(path);
+        const c = new DatabaseSync(path);
+        try { c.exec('DELETE FROM sessions; DELETE FROM resets; VACUUM;'); } finally { c.close(); }
+    }
+
     createSession(token: string, username: string) {
         this.db.prepare('INSERT INTO sessions (token, username, created) VALUES (?, ?, ?)').run(token, username, Date.now());
     }
@@ -348,10 +390,16 @@ export class Store {
         fixture: (r.fixture as string) ?? null,
         ruleset: r.ruleset === 'bb11' ? 'bb11' : r.ruleset === 'bb7' ? 'bb7' : null,
         prep: r.prep ? JSON.parse(r.prep as string) : null,
+        facts: r.facts ? JSON.parse(r.facts as string) : null,
     });
     leagueGames(leagueId: string): StoredGame[] {
         return (this.db.prepare('SELECT * FROM league_games WHERE league_id = ? AND called_off IS NULL ORDER BY created DESC').all(leagueId) as Row[]).map(this.gameRow);
     }
+    /** Every confirmed game, friendlies on the table included, oldest first. */
+    confirmedGames(): StoredGame[] {
+        return (this.db.prepare(`SELECT * FROM league_games WHERE status = 'confirmed' AND called_off IS NULL ORDER BY created`).all() as Row[]).map(this.gameRow);
+    }
+    setFacts(id: string, f: GameFacts) { this.db.prepare('UPDATE league_games SET facts = ? WHERE id = ?').run(JSON.stringify(f), id); }
     leagueGame(id: string): StoredGame | null {
         const r = this.db.prepare('SELECT * FROM league_games WHERE id = ?').get(id) as Row | undefined;
         return r ? this.gameRow(r) : null;
@@ -383,8 +431,8 @@ export class Store {
         this.db.prepare(`INSERT INTO league_games (id, league_id, home_team, away_team, mode, match_id, teams, status, created, updated, fixture, ruleset)
                          VALUES (?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?, ?)`).run(g.id, g.leagueId, g.home, g.away, g.mode, g.matchId, JSON.stringify(g.teams), now, now, g.fixture ?? null, g.ruleset ?? null);
     }
-    updateGame(id: string, f: Partial<Pick<StoredGame, 'status' | 'submittedBy' | 'confirmedBy' | 'dispute' | 'applied' | 'prep' | 'matchId' | 'teams'>>) {
-        const cols: Record<string, string> = { status: 'status', submittedBy: 'submitted_by', confirmedBy: 'confirmed_by', dispute: 'dispute', applied: 'applied', prep: 'prep', matchId: 'match_id', teams: 'teams' };
+    updateGame(id: string, f: Partial<Pick<StoredGame, 'status' | 'submittedBy' | 'confirmedBy' | 'dispute' | 'applied' | 'prep' | 'matchId' | 'teams' | 'facts'>>) {
+        const cols: Record<string, string> = { status: 'status', submittedBy: 'submitted_by', confirmedBy: 'confirmed_by', dispute: 'dispute', applied: 'applied', prep: 'prep', facts: 'facts', matchId: 'match_id', teams: 'teams' };
         for (const [k, v] of Object.entries(f)) {
             if (v === undefined) continue;
             this.db.prepare(`UPDATE league_games SET ${cols[k]} = ? WHERE id = ?`).run(v !== null && typeof v === 'object' ? JSON.stringify(v) : (v as string | null), id);

@@ -8,7 +8,7 @@ import { spriteUrl, useSpritesReady } from './sprites';
 import { LOGOS } from './kits';
 import { openRules } from './Rules';
 
-type Here = 'home' | 'teams' | 'leagues' | 'practice' | 'credits' | 'game';
+type Here = 'home' | 'teams' | 'leagues' | 'practice' | 'credits' | 'game' | 'coach';
 
 /** How many things wait on me: asked again on each page change and every minute (Home has it live). */
 export function useTodoCount(me: Me | null | undefined, path: string) {
@@ -52,7 +52,7 @@ export function TopBar({ me, onSignOut, here, todo = 0 }: { me: Me | null; onSig
                 </nav>
                 {me && (
                     <div className="tb-me">
-                        <span className="tb-name">{me.username}</span>
+                        <a className="tb-name" {...link(coachPath(me.username))} title="Thy profile">{me.username}</a>
                         <button className="link" onClick={onSignOut}>Sign out</button>
                     </div>
                 )}
@@ -69,6 +69,10 @@ export function TopBar({ me, onSignOut, here, todo = 0 }: { me: Me | null; onSig
         </>
     );
 }
+
+export const coachPath = (name: string) => `/coaches/${encodeURIComponent(name)}`;
+/** A coach's name, leading to his profile. */
+export const CoachLink = ({ name, children }: { name: string; children?: ReactNode }) => <a className="name-link" {...link(coachPath(name))}>{children ?? name}</a>;
 
 export function Page({ children, wide }: { children: ReactNode; wide?: boolean }) {
     return (

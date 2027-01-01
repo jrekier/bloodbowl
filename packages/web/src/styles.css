@@ -1455,3 +1455,36 @@ a.hb-name:hover { text-decoration: underline; text-decoration-thickness: 1px; }
 .skill.hurt { background: rgba(163,32,26,.14); border-color: rgba(163,32,26,.55); color: #7A1410; font-weight: 700; }
 .fallen > div { padding: 5px 0; }
 .match-report { padding: 8px 0; border-top: 1px solid rgba(90,60,30,.25); }
+
+/* profiles, careers and records */
+.name-link { color: inherit; text-decoration: underline; text-decoration-color: rgba(160,110,40,.5); text-underline-offset: 2px; }
+.name-link:hover { text-decoration-color: currentColor; }
+a.tb-name, a.coach { text-decoration: none; color: var(--parch); }
+a.btn { text-decoration: none; }
+a.skill.add { text-decoration: none; }
+.crest { background: linear-gradient(160deg, #6b1a14, #3b0e0a); }
+.motto { color: var(--gold); font: italic 18px var(--ui); }
+.coach-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 14px; align-items: start; }
+.figs { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.fig { display: flex; flex-direction: column; }
+.fig b { font: 400 24px/1.1 var(--display); color: var(--ink); white-space: nowrap; }
+.fig small { font: 400 13px var(--sc); color: var(--ink3); }
+.rec-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; color: var(--ink); text-decoration: none; border-top: 1px solid rgba(90,60,30,.18); }
+.rec-row .grow { min-width: 0; }
+.rec-row .sub { display: block; font-size: 13px; }
+.rec-row.faded { opacity: .6; }
+.rec-row .tc-banner.small { flex: none; }
+.rec-n { font: 400 17px var(--display); white-space: nowrap; }
+.res { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 700; font-size: 13px; color: #fff; background: #7a6a55; }
+.res.won { background: #2f6b2a; } .res.lost { background: #9a2a1c; }
+.luck b { font: 400 19px var(--display); color: var(--rubric); }
+.with-logo { display: inline-flex; align-items: center; gap: 6px; }
+.trophies { display: flex; flex-wrap: wrap; gap: 8px; }
+.trophy { padding: 7px 13px; border-radius: 4px; text-decoration: none; color: var(--ink); background: linear-gradient(160deg, #f0cf7a, #c9932c); }
+.trophy.p2 { background: linear-gradient(160deg, #e4e4e0, #a9a9a4); } .trophy.p3 { background: linear-gradient(160deg, #e0b08a, #a8683a); }
+.trophy span { font-size: 13px; }
+.pc-top { display: flex; gap: 16px; align-items: flex-start; }
+.pc-top .sprite-box { flex: none; width: 76px; overflow: visible; }
+.pc-name { font-size: 30px; }
+.pc-fate { color: #7A1410; font-weight: 700; }
+.player-card.dead .sprite-box { filter: grayscale(1); opacity: .7; }

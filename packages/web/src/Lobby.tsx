@@ -8,7 +8,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { useLobby } from './lobbyState';
 import { go, link } from './nav';
-import { ago, Logo, Page } from './Shell';
+import { ago, coachPath, Logo, Page } from './Shell';
 import type { TeamView } from './Teams';
 
 export function Lobby({ me }: { me: Me }) {
@@ -83,9 +83,9 @@ export function Lobby({ me }: { me: Me }) {
                         <h2 className="section-h">In the tavern</h2>
                         <div className="tavern">
                             {(state?.online ?? []).map(o => (
-                                <span key={o.username} className={`coach ${o.playing ? 'playing' : ''}`} title={o.playing ? 'In a match' : 'In the lobby'}>
+                                <a key={o.username} {...link(coachPath(o.username))} className={`coach ${o.playing ? 'playing' : ''}`} title={o.playing ? 'In a match' : 'In the lobby'}>
                                     <i />{o.username}{isMe(o.username) ? ' (thee)' : ''}
-                                </span>
+                                </a>
                             ))}
                         </div>
                         <Chat lines={chat} me={meL} onSay={say} />

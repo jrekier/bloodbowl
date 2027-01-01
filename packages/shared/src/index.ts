@@ -9,4 +9,5 @@ export * from './glossary.js';
 export * from './league.js';
 export * from './skillAccess.js';
 export * from './playoffs.js';
+export * from './facts.js';
 export * from './raceGuide.js';

@@ -438,4 +438,26 @@ describe('leagues', () => {
         L.callOff('ann', gid, 'Dinner is ready');
         expect({ ta: team('ta')!.treasury, tb: team('tb')!.treasury }).toEqual(g0);      // paid back
     });
+
+    it('a confirmed game goes on record; reopened it is off it; a dead or dismissed player keeps his page', () => {
+        const { L, store, matches, game, buyNothing } = pair();
+        const gid = game('app');
+        buyNothing(gid);
+        const m = matches.get('m1')!;
+        m.events.push({ e: 'turnStart', coach: 'home', half: 1, turn: 1 }, { e: 'roll', test: 'dodge', player: 'h1', die: 4, target: 3, mod: 0, ok: true }, { e: 'touchdown', player: 'h1', coach: 'home' },
+            { e: 'knockedDown', player: 'h2', by: 'a1' }, { e: 'casualty', player: 'h2', result: 'dead' });
+        m.over = true;
+        expect(L.record()).toEqual([]);
+        L.transition('ann', gid, 'submit');
+        matches.delete('m1');                                   // from here on the match itself is not needed
+        const [g] = L.record();
+        expect(g).toMatchObject({ id: gid, report: { score: { home: 1, away: 0 } }, match: { home: { dodges: 1, tests: 1, passed: 1 } } });
+        expect(L.playerPage('ta', 'p1')).toMatchObject({ status: 'active', total: { td: 1 }, onPitch: { dodges: 1 } });
+        expect(L.playerPage('ta', 'p2')).toMatchObject({ status: 'dead' });
+        store.appendEntry('ta', { kind: 'fire', pid: 'p1' }, 'ann');
+        expect(L.playerPage('ta', 'p1')).toMatchObject({ status: 'gone', player: { name: 'ann 1' }, total: { td: 1 } });
+        expect(() => L.playerPage('ta', 'p99')).toThrow(/No such player/);
+        L.transition('ann', gid, 'reopen');
+        expect(L.record()).toEqual([]);
+    });
 });

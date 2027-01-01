@@ -23,6 +23,7 @@ import { WEATHER_EFFECT } from './text';
 import { Feed, GameHeader, StatusBanner, useFeed } from './GameFeed';
 import { EditSheet, owner, TableCompanion, Wait, type Add, type Ev } from './Companion';
 import { quip } from './decor';
+import { useWakeLock } from './wake';
 
 const other = (s: Side): Side => (s === 'home' ? 'away' : 'home');
 const errText = (x: unknown) => (x instanceof ApiError ? x.message : 'Something went wrong.');
@@ -93,19 +94,6 @@ export function LeagueGame({ id, me }: { id: string; me: Me }) {
 }
 
 const newCid = () => { const a = new Uint8Array(9); crypto.getRandomValues(a); return Array.from(a, b => b.toString(36).padStart(2, '0')).join('').slice(0, 16); };
-
-/** Keep the phone's screen on while it sits beside the pitch. */
-function useWakeLock(on: boolean) {
-    useEffect(() => {
-        if (!on || !('wakeLock' in navigator)) return;
-        let lock: { release: () => Promise<void> } | null = null;
-        const get = () => { (navigator as unknown as { wakeLock: { request: (t: string) => Promise<typeof lock> } }).wakeLock.request('screen').then(l => { lock = l; }, () => {}); };
-        get();
-        const again = () => { if (document.visibilityState === 'visible') get(); };
-        document.addEventListener('visibilitychange', again);
-        return () => { document.removeEventListener('visibilitychange', again); lock?.release().catch(() => {}); };
-    }, [on]);
-}
 
 /** The herald proclaims the great moments as they are logged, on both phones. */
 export function Herald({ g }: { g: GameView }) {

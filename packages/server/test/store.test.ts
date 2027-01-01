@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { apply, awaiting, legalActions, newMatch, type MatchState } from '@bb/rules';
 import { rosterByKey, toTeamDef } from '@bb/shared';
@@ -36,3 +39,33 @@ describe('store', () => {
     });
 });
 
+
+describe('accounts and copies', () => {
+    it('a password link works once, and signs the coach out everywhere', () => {
+        const s = new Store(':memory:');
+        s.createUser('Ann', 'old'); s.createUser('Bob', 'x');
+        expect(s.firstUser()).toBe('Ann');
+        s.createSession('t1', 'Bob');
+        s.addReset('h1', 'Bob', Date.now() + 1000);
+        s.addReset('h2', 'bob', Date.now() + 1000);        // a second link replaces the first
+        expect(s.resetUser('h1')).toBeNull();
+        expect(s.resetUser('h2')?.toLowerCase()).toBe('bob');
+        s.setPassword('Bob', 'new');
+        expect(s.getUser('Bob')!.hash).toBe('new');
+        expect(s.resetUser('h2')).toBeNull();
+        expect(s.sessionUser('t1')).toBeNull();
+        s.addReset('h3', 'Bob', Date.now() - 1);
+        expect(s.resetUser('h3')).toBeNull();
+    });
+    it('a copy holds the teams but no way in', () => {
+        const dir = mkdtempSync(join(tmpdir(), 'bb-copy-'));
+        const s = new Store(join(dir, 'a.db'));
+        s.createUser('Ann', 'h'); s.createSession('t', 'Ann'); s.createTeam('x', 'Ann');
+        s.copyTo(join(dir, 'b.db'));
+        const c = new Store(join(dir, 'b.db'));
+        expect(c.teamIds('Ann')).toEqual(['x']);
+        expect(c.sessionUser('t')).toBeNull();
+        expect(s.sessionUser('t')).toBe('Ann');
+        s.close(); c.close(); rmSync(dir, { recursive: true, force: true });
+    });
+});
