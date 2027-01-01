@@ -1488,3 +1488,6 @@ a.skill.add { text-decoration: none; }
 .pc-name { font-size: 30px; }
 .pc-fate { color: #7A1410; font-weight: 700; }
 .player-card.dead .sprite-box { filter: grayscale(1); opacity: .7; }
+.seg.fit { align-self: flex-start; background: rgba(224,172,58,.12); }
+.seg.fit button { padding: 0 14px; }
+.seg.fit button:not(.on) { color: var(--parch3); }

@@ -156,6 +156,8 @@ export class Store {
         // A coach's profile.
         this.addColumn('users', 'crest', 'TEXT');
         this.addColumn('users', 'motto', 'TEXT');
+        // A computer coach: nobody can sign in as one.
+        this.addColumn('users', 'bot', 'INTEGER NOT NULL DEFAULT 0');
         // Inducements chosen before an app game's match.
         this.addColumn('league_games', 'prep', 'TEXT');
         // A lobby challenge says where it would be played: in the app, or on the table (a friendly with the companion).
@@ -222,7 +224,11 @@ export class Store {
         return r ? { username: r.username as string, hash: r.password_hash as string } : null;
     }
     /** The coach who looks after the site: the first account, unless SITE_KEEPER names another. */
-    firstUser(): string | null { return ((this.db.prepare('SELECT username FROM users ORDER BY created, rowid LIMIT 1').get() as Row | undefined)?.username as string) ?? null; }
+    firstUser(): string | null { return ((this.db.prepare('SELECT username FROM users WHERE bot = 0 ORDER BY created, rowid LIMIT 1').get() as Row | undefined)?.username as string) ?? null; }
+    createBot(username: string) { this.db.prepare(`INSERT INTO users (username, password_hash, created, bot) VALUES (?, 'none', ?, 1)`).run(username, Date.now()); }
+    isBot(username: string): boolean { return !!this.db.prepare('SELECT 1 FROM users WHERE username = ? AND bot = 1').get(username); }
+    /** Matches still being played, by id. */
+    liveMatches(): string[] { return (this.db.prepare(`SELECT id FROM matches WHERE status = 'live' AND summary IS NOT NULL`).all() as { id: string }[]).map(r => r.id); }
     profile(username: string): { username: string; joined: number; crest: string | null; motto: string | null } | null {
         const r = this.db.prepare('SELECT username, created, crest, motto FROM users WHERE username = ?').get(username) as Row | undefined;
         return r ? { username: r.username as string, joined: r.created as number, crest: (r.crest as string) ?? null, motto: (r.motto as string) ?? null } : null;

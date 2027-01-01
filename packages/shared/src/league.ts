@@ -83,6 +83,8 @@ export interface LeagueSummary {
 export interface LeagueTeam {
     teamId: string; name: string; race: string; coach: string; colour: [number, number, number];
     tv: number; status: LeagueTeamStatus; joined: number;
+    /** Coached by the computer. */
+    bot?: true;
 }
 export interface LeagueChallenge {
     id: string; from: string; to: string; mode: GameMode; note: string | null;

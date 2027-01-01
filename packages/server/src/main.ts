@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
     apply, awaiting, IllegalAction, newMatch, RULES_VERSION, viewFor,
-    type Coach, type GameEvent, type MatchState, type RulesetId,
+    type Action, type Coach, type GameEvent, type MatchState, type RulesetId,
 } from '@bb/rules';
 import {
     fitTeam, foldTeam, inducementList, revokedBy, teamRules, withInducements, rosterByKey, teamCost, teamDef, teamRoster, teamValue, teamWarnings, toTeamDef, validEntry,
@@ -24,6 +24,7 @@ import { checkPassword, hashPassword, readCookie, sessionCookie, validPassword, 
 import { Store, type StoredMatch } from './store.js';
 import { HttpError } from './errors.js';
 import { Leagues } from './leagues.js';
+import { BotRunner } from './bots.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -226,7 +227,7 @@ const RESET_HOURS = 24;
 /** A link with which a coach sets a new password, once, within a day. The keeper hands it to him. */
 route('POST', '/api/coaches/:name/reset', (req, res, [name]) => {
     const u = needKeeper(req), c = store.getUser(decodeURIComponent(name!));
-    if (!c) throw new HttpError(404, 'No such coach.');
+    if (!c || store.isBot(c.username)) throw new HttpError(404, 'No such coach.');
     const t = token(24);
     store.addReset(resetHash(t), c.username, Date.now() + RESET_HOURS * 3_600_000);
     console.log(`password link for ${c.username}, made by ${u}`);
@@ -280,20 +281,25 @@ route('GET', '/api/backup', async (req, res) => {
 
 // ── coaches ─────────────────────────────────────────────────────────────
 
-function coachProfile(viewer: string, name: string): CoachProfile {
+function coachProfile(viewer: string, name: string, all: boolean | null = null): CoachProfile {
     const p = store.profile(name);
     if (!p) throw new HttpError(404, 'No such coach.');
-    const { byTeam, ...r } = coachRecord(leagues.record(), p.username);
+    const bot = store.isBot(p.username), games = leagues.record();
+    const his = games.filter(g => g.league && [g.teams.home.owner, g.teams.away.owner].some(o => o.toLowerCase() === p.username.toLowerCase()));
+    const computerGames = his.filter(g => g.computer).length;
+    // games against the computer are kept apart, unless asked for or there is nothing else
+    const withComputer = bot || (all ?? (computerGames > 0 && computerGames === his.length));
+    const { byTeam, ...r } = coachRecord(games.filter(g => withComputer || !g.computer), p.username);
     const teams = store.teamIds(p.username).map(id => team(id)!);
     const mine = new Map(teams.map(t => [t.id, t.name]));
     const trophies = store.leagues().flatMap(l => (l.finish?.places ?? []).flatMap((t, i): Trophy[] => (t && mine.has(t) ? [{ league: l.name, leagueId: l.id, place: (i + 1) as Trophy['place'], team: mine.get(t)! }] : [])));
     const none = { played: 0, won: 0, drawn: 0, lost: 0, tdFor: 0, tdAgainst: 0, casFor: 0, casAgainst: 0 };
     return {
-        ...p, ...r, me: p.username.toLowerCase() === viewer.toLowerCase(), keeper: isKeeper(viewer), trophies,
+        ...p, ...r, me: p.username.toLowerCase() === viewer.toLowerCase(), keeper: isKeeper(viewer) && !bot, bot, computerGames: bot ? 0 : computerGames, withComputer, trophies,
         teams: teams.map(t => ({ id: t.id, name: t.name, race: t.race, colour: t.colour, retired: t.retired, tally: byTeam.get(t.id) ?? none })),
     };
 }
-route('GET', '/api/coaches/:name', (req, res, [name]) => { json(res, 200, coachProfile(needUser(req), decodeURIComponent(name!))); });
+route('GET', '/api/coaches/:name', (req, res, [name]) => { const all = new URL(req.url ?? '/', 'http://x').searchParams.get('computer'); json(res, 200, coachProfile(needUser(req), decodeURIComponent(name!), all === null ? null : all === '1')); });
 route('POST', '/api/me/profile', async (req, res) => {
     const u = needUser(req), b = await readBody(req);
     if (b.crest !== null && !(typeof b.crest === 'string' && RACES[b.crest])) throw new HttpError(400, 'No such crest.');
@@ -502,6 +508,7 @@ function startMatch(home: Team, away: Team, ruleset: RulesetId, opts: { mustWin?
     };
     store.createMatch({ ...m, teams: { home: home.id, away: away.id } });
     store.setSummary(m.id, summary(load(m.id)!));
+    setImmediate(() => bots.poke(m.id));
     return m.id;
 }
 
@@ -522,7 +529,18 @@ const leagues = new Leagues({
         store.deleteMatch(id);
     },
     changed: () => lobbyChanged(),
+    begun: id => bots.poke(id),
 });
+const bots = new BotRunner({
+    isBot: u => store.isBot(u),
+    match: id => { const m = load(id); return m && { state: m.state, users: m.stored.users, watched: m.sockets.size > 0 }; },
+    act: (id, coach, action) => { const m = load(id); if (m) perform(m, coach, action); },
+});
+// what the last run left unfinished: matches waiting on a computer, a post-game it had not done
+setTimeout(() => {
+    for (const id of store.liveMatches()) { try { bots.poke(id); } catch (e) { console.error(`match ${id}:`, e); } }
+    for (const l of store.leagues()) for (const g of store.leagueGames(l.id)) if (g.status === 'live' && g.matchId && load(g.matchId)?.state.status === 'over') { try { leagues.matchOver(g.matchId); } catch (e) { console.error(`game ${g.id}:`, e); } }
+}, 1000).unref();
 const body = readBody;
 
 route('GET', '/api/leagues', (req, res) => { json(res, 200, { leagues: leagues.list(needUser(req)) }); });
@@ -532,7 +550,9 @@ route('POST', '/api/leagues/:id', async (req, res, [id]) => { const u = needUser
 route('POST', '/api/leagues/:id/join', async (req, res, [id]) => { const u = needUser(req); leagues.join(u, id!, (await body(req)).code); json(res, 200, leagues.view(u, id!)); });
 route('POST', '/api/leagues/:id/teams', async (req, res, [id]) => { const u = needUser(req); leagues.register(u, id!, (await body(req)).teamId); json(res, 200, leagues.view(u, id!)); });
 route('POST', '/api/leagues/:id/teams/:tid', async (req, res, [id, tid]) => { const u = needUser(req); leagues.setTeam(u, id!, tid!, (await body(req)).action); json(res, 200, leagues.view(u, id!)); });
-route('POST', '/api/leagues/:id/challenges', async (req, res, [id]) => { const u = needUser(req); leagues.challenge(u, id!, await body(req)); json(res, 200, leagues.view(u, id!)); });
+route('POST', '/api/leagues/:id/challenges', async (req, res, [id]) => { const u = needUser(req), { gameId } = leagues.challenge(u, id!, await body(req)); json(res, 200, gameId ? { gameId } : leagues.view(u, id!)); });
+route('POST', '/api/leagues/:id/bots', async (req, res, [id]) => { const u = needUser(req); leagues.addBot(u, id!, await body(req)); json(res, 200, leagues.view(u, id!)); });
+route('POST', '/api/leagues/:id/bots/round', (req, res, [id]) => { const u = needUser(req); leagues.botRound(u, id!); json(res, 200, leagues.view(u, id!)); });
 route('POST', '/api/leagues/:id/playoffs', async (req, res, [id]) => {
     const u = needUser(req), b = await body(req);
     if (b.action === 'cancel') leagues.cancelPlayoffs(u, id!); else leagues.startPlayoffs(u, id!, b);
@@ -585,7 +605,7 @@ route('GET', '/api/matches/:id/replay', (req, res, [id]) => {
     if (!m) throw new HttpError(404, 'No such match.');
     if (!g || store.roleIn(g.leagueId, u) !== 'commissioner') throw new HttpError(403, 'Only a commissioner can take the match away.');
     if (m.state.status !== 'over') throw new HttpError(409, 'Once the match is over.');
-    json(res, 200, { setup: m.stored.setup, rosters: rostersOf(m.stored), log: store.actions(id!), ai: null }, { 'Content-Disposition': `attachment; filename="match-${id}.json"` });
+    json(res, 200, { setup: m.stored.setup, rosters: rostersOf(m.stored), log: store.actions(id!), ai: (['home', 'away'] as const).find(c => store.isBot(m.stored.users[c] ?? '')) ?? null }, { 'Content-Disposition': `attachment; filename="match-${id}.json"` });
 });
 
 route('POST', '/api/matches', async (req, res) => { needUser(req); json(res, 200, createLinkMatch((await readBody(req)) as unknown as CreateMatchRequest)); });
@@ -707,6 +727,22 @@ wss.on('connection', (ws, req) => {
     });
 });
 
+/** Play an action in a match, a person's or the computer's: checked by the rules, stored, and sent to everyone watching. */
+function perform(m: Live, coach: Coach, action: Action) {
+    const before = awaiting(m.state)?.coach;
+    const r = apply(m.state, coach, action);
+    store.appendAction(m.stored.id, m.state.seq, coach, action);
+    m.state = r.state;
+    m.events.push(...r.events);
+    for (const s of m.sockets) send(s, { t: 'update', view: viewFor(m.state, 'spectator'), events: r.events, seq: m.state.seq });
+    if (m.stored.users.home || m.stored.users.away) {
+        store.setSummary(m.stored.id, summary(m));
+        // The lobby only cares when the ball changes hands or the score moves.
+        if (awaiting(m.state)?.coach !== before || r.events.some(e => e.e === 'touchdown' || e.e === 'gameOver')) lobbyChanged();
+    }
+    if (m.state.status === 'over') setImmediate(() => { try { leagues.matchOver(m.stored.id); lobbyChanged(); } catch (e) { console.error(`match ${m.stored.id}, after the end:`, e); } });
+}
+
 function onMessage(ws: WebSocket, conn: Conn, msg: ClientMsg) {
         if (msg.t === 'lobby') {
             conn.lobby = true;
@@ -755,22 +791,12 @@ function onMessage(ws: WebSocket, conn: Conn, msg: ClientMsg) {
             const w = awaiting(m.state);
             if (!conceding && (!w || w.coach !== conn.seat)) { send(ws, { t: 'error', message: 'Not your decision.' }); return; }
             {
-                const before = awaiting(m.state)?.coach;
-                let r: ReturnType<typeof apply>;
-                try { r = apply(m.state, conn.seat as Coach, msg.action); } catch (e) {
+                try { perform(m, conn.seat as Coach, msg.action); } catch (e) {
                     send(ws, { t: 'error', message: e instanceof IllegalAction ? 'That move is not allowed.' : 'Server error.' });
                     if (!(e instanceof IllegalAction)) console.error(e);
                     return;
                 }
-                store.appendAction(m.stored.id, m.state.seq, conn.seat as Coach, msg.action);
-                m.state = r.state;
-                m.events.push(...r.events);
-                for (const s of m.sockets) send(s, { t: 'update', view: viewFor(m.state, 'spectator'), events: r.events, seq: m.state.seq });
-                if (m.stored.users.home || m.stored.users.away) {
-                    store.setSummary(m.stored.id, summary(m));
-                    // The lobby only cares when the ball changes hands or the score moves.
-                    if (awaiting(m.state)?.coach !== before || r.events.some(e => e.e === 'touchdown' || e.e === 'gameOver')) lobbyChanged();
-                }
+                bots.poke(m.stored.id);
             }
         }
 }
@@ -779,6 +805,7 @@ process.on('unhandledRejection', e => console.error('unhandled rejection:', e));
 // Railway stops the old process with SIGTERM on every deploy: finish quickly and cleanly.
 for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => {
     console.log(`${sig}: closing`);
+    bots.close();
     for (const ws of conns.keys()) ws.close(1012, 'Server restarting');
     http.close();
     store.close();

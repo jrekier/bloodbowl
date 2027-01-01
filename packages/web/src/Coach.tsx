@@ -21,7 +21,8 @@ export function CoachPage({ name }: { name: string }) {
     const [c, setC] = useState<CoachProfile | null>(null);
     const [err, setErr] = useState<string | null>(null);
     const [editing, setEditing] = useState(false);
-    useEffect(() => { api<CoachProfile>('GET', `/api/coaches/${encodeURIComponent(name)}`).then(setC, x => setErr(errText(x))); }, [name]);
+    const fetchIt = (computer?: boolean) => api<CoachProfile>('GET', `/api/coaches/${encodeURIComponent(name)}${computer === undefined ? '' : `?computer=${computer ? 1 : 0}`}`).then(setC, x => setErr(errText(x)));
+    useEffect(() => { void fetchIt(); }, [name]);   // eslint-disable-line react-hooks/exhaustive-deps
     if (!c) return <Page><div className="empty">{err ?? 'Asking around the tavern…'}</div></Page>;
     const crest = c.crest ?? c.races[0]?.race ?? c.teams[0]?.race ?? null;
     return (
@@ -31,7 +32,7 @@ export function CoachPage({ name }: { name: string }) {
                 <div className="grow">
                     <h1 className="page-h">{c.username}</h1>
                     {c.motto && <div className="motto">“{c.motto}”</div>}
-                    <div className="sub">Coach since {new Date(c.joined).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}{c.races[0] ? ` · mostly ${raceName(c.races[0].race)}` : ''}</div>
+                    <div className="sub">{c.bot ? 'A computer coach' : 'Coach'} since {new Date(c.joined).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}{c.races[0] ? ` · mostly ${raceName(c.races[0].race)}` : ''}</div>
                 </div>
                 {c.me && !editing && <button className="btn sec small" onClick={() => setEditing(true)}>Edit</button>}
             </div>
@@ -41,10 +42,16 @@ export function CoachPage({ name }: { name: string }) {
                     <a key={t.leagueId + t.place} className={`trophy p${t.place}`} {...link(`/leagues/${t.leagueId}`)}><b>{['Champion', 'Second', 'Third'][t.place - 1]}</b> {t.league} <span>with {t.team}</span></a>
                 ))}</div>
             )}
+            {c.computerGames > 0 && (
+                <div className="seg fit">
+                    <button className={c.withComputer ? '' : 'on'} onClick={() => fetchIt(false)}>Against people</button>
+                    <button className={c.withComputer ? 'on' : ''} onClick={() => fetchIt(true)}>Computers too ({c.computerGames})</button>
+                </div>
+            )}
             <div className="coach-grid">
                 <section className="card parchment">
                     <h2 className="card-h">League record</h2>
-                    {c.record.played === 0 ? <div className="sub">No league game yet. Every legend starts somewhere.</div> : <>
+                    {c.record.played === 0 ? <div className="sub">{c.computerGames > 0 ? 'No league game against a person yet.' : 'No league game yet. Every legend starts somewhere.'}</div> : <>
                         <div className="figs">
                             <Figure n={c.record.played} label="games" />
                             <Figure n={wdl(c.record)} label="won–drawn–lost" />

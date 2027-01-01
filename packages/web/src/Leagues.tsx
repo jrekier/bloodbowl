@@ -5,7 +5,7 @@
 import { nameFit } from './decor';
 import { Fixture } from './Fixtures';
 import { Champion, PlayoffsTab } from './Playoffs';
-import { CHALLENGE_DAYS, gp, raceName, type GameMode, type LeagueChallenge, type LeagueSummary, type LeagueTeam, type LeagueView, type MatchReport, type Me } from '@bb/shared';
+import { CHALLENGE_DAYS, gp, RACE_KEYS, raceName, type GameMode, type LeagueChallenge, type LeagueSummary, type LeagueTeam, type LeagueView, type MatchReport, type Me } from '@bb/shared';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { go, link } from './nav';
@@ -110,6 +110,14 @@ export function LeaguePage({ id, me, tab: asked }: { id: string; me: Me; tab?: s
     const load = useCallback(() => api<LeagueView>('GET', `/api/leagues/${id}`).then(setV, x => { if (x instanceof ApiError && x.status === 404) setMissing(true); else setErr(errText(x)); }), [id]);
     useEffect(() => { load(); }, [load]);
     useEffect(() => { api<{ teams: TeamView[] }>('GET', '/api/teams').then(r => setTeams(r.teams.filter(t => !t.team.retired)), () => {}); }, []);
+    // the computers play their games in the background: follow them
+    const computers = new Set((v?.teams ?? []).filter(t => t.bot).map(t => t.teamId));
+    const playing = (v?.games ?? []).filter(g => g.status === 'live' && computers.has(g.home) && computers.has(g.away)).length;
+    useEffect(() => {
+        if (!playing) return;
+        const t = window.setInterval(() => { if (document.visibilityState === 'visible') load(); }, 4000);
+        return () => window.clearInterval(t);
+    }, [playing > 0, load]);   // eslint-disable-line react-hooks/exhaustive-deps
     const act = async (method: string, path: string, body?: unknown) => {
         setErr(null);
         try {
@@ -161,6 +169,7 @@ export function LeaguePage({ id, me, tab: asked }: { id: string; me: Me; tab?: s
             {shown === 'table' && <>{!regular && <div className="sub light">The regular season’s final table.</div>}<Standings v={v} byId={byId} /></>}
             {shown === 'records' && <Records id={id} />}
             {shown === 'playoffs' && <PlayoffsTab v={v} byId={byId} me={meL} comm={comm} act={act} />}
+            {shown === 'teams' && comm && regular && <Computers n={v.teams.filter(t => t.bot && t.status === 'active').length} playing={playing} onAdd={race => act('POST', `/api/leagues/${id}/bots`, { race })} onRound={() => act('POST', `/api/leagues/${id}/bots/round`)} />}
             {shown === 'teams' && (
                 <div className="league-teams">
                     {v.teams.length === 0 && <div className="empty">No team has signed up yet.</div>}
@@ -254,7 +263,7 @@ function TeamRow({ t, me, comm, mine, onChallenge, onStatus }: {
 }) {
     const [open, setOpen] = useState(false);
     const [from, setFrom] = useState(mine[0]?.teamId ?? '');
-    const [mode, setMode] = useState<GameMode>('table');
+    const [mode, setMode] = useState<GameMode>(t.bot ? 'app' : 'table');
     const [note, setNote] = useState('');
     const own = t.coach.toLowerCase() === me;
     return (
@@ -263,7 +272,7 @@ function TeamRow({ t, me, comm, mine, onChallenge, onStatus }: {
                 <Banner t={t} />
                 <div className="grow">
                     <a className="lt-name" {...link(`/teams/${t.teamId}`)}>{t.name}</a>
-                    <div className="sub">{raceName(t.race)} · TV {gp(t.tv)} · {own ? 'thine' : <CoachLink name={t.coach} />}{t.status === 'pending' ? ' · awaiting approval' : ''}</div>
+                    <div className="sub">{raceName(t.race)} · TV {gp(t.tv)} · {own ? 'thine' : <CoachLink name={t.coach} />}{t.bot ? ' · computer' : ''}{t.status === 'pending' ? ' · awaiting approval' : ''}</div>
                 </div>
                 {t.status === 'active' && !own && mine.length > 0 && !open && <button className="btn pri small" onClick={() => setOpen(true)}>Challenge</button>}
                 {t.status === 'pending' && comm && <button className="btn sec small" onClick={() => onStatus('approve')}>Approve</button>}
@@ -276,11 +285,11 @@ function TeamRow({ t, me, comm, mine, onChallenge, onStatus }: {
                             <select className="select" value={from} onChange={e => setFrom(e.target.value)}>{mine.map(m => <option key={m.teamId} value={m.teamId}>{m.name}</option>)}</select>
                         </label>
                     )}
-                    <div className="seg">
+                    {!t.bot && <div className="seg">
                         <button className={mode === 'table' ? 'on' : ''} onClick={() => setMode('table')}>On the table</button>
                         <button className={mode === 'app' ? 'on' : ''} onClick={() => setMode('app')}>In the app</button>
-                    </div>
-                    <label className="field"><span>A word to the other coach (optional)</span><input value={note} onChange={e => setNote(e.target.value)} maxLength={200} placeholder="Thursday at the Griffon?" /></label>
+                    </div>}
+                    {t.bot ? <div className="sub">The computer accepts at once, and the game begins.</div> : <label className="field"><span>A word to the other coach (optional)</span><input value={note} onChange={e => setNote(e.target.value)} maxLength={200} placeholder="Thursday at the Griffon?" /></label>}
                     <div className="btns two">
                         <button className="btn sec" onClick={() => setOpen(false)}>Cancel</button>
                         <button className="btn pri" disabled={!from} onClick={() => { onChallenge(from, mode, note.trim()); setOpen(false); }}>Throw down</button>
@@ -288,6 +297,25 @@ function TeamRow({ t, me, comm, mine, onChallenge, onStatus }: {
                 </div>
             )}
         </div>
+    );
+}
+
+/** The commissioner's computer coaches: bring one in, and have them play a round among themselves. */
+function Computers({ n, playing, onAdd, onRound }: { n: number; playing: number; onAdd: (race: string | null) => Promise<void>; onRound: () => void }) {
+    const [race, setRace] = useState('');
+    const [busy, setBusy] = useState(false);
+    return (
+        <details className="card parchment form-card" open={n > 0}>
+            <summary className="card-h">Computer coaches{n ? ` (${n})` : ''}</summary>
+            <div className="sub">They draft their own team, take up any challenge at once, and play in the app. Handy to fill a league, or to try one out alone.</div>
+            <div className="num-row wrap">
+                <select className="select" value={race} onChange={e => setRace(e.target.value)} aria-label="Race"><option value="">A race not here yet</option>{RACE_KEYS.map(r => <option key={r} value={r}>{raceName(r)}</option>)}</select>
+                <button className="btn sec small" disabled={busy} onClick={async () => { setBusy(true); await onAdd(race || null); setBusy(false); }}>Bring one in</button>
+            </div>
+            {n > 1 && (playing
+                ? <div className="sub">{playing} game{playing === 1 ? '' : 's'} between computers going on: the results come in by themselves.</div>
+                : <div><button className="btn sec small" onClick={onRound}>Let them play a round among themselves</button></div>)}
+        </details>
     );
 }
 

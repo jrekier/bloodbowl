@@ -86,6 +86,8 @@ export interface RecordGame extends GameFacts {
     playoff: boolean;
     mode: 'app' | 'table';
     teams: Record<Side, Team>;
+    /** One of the coaches (or both) was the computer. */
+    computer?: boolean;
 }
 export interface Tally { played: number; won: number; drawn: number; lost: number; tdFor: number; tdAgainst: number; casFor: number; casAgainst: number }
 export interface Outcome { gameId: string; result: 'won' | 'drawn' | 'lost'; score: [number, number]; opponent: string; opponentCoach: string; race: string; where: string; at: number }
@@ -158,6 +160,10 @@ export interface Trophy { league: string; leagueId: string; place: 1 | 2 | 3; te
 export interface CoachProfile {
     username: string; joined: number; crest: string | null; motto: string | null;
     me: boolean;
+    /** The computer. */
+    bot: boolean;
+    /** League games with a computer coach in them, and whether the figures here count them. */
+    computerGames: number; withComputer: boolean;
     /** The viewer looks after the site: he may make a password link. */
     keeper: boolean;
     record: Tally; friendlies: Tally;

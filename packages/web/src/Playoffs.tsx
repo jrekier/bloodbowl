@@ -84,7 +84,7 @@ function Tie({ f, v, byId, me, comm, games, act }: { f: Fx; v: LeagueView; byId:
                         {g ? <a className={`btn ${g.status === 'live' ? 'pri' : 'sec'} small`} {...link(`/games/${g.id}`)}>{g.status === 'live' ? 'Open' : 'Report'}</a>
                             : <>
                                 <button className="btn sec small" onClick={() => act('POST', `/api/leagues/${v.league.id}/fixtures/${f.id}`, { mode: 'app' })}>In the app</button>
-                                <button className="btn pri small" onClick={() => act('POST', `/api/leagues/${v.league.id}/fixtures/${f.id}`, { mode: 'table' })}>On the table</button>
+                                {!home?.bot && !away?.bot && <button className="btn pri small" onClick={() => act('POST', `/api/leagues/${v.league.id}/fixtures/${f.id}`, { mode: 'table' })}>On the table</button>}
                             </>}
                     </span>
                 </div>

@@ -98,6 +98,11 @@ another site cannot use a coach's session.
 
 ## The computer coach
 
+In a league, a commissioner can bring in computer coaches (Teams tab): each drafts its own team, takes up any
+challenge at once, and plays its side on the server (`packages/server/src/bots.ts`), post-game included. They can also
+play rounds among themselves, and play-off games. To try a whole season alone, run the app on your own computer
+(`npm start`): its database is separate from the deployed one.
+
 `packages/ai` is a scripted bot (after botbowl's scripted-bot tutorials). At the
 start of each activation it works down a priority list (score, or hand off or
 pass to someone who can; safe blocks; pick up a loose ball; blitz, their ball

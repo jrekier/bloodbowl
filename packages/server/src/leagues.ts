@@ -19,6 +19,8 @@ import {
 } from '@bb/shared';
 import { HttpError } from './errors.js';
 import { career, leagueRecords, matchFacts, type GameFacts, type LeagueRecords, type PlayerPage, type RecordGame } from '@bb/shared';
+import { autoPicks, draftTeam, RACE_KEYS, raceName } from '@bb/shared';
+import { BOT_NAMES, pickAdvance, refill } from './bots.js';
 import type { Applied, Store, StoredGame, StoredLeague } from './store.js';
 
 export interface LeagueDeps {
@@ -31,12 +33,15 @@ export interface LeagueDeps {
     /** An app match's events and player names, and whether it's over. */
     matchOf: (id: string) => { events: MatchEvent[]; names: Record<string, string>; over: boolean } | null;
     changed?: () => void;
+    /** An app match has begun: the computer may be to move. */
+    begun?: (matchId: string) => void;
 }
 
 const id = (n = 6) => randomBytes(n).toString('base64url');
 /** A friendly's report: what happened, but nothing to collect (no winnings, no change of dedicated fans). */
 const friendlyReport = (g: StoredGame, r: GameReport): GameReport => (g.leagueId ? r : { ...r, winnings: null, dedicatedFans: {} });
 /** A fair die, rolled here and nowhere else. */
+const rnd = () => randomInt(0, 1_000_000) / 1_000_000;
 const die = (sides: number) => randomInt(1, sides + 1);
 const same = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -88,7 +93,7 @@ export class Leagues {
         const sum = this.summary(l, user);
         const teams: LeagueTeam[] = this.s.leagueTeams(l.id).flatMap(lt => {
             const t = this.d.team(lt.teamId);
-            return t ? [{ teamId: t.id, name: t.name, race: t.race, coach: t.owner, colour: t.colour, tv: teamValue(t), status: lt.status, joined: lt.joined }] : [];
+            return t ? [{ teamId: t.id, name: t.name, race: t.race, coach: t.owner, colour: t.colour, tv: teamValue(t), status: lt.status, joined: lt.joined, ...(this.s.isBot(t.owner) ? { bot: true as const } : {}) }] : [];
         });
         this.tidyChallenges(l.id);
         const challenges: LeagueChallenge[] = this.s.leagueChallenges(l.id).map(c => ({
@@ -175,7 +180,7 @@ export class Leagues {
 
     // ── challenges ───────────────────────────────────────────────────────
 
-    challenge(user: string, leagueId: string, b: { from?: unknown; to?: unknown; mode?: unknown; note?: unknown }): string {
+    challenge(user: string, leagueId: string, b: { from?: unknown; to?: unknown; mode?: unknown; note?: unknown }): { gameId: string | null } {
         const l = this.need(leagueId);
         if (l.phase !== 'regular') throw new HttpError(409, l.phase === 'finished' ? 'The league is finished.' : 'The regular season is over: the play-offs are on.');
         const active = new Set(this.s.leagueTeams(l.id).filter(x => x.status === 'active').map(x => x.teamId));
@@ -185,12 +190,14 @@ export class Leagues {
         if (!to || !active.has(to.id) || to.id === from.id) throw new HttpError(400, 'Pick a team of this league to challenge.');
         if (same(to.owner, user)) throw new HttpError(400, 'Thou canst not challenge thine own team.');
         if (b.mode !== 'app' && b.mode !== 'table') throw new HttpError(400, 'In the app or on the table?');
+        if (b.mode === 'table' && this.s.isBot(to.owner)) throw new HttpError(400, 'The computer has no hands: play it in the app.');
         const open = this.s.leagueChallenges(l.id).some(c => c.status === 'open' && ((c.from === from.id && c.to === to.id) || (c.from === to.id && c.to === from.id)));
         if (open) throw new HttpError(409, 'There is already a challenge between these two teams.');
         const cid = id();
         this.s.addLeagueChallenge({ id: cid, leagueId: l.id, from: from.id, to: to.id, mode: b.mode, note: str(b.note, 200) || null });
+        if (this.s.isBot(to.owner)) return this.answer(to.owner, cid, 'accept');
         this.d.changed?.();
-        return cid;
+        return { gameId: null };
     }
 
     /**
@@ -397,6 +404,7 @@ export class Leagues {
             this.cancelOpenChallenges(l.id);
             this.s.updateLeague(l.id, { phase: 'playoffs', playoffs: p });
         });
+        this.botFixtures(l.id);
         this.d.changed?.();
     }
 
@@ -421,6 +429,7 @@ export class Leagues {
         if (!home || !away) throw new HttpError(410, 'A team has gone.');
         if (!same(home.owner, user) && !same(away.owner, user) && !this.isCommissioner(l.id, user)) throw new HttpError(403, 'Only its coaches (or a commissioner) start it.');
         if (mode !== 'app' && mode !== 'table') throw new HttpError(400, 'In the app or on the table?');
+        if (mode === 'table' && [home, away].some(t => this.s.isBot(t.owner))) throw new HttpError(400, 'The computer has no hands: play it in the app.');
         const gid = id();
         const p = structuredClone(l.playoffs);
         p.fixtures.find(x => x.id === f.id)!.gameId = gid;
@@ -539,14 +548,129 @@ export class Leagues {
     private startIfReady(gameId: string) {
         const g = this.needGame(gameId);
         if (g.mode !== 'app' || g.matchId) return;
-        const l = this.leagueOf(g), picks = g.prep?.picks ?? {};
-        const st = prepState(g.teams, picks, l.ruleset);
+        const l = this.leagueOf(g), picks = { ...g.prep?.picks };
+        let st = prepState(g.teams, picks, l.ruleset);
+        // a computer coach spends its petty cash and keeps its treasury
+        while (st.due && this.s.isBot(g.teams[st.due].owner)) {
+            const c = st.due, petty = c === st.underdog ? st.budget[c] - Math.min(50_000, g.teams[c].treasury) : 0;
+            picks[c] = petty > 0 ? autoPicks(st.lists[c], petty, g.teams[c].players.some(p => p.skills.includes('Secret Weapon'))) : NO_PICKS;
+            this.s.updateGame(g.id, { prep: { picks }, teams: g.teams });
+            st = prepState(g.teams, picks, l.ruleset);
+        }
         if (st.due) return;
         const matchId = this.d.createMatch(g.teams.home, g.teams.away, l.ruleset, { ...(g.fixture ? { mustWin: true } : {}), picks: { home: picks.home ?? NO_PICKS, away: picks.away ?? NO_PICKS } });
         this.s.transaction(() => {
             for (const s of SIDES) if (st.fromTreasury[s]) this.s.appendEntry(g[s], { kind: 'treasury', delta: -st.fromTreasury[s] }, g.teams[s].owner, `league:${g.leagueId}:${g.id}`, 'Inducements');
             this.s.updateGame(g.id, { matchId, teams: g.teams, prep: { picks, spent: st.fromTreasury } });
         });
+        this.d.begun?.(matchId);
+    }
+
+    // ── computer coaches ─────────────────────────────────────────────────
+
+    /** A commissioner brings in a computer coach, with a team freshly drafted (of `race`, or one not in the league yet). */
+    addBot(user: string, leagueId: string, b: { race?: unknown }) {
+        const l = this.need(leagueId);
+        this.needCommissioner(l, user);
+        if (l.phase !== 'regular') throw new HttpError(409, 'New teams join in the regular season.');
+        const here = this.s.leagueTeams(l.id).filter(t => t.status !== 'withdrawn').flatMap(t => this.d.team(t.teamId) ?? []);
+        if (b.race !== undefined && b.race !== null && !RACE_KEYS.includes(b.race as string)) throw new HttpError(400, 'No such race.');
+        const others = RACE_KEYS.filter(r => !here.some(t => t.race === r));
+        const race = (b.race as string | null | undefined) ?? (others.length ? others : RACE_KEYS)[randomInt(0, others.length || RACE_KEYS.length)]!;
+        // a name free of any person's, and not coaching here already
+        const free = BOT_NAMES.filter(n => !here.some(t => same(t.owner, n)) && (this.s.isBot(n) || !this.s.getUser(n)));
+        if (!free.length) throw new HttpError(409, 'No more computer coaches to be had.');
+        const name = free[randomInt(0, free.length)]!, tid = id();
+        const bodies = draftTeam(race, l.ruleset, rnd, here.map(t => t.name));
+        this.s.transaction(() => {
+            if (!this.s.isBot(name)) { this.s.createBot(name); this.s.setProfile(name, null, 'Tick. Tock. Touchdown.'); }
+            this.s.createTeam(tid, name);
+            for (const e of bodies) this.s.appendEntry(tid, e, name, 'manual', e.kind === 'create' ? `A computer's team of ${raceName(race)}` : undefined);
+            this.s.addMember(l.id, name, 'coach');
+            this.s.setLeagueTeam(l.id, tid, 'active');
+        });
+        this.d.changed?.();
+    }
+
+    /**
+     * The computers play a round among themselves: each free one against the opponent it has met least. They play in the
+     * background. Returns how many games began.
+     */
+    botRound(user: string, leagueId: string): number {
+        const l = this.need(leagueId);
+        this.needCommissioner(l, user);
+        if (l.phase !== 'regular') throw new HttpError(409, 'Only in the regular season.');
+        const games = this.s.leagueGames(l.id);
+        const met = (a: string, b: string) => games.filter(g => (g.home === a && g.away === b) || (g.home === b && g.away === a)).length;
+        const played = (a: string) => games.filter(g => g.home === a || g.away === a).length;
+        // free: not in the middle of a game with another computer (one waiting on a person doesn't hold it up)
+        const busy = new Set(games.filter(g => g.status === 'live' && SIDES.every(s => this.s.isBot(g.teams[s].owner))).flatMap(g => [g.home, g.away]));
+        const free = this.s.leagueTeams(l.id).filter(t => t.status === 'active' && !busy.has(t.teamId)).flatMap(t => this.d.team(t.teamId) ?? []).filter(t => this.s.isBot(t.owner) && !t.retired)
+            .map(t => t.id).sort((a, b) => played(a) - played(b) || randomInt(0, 2) - 0.5);
+        if (free.length < 2) throw new HttpError(409, busy.size ? 'They are still playing.' : 'It takes two computer coaches.');
+        let n = 0;
+        while (free.length > 1) {
+            const a = free.shift()!, b = [...free].sort((x, y) => met(a, x) - met(a, y) || played(x) - played(y))[0]!;
+            free.splice(free.indexOf(b), 1);
+            const [home, away] = randomInt(0, 2) ? [a, b] : [b, a];
+            this.challenge(this.d.team(home)!.owner, l.id, { from: home, to: away, mode: 'app' });
+            n += 1;
+        }
+        return n;
+    }
+
+    /** Play-off games between two computers start by themselves. */
+    botFixtures(leagueId: string) {
+        for (;;) {
+            const l = this.need(leagueId);
+            const f = l.phase === 'playoffs' ? l.playoffs?.fixtures.find(x => !x.gameId && !x.winner && x.home && x.away && [x.home, x.away].every(t => this.s.isBot(this.d.team(t!)?.owner ?? ''))) : undefined;
+            if (!f) return;
+            this.playFixture(this.d.team(f.home!)!.owner, l.id, f.id, 'app');
+        }
+    }
+
+    /** An app match has ended: the computer does its part of the post-game; with no person in the game, the result stands at once. */
+    matchOver(matchId: string) {
+        const g = this.s.gameOfMatch(matchId);
+        if (!g || g.status !== 'live' || g.calledOff) return;
+        for (const s of SIDES) if (this.s.isBot(g.teams[s].owner)) this.botPostgame(g, s);
+        if (SIDES.every(s => this.s.isBot(g.teams[s].owner))) {
+            this.transition(g.teams.home.owner, g.id, 'submit');
+            if (this.s.leagueGame(g.id)?.status === 'submitted') this.transition(g.teams.away.owner, g.id, 'confirm');
+        }
+    }
+    private botPostgame(g: StoredGame, s: Side) {
+        const me = g.teams[s].owner, sevens = leagueSettings(this.leagueOf(g).settings, this.leagueOf(g).ruleset).advancement === 'sevens';
+        const now = () => this.report(g), did = (k: TableEvent['k']) => standing(this.s.gameEvents(g.id)).some(e => e.body.k === k && 'side' in e.body && e.body.side === s);
+        const add = (b: Record<string, unknown>) => { try { this.addEvent(me, g.id, b); } catch (e) { console.error(`game ${g.id}: ${me} could not log ${String(b.k)}:`, e); } };
+        if (!did('fans')) add({ k: 'fans', side: s, roll: true });
+        const hurt = new Set(now().injuries.filter(i => i.side === s && i.player).map(i => i.player!));
+        if (sevens && !did('advance')) {
+            const a = pickAdvance(g.teams[s], hurt);
+            if (a) add({ k: 'advance', side: s, player: a.player, cat: 'primary', skill: '', options: a.options, roll: true });
+            const dead = new Set(now().injuries.filter(i => i.result === 'dead').map(i => `${i.side}:${i.player}`));
+            for (const p of g.teams[s].players) {
+                if (dead.has(`${s}:${p.pid}`) || !(p.extra.length || now().advances.some(x => x.side === s && x.player === p.pid))) continue;
+                add({ k: 'drafted', side: s, player: p.pid, roll: true });
+                if (now().drafted.some(o => o.side === s && o.player === p.pid && o.pending)) add({ k: 'keep', side: s, player: p.pid, kept: (this.d.team(g[s])?.treasury ?? 0) >= p.cost });
+            }
+        }
+        if (!sevens && !did('mvp')) {
+            const ps = g.teams[s].players, p = ps[randomInt(0, Math.max(1, ps.length))];
+            if (p) add({ k: 'mvp', side: s, player: p.pid, name: p.name });
+        }
+        if (!did('postFans')) add({ k: 'postFans', side: s, roll: true });
+    }
+    /** After a result: a computer's short team hires, and the play-offs go on. */
+    private botsAfter(g: StoredGame) {
+        if (!g.leagueId) return;
+        for (const s of SIDES) {
+            const t = this.d.team(g[s]);
+            if (!t || t.retired || !this.s.isBot(t.owner)) continue;
+            const hired = this.s.entries(t.id).filter(e => e.body.kind === 'hire').length;
+            for (const b of refill(t, hired, this.leagueOf(g).ruleset === 'bb11' ? 11 : 8, rnd)) this.s.appendEntry(t.id, b, t.owner, 'manual', 'New blood');
+        }
+        this.botFixtures(g.leagueId);
     }
 
     /**
@@ -604,10 +728,11 @@ export class Leagues {
     /** Every confirmed game as the record reads it (one confirmed before facts were kept gets them now). */
     record(): RecordGame[] {
         const names = new Map(this.s.leagues().map(l => [l.id, l.name]));
+        const bots = { has: (u: string) => seen.get(u) ?? (seen.set(u, this.s.isBot(u)), seen.get(u)!) }, seen = new Map<string, boolean>();
         return this.s.confirmedGames().map(g => {
             let f = g.facts;
             if (!f) { f = this.factsOf(g, g.updated); this.s.setFacts(g.id, f); }
-            return { ...f, id: g.id, league: g.leagueId ? { id: g.leagueId, name: names.get(g.leagueId) ?? 'League' } : null, playoff: !!g.fixture, mode: g.mode, teams: g.teams };
+            return { ...f, id: g.id, league: g.leagueId ? { id: g.leagueId, name: names.get(g.leagueId) ?? 'League' } : null, playoff: !!g.fixture, mode: g.mode, teams: g.teams, computer: SIDES.some(s => bots.has(g.teams[s].owner)) };
         });
     }
     records(leagueId: string): LeagueRecords {
@@ -838,6 +963,8 @@ export class Leagues {
                     break;
                 }
                 this.s.updateGame(g.id, { status: 'submitted', submittedBy: user, dispute: null });
+                // the computer takes a person's word for it
+                if (side && !this.s.isBot(user) && this.s.isBot(g.teams[side === 'home' ? 'away' : 'home'].owner)) { this.transition(g.teams[side === 'home' ? 'away' : 'home'].owner, g.id, 'confirm'); return; }
                 break;
             }
             case 'confirm':
@@ -873,6 +1000,7 @@ export class Leagues {
                 break;
             default: throw new HttpError(400, 'Submit, confirm, dispute or reopen?');
         }
+        if (this.s.leagueGame(g.id)?.status === 'confirmed') this.botsAfter(g);
         this.d.changed?.();
     }
 
