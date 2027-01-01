@@ -25,7 +25,7 @@ export function Lobby({ me }: { me: Me }) {
     // my games not already on the to-do list: matches waiting on the other coach, friendlies, the last few finished
     const games: { at: number; node: ReactNode }[] = [
         ...mine.filter(m => !busy.has(`/m/${m.id}`) && (m.status === 'live' || mine.filter(x => x.status === 'over').indexOf(m) < 5))
-            .map(m => ({ at: m.updated, node: <MatchCard key={m.id} m={m} me={meL} cta={m.status === 'live' ? 'Open' : 'Review'} /> })),
+            .map(m => ({ at: m.updated, node: <MatchCard key={m.id} m={m} me={meL} cta={m.status === 'live' ? 'Open' : 'Replay'} /> })),
         ...(state?.friendlies ?? []).filter(f => !busy.has(`/games/${f.id}`)).map(f => ({ at: f.updated, node: <FriendlyCard key={f.id} f={f} me={meL} /> })),
     ].sort((a, b) => b.at - a.at);
     const watch = (state?.live ?? []).filter(m => !isMe(m.home.coach) && !isMe(m.away.coach));
@@ -150,7 +150,7 @@ function MatchCard({ m, me, cta, hot }: { m: MatchSummary; me: string; cta: stri
     );
     const when = m.status === 'over' ? (m.conceded ? `${m[m.conceded].team} conceded` : 'Full time') : m.turn === 0 ? 'Before kick-off' : m.half === 3 ? `Extra time · turn ${m.turn}` : `Half ${m.half} · turn ${m.turn}`;
     return (
-        <a className={`match-card card parchment ${hot ? 'hot' : ''}`} {...link(`/m/${m.id}`)}>
+        <a className={`match-card card parchment ${hot ? 'hot' : ''}`} {...link(`/m/${m.id}${m.status === 'over' ? '/replay' : ''}`)}>
             {side(m.home)}
             <div className="mc-mid">
                 <div className="mc-score">{m.score[0]} – {m.score[1]}</div>

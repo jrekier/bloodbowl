@@ -1,0 +1,169 @@
+// A finished match, watched again. The server hands over what it kept (the setup and every action) and this page plays
+// them through the same rules engine, on the same match screen, as a spectator sees it. Nothing is decided here.
+
+import { apply, newMatch, type Action, type Coach, type GameEvent, type MatchSetup, type MatchState } from '@bb/rules';
+import { highlightsFromMatch, type MatchSummary, type Roster } from '@bb/shared';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api, ApiError } from './api';
+import { addScars, type Scar } from './decor';
+import { newsFrom } from './hotseat';
+import { css, kitColours } from './kits';
+import { Match } from './Match';
+import { go, link } from './nav';
+import { describeAll, type LogLine } from './text';
+
+interface Recorded { setup: MatchSetup; rosters: Record<Coach, Roster>; log: { coach: Coach; action: Action }[]; summary: MatchSummary; gameId: string | null }
+
+interface Mark { at: number; /** Where to watch it from. */ from: number; kind: 'td' | 'cas' | 'half'; side?: Coach; text: string }
+interface Film {
+    /** How many actions: a position is the number of actions played (0: before the first). */
+    length: number;
+    /** What happened in each action ([0]: before the first). */
+    events: GameEvent[][];
+    lines: LogLine[]; lineEnd: number[];
+    scars: Scar[][]; news: (string | null)[];
+    /** Positions where a turn begins, and where a player is about to act. */
+    turns: number[]; plays: number[];
+    marks: Mark[];
+    /** The position an event of the match (by its index in the whole list) belongs to: where its play begins. */
+    playOf: (event: number) => number;
+    state: (at: number) => MatchState;
+    /** What doesn't add up with the record (the rules have changed since), if anything. */
+    trouble: string | null;
+}
+
+const KEY = 16;     // a whole state is kept every so many actions; the ones between are played from there
+
+/** Play the record through once: the states to jump to, the log, and what is worth marking on the timeline. */
+export function develop(r: Recorded): Film {
+    const start = newMatch(r.setup);
+    const keys: MatchState[] = [start.state], events: GameEvent[][] = [start.events], scars: Scar[][] = [addScars([], start.events)], news: (string | null)[] = [newsFrom(null, start.events)];
+    const lines = describeAll(start.events, start.state), lineEnd = [lines.length], turns: number[] = [0], plays: number[] = [], firstEvent = [0];
+    let s = start.state, n = start.events.length, trouble: string | null = null, length = 0;
+    for (const { coach, action } of r.log) {
+        let x: ReturnType<typeof apply>;
+        try { x = apply(s, coach, action); } catch { trouble = 'The rules have changed since this match: it can only be shown up to here.'; break; }
+        if (action.t === 'activate') plays.push(length);
+        length += 1;
+        s = x.state;
+        if (length % KEY === 0) keys.push(s);
+        events.push(x.events); firstEvent.push(n); n += x.events.length;
+        if (x.events.some(e => e.e === 'turnStart' || e.e === 'driveStart')) turns.push(length);
+        const ls = describeAll(x.events, s);
+        lines.push(...ls); lineEnd.push(lines.length);
+        scars.push(x.events.length ? addScars(scars[length - 1]!, x.events) : scars[length - 1]!);
+        news.push(newsFrom(news[length - 1]!, x.events));
+    }
+    if (turns[turns.length - 1] !== length) turns.push(length);
+    const [h, a] = r.summary.score;
+    if (!trouble && (s.score.home !== h || s.score.away !== a || s.status !== 'over')) trouble = `The rules have changed since this match: it ended ${h} – ${a}, and this replay no longer follows it.`;
+    const actionOf = (event: number) => { let lo = 0, hi = firstEvent.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (firstEvent[m]! <= event) lo = m; else hi = m - 1; } return lo; };
+    const all = events.flat();
+    // a touchdown is watched from the start of its turn, anything else from the player's own action
+    const playOf = (event: number) => { const at = actionOf(event), last = (xs: number[]) => xs.reduce((a, x) => (x < at ? Math.max(a, x) : a), 0); return all[event]?.e === 'touchdown' ? last(turns) : Math.max(last(plays), last(turns)); };
+    const names = Object.fromEntries(Object.values(s.players).map(p => [p.id, p.name]));
+    const marks: Mark[] = [];
+    const score = { home: 0, away: 0 };
+    for (const e of highlightsFromMatch(all, names, {})) {
+        const at = actionOf(e.ev ?? 0), b = e.body;
+        if (b.k === 'td') { score[b.side] += 1; marks.push({ at, from: playOf(e.ev ?? 0), kind: 'td', side: b.side, text: `Touchdown, ${b.name ?? '?'}: ${score.home} – ${score.away}` }); }
+        if (b.k === 'cas') marks.push({ at, from: playOf(e.ev ?? 0), kind: 'cas', side: b.side, text: `${b.victimName ?? 'A player'} is carried off` });
+    }
+    all.forEach((e, i) => { if (e.e === 'halfTime' || e.e === 'extraTime') marks.push({ at: actionOf(i), from: playOf(i), kind: 'half', text: e.e === 'halfTime' ? 'Half time' : 'Extra time' }); });
+    const state = (at: number) => {
+        const k = Math.min(Math.floor(at / KEY), keys.length - 1);
+        let x = keys[k]!;
+        for (let i = k * KEY; i < at; i++) x = apply(x, r.log[i]!.coach, r.log[i]!.action).state;
+        return x;
+    };
+    return { length, events, lines, lineEnd, scars, news, turns, plays, marks, playOf, state, trouble };
+}
+
+/** How long to dwell on an action before the next, in ms at normal speed: a step is quick, a touchdown is savoured. */
+function dwell(a: Action | undefined, events: GameEvent[]): number {
+    if (events.some(e => e.e === 'touchdown' || e.e === 'halfTime')) return 2800;
+    if (events.some(e => e.e === 'casualty' || e.e === 'turnover' || e.e === 'kickoffEvent')) return 2000;
+    if (events.some(e => e.e === 'blockDice' || e.e === 'injury' || e.e === 'pass' || e.e === 'intercept')) return 1100;
+    if (events.some(e => e.e === 'roll' || e.e === 'armour')) return 750;
+    return a?.t === 'step' ? 210 : a?.t === 'activate' ? 450 : a?.t === 'endTurn' ? 800 : 260;
+}
+
+const SPEEDS = [1, 2, 4];
+const ICON = { play: 'M7 4l13 8-13 8z', pause: 'M6 4h4v16H6zM14 4h4v16h-4z', back: 'M17 4L7 12l10 8z', on: 'M7 4l10 8-10 8z', turnBack: 'M5 4h3v16H5zM20 4L9 12l11 8z', turnOn: 'M16 4h3v16h-3zM4 4l11 8-11 8z' };
+const Ico = ({ k }: { k: keyof typeof ICON }) => <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={ICON[k]} fill="currentColor" /></svg>;
+
+export function ReplayPage({ id, event }: { id: string; event: number | null }) {
+    const [rec, setRec] = useState<Recorded | null>(null);
+    const [err, setErr] = useState<string | null>(null);
+    useEffect(() => { api<Recorded>('GET', `/api/matches/${id}/watch`).then(setRec, x => setErr(x instanceof ApiError ? x.message : 'Something went wrong.')); }, [id]);
+    const film = useMemo(() => { try { return rec && develop(rec); } catch { return 'broken' as const; } }, [rec]);
+    if (err || film === 'broken') return <div className="center-msg"><div className="h">{err ?? 'This match can’t be played back any more.'}</div><a className="btn sec" {...link('/')}>Back home</a></div>;
+    if (!rec || !film) return <div className="center-msg"><div className="h">Unrolling the chronicle…</div></div>;
+    return <Projector id={id} rec={rec} film={film} from={event === null ? 0 : film.playOf(event)} />;
+}
+
+function Projector({ id, rec, film, from }: { id: string; rec: Recorded; film: Film; from: number }) {
+    const [at, setAt] = useState(from);
+    const [playing, setPlaying] = useState(true);
+    const [speed, setSpeed] = useState(1);
+    // the events of the last action are only news (the herald's cries) when it was played, not jumped to
+    const [fresh, setFresh] = useState(false);
+    const jump = useCallback((to: number) => { setFresh(false); setAt(Math.max(0, Math.min(film.length, to))); }, [film]);
+    useEffect(() => {
+        if (!playing) return;
+        if (at >= film.length) { setPlaying(false); return; }
+        const t = window.setTimeout(() => { setFresh(true); setAt(at + 1); }, dwell(at ? rec.log[at - 1]?.action : undefined, film.events[at]!) / speed);
+        return () => window.clearTimeout(t);
+    }, [playing, at, speed, film, rec]);
+
+    // while it plays, going back means the one before, not the start of what one is watching
+    const before = (xs: number[]) => { const slack = playing ? 3 : 0; for (let i = xs.length - 1; i >= 0; i--) if (xs[i]! < at - slack) return xs[i]!; return 0; };
+    const after = (xs: number[]) => xs.find(x => x > at) ?? film.length;
+    const toggle = () => { if (at >= film.length) jump(0); setPlaying(!playing); };
+    const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+    keys.current = e => {
+        const k = e.key;
+        if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement | null)?.closest?.('input:not([type=range]), textarea, select')) return;
+        if (k === ' ') toggle();
+        else if (k === 'ArrowLeft') jump(before(e.shiftKey ? film.turns : film.plays));
+        else if (k === 'ArrowRight') jump(after(e.shiftKey ? film.turns : film.plays));
+        else return;
+        e.preventDefault(); e.stopPropagation();
+    };
+    useEffect(() => { const f = (e: KeyboardEvent) => keys.current(e); window.addEventListener('keydown', f, true); return () => window.removeEventListener('keydown', f, true); }, []);
+
+    const state = useMemo(() => film.state(at), [film, at]);
+    const lines = useMemo(() => film.lines.slice(Math.max(0, film.lineEnd[at]! - 300), film.lineEnd[at]!), [film, at]);
+    const none = useMemo<GameEvent[]>(() => [], []);
+    const colours = kitColours(rec.rosters.home, rec.rosters.away);
+    const back = rec.gameId ? `/games/${rec.gameId}` : '/';
+    const noop = () => {};
+    const now = film.lines.slice(at ? film.lineEnd[at - 1]! : 0, film.lineEnd[at]!);
+    const last = now.find(l => /^Touchdown/.test(l.text)) ?? lines[lines.length - 1];
+    const controls = (
+        <div className="card rp">
+            <div className="rp-line" aria-live="off">{film.trouble && at >= film.length ? <b>{film.trouble}</b> : at === 0 ? 'The teams take the field.' : last?.text ?? ''}</div>
+            <div className="rp-track">
+                {film.marks.map((m, i) => (
+                    <button key={i} className={`rp-mark ${m.kind}`} style={{ left: `${(m.at / Math.max(1, film.length)) * 100}%`, ...(m.side ? { background: css(colours[m.side]) } : {}) }} title={m.text} aria-label={m.text}
+                        onClick={() => { jump(m.from); setPlaying(true); }}>{m.kind === 'cas' ? '+' : ''}</button>
+                ))}
+                <input type="range" min={0} max={film.length} value={at} onChange={e => jump(Number(e.target.value))} aria-label="Where in the match" />
+            </div>
+            <div className="rp-btns">
+                <button className="btn sec small" title="Turn before (Shift ←)" aria-label="Turn before" disabled={at === 0} onClick={() => jump(before(film.turns))}><Ico k="turnBack" /></button>
+                <button className="btn sec small" title="Player before (←)" aria-label="Player before" disabled={at === 0} onClick={() => jump(before(film.plays))}><Ico k="back" /></button>
+                <button className="btn pri small rp-play" title="Space" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}><Ico k={playing ? 'pause' : 'play'} /></button>
+                <button className="btn sec small" title="Next player (→)" aria-label="Next player" disabled={at >= film.length} onClick={() => jump(after(film.plays))}><Ico k="on" /></button>
+                <button className="btn sec small" title="Next turn (Shift →)" aria-label="Next turn" disabled={at >= film.length} onClick={() => jump(after(film.turns))}><Ico k="turnOn" /></button>
+                <button className="btn sec small rp-speed" aria-label={`Speed ${speed}`} title="Speed" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)}>{speed}×</button>
+            </div>
+        </div>
+    );
+    return (
+        <Match key={id} seat="spectator" hs={{
+            game: { rosters: rec.rosters, state, lines, news: film.news[at]!, scars: film.scars[at]!, lastEvents: fresh ? film.events[at]! : none },
+            act: noop, run: noop, clearQueue: noop, quit: () => go(back), online: true, back: rec.gameId ? 'Game sheet' : undefined, replay: controls,
+        }} />
+    );
+}

@@ -1505,3 +1505,16 @@ a.st-name { color: inherit; text-decoration: none; }
 .st-flag { text-decoration: none; flex: none; }
 .standings tr.mine .st-name { color: var(--rubric); }
 .st-out { display: flex; flex-wrap: wrap; gap: 6px 16px; } .st-out .link { color: var(--parch3); }
+
+/* the replay */
+.rp { display: flex; flex-direction: column; gap: 10px; }
+.desktop .panel .card.rp { transform: none; }
+.rp-line { min-height: 2.7em; font-size: 15px; line-height: 1.35; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rp-track { position: relative; padding-top: 20px; margin: 0 2px; }
+.rp-track input { width: 100%; margin: 0; display: block; accent-color: var(--rubric); }
+.rp-mark { position: absolute; top: 0; width: 15px; height: 15px; margin-left: -7px; padding: 0; border: 1.5px solid var(--ink); border-radius: 50%; font: 800 11px/11px var(--ui); color: #fff; text-shadow: 0 0 2px #000; cursor: pointer; }
+.rp-mark.cas { border-radius: 3px; } .rp-mark.half { width: 3px; margin-left: -1px; border: 0; border-radius: 0; background: var(--ink3); height: 18px; }
+.rp-btns { display: flex; gap: 6px; }
+.rp-btns .btn { flex: 1 1 0; min-width: 0; padding: 0; height: 40px; display: grid; place-items: center; }
+.rp-btns .rp-play { flex-grow: 1.6; }
+.cl-replay { color: var(--rubric); text-decoration: none; font-size: 13px; padding: 2px 6px; }

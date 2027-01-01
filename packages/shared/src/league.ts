@@ -230,7 +230,9 @@ export type TableEvent =
     | { k: 'clock'; half: number; turns: Record<Side, number>; acting: Side | null };
 
 /** An event as stored: numbered, with who typed it in, and the half and turn when it happened. */
-export interface LoggedEvent { id: number; author: string; at: number; body: TableEvent; half?: number; turn?: number }
+export interface LoggedEvent { id: number; author: string; at: number; body: TableEvent; half?: number; turn?: number;
+    /** From an app match: which of the match's events it tells of (its index), so the replay can go there. */
+    ev?: number }
 
 const PLAYER_KINDS = new Set(['td', 'completion', 'interception', 'deflection', 'ttm', 'sentOff', 'mvp']);
 const RESULTS: Casualty[] = ['bh', 'sh', 'si', 'li', 'dead'];
@@ -595,8 +597,10 @@ export function highlightsFromMatch(events: MatchEvent[], names: Record<string, 
     const sideOf = (id: string): Side => (id.startsWith('a') ? 'away' : 'home');
     const who = (id: string | null | undefined) => (id ? { ...(pids[id] ? { player: pids[id] } : {}), name: names[id] ?? id } : {});
     const vic = (id: string) => ({ ...(pids[id] ? { victim: pids[id] } : {}), victimName: names[id] ?? id });
-    const push = (body: TableEvent) => out.push({ id: out.length + 1, author: 'the referee', at: 0, body, half: Math.min(half, 3), turn });
+    let ev = -1;
+    const push = (body: TableEvent) => out.push({ id: out.length + 1, author: 'the referee', at: 0, body, half: Math.min(half, 3), turn, ev });
     for (const e of events) {
+        ev += 1;
         switch (e.e) {
             case 'turnStart': half = e.half; turn = e.turn; break;
             case 'halfTime': turn = 0; break;

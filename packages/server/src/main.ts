@@ -599,6 +599,13 @@ route('GET', '/api/leagues/:id/reports', (req, res, [id]) => {
         return { ...r, title: m ? `${m.stored.setup.home.name} v ${m.stored.setup.away.name}` : 'A match', over: m?.state.status === 'over' };
     }) });
 });
+/** A finished match, to watch again: for anyone with the link, as the match itself was. Never before the end: the seed gives the dice away. */
+route('GET', '/api/matches/:id/watch', (_q, res, [id]) => {
+    const m = store.getMatch(id!), sum = store.matchSummary(id!);
+    if (!m || !sum) throw new HttpError(404, 'No such match.');
+    if (sum.status !== 'over') throw new HttpError(409, 'The replay can be watched once the match is over.');
+    json(res, 200, { setup: m.setup, rosters: rostersOf(m), log: store.actions(id!), summary: sum, gameId: store.gameOfMatch(id!)?.id ?? null });
+});
 /** A finished match as a file (setup and every move), for the replay tools. Never while it is played: the seed gives the dice away. */
 route('GET', '/api/matches/:id/replay', (req, res, [id]) => {
     const u = needUser(req), m = load(id!), g = store.gameOfMatch(id!);

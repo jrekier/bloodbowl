@@ -8,6 +8,7 @@ import { SignIn, TopBar, useTodoCount } from './Shell';
 // Home comes with the page; every other screen is a file of its own, so the first visit doesn't wait for all of them.
 const files = {
     play: () => import('./Play'),
+    replay: () => import('./Replay'),
     teams: () => import('./Teams'),
     leagues: () => import('./Leagues'),
     leagueGame: () => import('./LeagueGame'),
@@ -20,6 +21,7 @@ const screen = <M, P>(file: () => Promise<M>, pick: (m: M) => ComponentType<P>) 
 
 const OnlineMatch = screen(files.play, m => m.OnlineMatch);
 const Practice = screen(files.play, m => m.Practice);
+const ReplayPage = screen(files.replay, m => m.ReplayPage);
 const TeamsList = screen(files.teams, m => m.TeamsList);
 const NewTeam = screen(files.teams, m => m.NewTeam);
 const TeamPage = screen(files.teams, m => m.TeamPage);
@@ -65,6 +67,8 @@ function Screens() {
     if (location.hash === '#demo-playoffs') return <DemoPlayoffs />;
     if (location.hash === '#demo-finished') return <DemoPlayoffs finished />;
     // A match fills the screen; anyone with the link may watch, coaches play their seat.
+    const rp = pathname.match(/^\/m\/([\w-]+)\/replay$/);
+    if (rp) { const ev = new URLSearchParams(path.split('?')[1] ?? '').get('ev'); return <ReplayPage key={path} id={rp[1]!} event={ev === null ? null : Number(ev) || 0} />; }
     const m = pathname.match(/^\/m\/([\w-]+)/);
     if (m) return <OnlineMatch id={m[1]!} token={new URLSearchParams(location.search).get('t')} />;
     if (pathname === '/practice') return <Practice me={me ?? null} onSignOut={signOut} />;

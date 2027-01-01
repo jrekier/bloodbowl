@@ -82,6 +82,8 @@ const halfChapter = (half: number | undefined): Chapter => ((half ?? 1) >= 3 ? '
 interface Who { num: string; name: string; pos: string; sprite?: SpriteRef }
 interface Line {
     key: string;
+    /** From an app match: where in its replay. */
+    ev?: number;
     chapter: Chapter;
     side?: Side;                 // a team's deed (else told across the middle)
     icon: IconName;
@@ -135,7 +137,7 @@ export function useFeed(g: GameView) {
         if (b.k === 'kickoff') kicked = true;
         const chapter: Chapter = post ? 'post' : !kicked ? 'pre' : halfChapter(e.half);
         const base = {
-            key: `e${e.id}`, chapter, strike: e.id > 0 ? e.id : undefined, edit: e.id > 0 && FIXABLE.has(b.k) ? e.id : undefined, fixed: 'fixed' in e && !!e.fixed,
+            key: `e${e.id}`, chapter, ...(e.ev !== undefined && ['td', 'cas', 'interception', 'sentOff', 'ttm'].includes(b.k) ? { ev: e.ev } : {}), strike: e.id > 0 ? e.id : undefined, edit: e.id > 0 && FIXABLE.has(b.k) ? e.id : undefined, fixed: 'fixed' in e && !!e.fixed,
             minute: e.at > 0 && start ? Math.floor((e.at - start) / 60_000) : undefined,
             turn: e.half && e.turn && !post ? (e.half >= 3 ? `ET${e.turn}` : `T${(e.half - 1) * tph + e.turn}`) : undefined,
         };
@@ -355,6 +357,7 @@ export function Feed({ g, feed, strike, edit }: { g: GameView; feed: ReturnType<
                         {strike && l.strike && <button title="Strike it out" onClick={() => strike(l.strike!)}>×</button>}
                     </span>
                 ) : null;
+                const replay = l.ev !== undefined && g.matchId && g.matchOver ? <span className="cl-tools"><a className="cl-replay" title="Watch it again" aria-label="Watch it again" {...link(`/m/${g.matchId}/replay?ev=${l.ev}`)}>▶</a></span> : null;
                 const fixedMark = l.fixed ? <span className="cl-fixed"> (corrected)</span> : null;
                 const when = (l.turn || l.minute !== undefined) && <span className="cl-when">{l.turn}{l.turn && l.minute !== undefined ? ' · ' : ''}{l.minute !== undefined ? `${l.minute}′` : ''}</span>;
                 if (!l.side) return (
@@ -365,7 +368,7 @@ export function Feed({ g, feed, strike, edit }: { g: GameView; feed: ReturnType<
                             {l.sub && <div className="cl-sub">{l.sub}</div>}
                             {l.body && <div className="cl-body">{l.body}</div>}
                             {l.quip && <div className="cl-quip">“{l.quip}”</div>}
-                            {when}{x}
+                            {when}{replay}{x}
                         </div>
                     </Fragment>
                 );
@@ -387,7 +390,7 @@ export function Feed({ g, feed, strike, edit }: { g: GameView; feed: ReturnType<
                                 {l.body}
                                 {l.quip && <div className="cl-quip">“{l.quip}”</div>}
                             </div>
-                            {when}{x}
+                            {when}{replay}{x}
                         </div>
                     </Fragment>
                 );

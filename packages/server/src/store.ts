@@ -204,6 +204,12 @@ export class Store {
         this.db.prepare('UPDATE matches SET summary = ?, status = ?, updated = ? WHERE id = ?').run(JSON.stringify(s), s.status, s.updated, id);
     }
 
+    /** The match as last summed up while it was played (its score then, whatever the rules say today). */
+    matchSummary(id: string): MatchSummary | null {
+        const r = this.db.prepare('SELECT summary FROM matches WHERE id = ?').get(id) as Row | undefined;
+        return r?.summary ? JSON.parse(r.summary as string) : null;
+    }
+
     /** Matches with coaches (lobby matches), newest first. */
     summaries(filter: { user?: string; status?: 'live' | 'over' }, limit = 50): MatchSummary[] {
         const where: string[] = ['summary IS NOT NULL', '(home_user IS NOT NULL OR away_user IS NOT NULL)'];

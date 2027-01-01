@@ -37,6 +37,10 @@ export interface Runner {
     report?: (text: string) => void;
     /** Online: where leaving goes, when not the lobby ("Game sheet" for a league game or friendly). */
     back?: string;
+    /** A replay: its controls stand where a coach would be asked what to do, and the end doesn't cover the pitch. */
+    replay?: ReactNode;
+    /** A finished match that can be watched again: where. */
+    watch?: string;
 }
 type HS = Runner;
 
@@ -825,7 +829,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
             </>
         );
     }
-    const panel = layer ? layer.panel : spellCard ? spellCard : (w && !mineC(w.coach) && s.status !== 'over') ? (
+    const panel = hs.replay ? hs.replay : layer ? layer.panel : spellCard ? spellCard : (w && !mineC(w.coach) && s.status !== 'over') ? (
         <>
             <div className="card"><div className="h">{s.teams[w.coach].name}</div><div className="sub">{s.teams[w.coach].name} deliberate, scheme and possibly pray. {hs.online ? 'Thou mayest wait, or go elsewhere: the match will keep.' : 'Thou mayest wait.'}</div></div>
         </>
@@ -839,7 +843,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     );
 
     return (
-        <div className={`match ${desktop ? 'desktop' : 'phone'}${pennantsOpen && rolled.length ? ' pn-open' : ''}`}>
+        <div className={`match ${desktop ? 'desktop' : 'phone'}${pennantsOpen && !hs.replay && rolled.length ? ' pn-open' : ''}`}>
             <ScoreBug s={s} rosters={rosters} colours={colours} desktop={desktop} onEndTurn={endTurn} endLabel={endLabel} armed={armed !== null} canEnd={(atTurn || atActivation) && !!w && mineC(w.coach)} leave={leave} who={w?.coach ?? s.active} />
             <div className="match-body">
                 {!desktop && <button className="btn sec small bench-fab" onClick={() => setBenchOpen(true)} aria-label="The dugouts">Bench</button>}
@@ -870,7 +874,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 )}
                 <aside className="panel">{panel}{desktop && <Dugouts s={s} rosters={rosters} colours={colours} className="card" onPick={setPeek} />}{desktop && <Log lines={g.lines} colours={colours} />}</aside>
             </div>
-            {desktop && <div className="keys"><span><kbd>Click</kbd> select / move</span><span><kbd>Right-click</kbd> wheel</span><span><kbd>B</kbd> block <kbd>Z</kbd> blitz</span><span><kbd>Enter</kbd> go</span><span><kbd>Space</kbd> done</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span></div>}
+            {desktop && hs.replay ? <div className="keys"><span><kbd>Space</kbd> play / pause</span><span><kbd>←</kbd> <kbd>→</kbd> player by player</span><span><kbd>Shift</kbd> <kbd>←</kbd> <kbd>→</kbd> turn by turn</span></div> : desktop && <div className="keys"><span><kbd>Click</kbd> select / move</span><span><kbd>Right-click</kbd> wheel</span><span><kbd>B</kbd> block <kbd>Z</kbd> blitz</span><span><kbd>Enter</kbd> go</span><span><kbd>Space</kbd> done</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span></div>}
             {logOpen && !desktop && <div className="log-sheet" onClick={() => setLogOpen(false)}><Log lines={g.lines} colours={colours} /></div>}
             {benchOpen && !desktop && <div className="log-sheet" onClick={() => setBenchOpen(false)}><Dugouts s={s} rosters={rosters} colours={colours} className="sheet" onPick={setPeek} /></div>}
             {peek && !desktop && s.players[peek] && (
@@ -882,8 +886,8 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
                 </div>
             )}
             <Herald events={g.lastEvents} salt={g.lines.length} />
-            {pennantsOpen && rolled.length > 0 && <Pennants s={s} rolls={rolled} colours={colours} onClose={closePennants} />}
-            {s.status === 'over' && <GameOver s={s} onNew={hs.quit} online={!!hs.online} back={hs.back} />}
+            {pennantsOpen && !hs.replay && rolled.length > 0 && <Pennants s={s} rolls={rolled} colours={colours} onClose={closePennants} />}
+            {s.status === 'over' && !hs.replay && <GameOver s={s} onNew={hs.quit} online={!!hs.online} back={hs.back} watch={hs.watch} />}
         </div>
     );
 }
@@ -1409,7 +1413,7 @@ function Log({ lines, colours }: { lines: LogLine[]; colours: Record<Coach, RGB>
     );
 }
 
-function GameOver({ s, onNew, online, back }: { s: MatchState; onNew: () => void; online: boolean; back?: string }) {
+function GameOver({ s, onNew, online, back, watch }: { s: MatchState; onNew: () => void; online: boolean; back?: string; watch?: string }) {
     const winner = s.conceded ? (s.conceded === 'home' ? 'away' : 'home') : s.score.home === s.score.away ? null : s.score.home > s.score.away ? 'home' : 'away';
     return (
         <div className="gameover">
@@ -1418,6 +1422,7 @@ function GameOver({ s, onNew, online, back }: { s: MatchState; onNew: () => void
                 <div className="final">{s.teams.home.name} {s.score.home} – {s.score.away} {s.teams.away.name}</div>
                 <div className="sub">{s.conceded ? `${s.teams[s.conceded].name} have conceded. ${s.teams[winner!].name} take the win, and the jeers are free.` : winner ? `${s.teams[winner].name} are victorious! Mead for all, and the apothecary for the rest.` : 'A draw. Nobody is happy, least of all the crowd.'}</div>
                 <button className="btn pri" onClick={onNew}>{online ? (back ? `On to the ${back.toLowerCase()}` : 'Back home') : 'Another bloodbath'}</button>
+                {watch && <a className="btn sec" href={watch}>Watch the replay</a>}
             </div>
         </div>
     );

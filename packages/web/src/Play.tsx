@@ -40,7 +40,7 @@ export function OnlineMatch({ id, token }: { id: string; token: string | null })
             {r.status === 'offline' && <div className="conn-banner">The raven is lost. Sending another…</div>}
             {told && <div className="toast"><span>{told}</span></div>}
             {r.error && <div className="conn-banner err">{r.error}</div>}
-            <Match hs={{ ...r, quit: () => go(r.game!.info.gameId ? `/games/${r.game!.info.gameId}` : '/'), back: r.game.info.gameId ? 'Game sheet' : undefined, online: true, concede: r.seat === 'spectator' ? undefined : r.concede, report: r.game.info.gameId && r.seat !== 'spectator' ? report : undefined }} seat={r.seat === 'spectator' ? 'spectator' : r.seat} />
+            <Match hs={{ ...r, quit: () => go(r.game!.info.gameId ? `/games/${r.game!.info.gameId}` : '/'), back: r.game.info.gameId ? 'Game sheet' : undefined, online: true, watch: `/m/${id}/replay`, concede: r.seat === 'spectator' ? undefined : r.concede, report: r.game.info.gameId && r.seat !== 'spectator' ? report : undefined }} seat={r.seat === 'spectator' ? 'spectator' : r.seat} />
         </>
     );
 }

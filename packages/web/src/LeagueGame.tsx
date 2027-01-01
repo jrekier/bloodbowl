@@ -184,8 +184,8 @@ function AppMatch({ g }: { g: GameView }) {
     if (!g.matchId) return null;
     return (
         <section className="card parchment">
-            <div className="sub">{g.matchOver ? 'The match is over: the referee’s highlights are on the right. Now for the post-game.' : 'This game is played in the app. Its highlights appear here as it goes.'}</div>
-            <a className={`btn ${g.matchOver ? 'sec' : 'pri'}`} {...link(`/m/${g.matchId}`)}>{g.matchOver ? 'See the match' : g.me.side ? 'Play the match' : 'Watch the match'}</a>
+            <div className="sub">{g.status === 'confirmed' ? 'Watch it again from the start, or from any ▶ in the chronicle.' : g.matchOver ? 'The match is over: the referee’s highlights are in the chronicle. Now for the post-game.' : 'This game is played in the app. Its highlights appear here as it goes.'}</div>
+            <a className={`btn ${g.matchOver ? 'sec' : 'pri'}`} {...link(`/m/${g.matchId}${g.matchOver ? '/replay' : ''}`)}>{g.matchOver ? 'Watch the replay' : g.me.side ? 'Play the match' : 'Watch the match'}</a>
         </section>
     );
 }
