@@ -432,6 +432,7 @@ function Offers({ g, add }: { g: GameView; add: Add }) {
     const ready = SIDES.filter(x => g.report.advances.some(a => a.side === x));
     if (g.mode === 'table' ? ready.length < 2 : !ready.length) return null;
     const rolled = new Set(g.report.drafted.map(o => `${o.side}:${o.player}`));
+    const terms = (o: { side: Side; player?: string }) => { const t = g.offers?.[o.side], cost = o.player ? t?.price[o.player] : undefined; return t && cost !== undefined ? { purse: t.purse, cost } : null; };
     const rows = ready.flatMap(side => g.teams[side].players.map(p => {
         if (g.report.injuries.some(i => i.side === side && i.player === p.pid && i.result === 'dead')) return { side, p, n: 0 };
         const n = p.extra.length + g.report.advances.filter(a => a.side === side && a.player === p.pid).length;
@@ -445,9 +446,12 @@ function Offers({ g, add }: { g: GameView; add: Add }) {
                 ? (owner(g, { k: 'keep', side: o.side, player: o.player }).mine ? (
                     <div key={i} className="kickoff-note">
                         <b>{o.name} ({g.teams[o.side].name}) has an offer!</b> (rolled {o.die}, {o.skills} new skill{o.skills === 1 ? '' : 's'})
+                        {terms(o) && <div>He costs <b>{gp(terms(o)!.cost)}</b> to keep. {terms(o)!.purse === null ? 'What thou canst pay is known once the fans are rolled for: the winnings come first.'
+                            : terms(o)!.purse! >= terms(o)!.cost ? <>The treasury holds <b>{gp(terms(o)!.purse!)}</b>, this game’s winnings included: <b>{gp(terms(o)!.purse! - terms(o)!.cost)}</b> would be left.</>
+                            : <>The treasury holds only <b>{gp(terms(o)!.purse!)}</b>, this game’s winnings included: he can’t be kept.</>}</div>}
                         <div className="btns two">
                             <button className="btn sec small" onClick={() => add({ k: 'keep', side: o.side, player: o.player, kept: false })}>Let him go</button>
-                            <button className="btn pri small" onClick={() => add({ k: 'keep', side: o.side, player: o.player, kept: true })}>Pay his value to keep him</button>
+                            <button className="btn pri small" disabled={!!terms(o) && (terms(o)!.purse === null || terms(o)!.purse! < terms(o)!.cost)} onClick={() => add({ k: 'keep', side: o.side, player: o.player, kept: true })}>{terms(o) ? `Pay ${gp(terms(o)!.cost)} to keep him` : 'Pay his value to keep him'}</button>
                         </div>
                     </div>
                 ) : <Wait key={i} coach={g.coaches[o.side]} what={`answer the offer for ${o.name}`} />)

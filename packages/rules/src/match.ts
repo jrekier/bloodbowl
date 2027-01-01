@@ -62,13 +62,15 @@ export interface MatchSetup {
      * 3: a pass whose roll ends up below 1 after modifiers is a Fumbled Pass, not only a natural 1 (Nov 2026 errata).
      * 4: every Big Guy (not only one with Loner) may not Secure the Ball; a Distracted player may not intercept; Very Long Legs, Tentacles, Cloud Burster, and
      *    Monstrous Mouth against Strip Ball; a Blitz's Rush for the block takes every Rush modifier.
+     * 5: Kick, Accurate, Leader, Bullseye, Big Hand, Extra Arms, Two Heads, Lethal Flight, Pile Driver, Put the Boot In, Quick Foul, Saboteur
+     *    and Violent Innovator do what they say.
      */
     rules?: number;
     /** A play-off game: a draw after two halves goes to extra time, then to penalties (BB2025 p.83). */
     mustWin?: boolean;
 }
 /** What `rules` new matches get. */
-export const RULES_VERSION = 4;
+export const RULES_VERSION = 5;
 export interface LoggedAction { coach: Coach; action: Action }
 
 export class IllegalAction extends Error {}

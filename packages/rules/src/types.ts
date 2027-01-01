@@ -121,6 +121,8 @@ export interface ActivationFrame {
     jumpedUp?: boolean;
     /** Fumblerooski: he leaves the ball in the square he moves out of next. */
     leaveBall?: boolean;
+    /** Quick Foul: he has fouled and may move on, but not foul again. */
+    fouled?: boolean;
     /** Animosity: the D6 has been passed for the action now being made. */
     animosityOk?: boolean;
 }
@@ -199,7 +201,7 @@ export interface FollowUpFrame {
     taunt?: string;
 }
 export interface KnockDownFrame {
-    kind: 'knockDown'; playerId: string; byId: string | null; phase: 'start' | 'bounce' | 'steadyRoll' | 'safeHands';
+    kind: 'knockDown'; playerId: string; byId: string | null; phase: 'start' | 'bounce' | 'steadyRoll' | 'safeHands' | 'sabotage';
     quiet?: boolean;                     // never a turnover (e.g. a thrown team-mate without the ball)
     armourMod?: number;                  // fouls: assists and Dirty Player
     foul?: boolean;
@@ -207,6 +209,12 @@ export interface KnockDownFrame {
     loneFouler?: boolean;
     /** Arm Bar: he fell dodging away from an Arm Bar player: +1 on armour or injury. */
     armBar?: string;
+    /** Lethal Flight: the thrown team-mate who landed on him, +1 on armour or injury. */
+    flight?: string;
+    /** Who did it with a Special Action (Violent Innovator). */
+    special?: string;
+    /** Saboteur: he is asked / his weapon went off / it didn't. */
+    sabotage?: 'ask' | 'bang' | 'done';
     /** Hit by an exploding bomb while already down: an armour roll only (no fall, no turnover). */
     blast?: boolean;
     /** He fell over (failed rush, dodge or jump): the turnover's reason, and the squares the step would have used. */
@@ -274,13 +282,17 @@ export interface BombFrame {
     kind: 'bomb'; at: Sq; phase: 'land' | 'catch' | 'explode'; catcherId: string | null;
     /** -1 for an inaccurate throw. */
     catchMod: number;
+    /** Who threw it last. */
+    by?: string;
 }
 /** Pushed below a pass / hand-off / thrown carrier: once the ball settles, a turnover unless `team` holds it. */
 /** After the ball moved: a turnover unless `team` has it. `punt`: only if the other side has it (on the ground is fine). */
 export interface PossessionFrame { kind: 'possession'; team: Coach; always?: boolean; punt?: boolean }
 export interface TtmFrame {
     kind: 'ttm'; throwerId: string; missileId: string; to: Sq;
-    phase: 'hungry' | 'throw' | 'swoop' | 'fly' | 'land' | 'landed';
+    phase: 'hungry' | 'throw' | 'swoop' | 'fly' | 'scatter' | 'bullseye' | 'land' | 'landed';
+    /** Bullseye: the scatters one at a time, `next` the square of the one just rolled; one of them may be rolled again. */
+    scatter?: { at: Sq; left: number; out?: boolean; next?: Sq; used?: boolean };
     /** Swoop: the way he faces (null: he scatters as usual). */
     swoop?: Sq | null;
     quality: 'superb' | 'subpar' | 'fumble' | null;
@@ -288,6 +300,9 @@ export interface TtmFrame {
     /** A Kick Team-mate (BB2025): as a throw, but a fumble hurts the kicked player (Stunned counts as KO). */
     kick?: boolean;
 }
+
+/** Pile Driver: his man is down; a free Foul on him, and then he lies down himself. */
+export interface PileFrame { kind: 'pile'; playerId: string; targetId: string; phase: 'ask' | 'down' }
 
 /** `extra`: the roll-off for extra time (BB2025 p.83): no weather, no new half for the inducements, re-rolls as they are. */
 export interface TossFrame { kind: 'toss'; winner: Coach; extra?: true }
@@ -383,7 +398,7 @@ export type Frame =
     | PushFrame | FollowUpFrame | KnockDownFrame | BounceFrame
     | PassFrame | BombFrame | PossessionFrame | TtmFrame
     | TossFrame | SetupFrame | KickFrame | ApothecaryFrame | SentOffFrame | DriveFrame
-    | ChainFrame | PregameFrame | PreKickFrame | OfferFrame | MageFrame | OnTheBallFrame;
+    | ChainFrame | PregameFrame | PreKickFrame | OfferFrame | MageFrame | OnTheBallFrame | PileFrame;
 
 /**
  * One square of a team's own set-up: `x` across the pitch, `d` rows behind its line of scrimmage (0 = on the line),
@@ -446,6 +461,9 @@ export interface MatchState {
     apothecaryUsed: Record<Coach, boolean>;
     /** Brilliant Coaching re-rolls: lost at the end of the drive if unused (spent before the team's own). */
     driveRerolls?: Record<Coach, number>;
+    /** Leader: the re-roll each team's Leader brought for this half, until it is used; and the half it was given for. */
+    leader?: Record<Coach, boolean>;
+    leaderHalf?: number;
     /** Bribes in hand: bought as inducements, or from Get the Ref. */
     bribes?: Record<Coach, number>;
     /** Bribery and Corruption: the once-per-game re-roll of a 1 when arguing the call has been used. */
@@ -530,6 +548,10 @@ export type Action =
     | { t: 'otbStop' }
     | { t: 'jump'; to: Sq }
     | { t: 'safeHands'; to: Sq }
+    /** Saboteur: try to set the weapon off as he goes down. */
+    | { t: 'saboteur'; use: boolean }
+    /** Pile Driver: the free Foul on the man he knocked down. */
+    | { t: 'pileDriver'; use: boolean }
     /** Hit and Run: the free square after a Block or Stab, ending away from every opponent. */
     | { t: 'hitAndRun'; to: Sq }
     /** Taunt: the pushed player's coach makes the blocker follow up (yes), or leaves it to him (no). */
@@ -600,7 +622,7 @@ export type GameEvent =
     | { e: 'throwMate'; player: string; missile: string; to: Sq; die: number; target: number; result: 'superb' | 'subpar' | 'fumble'; kick?: boolean }
     | { e: 'crashLanding'; missile: string; onto: string }
     | { e: 'toss'; winner: Coach; kick?: boolean; extra?: true; rolls?: [number, number] }
-    | { e: 'kick'; kicker: Coach; aim: Sq; spot: Sq; dir: number; dist: number; d6s?: number[] }   // d6s: the distance dice (one, or two when the lower counts)
+    | { e: 'kick'; kicker: Coach; aim: Sq; spot: Sq; dir: number; dist: number; d6s?: number[]; kicker3?: string }   // kicker3: a player with Kick took it, the distance dice are D3s; d6s: the distance dice (one, or two when the lower counts)
     | { e: 'kickoffEvent'; event: KickoffEvent; dice: [number, number]; detail: string; drift?: number[] }   // drift: the D8s of a ball blown further (Changing Weather)
     | { e: 'weather'; weather: Weather }
     | { e: 'heat'; die: number; players: string[] }

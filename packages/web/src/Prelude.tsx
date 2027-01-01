@@ -4,6 +4,7 @@
 // frame, returns what to draw, what a tap means, and what the panel says.
 
 import {
+    kickSpecialist,
     rulesOf, inSetupZone, kickTargetOk, losRow, playerAt, setupErrors, sqEq, sqKey, thralls, weatherFor, MEASURE_TEXT,
     type Action, type ActivationFrame, type BlockFrame, type Coach, type KickFrame, type MatchState, type Player,
     type Casualty, type RollFrame, type SetupFrame, type Sq, type TtmFrame,
@@ -210,7 +211,7 @@ export function prelude(a: PreludeArgs): PreludeLayer | null {
                 panel: (
                     <div className="card prompt">
                         <div className="h">{teamName(s, f.kicker)} · Kick off</div>
-                        <div className="sub">Aim anywhere outside your half. The ball scatters 1–6 squares (usually 1–3), then the kick-off table is rolled.</div>
+                        <div className="sub">Aim anywhere outside your half. {kickSpecialist(s, f.kicker) ? `${kickSpecialist(s, f.kicker)!.name} takes it, with Kick: the ball scatters 1–3 squares,` : `The ball scatters 1–6 squares${rulesOf(s).kickDistance === 'd6' ? '' : ' (usually 1–3)'},`} then the kick-off table is rolled.</div>
                         <button className="btn pri" disabled={!ok} onClick={kick}>Kick{a.desktop && <kbd>Enter</kbd>}</button>
                     </div>
                 ),

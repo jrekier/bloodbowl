@@ -228,7 +228,13 @@ describe('leagues', () => {
         expect(() => add('ann', { k: 'drafted', side: 'home', player: 'p3', die: 1 })).toThrow(/rolled for/);
         add('bob', { k: 'drafted', side: 'away', player: sr.player, die: 1 });
         expect(() => add('ann', { k: 'keep', side: 'away', player: sr.player, kept: true })).toThrow(/bob to roll/);
+        // what he costs and what there is to pay it with are told, and hold: today's treasury and this game's winnings
+        expect(L.game('ann', gid).offers!.home).toMatchObject({ purse: 150_000, price: { p3: 95_000 } });
+        store.appendEntry('ta', { kind: 'treasury', delta: -60_000 }, 'ann');
+        expect(() => add('ann', { k: 'keep', side: 'home', player: 'p3', kept: true })).toThrow(/costs 95k to keep, and the treasury holds 90k/);
+        store.appendEntry('ta', { kind: 'treasury', delta: 60_000 }, 'ann');
         add('ann', { k: 'keep', side: 'home', player: 'p3', kept: true });
+        expect(L.game('ann', gid).offers!.home.purse).toBe(55_000);
         add('bob', { k: 'keep', side: 'away', player: sr.player, kept: false });
         // a roll the app made for ann can't be struck by ann, but bob can strike it
         const pf = L.addEvent('ann', gid, { k: 'postFans', side: 'home', roll: true });
@@ -500,5 +506,24 @@ describe('leagues', () => {
             expect(L.game('ann', gid).log.find(e => (e.body as { cid?: string }).cid === cid)?.id, b.k).toBe(id);
             expect(L.addEvent('ann', gid, { ...b, roll: true, cid }), b.k).toBe(id);
         }
+    });
+
+    it('a computer’s player who learnt a skill he may not have: the dice pick again among the others named', () => {
+        const { L, team, store } = setup();
+        const lid = L.create('ann', { name: 'Mending', ruleset: 'bb7' });
+        L.join('bob', lid, undefined); L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
+        L.challenge('ann', lid, { from: 'ta', to: 'tb', mode: 'table' });
+        const gid = L.answer('bob', L.view('bob', lid).challenges[0]!.id, 'accept').gameId!;
+        L.addEvent('ann', gid, { k: 'fans', side: 'home', d3: 1, dedicated: 1 });
+        L.addEvent('ann', gid, { k: 'concede', side: 'home' });
+        store.addGameEvent(gid, 'bob', { k: 'advance', side: 'away', player: 'p2', name: 'bob 2', skill: 'Bullseye', cat: 'primary', options: ['Guard', 'Bullseye', 'Guard'], d3: 2, app: true } as never);
+        L.transition('bob', gid, 'submit');
+        expect(team('tb')!.players[1]).toMatchObject({ extra: ['Bullseye'], cost: 60_000 });
+        (store as unknown as { isBot: (u: string) => boolean }).isBot = u => u === 'bob';
+        L.redoBarred();
+        expect(team('tb')!.players[1]).toMatchObject({ extra: ['Guard'], cost: 70_000 });      // his first skill still, and an Elite one
+        const n = store.entries('tb').length;
+        L.redoBarred();
+        expect(store.entries('tb')).toHaveLength(n);
     });
 });

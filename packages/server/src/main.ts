@@ -541,6 +541,7 @@ const leagues = new Leagues({
     begun: id => bots.poke(id),
 });
 leagues.dressBots();
+leagues.redoBarred();
 const bots = new BotRunner({
     isBot: u => store.isBot(u),
     match: id => { const m = load(id); return m && { state: m.state, users: m.stored.users, watched: m.sockets.size > 0 }; },

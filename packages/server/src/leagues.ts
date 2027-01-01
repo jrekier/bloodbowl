@@ -19,7 +19,7 @@ import {
 } from '@bb/shared';
 import { HttpError } from './errors.js';
 import { career, leagueRecords, matchFacts, type GameFacts, type LeagueRecords, type PlayerPage, type RecordGame } from '@bb/shared';
-import { nameable, namedSkills, namer, autoPicks, draftTeam, PLAIN_AWAY, sameColour, secondKit, RACE_KEYS, raceName } from '@bb/shared';
+import { nameable, namedSkills, namer, autoPicks, draftTeam, gp, skillBarred, PLAIN_AWAY, sameColour, secondKit, RACE_KEYS, raceName } from '@bb/shared';
 import { BOT_NAMES, pickAdvance, refill, skillWorth } from './bots.js';
 import type { Applied, Store, StoredGame, StoredLeague } from './store.js';
 
@@ -669,6 +669,33 @@ export class Leagues {
     }
 
     /**
+     * A computer's player who learnt a skill he may not have (the app let them until 1 Jan 2027: Bullseye without Throw
+     * Team-Mate…): struck from the game's report, and the dice pick again among the others that were named. Called at the start.
+     */
+    redoBarred() {
+        for (const l of this.s.leagues()) if (l.phase !== 'finished') for (const g of this.s.leagueGames(l.id)) {
+            if (g.status !== 'confirmed') continue;
+            let redone = false;
+            for (const e of standing(this.s.gameEvents(g.id))) {
+                const a = e.body;
+                if (a.k !== 'advance' || a.cat !== 'primary' || !a.player || !a.options || !this.s.isBot(g.teams[a.side].owner)) continue;
+                const p = g.teams[a.side].players.find(x => x.pid === a.player);
+                if (!p || !skillBarred(a.skill, p.skills)) continue;
+                const options = a.options.filter(o => !skillBarred(o, p.skills));
+                if (!options.length) continue;
+                const d3 = die(options.length);
+                this.s.transaction(() => {
+                    this.s.addGameEvent(g.id, e.author, { k: 'void', ref: e.id } as TableEvent);
+                    this.s.addGameEvent(g.id, e.author, { ...a, skill: options[d3 - 1]!, options, d3 } as TableEvent);
+                });
+                redone = true;
+                console.log(`${g.teams[a.side].name}: ${p.name} may not have ${a.skill}; he learns ${options[d3 - 1]} instead`);
+            }
+            if (redone) this.s.transaction(() => { const x = this.s.leagueGame(g.id)!; this.apply(x, 'the rules', this.report(x)); });
+        }
+    }
+
+    /**
      * The computers play a round among themselves: each free one against the opponent it has met least. They play in the
      * background. Returns how many games began.
      */
@@ -723,6 +750,24 @@ export class Leagues {
         const bots = SIDES.filter(s => this.s.isBot(g.teams[s].owner));
         for (let more = bots.length > 0, i = 0; more && i < 20; i++) more = bots.map(s => this.botStep(g, s)).some(Boolean);
     }
+    /** How many skills he has gained in league games (less those struck out again). */
+    private learntBefore(teamId: string, pid: string) {
+        return Math.max(0, this.s.entries(teamId).reduce((n, { source, body: b }) => n + (source.startsWith('league:') && b.kind === 'skill' && b.pid === pid ? (b.add ? 1 : -1) : 0), 0));
+    }
+    /**
+     * What a side has to answer offers with, and what each of its players would cost to keep: today's treasury with this
+     * game's winnings (null while they aren't known) less who is being kept already; today's value with this game's skill.
+     */
+    private offerTerms(g: StoredGame, r: GameReport, s: Side): { purse: number | null; price: Record<string, number> } {
+        const t = this.d.team(g[s]) ?? g.teams[s], price: Record<string, number> = {};
+        for (const p of g.teams[s].players) {
+            const a = r.advances.find(x => x.side === s && x.player === p.pid), now = t.players.find(x => x.pid === p.pid) ?? p;
+            const fresh = a && g.applied?.skills?.[`${s}:${p.pid}:${a.skill}`] === undefined;
+            price[p.pid] = now.cost + (fresh ? sevensAdvanceValue(a.cat, this.learntBefore(g[s], p.pid), a.skill) : 0);
+        }
+        const kept = r.drafted.filter(o => o.side === s && o.offer && o.kept && !o.pending && o.player && !g.applied?.offers?.[`${s}:${o.player}`]).reduce((n, o) => n + (price[o.player!] ?? 0), 0);
+        return { purse: r.winnings ? t.treasury - (g.applied?.treasury[s] ?? 0) + r.winnings[s] - kept : null, price };
+    }
     /** One side's next thing to do after the game (true: something was done). */
     private botStep(g: StoredGame, s: Side): boolean {
         const l = this.leagueOf(g), me = g.teams[s].owner, sevens = leagueSettings(l.settings, l.ruleset).advancement === 'sevens', other: Side = s === 'home' ? 'away' : 'home';
@@ -759,7 +804,7 @@ export class Leagues {
             if (r.injuries.some(i => i.side === s && i.player === p.pid && i.result === 'dead') || !(p.extra.length || r.advances.some(x => x.side === s && x.player === p.pid))) continue;
             const o = r.drafted.find(x => x.side === s && x.player === p.pid);
             if (!o) return add({ k: 'drafted', side: s, player: p.pid, roll: true });
-            if (o.pending) return add({ k: 'keep', side: s, player: p.pid, kept: (this.d.team(g[s])?.treasury ?? 0) >= p.cost });
+            if (o.pending) return add({ k: 'keep', side: s, player: p.pid, kept: (x => (x.purse ?? 0) >= (x.price[p.pid] ?? 0))(this.offerTerms(g, r, s)) });
         }
         return false;
     }
@@ -871,6 +916,7 @@ export class Leagues {
         const { log, matchOver } = this.log(g);
         const st = g.mode === 'table' ? tableState(log, l.ruleset, g.teams, { mustWin: !!g.fixture }) : null;
         const f = g.fixture ? l.playoffs?.fixtures.find(x => x.id === g.fixture) : undefined;
+        const report = this.report(g, settings);
         return {
             id: g.id, leagueId: l.id, leagueName: l.name, ruleset: l.ruleset, mode: g.mode, status: g.status, matchId: g.matchId, matchOver, picks: g.prep?.picks ?? {},
             playoff: f && l.playoffs ? fixtureName(f, l.playoffs.rounds) : null, advancement: settings.advancement, strict: settings.strict,
@@ -879,6 +925,7 @@ export class Leagues {
             log: st ? (stamps => log.map(e => stamps.get(e.id) ?? e))(new Map(st.stamped.map(e => [e.id, e]))) : log,
             state: st ? (({ stamped: _, ...rest }) => rest)(st) : null,
             report: friendlyReport(g, buildReport(log, settings, { home: g.teams.home.fans, away: g.teams.away.fans })),
+            ...(g.leagueId && report.drafted.some(o => o.pending) ? { offers: { home: this.offerTerms(g, report, 'home'), away: this.offerTerms(g, report, 'away') } } : {}),
             friendly: !g.leagueId,
             submittedBy: g.submittedBy, confirmedBy: g.confirmedBy, dispute: g.dispute,
             me: { side: this.sideOf(g, user), commissioner: !this.sideOf(g, user) && this.isCommissioner(l.id, user), callOff: g.status !== 'confirmed' && (this.isCommissioner(l.id, user) || (!!this.sideOf(g, user) && !settings.strict)) },
@@ -979,6 +1026,15 @@ export class Leagues {
                 if (!skills) throw new HttpError(400, `${p.name} has no new skill: no offer for him.`);
                 const v = roll ? die(6) : Number(e.die);
                 return { k: 'drafted', side: sd, player: p.pid, name: p.name, die: v, skills, ...(v > skills ? { kept: true } : {}), ...app } as TableEvent;
+            }
+            case 'keep': {
+                const p = team?.players.find(x => x.pid === e.player);
+                if (p && e.kept === true) {
+                    const { purse, price } = this.offerTerms(g, this.report(g), sd), cost = price[p.pid]!;
+                    if (purse === null) throw new HttpError(409, 'The winnings first: roll for the fans, then it is clear what thou canst pay.');
+                    if (cost > purse) throw new HttpError(409, `${p.name} costs ${gp(cost)} to keep, and the treasury holds ${gp(purse)}.`);
+                }
+                return e as TableEvent;
             }
             case 'randomPlayer': {
                 if (!roll || !team) throw new HttpError(400, 'The app picks the player.');
@@ -1176,19 +1232,7 @@ export class Leagues {
                 if (d && [...t.players, ...(t.fallen ?? [])].some(p => p.pid === pid)) write({ kind: 'spp', pid, delta: d }, 'Star Player Points');
             }
             // Sevens: each skill gained goes on the player with its value (+10k/+20k Primary, +20k/+30k Secondary, more after the first)
-            const gained = new Set<string>();
-            for (const a of r.advances.filter(x => x.side === s && x.player)) {
-                const key = `${s}:${a.player}:${a.skill}`;
-                gained.add(key);
-                if (now.skills![key] !== undefined) continue;
-                const p = this.d.team(teamId)?.players.find(x => x.pid === a.player);
-                if (!p) continue;
-                const earlier = this.s.entries(teamId).filter(e => e.source.startsWith('league:') && e.body.kind === 'skill' && e.body.add && e.body.pid === a.player).length;
-                const v = sevensAdvanceValue(a.cat, earlier, a.skill);
-                if (!p.skills.includes(a.skill)) write({ kind: 'skill', pid: p.pid, skill: a.skill, add: true }, `${a.cat === 'primary' ? 'Primary' : 'Secondary'} skill after the game`);
-                write({ kind: 'value', pid: p.pid, delta: v }, 'New skill');
-                now.skills![key] = v;
-            }
+            const gained = new Set(r.advances.filter(x => x.side === s && x.player).map(a => `${s}:${a.player}:${a.skill}`));
             for (const [key, v] of Object.entries(now.skills!)) {       // struck out after an earlier confirmation: take it back
                 if (!key.startsWith(`${s}:`) || gained.has(key)) continue;
                 const [, pid, skill] = key.split(':') as [string, string, string];
@@ -1197,6 +1241,17 @@ export class Leagues {
                     write({ kind: 'value', pid, delta: -v }, 'Skill struck from the game report');
                 }
                 delete now.skills![key];
+            }
+            for (const a of r.advances.filter(x => x.side === s && x.player)) {
+                const key = `${s}:${a.player}:${a.skill}`;
+                if (now.skills![key] !== undefined) continue;
+                const p = this.d.team(teamId)?.players.find(x => x.pid === a.player);
+                if (!p) continue;
+                const earlier = this.learntBefore(teamId, a.player!);
+                const v = sevensAdvanceValue(a.cat, earlier, a.skill);
+                if (!p.skills.includes(a.skill)) write({ kind: 'skill', pid: p.pid, skill: a.skill, add: true }, `${a.cat === 'primary' ? 'Primary' : 'Secondary'} skill after the game`);
+                write({ kind: 'value', pid: p.pid, delta: v }, 'New skill');
+                now.skills![key] = v;
             }
             // Sevens: an offer from a professional team: pay his value to keep him (and he costs 15k more), or he goes
             for (const o of r.drafted.filter(x => x.side === s && x.player && x.offer && !x.pending)) {

@@ -3,7 +3,7 @@
 // Secret Weapons sent off). Behaviour follows the v1 engine.
 
 import {
-    setupDepth, rulesOf, wideSide, DIRS, adjacent, has, hasRule, inSetupZone, inWideZone, isStanding, kickTargetOk, losRow, onPitch, playerAt, sqEq, onTheBallPlayers,
+    setupDepth, rulesOf, wideSide, DIRS, adjacent, has, hasRule, inSetupZone, inWideZone, isStanding, kickTargetOk, losRow, onPitch, playerAt, sqEq, onTheBallPlayers, kickSpecialist, learnt,
 } from './board.js';
 import { roll, type Ctx } from './rng.js';
 import { popFrame, pushFrame, secretWeaponOff, startTurn, takeRet, type Legal, type Proc } from './procedures.js';
@@ -128,6 +128,13 @@ function defaultSetup(s: MatchState, team: Coach) {
     for (const slot of slots) {
         const p = pick(free, slot.role);
         p.at = { x: slot.x, y: rowFor(s, team, slot.d) }; p.state = 'standing';
+    }
+    // a player with Kick takes the kick-off only from behind the line, between the wide zones: he changes places with the man deepest there
+    const kicker = s.kicker === team && !kickSpecialist(s, team) ? avail.find(p => p.at && learnt(s, p, 'Kick')) : undefined;
+    if (kicker) {
+        const deep = (p: Player) => Math.abs(p.at!.y - losRow(s, team));
+        const other = avail.filter(p => p.at && p !== kicker && deep(p) > 0 && !inWideZone(s, p.at!)).sort((a, b) => deep(b) - deep(a))[0];
+        if (other) [kicker.at, other.at] = [other.at, kicker.at];
     }
 }
 
@@ -540,7 +547,20 @@ export const Kick: Proc<KickFrame> = {
     step(s, f, ctx) {
         const receiver = other(f.kicker);
         switch (f.phase) {
-            case 'aim': case 'highKick': case 'touchback': return 'await';
+            case 'aim':
+                // Leader: on the pitch as the half starts, he brings a re-roll for it
+                if ((s.rules ?? 1) >= 5 && s.half < 3 && s.leaderHalf !== s.half) {
+                    s.leaderHalf = s.half;
+                    s.leader = { home: false, away: false };
+                    for (const c of ['home', 'away'] as Coach[]) {
+                        const p = teamPlayers(s, c).find(x => x.at && has(x, 'Leader'));
+                        if (!p) continue;
+                        s.leader[c] = true;
+                        ctx.events.push({ e: 'skill', player: p.id, skill: 'Leader', detail: 'one more team re-roll this half, while a Leader is on the pitch' });
+                    }
+                }
+                return 'await';
+            case 'highKick': case 'touchback': return 'await';
             case 'otb': kickoffEvent(s, ctx, f); return 'go';
             case 'event': f.phase = 'land'; return 'go';
             case 'land': {
@@ -588,11 +608,13 @@ export const Kick: Proc<KickFrame> = {
         if (a.t === 'kick') {
             f.aim = a.to;
             const dir = roll(s, ctx, 8);
-            const d6s = rulesOf(s).kickDistance === 'd6' ? [roll(s, ctx)] : [roll(s, ctx), roll(s, ctx)];
+            const taker = kickSpecialist(s, f.kicker), sides = taker ? 3 : 6;         // Kick: D3s in place of the D6s
+            if (taker) ctx.events.push({ e: 'skill', player: taker.id, skill: 'Kick', detail: 'takes the kick: it deviates on a D3' });
+            const d6s = rulesOf(s).kickDistance === 'd6' ? [roll(s, ctx, sides)] : [roll(s, ctx, sides), roll(s, ctx, sides)];
             const dist = Math.min(...d6s);
             const v = DIRS[dir - 1]!;
             f.spot = { x: a.to.x + v.x * dist, y: a.to.y + v.y * dist };
-            ctx.events.push({ e: 'kick', kicker: f.kicker, aim: a.to, spot: { ...f.spot }, dir, dist, d6s });
+            ctx.events.push({ e: 'kick', kicker: f.kicker, aim: a.to, spot: { ...f.spot }, dir, dist, d6s, ...(taker ? { kicker3: taker.id } : {}) });
             // On the Ball: one Open receiver may move first (not when it's a touchback)
             const receiver = other(f.kicker);
             if (onPitch(s, f.spot) && kickTargetOk(s, f.kicker, f.spot) && onTheBallPlayers(s, receiver, 'kick').length) {

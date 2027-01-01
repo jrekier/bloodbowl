@@ -3,6 +3,7 @@
 // Desktop: horizontal pitch + side panel + keyboard.
 
 import {
+    leaderReady,
     adjacent, awaiting, bestApproach, blockDice, interceptChance, legalActions, moveOptions, passDistance, passPreview, passRange,
     onPitch, playerAt, rulesOf, sqEq, sqKey, ttmPreview, MEASURE_TEXT, jumpMod, rushMod,
     type Action, type ActivationFrame, type GameEvent, type BlockFrame, type Coach, type MatchState,
@@ -570,6 +571,7 @@ export function Match({ hs, seat = 'both' }: { hs: HS; seat?: Seat }) {
     if (w && mineC(w.coach)) {
         for (const id of otbWho.keys()) { const at = s.players[id]!.at!; overlays.push({ at, kind: 'push' }); badges.push({ at, text: 'On the Ball', tone: 'gold' }); }
         for (const a of otbTo.values()) if (a.t === 'otbStep') overlays.push({ at: a.to, kind: 'push' });
+        if (top?.kind === 'ttm' && top.scatter?.next) overlays.push({ at: top.scatter.next, kind: 'push' });
         if (top?.kind === 'onTheBall' && (top as OnTheBallFrame).playerId) { const at = s.players[(top as OnTheBallFrame).playerId!]?.at; if (at) overlays.push({ at, kind: 'sel' }); }
     }
     if (top?.kind === 'pass' && (top as PassFrame).phase === 'intercept') {
@@ -902,7 +904,7 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, endLabel, armed, ca
         <div className={`bug-team ${c}${light(colours[c]) ? ' light' : ''}`} style={{ background: css(colours[c]) }}>
             {LOGOS[rosters[c].race] ? <img src={LOGOS[rosters[c].race]} alt="" className="logo" /> : <Initials name={s.teams[c].name} className="logo" />}
             <span className={'bug-name' + nameFit(s.teams[c].name)}>{s.teams[c].name}</span>
-            {desktop && <span className="bug-rr">RR {s.rerolls[c]}</span>}
+            {desktop && <span className="bug-rr">RR {s.rerolls[c] + (leaderReady(s, c) ? 1 : 0)}</span>}
         </div>
     );
     const pips = Array.from({ length: rulesOf(s).turnsPerHalf }, (_, i) => i < s.turn[s.active] - 1 ? 'done' : i === s.turn[s.active] - 1 ? 'now' : '');
@@ -921,7 +923,7 @@ function ScoreBug({ s, rosters, colours, desktop, onEndTurn, endLabel, armed, ca
                     : <span className="to-play"><span className="dot-team" style={{ background: css(colours[who]) }} /><span className="to-play-name">{s.teams[who].name}{desktop ? ' to play' : ''}</span></span>}
                 {s.weather && desktop && (rulesOf(s).weatherEffects ? <RuleChip name={s.weather} className="bug-wx" /> : <span>{s.weather}</span>)}
                 {s.bribes && desktop && <span title="Bribes in hand, home · away">Bribes {s.bribes.home}·{s.bribes.away}</span>}
-                {!desktop && <span className="rr">RR {s.rerolls.home}·{s.rerolls.away}{s.bribes ? ` · Bribes ${s.bribes.home}·${s.bribes.away}` : ''}</span>}
+                {!desktop && <span className="rr">RR {s.rerolls.home + (leaderReady(s, 'home') ? 1 : 0)}·{s.rerolls.away + (leaderReady(s, 'away') ? 1 : 0)}{s.bribes ? ` · Bribes ${s.bribes.home}·${s.bribes.away}` : ''}</span>}
                 {desktop && canEnd && <button className={`btn small ${armed ? 'pri armed' : 'sec'}`} onClick={onEndTurn}>{endLabel} <kbd>E</kbd></button>}
                 <button className="link bug-rules" onClick={() => openRules()} title="Look up a rule (?)">Rules</button>
                 {leave}
@@ -1172,6 +1174,27 @@ function PanelContent(props: {
                 <div className="sub">{n((top as { playerId: string }).playerId)} is going down with the ball. Tap a gold square to put it down there — it won't bounce.</div>
             </div>
         );
+    }
+    const yesNo = (h: string, sub: string, no: [string, Action], yes: [string, Action]) => (
+        <div className="card prompt">
+            <div className="h">{h}</div>
+            <div className="sub">{sub}</div>
+            <div className="btns two">
+                <button className="btn sec" onClick={() => onAct(no[1])}>{no[0]}</button>
+                <button className="btn pri" onClick={() => onAct(yes[1])}>{yes[0]}</button>
+            </div>
+        </div>
+    );
+    if (top?.kind === 'pile' && legal.some(a => a.t === 'pileDriver')) return yesNo('Pile Driver',
+        `${n(top.targetId)} is down. ${n(top.playerId)} may foul him for free (it isn't the team's foul of the turn, but the referee is watching); then he lies down himself and his activation is over.`,
+        ['Stay up', { t: 'pileDriver', use: false }], ['Drive him down', { t: 'pileDriver', use: true }]);
+    if (top?.kind === 'knockDown' && legal.some(a => a.t === 'saboteur')) return yesNo('Saboteur',
+        `${n(top.playerId)} is going down. Set off his weapon? On a 4+ ${top.byId ? n(top.byId) : 'the blocker'} is Knocked Down as well and he is Knocked Out himself, with no armour roll; on 1–3 nothing happens.`,
+        ['Leave it', { t: 'saboteur', use: false }], ['Set it off', { t: 'saboteur', use: true }]);
+    if (top?.kind === 'ttm' && top.phase === 'bullseye' && top.scatter?.next && has(a => a.t === 'reroll')) {
+        const q = top.scatter.next, out = q.x < 0 || q.y < 0 || q.x >= rulesOf(s).cols || q.y >= rulesOf(s).rows, there = Object.values(s.players).find(p => p.at && p.at.x === q.x && p.at.y === q.y);
+        return yesNo('Bullseye', `${n(top.missileId)} drifts ${out ? 'off the pitch, into the crowd' : there ? `over ${there.name}` : 'to the gold square'}${top.scatter.left ? `, ${top.scatter.left} more to come` : ', the last of it'}. One scatter of this throw may be rolled again.`,
+            ['Let it be', { t: 'reroll', use: false }], ['Roll it again', { t: 'reroll', use: true }]);
     }
     if (top?.kind === 'push') {
         const pf = top as PushFrame;

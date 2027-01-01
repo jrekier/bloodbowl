@@ -106,6 +106,9 @@ export const neighbours = (s: HasRules, q: Sq) => DIRS.map(d => ({ x: q.x + d.x,
 
 export const has = (p: Player, skill: string) => p.skills.includes(skill);
 
+/** A skill the engine has played since match rules 5: a match started before goes on, and replays, without it. */
+export const learnt = (s: MatchState, p: Player, skill: string) => (s.rules ?? 1) >= 5 && has(p, skill);
+
 export function playerAt(state: MatchState, s: Sq): Player | undefined {
     for (const p of Object.values(state.players)) if (sqEq(p.at, s)) return p;
     return undefined;
@@ -212,6 +215,8 @@ export function assists(state: MatchState, forTeam: Coach, target: Player, att: 
         // Marked by any enemy other than the player being blocked → no assist.
         const markedBy = markers(state, h.at!, enemy).filter(e => e.id !== target.id);
         if (markedBy.length === 0) return true;
+        // Put the Boot In: he joins in a team-mate's Foul whoever marks him
+        if (!block && forTeam === att.team && learnt(state, h, 'Put the Boot In')) return true;
         if (!block || !has(h, 'Guard')) return false;
         return !(state.active === h.team && markers(state, h.at!, enemy).some(e => has(e, 'Defensive')));
     }).length;
@@ -228,8 +233,21 @@ export function dodgeMod(s: MatchState, p: Player, from: Sq, to: Sq): number {
     // Titchy: +1 to his own dodges, and marking by a Titchy player costs nobody anything
     const tz = has(p, 'Stunty') ? 0 : markers(s, to, enemy).filter(e => !has(e, 'Titchy')).length;
     const tails = markers(s, from, enemy).filter(e => has(e, 'Prehensile Tail')).length;
-    return (has(p, 'Titchy') ? 1 : 0) - tz - tails;
+    return (has(p, 'Titchy') ? 1 : 0) + (learnt(s, p, 'Two Heads') ? 1 : 0) - tz - tails;
 }
+
+/** A pick-up's modifier, `raw` being the weather's and the markers': Big Hand ignores what counts against him, Extra Arms adds 1. */
+export const handMod = (s: MatchState, p: Player, raw: number) => (learnt(s, p, 'Big Hand') ? Math.max(0, raw) : raw) + armsMod(s, p);
+/** Extra Arms: +1 to catch, pick up or intercept the ball. */
+export const armsMod = (s: MatchState, p: Player) => (learnt(s, p, 'Extra Arms') ? 1 : 0);
+
+/** Kick: the player who takes the kick-off with it, if one stands off the line of scrimmage and out of the wide zones. */
+export const kickSpecialist = (s: MatchState, team: Coach): Player | null => Object.values(s.players).find(p => p.team === team && isStanding(p) && learnt(s, p, 'Kick')
+    && p.at!.y !== losRow(s, team) && !inWideZone(s, p.at!)) ?? null;
+
+/** Leader: his re-roll for the half is still there, and a player with the skill is on the pitch to call it. */
+export const leaderReady = (s: MatchState, team: Coach) => !!s.leader?.[team]
+    && Object.values(s.players).some(p => p.team === team && p.at !== null && has(p, 'Leader'));
 
 /** Does this team play under a special rule (e.g. 'Bribery and Corruption')? */
 export const hasRule = (s: MatchState, c: Coach, rule: string) => !!s.teams[c].specialRules?.includes(rule);
@@ -269,7 +287,7 @@ export const blizzardPasses = (s: MatchState) => rulesOf(s).weatherEffects && s.
 
 /** May this team use a team re-roll now? (Its turn, none used this turn, one left — the Team Mascot's counts.) */
 export const teamRerollReady = (s: MatchState, team: Coach) =>
-    team === s.active && !s.rerollUsed[team] && (s.rerolls[team] > 0 || !!s.extras?.[team]?.mascotLeft);
+    team === s.active && !s.rerollUsed[team] && (s.rerolls[team] > 0 || !!s.extras?.[team]?.mascotLeft || leaderReady(s, team));
 
 /** Rush modifier: the weather, Drunkard (−1), and Moles Under the Pitch (a Prayer of the other side's): −1. */
 export function rushMod(s: MatchState, p: Player): number {

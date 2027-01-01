@@ -660,6 +660,10 @@ export function highlightsFromMatch(events: MatchEvent[], names: Record<string, 
             case 'knockedDown': lastHit = { by: e.by, how: e.by ? 'block' : 'other' }; break;
             case 'foul': lastHit = { by: e.player, how: 'foul' }; break;
             case 'saw': lastHit = { by: e.ok ? e.player : null, how: 'other' }; break;
+            case 'stab': lastHit = { by: e.player, how: 'other' }; break;
+            case 'vomit': lastHit = { by: e.ok ? e.player : null, how: 'other' }; break;
+            case 'explosion': lastHit = { by: null, how: 'other' }; break;
+            case 'skill': if (e.skill === 'Violent Innovator') lastHit = { by: e.player, how: 'block' }; break;   // the casualty counts as his
             case 'bite': lastHit = { by: null, how: 'other' }; break;
             case 'push': if (e.to === null) lastHit = { by: null, how: 'crowd' }; break;
             case 'injury':
@@ -824,6 +828,8 @@ export interface GameView {
     matchId: string | null;
     /** A play-off game ("Semi-final"): it must have a winner, so a draw goes to extra time, then penalties. */
     playoff: string | null;
+    /** While an offer waits: each side's gold (null until the winnings are known) and what each of its players costs to keep. */
+    offers?: Record<Side, { purse: number | null; price: Record<string, number> }>;
     /** A friendly: no league, and nothing carries over to either team. */
     friendly?: boolean;
     /** App games: the match has ended (the post-game can start). */

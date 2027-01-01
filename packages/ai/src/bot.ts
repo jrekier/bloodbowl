@@ -1081,6 +1081,13 @@ export class Bot {
             if (pick) { this.note(`Dump-off to ${pick.m!.name}`); return pick.a; }
             return { t: 'dumpOff', to: null };
         }
+        // Saboteur: a Knock-out for a blocker down is a fair trade only against a better man, or the ball
+        if (by('saboteur').length && top.kind === 'knockDown') {
+            const p = s.players[top.playerId]!, foe = top.byId ? s.players[top.byId] : undefined;
+            return { t: 'saboteur', use: !!foe && (s.ball.carrier === foe.id || costOf(foe) > costOf(p)) };
+        }
+        // Pile Driver: on a dearer man than himself, never with the ball
+        if (by('pileDriver').length && top.kind === 'pile') return { t: 'pileDriver', use: s.ball.carrier !== top.playerId && costOf(s.players[top.targetId]!) > costOf(s.players[top.playerId]!) };
         // Safe Pair of Hands: put the ball down by a team-mate, away from them
         if (by('safeHands').length) {
             const close = (q: Sq, team: 'home' | 'away') => Math.min(99, ...Object.values(s.players)
@@ -1244,6 +1251,8 @@ export class Bot {
         // our own pass: it was chosen counting on the re-roll (ev.ts), so a wide or fumbled throw gets one
         // (a bomb thrown wide goes off all the same: only one about to go off in his hands is worth it)
         if (top.kind === 'pass' && top.bomb && !Bot.off.has('bomb')) return { t: 'reroll', use: s.players[top.passerId]?.team === me && top.result === 'fumble' };
+        // Bullseye: a scatter into the crowd or onto one of ours is worth another try
+        if (top.kind === 'ttm') { const q = top.scatter?.next, there = q && playerAt(s, q); return { t: 'reroll', use: !!q && (!onPitch(s, q) || (!!there && there.team === me && there.id !== top.missileId)) }; }
         if (top.kind === 'pass') return { t: 'reroll', use: s.players[top.passerId]?.team === me };
         if (top.kind === 'roll') {
             const f = top as RollFrame;

@@ -124,6 +124,7 @@ export const SKILLS_IN_PLAY = new Set([
     'Chainsaw', 'Swoop', 'Ball & Chain',
     'Squig Restraint', 'Monstrous Mouth', 'Squig Rage',
     'Plague Ridden', 'Tentacles',
+    'Kick', 'Accurate', 'Leader', 'Bullseye', 'Big Hand', 'Extra Arms', 'Two Heads', 'Lethal Flight', 'Pile Driver', 'Put the Boot In', 'Quick Foul', 'Saboteur', 'Violent Innovator',
     // Unsteady: may not Secure the Ball. Insignificant is a drafting limit, nothing to do in a match.
     'Unsteady', 'Insignificant',
 ]);

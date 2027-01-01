@@ -2,7 +2,7 @@
 // which rolls and what chance; how many block dice and who picks. Nothing here
 // rolls dice or changes state — the coach still sends one `step` at a time.
 
-import { adjacent, assists, DIRS, disturbance, has, isChomped, longLegs, rulesOf, markers, maxRush, playerAt, rushMod, sqEq, standCost, teamRerollReady, weatherMod } from './board.js';
+import { adjacent, armsMod, assists, DIRS, handMod, learnt, disturbance, has, isChomped, longLegs, rulesOf, markers, maxRush, playerAt, rushMod, sqEq, standCost, teamRerollReady, weatherMod } from './board.js';
 import { blockOdds } from './odds.js';
 import { other, type Coach, type MatchState, type Player, type Sq } from './types.js';
 
@@ -104,10 +104,10 @@ export function moveOptions(state: MatchState, playerId: string, opts: { secure?
     }
 
     const hasDodge = has(p, 'Dodge'), hasBreak = has(p, 'Break Tackle'), sureFeet = has(p, 'Sure Feet'), sureHands = has(p, 'Sure Hands');
-    const stunty = has(p, 'Stunty'), titchy = has(p, 'Titchy') ? 1 : 0, breakBy = p.st >= 5 ? 2 : 1;
+    const stunty = has(p, 'Stunty'), titchy = (has(p, 'Titchy') ? 1 : 0) + (learnt(state, p, 'Two Heads') ? 1 : 0), breakBy = p.st >= 5 ? 2 : 1;
     const ballCell = loose && !has(p, 'No Ball') ? loose.y * W + loose.x : -1;
     const rushBy = rushMod(state, p), pRush = rollChance(2, rushBy);
-    const handBy = ballCell < 0 ? 0 : weatherMod(state, 'ball') - (secure ? 0 : marks[ballCell]!), handOn = secure ? 2 : p.ag;
+    const handBy = ballCell < 0 ? 0 : handMod(state, p, weatherMod(state, 'ball') - (secure ? 0 : marks[ballCell]!)), handOn = secure ? 2 : p.ag;
     const pHands = rollChance(handOn, handBy);
     // the dodge's chance by modifier, filled in as they come up (−16 … +3)
     const dodgeP: number[] = [];
@@ -287,10 +287,10 @@ export function reachOf(state: MatchState, playerId: string, zones?: Zones): Rea
     const used = p.state === 'prone' ? standCost(p) : p.moveUsed, allowance = p.ma + maxRush(p) - used;
     const teamReroll = teamRerollReady(state, p.team), loose = state.ball.carrier === null ? state.ball.at : null;
     const hasDodge = has(p, 'Dodge'), hasBreak = has(p, 'Break Tackle'), sureFeet = has(p, 'Sure Feet'), sureHands = has(p, 'Sure Hands');
-    const stunty = has(p, 'Stunty'), titchy = has(p, 'Titchy') ? 1 : 0, breakBy = p.st >= 5 ? 2 : 1;
+    const stunty = has(p, 'Stunty'), titchy = (has(p, 'Titchy') ? 1 : 0) + (learnt(state, p, 'Two Heads') ? 1 : 0), breakBy = p.st >= 5 ? 2 : 1;
     const ballCell = loose && !has(p, 'No Ball') ? loose.y * W + loose.x : -1;
     const pRush = rollChance(2, rushMod(state, p));
-    const pHands = ballCell < 0 ? 0 : rollChance(p.ag, weatherMod(state, 'ball') - z.marks[ballCell]!);
+    const pHands = ballCell < 0 ? 0 : rollChance(p.ag, handMod(state, p, weatherMod(state, 'ball') - z.marks[ballCell]!));
     const dodgeP: number[] = [];
     const dodge = (mod: number) => (dodgeP[mod + 16] ??= rollChance(p.ag, mod));
     const usedSkill = (k: string, bit: number) => (p.usedThisTurn.includes(k) ? bit : 0);
@@ -525,8 +525,10 @@ export function passTarget(state: MatchState, passerId: string, to: Sq, hail = f
     const tz = has(p, 'Nerves of Steel') && !isBombThrow(state, p) ? 0 : markers(state, p.at!, other(p.team)).length;
     // Cannoneer: +1 on a Long Pass or a Long Bomb
     const cannon = has(p, 'Cannoneer') && (range.label === 'Long' || range.label === 'Long Bomb') ? 1 : 0;
+    // Accurate: +1 on a Quick or a Short pass of the ball
+    const accurate = learnt(state, p, 'Accurate') && (range.label === 'Quick' || range.label === 'Short') && !isBombThrow(state, p) ? 1 : 0;
     const dp = disturbance(state, p);
-    const mods = range.mod + tz + dp - cannon - weatherMod(state, 'pass');
+    const mods = range.mod + tz + dp - cannon - accurate - weatherMod(state, 'pass');
     return { dist, range: range.label, target: Math.max(2, Math.min((p.pa ?? 6) + mods, 6)), tz, mods };
 }
 
@@ -563,7 +565,7 @@ export function passPreview(state: MatchState, passerId: string, to: Sq, hail = 
     const receiver = recv && recv.state === 'standing' ? recv.id : null;
     let pCatch: number | null = null;
     if (recv && receiver) {
-        const c = rollChance(recv.ag, weatherMod(state, 'ball') - markedMod(state, recv, to) - disturbance(state, recv));
+        const c = rollChance(recv.ag, weatherMod(state, 'ball') - markedMod(state, recv, to) - disturbance(state, recv) + armsMod(state, recv));
         pCatch = has(recv, 'Catch') ? c + (1 - c) * c : c;
     }
     return {
@@ -593,7 +595,7 @@ export function ttmPreview(state: MatchState, throwerId: string, to: Sq): TtmPre
 export function interceptChance(state: MatchState, playerId: string, accurate: boolean): { target: number; p: number } {
     const i = state.players[playerId] as Player;
     const mods = (accurate ? 3 : 2) + markers(state, i.at!, other(i.team)).length + disturbance(state, i) + (has(i, 'Stunty') ? 1 : 0)
-        - weatherMod(state, 'ball') - (longLegs(state, i) ? 2 : 0);
+        - weatherMod(state, 'ball') - (longLegs(state, i) ? 2 : 0) - (state.stack.some(f => f.kind === 'pass' && f.bomb) ? 0 : armsMod(state, i));
     const target = Math.max(2, Math.min(i.ag + mods, 6));
     return { target, p: (7 - target) / 6 };
 }

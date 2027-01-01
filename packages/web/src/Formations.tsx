@@ -39,6 +39,7 @@ export function Formations({ t, mine, onChange }: {
     const spots = t.formations[format]?.[role] ?? [];
     const roster = useMemo(() => teamRoster(t), [t]);
     const errors = formationErrors(format, spots);
+    const kickers = t.players.filter(p => p.skills.includes('Kick'));
     const set = (next: Spot[]) => { if (mine) onChange(format, role, next); };
     useEffect(() => setSel(null), [format, role]);
 
@@ -142,6 +143,10 @@ export function Formations({ t, mine, onChange }: {
                             : <div className="sub">{spots.length === 0
                                 ? `Not set: the formation button uses the default ${ROLE_NAME[role]} formation.`
                                 : spots.length < R.onPitch ? 'The formation button places these, and fills the rest from the default.' : 'Ready: the formation button sets up exactly this.'}</div>}
+                        {role === 'kick' && kickers.length > 0 && <div className="sub">{kickers.some(p => spots.some(q => q.pid === p.pid && q.d > 0 && q.x >= R.wide && q.x < R.cols - R.wide))
+                            ? `${kickers.map(p => p.name).join(' or ')} takes the kick-off, with Kick.`
+                            : spots.length === 0 ? `Kick: the default formation puts ${kickers[0]!.name} where he can take the kick-off.`
+                            : `Kick: to take the kick-off, ${kickers.map(p => p.name).join(' or ')} must stand behind the line of scrimmage and outside the wide zones.`}</div>}
                         {errors.length > 0 && <div className="sub">Until this is legal, a match falls back to the default formation.</div>}
                         {mine && (
                             <div className="f-actions">
