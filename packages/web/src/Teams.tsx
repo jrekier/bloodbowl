@@ -14,6 +14,7 @@ import { ago, CoachLink, Logo, Page, Sprite } from './Shell';
 import { css, light } from './kits';
 import { Formations, sameSpots } from './Formations';
 import { RuleChip } from './Rules';
+import { ChallengeTeam } from './Challenge';
 
 export interface TeamView { team: Team; cost: number; tv: number; warnings: string[]; history?: TeamEntry[] }
 
@@ -207,12 +208,13 @@ function PlayWith({ team, play, onClose }: { team: Team; play: TeamPlay; onClose
     const [busy, setBusy] = useState(false);
     useEffect(() => { api<{ teams: TeamView[] }>('GET', '/api/teams').then(r => setOwn(r.teams.filter(x => !x.team.retired && x.team.id !== team.id && x.team.players.length > 0)), () => setOwn([])); }, [team.id]);
     const league = who.startsWith('league:') ? leagues.find(l => `league:${l.id}` === who) : undefined;
-    const choices = league ? league.opponents.map(o => ({ id: o.teamId, label: `${o.name} (${o.coach})` })) : who === 'own' ? (own ?? []).map(o => ({ id: o.team.id, label: `${o.team.name} (${raceName(o.team.race)})` })) : [];
+    const choices = league ? league.opponents.map(o => ({ id: o.teamId, label: `${o.name} (${o.coach}${o.bot ? ', computer' : ''})` })) : who === 'own' ? (own ?? []).map(o => ({ id: o.team.id, label: `${o.team.name} (${raceName(o.team.race)})` })) : [];
     const pick = choices.some(c => c.id === opp) ? opp : choices[0]?.id ?? '';
+    const computer = !!league?.opponents.find(o => o.teamId === pick)?.bot;
     const send = async () => {
         setBusy(true); setErr(null);
         try {
-            if (league) { await api('POST', `/api/leagues/${league.id}/challenges`, { from: team.id, to: pick, mode, note: note.trim() }); go(`/leagues/${league.id}?tab=challenges`); }
+            if (league) { const r = await api<{ gameId?: string }>('POST', `/api/leagues/${league.id}/challenges`, { from: team.id, to: pick, mode: computer ? 'app' : mode, note: note.trim() }); go(r.gameId ? `/games/${r.gameId}` : `/leagues/${league.id}?tab=games`); }
             else if (who === 'own') { const r = await api<{ gameId: string }>('POST', '/api/friendlies', { home: team.id, away: pick, ruleset }); go(`/games/${r.gameId}`); }
             else { await api('POST', '/api/challenges', { teamId: team.id, ruleset, mode }); go('/'); }
         } catch (x) { setErr(x instanceof ApiError ? x.message : 'Something went wrong.'); setBusy(false); }
@@ -233,13 +235,13 @@ function PlayWith({ team, play, onClose }: { team: Team; play: TeamPlay; onClose
             </div>
             <div className="pw-fields">
                 {choices.length > 0 && <select className="select" value={pick} onChange={e => setOpp(e.target.value)} aria-label="Opponent">{choices.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select>}
-                {who !== 'own' && <select className="select format" value={mode} onChange={e => setMode(e.target.value as 'app' | 'table')} aria-label="Where"><option value="table">On the table</option><option value="app">In the app</option></select>}
+                {who !== 'own' && !computer && <select className="select format" value={mode} onChange={e => setMode(e.target.value as 'app' | 'table')} aria-label="Where"><option value="table">On the table</option><option value="app">In the app</option></select>}
                 {!league && <select className="select format" value={ruleset} onChange={e => setRuleset(e.target.value as 'bb7' | 'bb11')} aria-label="Format"><option value="bb7">Sevens</option><option value="bb11">Classic (11)</option></select>}
-                {league && <input className="pw-note" value={note} onChange={e => setNote(e.target.value)} maxLength={200} placeholder="A word with it (optional)" />}
+                {league && !computer && <input className="pw-note" value={note} onChange={e => setNote(e.target.value)} maxLength={200} placeholder="A word with it (optional)" />}
             </div>
             {err && <div className="warn">{err}</div>}
             <div className="pw-go">
-                <button className="btn pri" disabled={busy || (!!league || who === 'own') && !pick} onClick={send}>{league ? 'Throw down the gauntlet' : who === 'own' ? 'To the table!' : 'Post it on the board'}</button>
+                <button className="btn pri" disabled={busy || (!!league || who === 'own') && !pick} onClick={send}>{computer ? 'Play' : league ? 'Throw down the gauntlet' : who === 'own' ? 'To the table!' : 'Post it on the board'}</button>
                 <button className="link" onClick={onClose}>Cancel</button>
             </div>
         </section>
@@ -399,6 +401,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                 </div>
                 {mine && !t.retired && t.players.length > 0 && !playing && <button className="btn pri small team-play-btn" onClick={() => setPlaying(true)}>Play with this team</button>}
             </div>
+            {!mine && play && !t.retired && <ChallengeTeam teamId={t.id} name={t.name} play={play} me={me.username} />}
             {playing && play && <PlayWith team={v.team} play={play} onClose={() => setPlaying(false)} />}
 
             <div className="budget card parchment">

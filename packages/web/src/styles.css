@@ -1491,3 +1491,17 @@ a.skill.add { text-decoration: none; }
 .seg.fit { align-self: flex-start; background: rgba(224,172,58,.12); }
 .seg.fit button { padding: 0 14px; }
 .seg.fit button:not(.on) { color: var(--parch3); }
+
+/* a league's front page: the next game, and a table whose teams open */
+.next-game { gap: 4px !important; }
+.ng-h { font: 400 17px var(--sc); color: var(--rubric); }
+.ng-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; color: var(--ink); }
+.ng-row + .ng-row { border-top: 1px solid rgba(90,60,30,.18); }
+.ng-row .grow { min-width: 0; } .ng-row .sub { display: block; font-size: 13px; } .ng-row .btn { flex: none; }
+.ng-name { font: 400 19px/1.15 var(--display); color: var(--ink); text-decoration: none; }
+a.ng-name:hover, a.st-name:hover { text-decoration: underline; }
+.ng-round { display: flex; align-items: center; gap: 12px; padding-top: 9px; margin-top: 5px; border-top: 1px dashed rgba(90,60,30,.4); }
+a.st-name { color: inherit; text-decoration: none; }
+.st-flag { text-decoration: none; flex: none; }
+.standings tr.mine .st-name { color: var(--rubric); }
+.st-out { display: flex; flex-wrap: wrap; gap: 6px 16px; } .st-out .link { color: var(--parch3); }

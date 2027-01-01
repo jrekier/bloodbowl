@@ -98,7 +98,7 @@ another site cannot use a coach's session.
 
 ## The computer coach
 
-In a league, a commissioner can bring in computer coaches (Teams tab): each drafts its own team, takes up any
+In a league, a commissioner can bring in computer coaches (the league's Settings): each drafts its own team, takes up any
 challenge at once, and plays its side on the server (`packages/server/src/bots.ts`), post-game included. They can also
 play rounds among themselves, and play-off games. To try a whole season alone, run the app on your own computer
 (`npm start`): its database is separate from the deployed one.

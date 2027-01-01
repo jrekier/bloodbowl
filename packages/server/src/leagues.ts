@@ -298,7 +298,7 @@ export class Leagues {
             const open = l.phase === 'regular' && status === 'active';
             const opponents = !open ? [] : this.s.leagueTeams(l.id).filter(x => x.status === 'active' && x.teamId !== teamId).flatMap(x => {
                 const t = this.d.team(x.teamId);
-                return t && !t.retired ? [{ teamId: t.id, name: t.name, race: t.race, coach: t.owner }] : [];
+                return t && !t.retired ? [{ teamId: t.id, name: t.name, race: t.race, coach: t.owner, ...(this.s.isBot(t.owner) ? { bot: true as const } : {}) }] : [];
             });
             return [{ id: l.id, name: l.name, ruleset: l.ruleset, phase: l.phase, status, opponents }];
         });
@@ -310,7 +310,7 @@ export class Leagues {
                 opponent: { name: o.name, race: o.race, coach: o.owner }, score: [r.score[us], r.score[them]], status: g.status, mode: g.mode, updated: g.updated,
             };
         });
-        return { leagues, games };
+        return { leagues, games, ...(this.s.isBot(this.d.team(teamId)?.owner ?? '') ? { bot: true as const } : {}) };
     }
 
     // ── what waits on a coach ────────────────────────────────────────────
@@ -356,7 +356,7 @@ export class Leagues {
             const href = (extra = '') => `/leagues/${l.id}${extra}`;
             const lts = this.s.leagueTeams(l.id);
             if (role === 'commissioner') for (const lt of lts.filter(x => x.status === 'pending'))
-                out.push({ kind: 'approve', href: href('?tab=teams'), title: 'A team asks to join', detail: `${t(lt.teamId)?.name ?? '?'} (${t(lt.teamId)?.owner ?? '?'})`, where: l.name, races: races(lt.teamId), at: lt.joined });
+                out.push({ kind: 'approve', href: href('?tab=settings'), title: 'A team asks to join', detail: `${t(lt.teamId)?.name ?? '?'} (${t(lt.teamId)?.owner ?? '?'})`, where: l.name, races: races(lt.teamId), at: lt.joined });
             for (const c of this.s.leagueChallenges(l.id).filter(c => c.status === 'open' && mine.has(c.to)))
                 out.push({ kind: 'answer', href: href(), title: `${t(c.from)?.owner ?? '?'} challenges thee`, detail: vs(c.from, c.to) + (c.mode === 'table' ? ' · on the table' : ''), where: l.name, races: races(c.from, c.to), at: c.created });
             if (l.phase === 'playoffs') for (const f of l.playoffs?.fixtures ?? [])

@@ -95,9 +95,11 @@ export interface TeamPlay {
     leagues: {
         id: string; name: string; ruleset: RulesetId; phase: LeaguePhase; status: LeagueTeamStatus;
         /** The teams it may challenge there now (the regular season, both active): none otherwise. */
-        opponents: { teamId: string; name: string; race: string; coach: string }[];
+        opponents: { teamId: string; name: string; race: string; coach: string; bot?: true }[];
     }[];
     games: TeamGame[];
+    /** Coached by the computer. */
+    bot?: true;
 }
 export interface TeamGame {
     id: string; href: string;

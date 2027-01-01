@@ -5,12 +5,13 @@
 import { nameFit } from './decor';
 import { Fixture } from './Fixtures';
 import { Champion, PlayoffsTab } from './Playoffs';
-import { CHALLENGE_DAYS, gp, RACE_KEYS, raceName, type GameMode, type LeagueChallenge, type LeagueSummary, type LeagueTeam, type LeagueView, type MatchReport, type Me } from '@bb/shared';
+import { CHALLENGE_DAYS, gp, RACE_KEYS, raceName, type LeagueChallenge, type LeagueSummary, type LeagueTeam, type LeagueView, type MatchReport, type Me } from '@bb/shared';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { go, link } from './nav';
 import { ago, CoachLink, Logo, Page } from './Shell';
 import { Records } from './Records';
+import { NextGame } from './Challenge';
 import { css, light } from './kits';
 import type { TeamView } from './Teams';
 
@@ -97,7 +98,9 @@ function NewLeague() {
 
 // ── a league ────────────────────────────────────────────────────────────
 
-type Tab = 'table' | 'records' | 'playoffs' | 'teams' | 'challenges' | 'games' | 'settings';
+type Tab = 'table' | 'records' | 'playoffs' | 'games' | 'settings';
+/** Tabs that are gone, in old links. */
+const MOVED: Record<string, Tab> = { teams: 'table', challenges: 'games' };
 
 export function LeaguePage({ id, me, tab: asked }: { id: string; me: Me; tab?: string | null }) {
     const [v, setV] = useState<LeagueView | null>(null);
@@ -105,7 +108,7 @@ export function LeaguePage({ id, me, tab: asked }: { id: string; me: Me; tab?: s
     const [err, setErr] = useState<string | null>(null);
     const [tab, setTab] = useState<Tab | null>(null);
     // a link may open a tab (?tab=teams, from Home's to-do list)
-    useEffect(() => { if (asked) setTab(asked as Tab); }, [asked]);
+    useEffect(() => { if (asked) setTab(MOVED[asked] ?? asked as Tab); }, [asked]);
     const [teams, setTeams] = useState<TeamView[]>([]);
     const load = useCallback(() => api<LeagueView>('GET', `/api/leagues/${id}`).then(setV, x => { if (x instanceof ApiError && x.status === 404) setMissing(true); else setErr(errText(x)); }), [id]);
     useEffect(() => { load(); }, [load]);
@@ -132,18 +135,17 @@ export function LeaguePage({ id, me, tab: asked }: { id: string; me: Me; tab?: s
     const meL = me.username.toLowerCase();
     const isMe = (u: string) => u.toLowerCase() === meL;
     const byId = new Map(v.teams.map(t => [t.teamId, t]));
-    const mineIn = v.teams.filter(t => isMe(t.coach) && t.status === 'active');
+    const inIt = v.teams.some(t => isMe(t.coach) && t.status !== 'withdrawn');
+    const pending = v.teams.filter(t => t.status === 'pending');
     const forMe = v.challenges.filter(c => c.status === 'open' && byId.get(c.to) && isMe(byId.get(c.to)!.coach));
     const comm = L.myRole === 'commissioner';
     const regular = L.phase === 'regular';
     const tabs: [Tab, string][] = [
         ['table', regular ? 'Standings' : 'Table'],
         ...((!regular || comm) ? [['playoffs', 'Play-offs'] as [Tab, string]] : []),
-        ['teams', 'Teams'],
-        ['records', 'Records'],
-        ...(regular || v.challenges.length ? [['challenges', `Challenges${forMe.length ? ` (${forMe.length})` : ''}`] as [Tab, string]] : []),
         ['games', 'Games'],
-        ...(comm ? [['settings', 'Settings'] as [Tab, string]] : []),
+        ['records', 'Records'],
+        ...(comm ? [['settings', `Settings${pending.length ? ` (${pending.length})` : ''}`] as [Tab, string]] : []),
     ];
     // the play-offs are the news while they're on
     const shown: Tab = tab ?? (L.phase === 'playoffs' || (L.phase === 'finished' && v.playoffs) ? 'playoffs' : 'table');
@@ -158,7 +160,7 @@ export function LeaguePage({ id, me, tab: asked }: { id: string; me: Me; tab?: s
             {err && <div className="warn">{err}</div>}
             {L.phase === 'finished' && <Champion v={v} byId={byId} comm={comm} act={act} />}
             {!L.myRole && L.phase !== 'finished' && <JoinLeague closed={L.closed} onJoin={code => act('POST', `/api/leagues/${id}/join`, { code })} />}
-            {L.myRole && L.phase !== 'finished' && <RegisterTeam teams={teams} league={v} me={meL} onRegister={teamId => act('POST', `/api/leagues/${id}/teams`, { teamId })} />}
+            {L.myRole && L.phase !== 'finished' && !inIt && <RegisterTeam teams={teams} league={v} me={meL} onRegister={teamId => act('POST', `/api/leagues/${id}/teams`, { teamId })} />}
             {forMe.length > 0 && (
                 <section className="section">
                     <h2 className="section-h">Challenges for thee</h2>
@@ -166,25 +168,14 @@ export function LeaguePage({ id, me, tab: asked }: { id: string; me: Me; tab?: s
                 </section>
             )}
             <div className="tabs">{tabs.map(([k, label]) => <button key={k} className={shown === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}</div>
-            {shown === 'table' && <>{!regular && <div className="sub light">The regular season’s final table.</div>}<Standings v={v} byId={byId} /></>}
+            {shown === 'table' && <>{!regular && <div className="sub light">The regular season’s final table.</div>}<NextGame v={v} me={meL} comm={comm} byId={byId} playing={playing} act={act} /><Standings v={v} byId={byId} me={meL} />
+                {L.myRole && L.phase !== 'finished' && inIt && <RegisterTeam teams={teams} league={v} me={meL} onRegister={teamId => act('POST', `/api/leagues/${id}/teams`, { teamId })} />}
+                <Mine v={v} me={meL} onWithdraw={t => act('POST', `/api/leagues/${id}/teams/${t}`, { action: 'withdraw' })} /></>}
             {shown === 'records' && <Records id={id} />}
             {shown === 'playoffs' && <PlayoffsTab v={v} byId={byId} me={meL} comm={comm} act={act} />}
-            {shown === 'teams' && comm && regular && <Computers n={v.teams.filter(t => t.bot && t.status === 'active').length} playing={playing} onAdd={race => act('POST', `/api/leagues/${id}/bots`, { race })} onRound={() => act('POST', `/api/leagues/${id}/bots/round`)} />}
-            {shown === 'teams' && (
-                <div className="league-teams">
-                    {v.teams.length === 0 && <div className="empty">No team has signed up yet.</div>}
-                    {v.teams.filter(t => t.status !== 'withdrawn').map(t => (
-                        <TeamRow key={t.teamId} t={t} me={meL} comm={comm} mine={regular ? mineIn : []}
-                            onChallenge={(from, mode, note) => act('POST', `/api/leagues/${id}/challenges`, { from, to: t.teamId, mode, note })}
-                            onStatus={a => act('POST', `/api/leagues/${id}/teams/${t.teamId}`, { action: a })} />
-                    ))}
-                </div>
-            )}
-            {shown === 'challenges' && (
-                <Challenges v={v} byId={byId} me={meL} comm={comm} onAnswer={(id, a) => act('POST', `/api/league-challenges/${id}`, { action: a })} />
-            )}
+            {shown === 'games' && (regular || v.challenges.length > 0) && <Challenges v={v} byId={byId} me={meL} comm={comm} onAnswer={(id, a) => act('POST', `/api/league-challenges/${id}`, { action: a })} />}
             {shown === 'games' && <GamesList v={v} byId={byId} me={meL} onCallOff={comm ? (gid, why) => act('POST', `/api/games/${gid}/call-off`, { reason: why }) : undefined} />}
-            {shown === 'settings' && comm && <><Settings v={v} onSave={b => act('POST', `/api/leagues/${id}`, b)} /><Reports id={id} /></>}
+            {shown === 'settings' && comm && <><TeamsAdmin v={v} regular={regular} onStatus={(t, a) => act('POST', `/api/leagues/${id}/teams/${t}`, { action: a })} onAdd={race => act('POST', `/api/leagues/${id}/bots`, { race })} /><Settings v={v} onSave={b => act('POST', `/api/leagues/${id}`, b)} /><Reports id={id} /></>}
         </Page>
     );
 }
@@ -208,7 +199,7 @@ function RegisterTeam({ teams, league, me, onRegister }: { teams: TeamView[]; le
     if (free.length === 0) return has ? null : <div className="empty">Raise a team on the Teams page to sign it up here.</div>;
     return (
         <details className="card parchment form-card register" open={!has}>
-            <summary className="card-h">Register a team</summary>
+            <summary className="card-h">{has ? 'Register another team' : 'Register a team'}</summary>
             <select className="select" value={pick} onChange={e => setPick(e.target.value)}>
                 <option value="">Pick one of thy teams…</option>
                 {free.map(t => <option key={t.team.id} value={t.team.id}>{t.team.name} ({raceName(t.team.race)}, TV {gp(t.tv)})</option>)}
@@ -223,7 +214,7 @@ function Banner({ t }: { t: Pick<LeagueTeam, 'race' | 'colour'> }) {
     return <span className={`tc-banner small ${light(t.colour) ? 'light' : ''}`} style={{ background: css(t.colour) }}><Logo race={t.race} size={26} /></span>;
 }
 
-export function Standings({ v, byId }: { v: LeagueView; byId: Map<string, LeagueTeam> }) {
+export function Standings({ v, byId, me }: { v: LeagueView; byId: Map<string, LeagueTeam>; me?: string }) {
     if (v.standings.length === 0) return <div className="empty">No team yet: the table is bare.</div>;
     return (
         <div className="card parchment standings-card">
@@ -235,13 +226,13 @@ export function Standings({ v, byId }: { v: LeagueView; byId: Map<string, League
                         // on a phone the tie-breakers shrink to a difference: +1 says as much as 3–2
                         const both = (f: number, a: number) => <><span className="st-wide">{f}–{a}</span><span className="st-narrow">{f - a > 0 ? '+' : f - a < 0 ? '−' : ''}{Math.abs(f - a)}</span></>;
                         return (
-                            <tr key={s.teamId}>
+                            <tr key={s.teamId} className={t && t.coach.toLowerCase() === me ? 'mine' : undefined}>
                                 <td>{i + 1}</td>
                                 <td className="left st-cell">
-                                    <span className="st-team">{t && <Banner t={t} />}
+                                    <span className="st-team">{t && <a className="st-flag" tabIndex={-1} aria-hidden {...link(`/teams/${t.teamId}`)}><Banner t={t} /></a>}
                                         <span className="st-names">
-                                            <span className={'st-name' + nameFit(t?.name)}>{t?.name ?? '?'}</span>
-                                            <span className="st-sub">{t && <><span className="st-race">{raceName(t.race)} · </span><CoachLink name={t.coach} /></>}</span>
+                                            {t ? <a className={'st-name' + nameFit(t.name)} {...link(`/teams/${t.teamId}`)}>{t.name}</a> : <span className="st-name">?</span>}
+                                            <span className="st-sub">{t && <><span className="st-race">{raceName(t.race)} · </span><CoachLink name={t.coach} />{t.bot ? ' (computer)' : ''}</>}</span>
                                         </span>
                                     </span>
                                 </td>
@@ -257,65 +248,38 @@ export function Standings({ v, byId }: { v: LeagueView; byId: Map<string, League
     );
 }
 
-function TeamRow({ t, me, comm, mine, onChallenge, onStatus }: {
-    t: LeagueTeam; me: string; comm: boolean; mine: LeagueTeam[];
-    onChallenge: (from: string, mode: GameMode, note: string) => void; onStatus: (a: 'approve' | 'withdraw') => void;
-}) {
-    const [open, setOpen] = useState(false);
-    const [from, setFrom] = useState(mine[0]?.teamId ?? '');
-    const [mode, setMode] = useState<GameMode>(t.bot ? 'app' : 'table');
-    const [note, setNote] = useState('');
-    const own = t.coach.toLowerCase() === me;
-    return (
-        <div className="card parchment league-team">
-            <div className="lt-top">
-                <Banner t={t} />
-                <div className="grow">
-                    <a className="lt-name" {...link(`/teams/${t.teamId}`)}>{t.name}</a>
-                    <div className="sub">{raceName(t.race)} · TV {gp(t.tv)} · {own ? 'thine' : <CoachLink name={t.coach} />}{t.bot ? ' · computer' : ''}{t.status === 'pending' ? ' · awaiting approval' : ''}</div>
-                </div>
-                {t.status === 'active' && !own && mine.length > 0 && !open && <button className="btn pri small" onClick={() => setOpen(true)}>Challenge</button>}
-                {t.status === 'pending' && comm && <button className="btn sec small" onClick={() => onStatus('approve')}>Approve</button>}
-                {(own || comm) && <button className="link" onClick={() => { if (confirm(`Withdraw ${t.name} from the league? Its results stay in the table's history.`)) onStatus('withdraw'); }}>Withdraw</button>}
-            </div>
-            {open && (
-                <div className="challenge-form">
-                    {mine.length > 1 && (
-                        <label className="field"><span>With</span>
-                            <select className="select" value={from} onChange={e => setFrom(e.target.value)}>{mine.map(m => <option key={m.teamId} value={m.teamId}>{m.name}</option>)}</select>
-                        </label>
-                    )}
-                    {!t.bot && <div className="seg">
-                        <button className={mode === 'table' ? 'on' : ''} onClick={() => setMode('table')}>On the table</button>
-                        <button className={mode === 'app' ? 'on' : ''} onClick={() => setMode('app')}>In the app</button>
-                    </div>}
-                    {t.bot ? <div className="sub">The computer accepts at once, and the game begins.</div> : <label className="field"><span>A word to the other coach (optional)</span><input value={note} onChange={e => setNote(e.target.value)} maxLength={200} placeholder="Thursday at the Griffon?" /></label>}
-                    <div className="btns two">
-                        <button className="btn sec" onClick={() => setOpen(false)}>Cancel</button>
-                        <button className="btn pri" disabled={!from} onClick={() => { onChallenge(from, mode, note.trim()); setOpen(false); }}>Throw down</button>
-                    </div>
-                </div>
-            )}
-        </div>
-    );
+/** Thy way out of the league, kept small under the table. */
+function Mine({ v, me, onWithdraw }: { v: LeagueView; me: string; onWithdraw: (teamId: string) => void }) {
+    const mine = v.teams.filter(t => t.coach.toLowerCase() === me && t.status !== 'withdrawn');
+    if (!mine.length || v.league.phase === 'finished') return null;
+    return <div className="st-out">{mine.map(t => <span key={t.teamId}>{t.status === 'pending' && <span className="sub light">{t.name} waits for the commissioner’s approval. </span>}<button className="link" onClick={() => { if (confirm(`Withdraw ${t.name} from the league? Its results stay in the table's history.`)) onWithdraw(t.teamId); }}>Withdraw {t.name}</button></span>)}</div>;
 }
 
-/** The commissioner's computer coaches: bring one in, and have them play a round among themselves. */
-function Computers({ n, playing, onAdd, onRound }: { n: number; playing: number; onAdd: (race: string | null) => Promise<void>; onRound: () => void }) {
+/** The commissioner's list of teams: approve, take out, and bring in computer coaches. */
+function TeamsAdmin({ v, regular, onStatus, onAdd }: { v: LeagueView; regular: boolean; onStatus: (teamId: string, a: 'approve' | 'withdraw') => void; onAdd: (race: string | null) => Promise<void> }) {
     const [race, setRace] = useState('');
     const [busy, setBusy] = useState(false);
+    const teams = v.teams.filter(t => t.status !== 'withdrawn').sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending'));
     return (
-        <details className="card parchment form-card" open={n > 0}>
-            <summary className="card-h">Computer coaches{n ? ` (${n})` : ''}</summary>
-            <div className="sub">They draft their own team, take up any challenge at once, and play in the app. Handy to fill a league, or to try one out alone.</div>
-            <div className="num-row wrap">
-                <select className="select" value={race} onChange={e => setRace(e.target.value)} aria-label="Race"><option value="">A race not here yet</option>{RACE_KEYS.map(r => <option key={r} value={r}>{raceName(r)}</option>)}</select>
-                <button className="btn sec small" disabled={busy} onClick={async () => { setBusy(true); await onAdd(race || null); setBusy(false); }}>Bring one in</button>
-            </div>
-            {n > 1 && (playing
-                ? <div className="sub">{playing} game{playing === 1 ? '' : 's'} between computers going on: the results come in by themselves.</div>
-                : <div><button className="btn sec small" onClick={onRound}>Let them play a round among themselves</button></div>)}
-        </details>
+        <section className="card parchment form-card">
+            <h2 className="card-h">Teams</h2>
+            {teams.length === 0 && <div className="sub">No team has signed up yet.</div>}
+            {teams.map(t => (
+                <div key={t.teamId} className="ng-row">
+                    <Banner t={t} />
+                    <span className="grow"><a className="ng-name" {...link(`/teams/${t.teamId}`)}>{t.name}</a><span className="sub">{raceName(t.race)} · TV {gp(t.tv)} · {t.coach}{t.bot ? ' (computer)' : ''}{t.status === 'pending' ? ' · awaiting approval' : ''}</span></span>
+                    {t.status === 'pending' && <button className="btn pri small" onClick={() => onStatus(t.teamId, 'approve')}>Approve</button>}
+                    <button className="link" onClick={() => { if (confirm(`Withdraw ${t.name} from the league? Its results stay in the table's history.`)) onStatus(t.teamId, 'withdraw'); }}>Withdraw</button>
+                </div>
+            ))}
+            {regular && <>
+                <div className="sub"><b>Computer coaches</b> draft their own team, take up any challenge at once, and play in the app. Handy to fill a league, or to try one out alone.</div>
+                <div className="num-row wrap">
+                    <select className="select" value={race} onChange={e => setRace(e.target.value)} aria-label="Race"><option value="">A race not here yet</option>{RACE_KEYS.map(r => <option key={r} value={r}>{raceName(r)}</option>)}</select>
+                    <button className="btn sec small" disabled={busy} onClick={async () => { setBusy(true); await onAdd(race || null); setBusy(false); }}>Bring one in</button>
+                </div>
+            </>}
+        </section>
     );
 }
 
@@ -327,7 +291,7 @@ export function Challenges({ v, byId, me, comm, onAnswer }: { v: LeagueView; byI
     const open = v.challenges.filter(c => c.status === 'open'), done = v.challenges.filter(c => c.status !== 'open');
     return (
         <div className="chal-list">
-            {open.length === 0 && <div className="empty">{v.league.phase === 'regular' ? 'No open challenge. Pick a team on the Teams tab and throw down the gauntlet.' : 'The regular season is over: no more challenges.'}</div>}
+            {open.length === 0 && <div className="empty">{v.league.phase === 'regular' ? 'No open challenge. Pick a team on the Standings tab and throw down the gauntlet.' : 'The regular season is over: no more challenges.'}</div>}
             {open.map(c => <ChallengeRow key={c.id} c={c} byId={byId} me={me} comm={comm} onAnswer={a => onAnswer(c.id, a)} />)}
             {done.length > 0 && <button className="link retired-toggle" onClick={() => setOld(!old)}>{old ? 'Hide' : 'Show'} {done.length} older challenge{done.length === 1 ? '' : 's'}</button>}
             {old && done.map(c => <ChallengeRow key={c.id} c={c} byId={byId} me={me} comm={comm} onAnswer={a => onAnswer(c.id, a)} />)}
