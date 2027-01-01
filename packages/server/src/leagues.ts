@@ -13,9 +13,9 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { GameEvent as MatchEvent, RulesetId } from '@bb/rules';
 import {
-    advanceError, buildReport, fixtureName, makeBracket, penaltyWinner, podium, PRIZES, QUALIFIERS, recordWinner, undoBlocked, undoWinner, CHALLENGE_DAYS, FIXABLE, struckBy, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
+    advanceError, buildReport, fitTeam, NO_PICKS, prepState, validPicks, fixtureName, makeBracket, penaltyWinner, podium, PRIZES, QUALIFIERS, recordWinner, undoBlocked, undoWinner, CHALLENGE_DAYS, FIXABLE, struckBy, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
     type EntryBody, type GameReport, type GameView, type LeagueChallenge, type LeagueGameSummary, type LeagueSummary, type LeagueTeam,
-    type Finish, type Playoffs, type LeagueView, type Learnable, type LoggedEvent, type Side, type SkillPick, type TableEvent, type Team, type TeamGame, type TeamPlay, type Todo,
+    type Finish, type Picks, type Playoffs, type LeagueView, type Learnable, type LoggedEvent, type Side, type SkillPick, type TableEvent, type Team, type TeamGame, type TeamPlay, type Todo,
 } from '@bb/shared';
 import { HttpError } from './errors.js';
 import type { Applied, Store, StoredGame, StoredLeague } from './store.js';
@@ -24,7 +24,7 @@ export interface LeagueDeps {
     store: Store;
     team: (id: string) => Team | null;
     /** Start an app match between two teams (snapshots), seats tied to their coaches. Returns its id. */
-    createMatch: (home: Team, away: Team, ruleset: RulesetId, opts?: { mustWin?: boolean }) => string;
+    createMatch: (home: Team, away: Team, ruleset: RulesetId, opts?: { mustWin?: boolean; picks?: Record<Side, Picks> }) => string;
     /** Throw away an app match (its league game was called off). */
     dropMatch?: (id: string) => void;
     /** An app match's events and player names, and whether it's over. */
@@ -41,6 +41,9 @@ const same = (a: string | null | undefined, b: string | null | undefined) => !!a
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 /** Kinds the coaches may log in an app game: the engine records the rest. */
 const APP_KINDS = new Set<TableEvent['k']>(['fans', 'mvp', 'postFans', 'advance', 'randomPlayer', 'skillRoll', 'drafted', 'keep', 'note', 'void']);
+
+/** Injuries that outlast the game, from the least. */
+const WORSE = ['sh', 'si', 'li', 'dead'];
 
 export class Leagues {
     constructor(private d: LeagueDeps) {}
@@ -237,11 +240,11 @@ export class Leagues {
         if (!from.players.length || !to.players.length) throw new HttpError(400, 'Both teams need players.');
         // the challenger is the home team; both teams play as they stand now
         const gid = id();
-        const matchId = c.mode === 'app' ? this.d.createMatch(from, to, l.ruleset) : null;
         this.s.transaction(() => {
-            this.s.createGame({ id: gid, leagueId: l.id, home: from.id, away: to.id, mode: c.mode, matchId, teams: { home: from, away: to } });
+            this.s.createGame({ id: gid, leagueId: l.id, home: from.id, away: to.id, mode: c.mode, matchId: null, teams: { home: fitTeam(from), away: fitTeam(to) } });
             this.s.answerChallenge(c.id, 'accepted', gid);
         });
+        this.startIfReady(gid);
         this.d.changed?.();
         return { gameId: gid };
     }
@@ -264,7 +267,7 @@ export class Leagues {
         if (home.id === away.id) throw new HttpError(400, 'A team can’t play itself.');
         if (!home.players.length || !away.players.length) throw new HttpError(400, 'Both teams need players.');
         const gid = id();
-        this.s.createGame({ id: gid, leagueId: '', home: home.id, away: away.id, mode: 'table', matchId: null, teams: { home, away }, ruleset });
+        this.s.createGame({ id: gid, leagueId: '', home: home.id, away: away.id, mode: 'table', matchId: null, teams: { home: fitTeam(home), away: fitTeam(away) }, ruleset });
         this.d.changed?.();
         return gid;
     }
@@ -328,6 +331,9 @@ export class Leagues {
                         if (st.step === 'done') out.push({ kind: 'agree', title: 'Agree the result', detail, ...base });
                         else if (st.step === 'postgame') out.push({ kind: 'postgame', title: 'Finish the post-game', detail, ...base });
                         else out.push({ kind: 'table', title: 'Back to the table', detail, ...base, where: st.half === 3 || st.turns.home + st.turns.away === 0 ? where : `${where} · half ${st.half}, turn ${Math.max(st.turns.home, st.turns.away)}` });
+                    } else if (!g.matchId) {
+                        const now = this.fresh(g);
+                        if (prepState(now.teams, now.prep?.picks ?? {}, this.leagueOf(g).ruleset).due === side) out.push({ kind: 'prep', title: 'Choose thy inducements', detail: vs(g.home, g.away), ...base });
                     } else if (g.matchId && this.d.matchOf(g.matchId)?.over) out.push({ kind: 'postgame', title: 'Do the post-game', detail: score(this.report(g)), ...base });
                 } else if (g.status === 'submitted' && side && !same(g.submittedBy ?? '', user)) {
                     out.push({ kind: 'confirm', title: `Confirm the result ${g.submittedBy ?? ''} sent`, detail: score(this.report(g)), ...base });
@@ -415,13 +421,13 @@ export class Leagues {
         if (!same(home.owner, user) && !same(away.owner, user) && !this.isCommissioner(l.id, user)) throw new HttpError(403, 'Only its coaches (or a commissioner) start it.');
         if (mode !== 'app' && mode !== 'table') throw new HttpError(400, 'In the app or on the table?');
         const gid = id();
-        const matchId = mode === 'app' ? this.d.createMatch(home, away, l.ruleset, { mustWin: true }) : null;
         const p = structuredClone(l.playoffs);
         p.fixtures.find(x => x.id === f.id)!.gameId = gid;
         this.s.transaction(() => {
-            this.s.createGame({ id: gid, leagueId: l.id, home: home.id, away: away.id, mode, matchId, teams: { home, away }, fixture: f.id });
+            this.s.createGame({ id: gid, leagueId: l.id, home: home.id, away: away.id, mode, matchId: null, teams: { home: fitTeam(home), away: fitTeam(away) }, fixture: f.id });
             this.s.updateLeague(l.id, { playoffs: p });
         });
+        this.startIfReady(gid);
         this.d.changed?.();
         return { gameId: gid };
     }
@@ -492,7 +498,54 @@ export class Leagues {
         const g = this.s.leagueGame(gameId);
         if (!g) throw new HttpError(404, 'No such game.');
         if (g.calledOff) throw new HttpError(410, `This game was called off by ${g.calledOff.by}: ${g.calledOff.reason}`);
-        return g;
+        return this.fresh(g);
+    }
+
+    /**
+     * Until anything is done in a game (an entry, a choice of inducements, its match started), its teams are those of today:
+     * a player hurt or a skill gained in the meantime counts. From then on the snapshot is fixed.
+     */
+    private fresh(g: StoredGame): StoredGame {
+        if (g.status !== 'live' || g.matchId || g.prep || this.s.gameEvents(g.id).length) return g;
+        const home = this.d.team(g.home), away = this.d.team(g.away);
+        return home && away ? { ...g, teams: { home: fitTeam(home), away: fitTeam(away) } } : g;
+    }
+
+    // ── inducements, then the match (app games) ──────────────────────────
+
+    /**
+     * A coach's inducements before an app match: the favourite's first (from its treasury), then the underdog's (petty cash).
+     * Once both are in, or there is nothing to choose, the match starts.
+     */
+    prepare(user: string, gameId: string, raw: unknown) {
+        const g = this.needGame(gameId), l = this.leagueOf(g);
+        if (g.mode !== 'app' || g.status !== 'live' || g.matchId) throw new HttpError(409, 'The match has already begun.');
+        const picks = g.prep?.picks ?? {};
+        const st = prepState(g.teams, picks, l.ruleset), side = this.sideOf(g, user);
+        if (st.due) {
+            if (side !== st.due && (side || !this.isCommissioner(l.id, user))) throw new HttpError(403, `${g.teams[st.due].owner} chooses now.`);
+            const p = validPicks(raw, st.lists[st.due], g.teams[st.due].race);
+            if (!p) throw new HttpError(400, 'Not on the list of inducements.');
+            const next = { ...picks, [st.due]: p };
+            if (prepState(g.teams, next, l.ruleset).cost[st.due] > st.budget[st.due]) throw new HttpError(400, 'That is more gold than thou canst spend.');
+            this.s.updateGame(g.id, { prep: { picks: next }, teams: g.teams });
+        } else if (!side && !this.isCommissioner(l.id, user)) throw new HttpError(403, 'Not thy game.');
+        this.startIfReady(g.id);
+        this.d.changed?.();
+    }
+
+    /** Start an app game's match when no inducement is left to choose, and take their price from the treasuries. */
+    private startIfReady(gameId: string) {
+        const g = this.needGame(gameId);
+        if (g.mode !== 'app' || g.matchId) return;
+        const l = this.leagueOf(g), picks = g.prep?.picks ?? {};
+        const st = prepState(g.teams, picks, l.ruleset);
+        if (st.due) return;
+        const matchId = this.d.createMatch(g.teams.home, g.teams.away, l.ruleset, { ...(g.fixture ? { mustWin: true } : {}), picks: { home: picks.home ?? NO_PICKS, away: picks.away ?? NO_PICKS } });
+        this.s.transaction(() => {
+            for (const s of SIDES) if (st.fromTreasury[s]) this.s.appendEntry(g[s], { kind: 'treasury', delta: -st.fromTreasury[s] }, g.teams[s].owner, `league:${g.leagueId}:${g.id}`, 'Inducements');
+            this.s.updateGame(g.id, { matchId, teams: g.teams, prep: { picks, spent: st.fromTreasury } });
+        });
     }
 
     /**
@@ -511,6 +564,9 @@ export class Leagues {
         if (!why) throw new HttpError(400, 'Say why it is called off.');
         if (lg.phase === 'finished') throw new HttpError(409, 'The league is finished.');
         this.s.transaction(() => {
+            // a result that was confirmed once, then reopened, leaves the ledgers with the game; inducements are paid back
+            if (g.applied) this.apply(g, user, buildReport([], leagueSettings(lg.settings, lg.ruleset)), false);
+            for (const s of SIDES) if (g.prep?.spent?.[s]) this.s.appendEntry(g[s], { kind: 'treasury', delta: g.prep.spent[s] }, user, `league:${g.leagueId}:${g.id}`, 'Game called off: inducements paid back');
             this.s.callOffGame(g.id, user, why);
             if (g.fixture && lg.playoffs) {
                 const p = structuredClone(lg.playoffs);
@@ -549,7 +605,7 @@ export class Leagues {
         const st = g.mode === 'table' ? tableState(log, l.ruleset, g.teams, { mustWin: !!g.fixture }) : null;
         const f = g.fixture ? l.playoffs?.fixtures.find(x => x.id === g.fixture) : undefined;
         return {
-            id: g.id, leagueId: l.id, leagueName: l.name, ruleset: l.ruleset, mode: g.mode, status: g.status, matchId: g.matchId, matchOver,
+            id: g.id, leagueId: l.id, leagueName: l.name, ruleset: l.ruleset, mode: g.mode, status: g.status, matchId: g.matchId, matchOver, picks: g.prep?.picks ?? {},
             playoff: f && l.playoffs ? fixtureName(f, l.playoffs.rounds) : null, advancement: settings.advancement, strict: settings.strict,
             teams: g.teams, coaches: { home: g.teams.home.owner, away: g.teams.away.owner },
             // the whole log (struck entries and corrections too, so they can be undone), stamped where it stands
@@ -614,6 +670,7 @@ export class Leagues {
         }
         // keep only plain values, trimmed
         const clean = JSON.parse(JSON.stringify(b, (k, v) => (typeof v === 'string' ? v.trim().slice(0, k === 'text' ? 200 : 60) : v))) as TableEvent;
+        if (!own.length) this.s.updateGame(g.id, { teams: g.teams });      // the game has begun: these are its teams
         const n = this.s.addGameEvent(g.id, user, clean);
         this.d.changed?.();
         return n;
@@ -626,7 +683,7 @@ export class Leagues {
         const sd = e.side as Side;
         const team = (sd === 'home' || sd === 'away') ? g.teams[sd] : null;
         const live = standing(log);
-        const hurt = new Set(live.flatMap(x => (x.body.k === 'cas' && x.body.side !== sd && x.body.victim ? [x.body.victim] : [])));
+        const hurt = new Set(live.flatMap(x => (x.body.k === 'cas' && x.body.side !== sd && x.body.victim && !x.body.saved ? [x.body.victim] : [])));
         const app = roll ? { app: true as const } : {};
         switch (k) {
             case 'fans': return { ...e, ...(roll ? { d3: die(3) } : {}), dedicated: team?.fans ?? 1, ...app } as TableEvent;
@@ -641,6 +698,7 @@ export class Leagues {
             case 'drafted': {
                 const p = team?.players.find(x => x.pid === e.player);
                 if (!p) throw new HttpError(400, 'Which player?');
+                if (live.some(x => x.body.k === 'cas' && x.body.side !== sd && x.body.victim === p.pid && x.body.result === 'dead' && !x.body.saved)) throw new HttpError(400, `${p.name} is dead: no offer for him.`);
                 const skills = p.extra.length + live.filter(x => x.body.k === 'advance' && x.body.side === sd && x.body.player === p.pid).length;
                 if (!skills) throw new HttpError(400, `${p.name} has no new skill: no offer for him.`);
                 const v = roll ? die(6) : Number(e.die);
@@ -778,13 +836,14 @@ export class Leagues {
     }
 
     /**
-     * Write the result into both ledgers: winnings to the treasury, the dedicated fans' change, and each player's SPP.
-     * A game confirmed again (after a reopen) writes only what changed since.
+     * Write the result into both ledgers: winnings to the treasury, the dedicated fans' change, each player's SPP, his new
+     * skill, and his injury: the dead leave the roster, the hurt miss the next game, and who sat this one out is fit again.
+     * A game confirmed again (after a reopen) writes only what changed since. `played` false: the game is called off.
      */
-    private apply(g: StoredGame, author: string, r: GameReport) {
+    private apply(g: StoredGame, author: string, r: GameReport, played = true) {
         if (!g.leagueId) return;   // a friendly changes neither team
         const before: Applied = g.applied ?? { treasury: {}, fans: {}, spp: {} };
-        const now: Applied = { treasury: {}, fans: {}, spp: {}, skills: { ...before.skills }, offers: { ...before.offers } };
+        const now: Applied = { treasury: {}, fans: {}, spp: {}, skills: { ...before.skills }, offers: { ...before.offers }, injuries: { ...before.injuries }, recovered: { ...before.recovered } };
         const source = `league:${g.leagueId}:${g.id}`;
         for (const s of SIDES) {
             const teamId = g[s], t = this.d.team(teamId);
@@ -793,13 +852,30 @@ export class Leagues {
             now.spp[s] = Object.fromEntries(Object.entries(r.spp[s]).filter(([k]) => !k.startsWith('?')).map(([k, v]) => [k, v.spp]));
             if (!t) continue;
             const write = (body: EntryBody, reason: string) => this.s.appendEntry(teamId, body, author, source, reason);
+            // the worst that befell each player; one that no longer stands is taken back first
+            const worst: Record<string, { result: 'sh' | 'si' | 'li' | 'dead'; by?: string }> = {};
+            for (const i of r.injuries) {
+                if (i.side !== s || !i.player || i.result === 'bh') continue;
+                const o = worst[`${s}:${i.player}`];
+                if (!o || WORSE.indexOf(i.result) > WORSE.indexOf(o.result)) worst[`${s}:${i.player}`] = { result: i.result, ...(i.by ? { by: i.by } : {}) };
+            }
+            for (const [key, e] of Object.entries(now.injuries!)) {
+                if (!key.startsWith(`${s}:`) || worst[key]?.result === e.result) continue;
+                write({ kind: 'revoke', id: e.id }, 'Corrected in the game report');
+                delete now.injuries![key];
+            }
+            if (!played) for (const [key, eid] of Object.entries(now.recovered!)) if (key.startsWith(`${s}:`)) { write({ kind: 'revoke', id: eid }, 'Game called off'); delete now.recovered![key]; }
+            if (played) for (const p of g.teams[s].out ?? []) {
+                const key = `${s}:${p.pid}`;
+                if (now.recovered![key] === undefined && this.d.team(teamId)?.players.some(x => x.pid === p.pid && x.missNext)) now.recovered![key] = write({ kind: 'recover', pid: p.pid }, 'Sat out a game');
+            }
             const dt = now.treasury[s]! - (before.treasury[s] ?? 0);
             if (dt) write({ kind: 'treasury', delta: dt }, 'Winnings');
             const df = now.fans[s]! - (before.fans[s] ?? 0);
             if (df) write({ kind: 'staff', fans: Math.max(1, t.fans + df) }, 'Dedicated fans after the game');
             for (const pid of new Set([...Object.keys(now.spp[s]!), ...Object.keys(before.spp[s] ?? {})])) {
                 const d = (now.spp[s]![pid] ?? 0) - (before.spp[s]?.[pid] ?? 0);
-                if (d && t.players.some(p => p.pid === pid)) write({ kind: 'spp', pid, delta: d }, 'Star Player Points');
+                if (d && [...t.players, ...(t.fallen ?? [])].some(p => p.pid === pid)) write({ kind: 'spp', pid, delta: d }, 'Star Player Points');
             }
             // Sevens: each skill gained goes on the player with its value (+10k/+20k Primary, +20k/+30k Secondary, more after the first)
             const gained = new Set<string>();
@@ -835,6 +911,12 @@ export class Leagues {
                     write({ kind: 'value', pid: p.pid, delta: SEVENS_DRAFT_RAISE }, 'A raise to stay');
                 } else write({ kind: 'fire', pid: p.pid }, 'Left for a professional team');
                 now.offers![key] = o.kept ? 'kept' : 'gone';
+            }
+            for (const [key, w] of Object.entries(worst)) {
+                const pid = key.slice(s.length + 1);
+                if (now.injuries![key] || !this.d.team(teamId)?.players.some(x => x.pid === pid)) continue;
+                const eid = w.result === 'dead' ? write({ kind: 'death', pid, ...(w.by ? { by: w.by.slice(0, 40) } : {}) }, 'Killed in the game') : write({ kind: 'injury', pid, result: w.result }, 'Hurt in the game');
+                now.injuries![key] = { id: eid, result: w.result };
             }
         }
         this.s.updateGame(g.id, { applied: now });

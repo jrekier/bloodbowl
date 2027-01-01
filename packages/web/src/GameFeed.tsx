@@ -164,18 +164,19 @@ export function useFeed(g: GameView) {
             case 'cas': {
                 // told twice: the injury on the hurt player's side, and (if someone caused it) the casualty as his deed on
                 // the other side, with the casualties caused so far
-                const v = other(b.side), vic = who(v, b.victim, b.victimName), dead = b.result === 'dead';
+                const v = other(b.side), vic = who(v, b.victim, b.victimName), dead = b.result === 'dead' && !b.saved;
+                const fate = <span className={`cl-cas ${b.saved ? 'bh' : b.result}`}>{CAS[b.result]}{b.saved ? ', patched up by the apothecary' : ''}</span>;
                 const by = b.player || b.name ? who(b.side, b.player, b.name) : null;
                 const how = b.how === 'foul' ? 'fouled' : b.how === 'crowd' ? 'pushed into the crowd' : b.how === 'block' ? 'blocked' : 'injured, nobody to blame';
                 add({
                     side: v, icon: dead ? 'tomb' : 'cross', who: vic, great: dead, ...(by ? {} : { quip: Q(dead ? 'dead' : 'cas', e.id) }),
                     title: <>{dead ? 'Slain!' : 'Carried off'}</>,
-                    sub: <><span className={`cl-cas ${b.result}`}>{CAS[b.result]}</span>{by ? <>, {how} by <b>{by.name}</b> ({T(b.side)})</> : <>, {how}</>}</>,
+                    sub: <>{fate}{by ? <>, {how} by <b>{by.name}</b> ({T(b.side)})</> : <>, {how}</>}</>,
                 });
                 if (by) add({
                     key: `e${e.id}-by`, side: b.side, icon: b.how === 'foul' ? 'cleats' : 'helmet', who: by, great: true, quip: Q(dead ? 'dead' : 'cas', e.id),
                     title: <>{dead ? 'Slain!' : 'Casualty!'}</>,
-                    sub: <>{how[0]!.toUpperCase() + how.slice(1)} <b>{vic.name}</b>{vic.num ? ` ${vic.num}` : ''} ({T(v)}): <span className={`cl-cas ${b.result}`}>{CAS[b.result]}</span></>,
+                    sub: <>{how[0]!.toUpperCase() + how.slice(1)} <b>{vic.name}</b>{vic.num ? ` ${vic.num}` : ''} ({T(v)}): {fate}</>,
                 });
                 break;
             }
@@ -316,7 +317,7 @@ const STATUS: Record<string, [string, string]> = {
     live: ['In play', 'The scribes are writing.'], submitted: ['Result submitted', ''], disputed: ['Result disputed', ''], confirmed: ['Result confirmed', ''],
 };
 export function StatusBanner({ g }: { g: GameView }) {
-    const [t, sub] = STATUS[g.status]!;
+    const [t, sub] = g.mode === 'app' && g.status === 'live' && !g.matchId ? ['Before the match', 'The coaches count their gold.'] : STATUS[g.status]!;
     return (
         <div className={`g-status ${g.status}`}>
             <b>{t}</b> <span>{g.status === 'submitted' ? `by ${g.submittedBy}, awaiting the other coach` : g.status === 'confirmed' ? `by ${g.confirmedBy}${g.friendly ? ': a friendly, nothing carries over' : ', and sealed in the ledgers'}` : g.status === 'disputed' ? g.dispute : sub}</span>

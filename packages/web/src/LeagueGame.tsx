@@ -7,15 +7,16 @@
 
 import { rulesOf, type Casualty, type KickoffEvent } from '@bb/rules';
 import {
-    advanceError, CATEGORY_NAME, describeEvent, mayLog, gp, kickoffFor, raceName, SEVENS_BANNED_SKILLS, SEVENS_DRAFT_RAISE, SEVENS_MAX_FANS, sevensAdvanceValue, SIDES, skillAccess,
+    advanceError, CATEGORY_NAME, NO_PICKS, picksCost, prepState, describeEvent, mayLog, gp, kickoffFor, raceName, SEVENS_BANNED_SKILLS, SEVENS_DRAFT_RAISE, SEVENS_MAX_FANS, sevensAdvanceValue, SIDES, skillAccess,
     skillTable, standing, struckBy, teamValue, weatherFor,
-    type Learnable, type SkillPick,
+    type Learnable, type Picks, type SkillPick,
     type CasHow, type GameView, type LoggedEvent, type Me, type Side, type TableEvent, type Team,
 } from '@bb/shared';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { go, link } from './nav';
 import { askCallOff } from './Leagues';
+import { InducementPicker } from './Inducements';
 import { Logo, Page } from './Shell';
 import { css, light } from './kits';
 import { WEATHER_EFFECT } from './text';
@@ -74,12 +75,16 @@ export function LeagueGame({ id, me }: { id: string; me: Me }) {
         setErr(null);
         try { setG(await api<GameView>('POST', `/api/games/${id}/result`, { action, reason })); } catch (x) { setErr(errText(x)); }
     };
+    const prepare = async (picks: Picks) => {
+        setErr(null);
+        try { const v = await api<GameView>('POST', `/api/games/${id}/prepare`, { picks }); setG(v); if (v.matchId) go(`/m/${v.matchId}`); } catch (x) { setErr(errText(x)); load(); }
+    };
     if (missing) return <Page><div className="empty">No such game.</div><a className="btn sec" {...link('/leagues')}>Leagues</a></Page>;
     if (!g) return <Page>{err ? <div className="warn">{err}</div> : <div className="empty">Fetching the game sheet…</div>}</Page>;
 
     return (
         <>
-            <GameScreen g={g} err={err} add={add} result={result} />
+            <GameScreen g={g} err={err} add={add} result={result} prepare={prepare} />
             {pending.length > 0 && <div className="conn-banner">{pending.length} entr{pending.length === 1 ? 'y waits' : 'ies wait'} for the wifi…</div>}
             {toast && <div className="toast"><span>{toast.text}</span><button onClick={undo}>Undo</button></div>}
             <Herald g={g} />
@@ -136,7 +141,7 @@ export function Herald({ g }: { g: GameView }) {
 }
 
 /** The match report page: the header, the status, then the feed beside the coaches' controls. */
-export function GameScreen({ g, err, add, result }: { g: GameView; err: string | null; add: Add; result: (a: string, reason?: string) => void }) {
+export function GameScreen({ g, err, add, result, prepare }: { prepare?: (p: Picks) => void; g: GameView; err: string | null; add: Add; result: (a: string, reason?: string) => void }) {
     const canWrite = (!!g.me.side || g.me.commissioner) && (g.status === 'live' || g.status === 'disputed');
     const feed = useFeed(g);
     const [editing, setEditing] = useState<number | null>(null);
@@ -148,7 +153,7 @@ export function GameScreen({ g, err, add, result }: { g: GameView; err: string |
                 <StatusBanner g={g} />
                 <div className="game-body">
                     <div className="game-ctl">
-                        {g.mode === 'app' && <AppMatch g={g} />}
+                        {g.mode === 'app' && (g.matchId ? <AppMatch g={g} /> : <BeforeMatch g={g} prepare={prepare} />)}
                         {canWrite && g.mode === 'table' && g.state && <TableCompanion g={g} add={add} post={<PostGame g={g} add={add} />} />}
                         {canWrite && g.mode === 'app' && g.matchOver && <PostGame g={g} add={add} />}
                         <Result g={g} result={result} />
@@ -158,6 +163,32 @@ export function GameScreen({ g, err, add, result }: { g: GameView; err: string |
                 </div>
             </div>
         </Page>
+    );
+}
+
+/** Before an app match: the inducements, the favourite's first (from its treasury), then the underdog's petty cash. Then the match starts. */
+function BeforeMatch({ g, prepare }: { g: GameView; prepare?: (p: Picks) => void }) {
+    const [picks, setPicks] = useState<Picks>(NO_PICKS);
+    const st = prepState(g.teams, g.picks, g.ruleset), due = st.due, under = st.underdog;
+    if (!due) return <section className="card parchment"><div className="sub">The teams are ready.</div>{(g.me.side || g.me.commissioner) && <button className="btn pri" onClick={() => prepare?.(NO_PICKS)}>Start the match</button>}</section>;
+    const fav = under ? other(under) : null, mine = g.me.side === due || g.me.commissioner;
+    const spent = picksCost(st.lists[due], picks, g.teams[due].race), over = spent > st.budget[due];
+    const fromGold = due === under ? Math.max(0, spent - (Math.abs(st.tv.home - st.tv.away) + st.cost[fav!])) : spent;
+    const names = (x: Side) => st.lists[x].filter(d => g.picks[x]?.n[d.key]).map(d => `${g.picks[x]!.n[d.key]! > 1 ? `${g.picks[x]!.n[d.key]} × ` : ''}${d.name}`).concat((g.picks[x]?.mercs ?? []).map(m => `Mercenary ${m.pos}`));
+    return (
+        <section className="card parchment form-card">
+            <h2 className="card-h">Before the match: inducements</h2>
+            <div className="sub">{g.teams[under!].name} ({gp(st.tv[under!])}) face {g.teams[fav!].name} ({gp(st.tv[fav!])}): <b>{gp(Math.abs(st.tv.home - st.tv.away))} of petty cash</b>{st.cost[fav!] ? `, and ${gp(st.cost[fav!])} more, which ${g.teams[fav!].name} spent` : ''}.</div>
+            {g.picks[fav!] && <div className="sub"><b>{g.teams[fav!].name}</b>: {names(fav!).join(', ') || 'nothing bought'}.</div>}
+            {mine ? (
+                <>
+                    <div className="sub">{due === fav ? 'Thine is the stronger team: spend from thy treasury if thou wilt. Thine opponent gets as much again in petty cash.' : 'Petty cash not spent is lost. Up to 50k more may come from thy treasury.'}</div>
+                    <InducementPicker name={g.teams[due].name} race={g.teams[due].race} list={st.lists[due]} picks={picks} onChange={setPicks} budget={st.budget[due]} treasury={g.teams[due].treasury} ruleset={g.ruleset} startOpen={due === under} />
+                    {over && <div className="warn">That is {gp(spent - st.budget[due])} more than thou canst spend.</div>}
+                    <button className="btn pri" disabled={over} onClick={() => prepare?.(picks)}>{spent ? `Buy them (${gp(spent)}${fromGold ? `, ${gp(fromGold)} from the treasury` : ''})` : 'Buy nothing'}</button>
+                </>
+            ) : <div className="sub">Waiting for {g.coaches[due]} to choose. The match starts {due === fav ? 'once both coaches have' : 'right after'}.</div>}
+        </section>
     );
 }
 
@@ -384,6 +415,7 @@ function Offers({ g, add }: { g: GameView; add: Add }) {
     if (!SIDES.every(x => g.report.advances.some(a => a.side === x))) return null;
     const rolled = new Set(g.report.drafted.map(o => `${o.side}:${o.player}`));
     const rows = SIDES.flatMap(side => g.teams[side].players.map(p => {
+        if (g.report.injuries.some(i => i.side === side && i.player === p.pid && i.result === 'dead')) return { side, p, n: 0 };
         const n = p.extra.length + g.report.advances.filter(a => a.side === side && a.player === p.pid).length;
         return { side, p, n };
     })).filter(r => r.n > 0);
@@ -478,7 +510,7 @@ function Result({ g, result }: { g: GameView; result: (a: string, reason?: strin
                 </>
             )}
             {g.status === 'confirmed' && (
-                g.friendly ? <div className="sub">Confirmed by {g.confirmedBy}. A friendly: the teams are as they were.</div> : <div className="sub">Confirmed by {g.confirmedBy}. Winnings, dedicated fans and {g.advancement === 'sevens' ? 'the new skills (with their value) and offers' : 'SPP'} are in the team ledgers{r.injuries.length ? '; injuries are for each coach to record on the team page' : ''}.
+                g.friendly ? <div className="sub">Confirmed by {g.confirmedBy}. A friendly: the teams are as they were.</div> : <div className="sub">Confirmed by {g.confirmedBy}. Winnings, dedicated fans and {g.advancement === 'sevens' ? 'the new skills (with their value) and offers' : 'SPP'} are in the team ledgers{r.injuries.some(i => i.player && i.result !== 'bh') ? '; the dead are off the rosters and the hurt miss their next game' : ''}.{r.injuries.some(i => i.player && i.result === 'li') ? ' A lasting injury: its coach lowers the characteristic on the team page.' : ''}
                     {' '}{SIDES.map(x => <a key={x} className="link" {...link(`/teams/${g.teams[x].id}`)}>{g.teams[x].name}</a>).reduce<ReactNode[]>((a, b, i) => (i ? [...a, ' · ', b] : [b]), [])}
                 </div>
             )}

@@ -9,6 +9,7 @@
 // kinds of game share one report and one page.
 
 import { rulesOf, weatherFor, type Casualty, type Coach, type GameEvent as MatchEvent, type KickoffEvent, type RulesetId, type Weather } from '@bb/rules';
+import type { Picks } from './inducements.js';
 import type { Team } from './ledger.js';
 import { skillAccess, CATEGORY_NAME } from './skillAccess.js';
 import { ELITE_SKILLS, learnableSkills, skillCategory } from './skills.js';
@@ -187,7 +188,9 @@ export type TableEvent =
     | { k: 'kickoff'; dice: [number, number]; app?: true }
     | { k: 'endTurn' }
     | { k: 'td'; side: Side; player?: string; name?: string }
-    | { k: 'cas'; side: Side; player?: string; name?: string; victim?: string; victimName?: string; result: Casualty; how: CasHow }
+    | { k: 'cas'; side: Side; player?: string; name?: string; victim?: string; victimName?: string; result: Casualty; how: CasHow;
+        /** The apothecary patched him up: the casualty counts for whoever caused it, but he is none the worse. */
+        saved?: true }
     | { k: 'completion' | 'interception' | 'deflection' | 'ttm'; side: Side; player?: string; name?: string }
     | { k: 'ko'; side: Side; victim?: string; victimName?: string }
     | { k: 'sentOff'; side: Side; player?: string; name?: string }
@@ -252,6 +255,7 @@ export function validTableEvent(b: unknown): string | null {
         case 'endTurn': return null;
         case 'cas':
             if (!side(e.side) || !RESULTS.includes(e.result as Casualty) || !HOWS.includes(e.how as CasHow)) return 'A casualty needs a team, a result and how.';
+            if (e.saved !== undefined && e.saved !== true) return 'Saved or not?';
             return pid(e.player) && pid(e.victim) && nm(e.name) && nm(e.victimName) ? null : 'Unknown player.';
         case 'ko': return side(e.side) && pid(e.victim) && nm(e.victimName) ? null : 'Who was knocked out?';
         case 'note': return typeof e.text === 'string' && e.text.trim().length > 0 && e.text.length <= 200 && (e.side === undefined || side(e.side))
@@ -609,6 +613,13 @@ export function highlightsFromMatch(events: MatchEvent[], names: Record<string, 
                 push({ k: 'cas', side: by ? sideOf(by) : otherSide(sideOf(e.player)), ...(how === 'block' || how === 'foul' ? who(by) : {}), ...vic(e.player), result: e.result, how });
                 break;
             }
+            case 'apothecary': {
+                // what he made of the casualty: back to the reserves (none the worse), or a lesser injury
+                const c = e.result === 'cas' ? [...out].reverse().find(x => x.body.k === 'cas' && x.body.victimName === (names[e.player] ?? e.player) && x.body.victim === pids[e.player])?.body : undefined;
+                if (c?.k !== 'cas') break;
+                if (!e.now || e.now === 'reserve' || e.now === 'stunned') c.saved = true; else c.result = e.now;
+                break;
+            }
             case 'touchdown': push({ k: 'td', side: e.coach, ...who(e.player) }); break;
             case 'pass': pass = e.result === 'accurate' ? { player: e.player, side: sideOf(e.player) } : null; break;   // BB2025: a completion is an accurate pass caught before it bounces
             case 'intercept':
@@ -639,7 +650,7 @@ export function highlightsFromMatch(events: MatchEvent[], names: Record<string, 
 // ── the report ──────────────────────────────────────────────────────────
 
 export interface PlayerSpp { name: string; td: number; cas: number; comp: number; int: number; defl: number; ttm: number; mvp: number; spp: number }
-export interface Injury { side: Side; player?: string; name: string; result: Casualty }
+export interface Injury { side: Side; player?: string; name: string; result: Casualty; /** Who did it (a name). */ by?: string }
 export interface GameReport {
     score: Record<Side, number>;
     cas: Record<Side, number>;              // casualties caused (any way)
@@ -684,7 +695,7 @@ export function buildReport(log: LoggedEvent[], settings: LeagueSettings, dedica
             case 'cas':
                 r.cas[b.side] += 1;
                 if (b.how === 'block') add(b.side, b.player, b.name, 'cas', V.cas);
-                r.injuries.push({ side: otherSide(b.side), ...(b.victim ? { player: b.victim } : {}), name: b.victimName ?? b.victim ?? 'A player', result: b.result });
+                if (!b.saved) r.injuries.push({ side: otherSide(b.side), ...(b.victim ? { player: b.victim } : {}), name: b.victimName ?? b.victim ?? 'A player', result: b.result, ...(b.name ? { by: b.name } : {}) });
                 break;
             case 'completion': add(b.side, b.player, b.name, 'comp', V.comp); break;
             case 'interception': add(b.side, b.player, b.name, 'int', V.int); break;
@@ -758,6 +769,8 @@ export interface GameView {
     friendly?: boolean;
     /** App games: the match has ended (the post-game can start). */
     matchOver: boolean;
+    /** App games: the inducements each coach has chosen before the match (`prepState` says who is to choose). */
+    picks: Partial<Record<Side, Picks>>;
     teams: Record<Side, Team>;
     coaches: Record<Side, string>;
     log: LoggedEvent[];            // stamped with half and turn
@@ -782,7 +795,7 @@ export function describeEvent(b: TableEvent, teams?: Partial<Record<Side, { name
         case 'kickoff': return `Kick-off: ${kickoffFor(ruleset, b.dice[0] + b.dice[1])} (${b.dice[0]}+${b.dice[1]}).`;
         case 'endTurn': return 'End of turn.';
         case 'td': return `Touchdown! ${P(b)} scores for ${T(b.side)}.`;
-        case 'cas': return `${b.victimName ?? b.victim ?? 'A player'} ${b.how === 'crowd' ? 'is hurt by the crowd' : b.how === 'foul' ? `is fouled${b.name || b.player ? ` by ${P(b)}` : ''}` : `is taken out${b.name || b.player ? ` by ${P(b)}` : ''}`}: ${CAS[b.result]}.`;
+        case 'cas': return `${b.victimName ?? b.victim ?? 'A player'} ${b.how === 'crowd' ? 'is hurt by the crowd' : b.how === 'foul' ? `is fouled${b.name || b.player ? ` by ${P(b)}` : ''}` : `is taken out${b.name || b.player ? ` by ${P(b)}` : ''}`}: ${CAS[b.result]}${b.saved ? ', but the apothecary patches him up' : ''}.`;
         case 'completion': return `${P(b)} makes a completion.`;
         case 'interception': return `${P(b)} intercepts!`;
         case 'deflection': return `${P(b)} deflects a pass.`;

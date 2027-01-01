@@ -180,3 +180,24 @@ describe('highlights from an app match', () => {
         expect(r.spp.home.p4!.cas).toBe(1);
     });
 });
+
+describe('the apothecary in an app match', () => {
+    const hit = (result: 'sh' | 'dead'): GameEvent[] => [
+        { e: 'knockedDown', player: 'a3', by: 'h2' },
+        { e: 'casualty', player: 'a3', result },
+    ];
+    const rep = (ev: GameEvent[]) => buildReport(highlightsFromMatch(ev, { h2: 'Dain', a3: 'Snik' }, { h2: 'p2', a3: 'p3' }), DEFAULT_SETTINGS);
+    it('Sevens: patched up, none the worse; the casualty still counts', () => {
+        const r = rep([...hit('dead'), { e: 'apothecary', player: 'a3', result: 'cas' }]);
+        expect(r.injuries).toEqual([]);
+        expect(r.cas.home).toBe(1);
+        expect(r.spp.home.p2!.cas).toBe(1);
+    });
+    it('Classic: the better of the two rolls stands', () => {
+        expect(rep([...hit('dead'), { e: 'apothecary', player: 'a3', result: 'cas', die: 9, first: 'dead', second: 'sh', now: 'sh' }]).injuries).toMatchObject([{ player: 'p3', result: 'sh', by: 'Dain' }]);
+        expect(rep([...hit('sh'), { e: 'apothecary', player: 'a3', result: 'cas', die: 2, first: 'sh', second: 'bh', now: 'reserve' }]).injuries).toEqual([]);
+    });
+    it('a KO seen to changes no casualty', () => {
+        expect(rep([...hit('dead'), { e: 'apothecary', player: 'a3', result: 'ko', now: 'stunned' }]).injuries).toMatchObject([{ result: 'dead' }]);
+    });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { foldTeam, type EntryBody, type Team } from '@bb/shared';
+import { foldTeam, NO_PICKS, prepState, type EntryBody, type Picks, type Team } from '@bb/shared';
 import type { GameEvent as MatchEvent } from '@bb/rules';
 import { Leagues } from '../src/leagues';
 import { Store } from '../src/store';
@@ -15,13 +15,15 @@ function setup() {
     mk('ta', 'ann', 'humans', ['Lineman', 'Lineman', 'Blitzer', 'Catcher', 'Thrower', 'Lineman', 'Lineman']);
     mk('tb', 'bob', 'orcs', Array(7).fill('Orc Lineman'));
     mk('tc', 'cid', 'humans', ['Lineman']);
-    const matches = new Map<string, { events: MatchEvent[]; over: boolean }>();
+    const matches = new Map<string, { events: MatchEvent[]; over: boolean; picks?: Record<'home' | 'away', Picks>; teams?: { home: Team; away: Team } }>();
     const L = new Leagues({
         store, team,
-        createMatch: () => { const id = `m${matches.size + 1}`; matches.set(id, { events: [], over: false }); return id; },
+        createMatch: (home, away, _r, o) => { const id = `m${matches.size + 1}`; matches.set(id, { events: [], over: false, picks: o?.picks, teams: { home, away } }); return id; },
         matchOf: id => { const m = matches.get(id); return m ? { ...m, names: { h1: 'ann 1', a2: 'bob 2' } } : null; },
     });
-    return { store, team, L, matches };
+        /** Nobody buys anything: each coach asked says so, until the match starts. */
+    const buyNothing = (gid: string) => { for (const u of ['ann', 'bob', 'ann', 'bob']) { if (L.game(u, gid).matchId) return; try { L.prepare(u, gid, NO_PICKS); } catch { /* the other coach's turn */ } } };
+    return { store, team, L, matches, buyNothing };
 }
 
 describe('leagues', () => {
@@ -138,13 +140,14 @@ describe('leagues', () => {
     });
 
     it('an app game: the match makes the highlights, the coaches do the post-game', () => {
-        const { L, matches, team } = setup();
+        const { L, matches, team, buyNothing } = setup();
         const lid = L.create('ann', { name: 'App League', ruleset: 'bb11' });
         L.update('ann', lid, { settings: { strict: true } });
         L.join('bob', lid, undefined);
         L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
         L.challenge('ann', lid, { from: 'ta', to: 'tb', mode: 'app' });
         const gid = L.answer('bob', L.view('bob', lid).challenges[0]!.id, 'accept').gameId!;
+        buyNothing(gid);
         const g0 = L.game('bob', gid);
         expect(g0.matchId).toBe('m1');
         expect(() => L.addEvent('ann', gid, { k: 'td', side: 'home' })).toThrow(/referee/);
@@ -222,13 +225,14 @@ describe('leagues', () => {
     });
 
     it('a commissioner calls off a stale game (not a confirmed one)', () => {
-        const { L, matches } = setup();
+        const { L, matches, buyNothing } = setup();
         const dropped: string[] = [];
         const lid = L.create('ann', { name: 'Call-off League', ruleset: 'bb7' });
         L.join('bob', lid, undefined); L.join('cid', lid, undefined);
         L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
         L.challenge('ann', lid, { from: 'ta', to: 'tb', mode: 'app' });
         const gid = L.answer('bob', L.view('bob', lid).challenges[0]!.id, 'accept').gameId!;
+        buyNothing(gid);
         (L as unknown as { d: { dropMatch: (id: string) => void } }).d.dropMatch = id => { dropped.push(id); matches.delete(id); };
         expect(() => L.callOff('cid', gid, 'stale')).toThrow(/commissioner/);   // not one of its coaches
         expect(() => L.callOff('ann', gid, '')).toThrow(/why/);
@@ -334,5 +338,104 @@ describe('leagues', () => {
         L.challenge('bob', lid, { from: 'tb', to: 'ta', mode: 'table' });
         const g2 = L.answer('ann', L.view('ann', lid).challenges.find(c => c.status === 'open')!.id, 'accept').gameId!;
         L.callOff('bob', g2, 'Accepted by mistake');
+    });
+
+    /** Ann (home, humans) and bob (away, orcs) in a league among friends. */
+    const pair = (ruleset: 'bb7' | 'bb11' = 'bb7') => {
+        const x = setup();
+        const lid = x.L.create('ann', { name: 'Blood League', ruleset });
+        x.L.join('bob', lid, undefined);
+        x.L.register('ann', lid, 'ta'); x.L.register('bob', lid, 'tb');
+        const game = (mode: 'app' | 'table') => {
+            x.L.challenge('ann', lid, { from: 'ta', to: 'tb', mode });
+            return x.L.answer('bob', x.L.view('bob', lid).challenges.find(c => c.status === 'open')!.id, 'accept').gameId!;
+        };
+        return { ...x, lid, game };
+    };
+    const p = (t: Team | null, pid: string) => t!.players.find(q => q.pid === pid);
+
+    it('injuries reach the team: the dead leave it, the hurt sit out one game, and a correction takes it back', () => {
+        const { L, team, game } = pair();
+        const g1 = game('table');
+        const add = (gid: string, b: unknown) => L.addEvent('ann', gid, b);
+        const dead = add(g1, { k: 'cas', side: 'away', player: 'p1', name: 'bob 1', victim: 'p3', victimName: 'ann 3', result: 'dead', how: 'block' });
+        add(g1, { k: 'cas', side: 'home', player: 'p5', name: 'ann 5', victim: 'p2', victimName: 'bob 2', result: 'sh', how: 'block' });
+        add(g1, { k: 'cas', side: 'home', victim: 'p4', victimName: 'bob 4', result: 'dead', how: 'block', saved: true });
+        add(g1, { k: 'cas', side: 'home', victim: 'p5', victimName: 'bob 5', result: 'bh', how: 'crowd' });
+        add(g1, { k: 'fullTime' });
+        expect(L.game('ann', g1).report.cas).toEqual({ home: 3, away: 1 });        // the one the apothecary saved counts
+        L.transition('ann', g1, 'submit');
+        expect(p(team('ta'), 'p3')).toBeUndefined();
+        expect(team('ta')!.fallen).toMatchObject([{ pid: 'p3', name: 'ann 3', by: 'bob 1' }]);
+        expect(team('tb')!.players.filter(q => q.missNext).map(q => q.pid)).toEqual(['p2']);
+        expect(team('tb')!.players).toHaveLength(7);
+
+        // it was only a serious injury after all
+        L.transition('bob', g1, 'reopen');
+        add(g1, { k: 'fix', ref: dead, body: { k: 'cas', side: 'away', player: 'p1', victim: 'p3', victimName: 'ann 3', result: 'sh', how: 'block' } });
+        L.transition('ann', g1, 'submit');
+        expect(team('ta')!.fallen ?? []).toEqual([]);
+        expect(p(team('ta'), 'p3')!.missNext).toBe(true);
+
+        // the next game: they sit it out, then they are fit again
+        const g2 = game('table');
+        expect(L.game('bob', g2).teams.away.players.map(q => q.pid)).not.toContain('p2');
+        expect(L.game('bob', g2).teams.away.out).toEqual([{ pid: 'p2', name: 'bob 2' }]);
+        add(g2, { k: 'fullTime' });
+        expect(p(team('tb'), 'p2')!.missNext).toBe(true);
+        L.transition('ann', g2, 'submit');
+        expect(team('tb')!.players.some(q => q.missNext)).toBe(false);
+        expect(team('ta')!.players.some(q => q.missNext)).toBe(false);
+        // called off after all: he still has a game to miss
+        L.transition('ann', g2, 'reopen');
+        L.callOff('ann', g2, 'It never happened');
+        expect(p(team('tb'), 'p2')!.missNext).toBe(true);
+    });
+
+    it('a game not yet begun is played with the teams as they are when it begins', () => {
+        const { L, game } = pair();
+        const g1 = game('table'), g2 = game('table');           // both accepted before either is played
+        L.addEvent('ann', g1, { k: 'cas', side: 'away', victim: 'p3', victimName: 'ann 3', result: 'dead', how: 'block' });
+        L.addEvent('ann', g1, { k: 'fullTime' });
+        L.transition('ann', g1, 'submit');
+        expect(L.game('ann', g2).teams.home.players.map(q => q.pid)).not.toContain('p3');
+        L.addEvent('ann', g2, { k: 'endTurn' });
+        expect(L.game('ann', g2).teams.home.players.map(q => q.pid)).not.toContain('p3');
+    });
+
+    it('inducements before an app match: the favourite, then the underdog with petty cash; the treasury pays its part', () => {
+        const { L, team, store, matches, game } = pair();
+        store.appendEntry('ta', { kind: 'treasury', delta: 40_000 }, 'ann');
+        store.appendEntry('tb', { kind: 'treasury', delta: 30_000 }, 'bob');
+        const gid = game('app');
+        const st = prepState(L.game('ann', gid).teams, {}, 'bb7');
+        const fav = st.underdog === 'home' ? 'away' : 'home', coach = { home: 'ann', away: 'bob' } as const, id = { home: 'ta', away: 'tb' } as const;
+        const under = st.underdog!;
+        const diff = Math.abs(st.tv.home - st.tv.away);
+        expect(matches.size).toBe(0);
+        expect(st.due).toBe(fav);
+        expect(L.todo(coach[fav], [id[fav]]).map(x => x.kind)).toContain('prep');
+        expect(L.todo(coach[under], [id[under]]).map(x => x.kind)).not.toContain('prep');
+        expect(() => L.prepare(coach[under], gid, NO_PICKS)).toThrow(/chooses now/);
+        expect(() => L.prepare('cid', gid, NO_PICKS)).toThrow();
+        expect(() => L.prepare(coach[fav], gid, { n: { wizard: 1 }, mercs: [] })).toThrow(/Not on the list/);     // Classic only
+        expect(() => L.prepare(coach[fav], gid, { n: { prayers: 9 }, mercs: [] })).toThrow(/Not on the list/);
+        expect(() => L.prepare(coach[fav], gid, { n: { extraTraining: 1 }, mercs: [] })).toThrow(/more gold/);
+        const g0 = { ta: team('ta')!.treasury, tb: team('tb')!.treasury };
+        L.prepare(coach[fav], gid, { n: { prayers: 1 }, mercs: [] });                  // 5k, and 5k more for the other
+        const b2 = prepState(L.game('ann', gid).teams, L.game('ann', gid).picks, 'bb7');
+        expect(b2.due).toBe(under);
+        expect(b2.budget[under]).toBe(diff + 5_000 + g0[id[under]]);
+        expect(matches.size).toBe(0);
+        const n = Math.ceil((diff + 5_000 + 1) / 15_000);                                 // just past the petty cash
+        const want: Picks = n <= 2 ? { n: { cheerleaders: n }, mercs: [] } : NO_PICKS;
+        L.prepare(coach[under], gid, want);
+        expect(L.game('ann', gid).matchId).toBe('m1');
+        expect(matches.get('m1')!.picks![fav].n).toEqual({ prayers: 1 });
+        expect(team(id[fav])!.treasury).toBe(g0[id[fav]] - 5_000);
+        expect(team(id[under])!.treasury).toBe(g0[id[under]] - (n <= 2 ? n * 15_000 - diff - 5_000 : 0));
+        expect(() => L.prepare(coach[fav], gid, NO_PICKS)).toThrow(/already begun/);
+        L.callOff('ann', gid, 'Dinner is ready');
+        expect({ ta: team('ta')!.treasury, tb: team('tb')!.treasury }).toEqual(g0);      // paid back
     });
 });

@@ -533,6 +533,7 @@ export function EditSheet({ g, id, add, close }: { g: GameView; id: number; add:
                             ? { k: 'ko', side: b.side, victim: b.victim, victimName: b.victimName }
                             : { k: 'cas', side: b.side, victim: b.victim, victimName: b.victimName, player: b.player, name: b.name, how: b.how ?? 'other', result: r })}>{l}</button>
                     ))}</div>
+                    {b.k === 'cas' && <div className="dd-row"><button className={`tchip ${b.saved ? 'on' : ''}`} aria-pressed={!!b.saved} onClick={() => set({ saved: b.saved ? undefined : true })}>The apothecary saved him</button></div>}
                 </>
             );
             break;

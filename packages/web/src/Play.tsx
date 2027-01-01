@@ -3,7 +3,7 @@
 import type { RulesetId, TeamDef } from '@bb/rules';
 import { autoPicks, gp, inducementList, leagueRostersFor, NO_PICKS, pettyCash, picksCost, raceName, rostersFor, teamDef, teamRoster, withInducements, type Me, type Picks, type Roster } from '@bb/shared';
 import { useEffect, useMemo, useState } from 'react';
-import { api } from './api';
+import { api, ApiError } from './api';
 import { useHotseat } from './hotseat';
 import { InducementPicker } from './Inducements';
 import { kitColours, toTeamDef } from './kits';
@@ -19,13 +19,17 @@ const DEBUG = typeof location !== 'undefined' && new URLSearchParams(location.se
 
 export function OnlineMatch({ id, token }: { id: string; token: string | null }) {
     const r = useOnline(id, token);
+    const [told, setTold] = useState<string | null>(null);
+    useEffect(() => { if (!told) return; const t = window.setTimeout(() => setTold(null), 4000); return () => window.clearTimeout(t); }, [told]);
+    const report = (text: string) => { api('POST', `/api/matches/${id}/report`, { text }).then(() => setTold('Noted, with the move it happened at. Play on.'), x => setTold(x instanceof ApiError ? x.message : 'It could not be sent.')); };
     if (r.status === 'missing') return <div className="center-msg"><div className="h">No such match. Perhaps the orcs ate it.</div><a className="btn sec" {...link('/')}>Back home</a></div>;
     if (!r.game) return <div className="center-msg"><div className="h">Summoning the teams…</div></div>;
     return (
         <>
             {r.status === 'offline' && <div className="conn-banner">The raven is lost. Sending another…</div>}
+            {told && <div className="toast"><span>{told}</span></div>}
             {r.error && <div className="conn-banner err">{r.error}</div>}
-            <Match hs={{ ...r, quit: () => go(r.game!.info.gameId ? `/games/${r.game!.info.gameId}` : '/'), back: r.game.info.gameId ? 'Game sheet' : undefined, online: true, concede: r.seat === 'spectator' ? undefined : r.concede }} seat={r.seat === 'spectator' ? 'spectator' : r.seat} />
+            <Match hs={{ ...r, quit: () => go(r.game!.info.gameId ? `/games/${r.game!.info.gameId}` : '/'), back: r.game.info.gameId ? 'Game sheet' : undefined, online: true, concede: r.seat === 'spectator' ? undefined : r.concede, report: r.game.info.gameId && r.seat !== 'spectator' ? report : undefined }} seat={r.seat === 'spectator' ? 'spectator' : r.seat} />
         </>
     );
 }

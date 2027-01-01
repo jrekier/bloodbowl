@@ -3,7 +3,7 @@
 // limits and the budget as warnings and never stops a coach.
 
 import {
-    better, BUDGET, CATEGORY_NAME, changes, revokedBy, skillAccess, skillCategory, COLOURS, describeEntry, FAVOUR_RULE, FAVOURS, findRule, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGuide, raceLeague, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
+    better, BUDGET, CATEGORY_NAME, changes, revokedBy, skillAccess, skillCategory, COLOURS, describeEntry, FAVOUR_RULE, FAVOURS, findRule, fitTeam, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGuide, raceLeague, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
     showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, SPECIAL_RULES_OFF_PITCH, STAFF_COSTS, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
     type Changes, type EntryBody, type TeamGame, type TeamPlay, type FormatId, type FormationRole, type Me, type Spot, type RGB, type StatKey, type Team, type TeamEntry,
 } from '@bb/shared';
@@ -404,7 +404,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
             <div className="budget card parchment">
                 <div className="budget-row">
                     <div><small>Spent drafting</small><b className={cost > BUDGET ? 'over' : ''}>{gp(cost)}</b><small> of {gp(BUDGET)}</small></div>
-                    <div><small>Team value</small><b>{gp(tv)}</b></div>
+                    <div><small>Team value</small><b>{gp(tv)}</b>{t.players.some(p => p.missNext) && <small> ({gp(teamValue(fitTeam(t)))} next game)</small>}</div>
                     <div><small>Players</small><b>{t.players.length}</b><small> of 7–11</small></div>
                     <div><small>Treasury</small><b>{gp(t.treasury)}</b></div>
                 </div>
@@ -430,9 +430,16 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                                    onValue={delta => add({ kind: 'value', pid: p.pid, delta })}
                                    onVeteran={() => add({ kind: 'veteran', pid: p.pid })}
                                    onCaptain={RACES[t.race]?.specialRules.includes('Team Captain') ? () => add({ kind: 'captain', pid: p.pid }) : undefined}
+                                   onFit={fit => add(fit ? { kind: 'recover', pid: p.pid } : { kind: 'injury', pid: p.pid, result: 'sh' })}
                                    onSkill={(skill, on) => add({ kind: 'skill', pid: p.pid, skill, add: on })}
                                    onFire={() => { if (confirm(`Let ${p.name} go?`)) add({ kind: 'fire', pid: p.pid }); }} />
                     ))}
+                    {!!t.fallen?.length && (
+                        <div className="fallen card parchment">
+                            <h2 className="card-h">The fallen</h2>
+                            {t.fallen.map(p => <div key={p.pid}><b>{p.name}</b> <span className="sub">{p.position}{p.by ? ` · killed by ${p.by}` : ''} · {ago(p.at)}{p.extra.length ? ` · ${p.extra.join(', ')}` : ''}</span></div>)}
+                        </div>
+                    )}
                 </div>
             {mine && (
                 <div className="hire" id="hire">
@@ -528,12 +535,14 @@ export function Stats({ p, c }: { p: { ma: number; st: number; ag: number; pa: n
     );
 }
 
-function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onStat, onValue, onVeteran, onCaptain, onFire }: {
+function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onStat, onValue, onVeteran, onCaptain, onFit, onFire }: {
     p: Team['players'][number]; race: string; sprite: Parameters<typeof Sprite>[0]['sprite']; colour: RGB; mine: boolean; busy: boolean;
     onRename: (n: string) => void; onSkill: (s: string, on: boolean) => void;
     onStat: (stat: StatKey, delta: number) => void; onValue: (delta: number) => void; onVeteran: () => void; onFire: () => void;
     /** Only for a team with the Team Captain rule. */
     onCaptain?: () => void;
+    /** Hurt (he misses the next league game), or fit again. */
+    onFit: (fit: boolean) => void;
 }) {
     const lineman = !!position(race, p.position)?.lineman;
     const [picking, setPicking] = useState(false);
@@ -555,6 +564,8 @@ function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onS
                     <EditableName value={p.name} editable={mine} onSave={onRename} className="pr-name" />
                     {p.captain && <RuleChip name="Team Captain" className="skill extra">© Captain</RuleChip>}
                     {p.veteran && <RuleChip name="Sevens Veteran" className="skill extra">★ Veteran</RuleChip>}
+                    {p.missNext && <span className="skill hurt">Misses the next game</span>}
+                    {!!p.niggling && <span className="skill hurt">Niggling injury{p.niggling > 1 ? ` × ${p.niggling}` : ''}</span>}
                     <span className="sub">{p.position} · {gp(p.cost)}{baseCost !== undefined && p.cost !== baseCost ? ` (${gp(baseCost)} ${p.cost > baseCost ? '+' : '−'} ${gp(Math.abs(p.cost - baseCost))})` : ''}</span>
                 </div>
                 <Stats p={p} c={c} />
@@ -588,6 +599,7 @@ function PlayerRow({ p, race, sprite, colour, mine, busy, onRename, onSkill, onS
                                 </div>
                             ))}
                         </div>
+                        <div><button className="btn sec small" disabled={busy} onClick={() => onFit(!!p.missNext)}>{p.missNext ? 'He is fit after all' : 'Hurt: misses the next game'}</button></div>
                         <div className="adjust-value">
                             <span>Value</span>
                             <input inputMode="numeric" placeholder="e.g. 20 or -10" value={k} onChange={e => setK(e.target.value)} aria-label="Change in value, in thousands" />

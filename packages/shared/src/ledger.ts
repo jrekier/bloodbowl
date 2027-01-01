@@ -36,6 +36,12 @@ export type EntryBody =
      * (0 = on it). No spots: back to the default formation. The formation button in a match uses it.
      */
     | { kind: 'formation'; format: FormatId; role: FormationRole; spots: Spot[] }
+    /** Hurt in a game: he misses the next one (`si`: a niggling injury too; `li`: the coach lowers a characteristic). */
+    | { kind: 'injury'; pid: string; result: 'sh' | 'si' | 'li' }
+    /** He has sat out the game he had to miss: fit again. */
+    | { kind: 'recover'; pid: string }
+    /** Killed in a game: off the roster, remembered among the fallen. `by`: who did it. */
+    | { kind: 'death'; pid: string; by?: string }
     | { kind: 'retire' }
     | { kind: 'restore' }
     /** Take back an earlier entry (a misclick). Taking back a `revoke` puts the entry back. */
@@ -67,7 +73,12 @@ export interface TeamPlayer {
     veteran?: boolean;       // Sevens: the team's Veteran (his MA −1 is in `ma`)
     captain?: boolean;       // Team Captain: plays with Pro (not in `skills`, not in value)
     spp?: number;            // Star Player Points (league games)
+    missNext?: boolean;      // hurt: he misses the next league game
+    niggling?: number;       // niggling injuries (Classic)
 }
+
+/** A player killed in a game. */
+export interface Fallen extends TeamPlayer { by?: string; at: number }
 
 export interface Team {
     id: string;
@@ -87,6 +98,10 @@ export interface Team {
     formations: Formations;
     /** "Favoured of…": the god chosen, if the team has that rule. */
     favour?: string;
+    /** The players killed in league games, in order. */
+    fallen?: Fallen[];
+    /** In a game's snapshot (`fitTeam`): who sits this one out. They are not in `players`. */
+    out?: { pid: string; name: string }[];
     retired: boolean;
     created: number;
     updated: number;
@@ -113,7 +128,7 @@ export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team 
         created: entries[0]?.at ?? 0, updated: entries[entries.length - 1]?.at ?? 0,
     };
     const revoked = revokedBy(entries.filter(e => e.id > 0));
-    for (const { id: eid, body: b } of entries) {
+    for (const { id: eid, body: b, at } of entries) {
         if (eid > 0 && revoked.has(eid)) continue;
         switch (b.kind) {
             case 'create': t.race = b.race; t.name = b.name; t.colour = b.colour; t.awayColour = b.awayColour; break;
@@ -126,7 +141,16 @@ export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team 
                     skills: [...pd.skills], extra: [], cost: pd.cost });
                 break;
             }
-            case 'fire':
+            case 'injury': {
+                const p = t.players.find(x => x.pid === b.pid);
+                if (!p) break;
+                p.missNext = true;
+                if (b.result === 'si') p.niggling = (p.niggling ?? 0) + 1;
+                break;
+            }
+            case 'recover': { const p = t.players.find(x => x.pid === b.pid); if (p) delete p.missNext; break; }
+            case 'fire': case 'death':
+                if (b.kind === 'death') { const p = t.players.find(x => x.pid === b.pid); if (p) (t.fallen ??= []).push({ ...p, ...(b.by ? { by: b.by } : {}), at }); }
                 t.players = t.players.filter(p => p.pid !== b.pid);
                 for (const f of Object.values(t.formations)) for (const r of ['kick', 'receive'] as const) if (f[r]) f[r] = f[r]!.filter(q => q.pid !== b.pid);
                 break;
@@ -174,7 +198,7 @@ export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team 
                 if (b.fans !== undefined) t.fans = clampInt(b.fans);
                 break;
             case 'treasury': t.treasury = Math.max(0, t.treasury + Math.floor(Number(b.delta) || 0)); break;
-            case 'spp': { const p = t.players.find(x => x.pid === b.pid); if (p) p.spp = Math.max(0, (p.spp ?? 0) + Math.trunc(Number(b.delta) || 0)); break; }
+            case 'spp': { const p = [...t.players, ...(t.fallen ?? [])].find(x => x.pid === b.pid); if (p) p.spp = Math.max(0, (p.spp ?? 0) + Math.trunc(Number(b.delta) || 0)); break; }
             case 'formation': {
                 const spots = b.spots.filter(q => t.players.some(p => p.pid === q.pid)).map(q => ({ pid: q.pid, x: q.x, d: q.d }));
                 const f = (t.formations[b.format] ??= {});
@@ -200,6 +224,12 @@ export function teamCost(t: Team) {
 export function teamValue(t: Team) {
     return t.players.reduce((s, p) => s + p.cost, 0) + t.rerolls * REROLL_COST + (t.apothecary ? STAFF_COSTS.apothecary : 0)
         + t.assistantCoaches * STAFF_COSTS.assistantCoach + t.cheerleaders * STAFF_COSTS.cheerleader;
+}
+
+/** The team as it can take the pitch now: without the players who miss this game (they are listed in `out`). */
+export function fitTeam(t: Team): Team {
+    const out = t.players.filter(p => p.missNext).map(p => ({ pid: p.pid, name: p.name }));
+    return { ...t, players: t.players.filter(p => !p.missNext), ...(out.length ? { out } : {}) };
 }
 
 /** What doesn't match the Sevens rules. Shown, never enforced: the coaches decide. */
@@ -291,13 +321,16 @@ export const raceName = (key: string) => RACE_NAMES[key] ?? key;
 /** A one-line description of an entry, for the team's history. */
 export function describeEntry(e: TeamEntry, t?: Team): string {
     const b = e.body;
-    const who = (pid: string) => t?.players.find(p => p.pid === pid)?.name ?? 'a player';
+    const who = (pid: string) => [...(t?.players ?? []), ...(t?.fallen ?? [])].find(p => p.pid === pid)?.name ?? 'a player';
     switch (b.kind) {
         case 'create': return `Founded ${b.name} (${raceName(b.race)}).`;
         case 'rename': return `Renamed the team ${b.name}.`;
         case 'colours': return 'Changed the team colours.';
         case 'hire': return `Hired ${b.name}, ${b.position}.`;
         case 'fire': return `Let ${who(b.pid)} go.`;
+        case 'injury': return `${who(b.pid)} is hurt: he misses the next game${b.result === 'si' ? ', and has a niggling injury' : b.result === 'li' ? ', and a lasting injury lowers a characteristic' : ''}.`;
+        case 'recover': return `${who(b.pid)} is fit again.`;
+        case 'death': return `${who(b.pid)} was killed${b.by ? ` by ${b.by}` : ''}.`;
         case 'renamePlayer': return `Renamed a player ${b.name}.`;
         case 'skill': return `${b.add ? 'Gave' : 'Took'} ${b.skill} ${b.add ? 'to' : 'from'} ${who(b.pid)}.`;
         case 'stat': {
@@ -350,6 +383,9 @@ export function validEntry(b: unknown, t: Team | null): string | null {
             return sameColour(e.colour, e.awayColour) ? 'The home and away kits must be different colours.' : null;
         case 'hire': return position(t.race, e.position) && name(e.name) && Number.isInteger(e.sprite) && e.sprite >= 0 ? null : 'Bad hire.';
         case 'fire': return hasP(e.pid) ? null : 'No such player.';
+        case 'injury': return hasP(e.pid) && ['sh', 'si', 'li'].includes(e.result) ? null : 'Bad injury.';
+        case 'recover': return t.players.some(p => p.pid === e.pid && p.missNext) ? null : 'He is fit already.';
+        case 'death': return hasP(e.pid) && (e.by === undefined || name(e.by)) ? null : 'No such player.';
         case 'renamePlayer': return hasP(e.pid) && name(e.name) ? null : 'Bad name.';
         case 'skill': return hasP(e.pid) && typeof e.skill === 'string' && e.skill.length > 0 && e.skill.length <= 40 && typeof e.add === 'boolean' ? null : 'Bad skill.';
         case 'stat': {

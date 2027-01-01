@@ -33,6 +33,8 @@ export interface Runner {
     /** Online: leaving only goes back to the lobby (the match waits); a seated coach may also concede. */
     online?: boolean;
     concede?: () => void;
+    /** A league match: tell the commissioner something went wrong here. */
+    report?: (text: string) => void;
     /** Online: where leaving goes, when not the lobby ("Game sheet" for a league game or friendly). */
     back?: string;
 }
@@ -42,8 +44,9 @@ function LeaveLinks({ hs, over, short }: { hs: Runner; over: boolean; short: boo
     if (!hs.online) return <span className="leave"><button className="link" onClick={() => { if (over || confirm('Abandon this match?')) hs.quit(); }}>{over ? 'Leave' : short ? 'Abandon' : 'Quit'}</button></span>;
     return (
         <span className="leave">
-            <button className="link" onClick={hs.quit}>{hs.back ? (short ? hs.back : `Back to the ${hs.back.toLowerCase()}`) : short ? 'Home' : 'Back home'}</button>
+            <button className="link" onClick={hs.quit}>{hs.back ? (short ? 'Sheet' : `Back to the ${hs.back.toLowerCase()}`) : short ? 'Home' : 'Back home'}</button>
             {hs.concede && !over && <button className="link" onClick={() => { if (confirm('Concede? The match ends now and thy opponent takes the win.')) hs.concede!(); }}>Concede</button>}
+            {hs.report && <button className="link" title="Tell the commissioner what went wrong: the move is noted for thee" onClick={() => { const t = prompt('What went wrong? The match and the move are noted for thee.'); if (t?.trim()) hs.report!(t.trim()); }} aria-label="Something’s wrong">{short ? '⚑' : 'Something’s wrong'}</button>}
         </span>
     );
 }

@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Action, Coach, MatchSetup } from '@bb/rules';
-import type { ChatLine, ChallengeStatus, Finish, LeaguePhase, Playoffs, EntryBody, GameMode, GameStatus, LeagueTeamStatus, LoggedEvent, MatchSummary, Role, Roster, TableEvent, Team, TeamEntry } from '@bb/shared';
+import type { ChatLine, ChallengeStatus, Finish, LeaguePhase, Playoffs, EntryBody, GameMode, GameStatus, LeagueTeamStatus, LoggedEvent, MatchSummary, Picks, Role, Roster, TableEvent, Team, TeamEntry } from '@bb/shared';
 import type { DatabaseSync as DB } from 'node:sqlite';
 
 // Loaded via require: bundlers (vitest) don't know node:sqlite is a builtin yet.
@@ -39,7 +39,11 @@ export interface Applied {
     treasury: Record<string, number>; fans: Record<string, number>; spp: Record<string, Record<string, number>>;
     /** Sevens: `side:pid:skill` → the value it added; `side:pid` → what came of an offer. */
     skills?: Record<string, number>; offers?: Record<string, 'kept' | 'gone'>;
+    /** `side:pid` → the ledger entry of his injury or death (revoked if the report changes), and of his return after a missed game. */
+    injuries?: Record<string, { id: number; result: string }>; recovered?: Record<string, number>;
 }
+/** An app game before its match: the inducements chosen, and what they took from each treasury. */
+export interface Prep { picks: Partial<Record<Coach, Picks>>; spent?: Record<Coach, number> }
 export interface StoredGame {
     id: string; leagueId: string; home: string; away: string; mode: GameMode; matchId: string | null;
     /** The two teams as they stood when the challenge was accepted. */
@@ -51,6 +55,7 @@ export interface StoredGame {
     fixture: string | null;
     /** A friendly (no league: leagueId ''): its format. */
     ruleset: 'bb7' | 'bb11' | null;
+    prep: Prep | null;
 }
 
 export class Store {
@@ -113,6 +118,10 @@ export class Store {
                 id INTEGER PRIMARY KEY AUTOINCREMENT, game_id TEXT NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS league_game_events_game ON league_game_events (game_id, id);
+            CREATE TABLE IF NOT EXISTS reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, match_id TEXT NOT NULL, seq INTEGER NOT NULL, half INTEGER NOT NULL, turn INTEGER NOT NULL,
+                username TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS chat (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL
             );
@@ -137,6 +146,8 @@ export class Store {
         this.addColumn('league_games', 'fixture', 'TEXT');
         // Friendlies played on the table: a game with no league (league_id ''), its format kept on the game.
         this.addColumn('league_games', 'ruleset', 'TEXT');
+        // Inducements chosen before an app game's match.
+        this.addColumn('league_games', 'prep', 'TEXT');
         // A lobby challenge says where it would be played: in the app, or on the table (a friendly with the companion).
         this.addColumn('challenges', 'mode', "TEXT NOT NULL DEFAULT 'app'");
     }
@@ -336,6 +347,7 @@ export class Store {
         calledOff: r.called_off ? JSON.parse(r.called_off as string) : null,
         fixture: (r.fixture as string) ?? null,
         ruleset: r.ruleset === 'bb11' ? 'bb11' : r.ruleset === 'bb7' ? 'bb7' : null,
+        prep: r.prep ? JSON.parse(r.prep as string) : null,
     });
     leagueGames(leagueId: string): StoredGame[] {
         return (this.db.prepare('SELECT * FROM league_games WHERE league_id = ? AND called_off IS NULL ORDER BY created DESC').all(leagueId) as Row[]).map(this.gameRow);
@@ -371,11 +383,11 @@ export class Store {
         this.db.prepare(`INSERT INTO league_games (id, league_id, home_team, away_team, mode, match_id, teams, status, created, updated, fixture, ruleset)
                          VALUES (?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?, ?)`).run(g.id, g.leagueId, g.home, g.away, g.mode, g.matchId, JSON.stringify(g.teams), now, now, g.fixture ?? null, g.ruleset ?? null);
     }
-    updateGame(id: string, f: Partial<Pick<StoredGame, 'status' | 'submittedBy' | 'confirmedBy' | 'dispute' | 'applied'>>) {
-        const cols: Record<string, string> = { status: 'status', submittedBy: 'submitted_by', confirmedBy: 'confirmed_by', dispute: 'dispute', applied: 'applied' };
+    updateGame(id: string, f: Partial<Pick<StoredGame, 'status' | 'submittedBy' | 'confirmedBy' | 'dispute' | 'applied' | 'prep' | 'matchId' | 'teams'>>) {
+        const cols: Record<string, string> = { status: 'status', submittedBy: 'submitted_by', confirmedBy: 'confirmed_by', dispute: 'dispute', applied: 'applied', prep: 'prep', matchId: 'match_id', teams: 'teams' };
         for (const [k, v] of Object.entries(f)) {
             if (v === undefined) continue;
-            this.db.prepare(`UPDATE league_games SET ${cols[k]} = ? WHERE id = ?`).run(k === 'applied' && v !== null ? JSON.stringify(v) : (v as string | null), id);
+            this.db.prepare(`UPDATE league_games SET ${cols[k]} = ? WHERE id = ?`).run(v !== null && typeof v === 'object' ? JSON.stringify(v) : (v as string | null), id);
         }
         this.db.prepare('UPDATE league_games SET updated = ? WHERE id = ?').run(Date.now(), id);
     }
@@ -404,6 +416,17 @@ export class Store {
     transaction<T>(f: () => T): T {
         this.db.exec('BEGIN');
         try { const r = f(); this.db.exec('COMMIT'); return r; } catch (e) { this.db.exec('ROLLBACK'); throw e; }
+    }
+
+    // ── reports from inside a match ──────────────────────────────────────
+
+    addReport(r: { matchId: string; seq: number; half: number; turn: number; user: string; text: string }) {
+        this.db.prepare('INSERT INTO reports (match_id, seq, half, turn, username, text, at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(r.matchId, r.seq, r.half, r.turn, r.user, r.text, Date.now());
+    }
+    /** The reports from a league's matches, newest first. */
+    reports(leagueId: string): { id: number; matchId: string; gameId: string; seq: number; half: number; turn: number; user: string; text: string; at: number }[] {
+        return (this.db.prepare('SELECT r.*, g.id AS game_id FROM reports r JOIN league_games g ON g.match_id = r.match_id WHERE g.league_id = ? ORDER BY r.id DESC LIMIT 200').all(leagueId) as Row[])
+            .map(r => ({ id: r.id as number, matchId: r.match_id as string, gameId: r.game_id as string, seq: r.seq as number, half: r.half as number, turn: r.turn as number, user: r.username as string, text: r.text as string, at: r.at as number }));
     }
 
     addChat(username: string, text: string): ChatLine {

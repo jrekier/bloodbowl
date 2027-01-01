@@ -1,24 +1,25 @@
-// The inducement picker of the Practice screen: one card per team, every inducement its format allows (BB2025 for
+// The inducement picker of the Practice screen and of a league match: one card per team, every inducement its format allows (BB2025 for
 // Classic, Spike! Journal 22 for Sevens), with a stepper each, Mercenaries by position, and the money against the
-// petty cash. The budget is shown, never enforced: the coaches' business.
+// petty cash. The picker shows the budget; Practice leaves it at that, a league match holds the coach to it.
 
 import { MEASURES, PRAYERS_D16, PRAYERS_D8, TRAINING_SKILLS, type Measure, type Prayer, type RulesetId } from '@bb/rules';
 import { gp, MERC_FEE, MERC_SKILL, mercCost, mercenaryPositions, NOT_YET, picksCost, type InducementDef, type Picks, type Profile } from '@bb/shared';
 import { useState } from 'react';
 
-export function InducementPicker({ name, race, profiles, list, picks, onChange, budget, treasury, auto, ruleset, debug }: {
+export function InducementPicker({ name, race, profiles, list, picks, onChange, budget, treasury, auto, ruleset, debug, startOpen = false }: {
     name: string; race: string; profiles?: Record<string, Profile>; list: InducementDef[]; picks: Picks; onChange: (p: Picks) => void;
     /** What this side may spend (petty cash and treasury), if known. */
     budget: number | null; treasury?: number;
     /** The computer bought these for its team. */
     auto?: boolean;
     ruleset: RulesetId;
+    startOpen?: boolean;
     /** ?debug: pick the Prayers and Desperate Measures instead of rolling for them. */
     debug?: boolean;
 }) {
     const spent = picksCost(list, picks, race, profiles);
     const count = Object.values(picks.n).reduce((a, b) => a + (b ?? 0), 0) + picks.mercs.length;
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState(startOpen);
     const set = (key: InducementDef['key'], k: number) => onChange({ ...picks, n: { ...picks.n, [key]: k } });
     const positions = mercenaryPositions(race, profiles);
     const [mPos, setMPos] = useState('');

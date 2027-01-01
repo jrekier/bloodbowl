@@ -15,8 +15,8 @@ import {
     type Coach, type GameEvent, type MatchState, type RulesetId,
 } from '@bb/rules';
 import {
-    foldTeam, revokedBy, rosterByKey, teamCost, teamDef, teamRoster, teamValue, teamWarnings, toTeamDef, validEntry,
-    type Challenge, type ClientMsg, type CreateMatchRequest, type EntryBody, type LobbyState, type MatchInfo, type MatchSummary,
+    fitTeam, foldTeam, inducementList, revokedBy, teamRules, withInducements, rosterByKey, teamCost, teamDef, teamRoster, teamValue, teamWarnings, toTeamDef, validEntry,
+    type Challenge, type ClientMsg, type CreateMatchRequest, type EntryBody, type LobbyState, type MatchInfo, type MatchReport, type MatchSummary, type Picks,
     type Roster, type Seat, type ServerMsg, type Team, type TeamGame, type TeamPlay, type Todo,
 } from '@bb/shared';
 import { checkPassword, hashPassword, readCookie, sessionCookie, validPassword, validUsername } from './auth.js';
@@ -395,18 +395,19 @@ route('POST', '/api/challenges/:id/accept', async (req, res, [id]) => {
         json(res, 200, { gameId });
         return;
     }
-    const matchId = startMatch(home, away, c.ruleset);
+    const matchId = startMatch(fitTeam(home), fitTeam(away), c.ruleset);
     lobbyChanged();
     json(res, 200, { matchId });
 });
 
 /** A lobby match between two teams, from a snapshot of both as they stand now (later changes don't reach it). */
-function startMatch(home: Team, away: Team, ruleset: RulesetId, opts: { mustWin?: boolean } = {}) {
+function startMatch(home: Team, away: Team, ruleset: RulesetId, opts: { mustWin?: boolean; picks?: Record<Coach, Picks> } = {}) {
+    const def = (t: Team, c: Coach) => (opts.picks ? withInducements(teamDef(t), inducementList(ruleset, { race: t.race, specialRules: teamRules(t) }), opts.picks[c], t.race) : teamDef(t));
     const m: StoredMatch = {
         id: token(6), created: Date.now(), homeKey: home.race, awayKey: away.race,
         rosters: { home: teamRoster(home), away: teamRoster(away) },
         users: { home: home.owner, away: away.owner },
-        setup: { seed: token(12), home: teamDef(home), away: teamDef(away), ruleset, rules: RULES_VERSION, ...(opts.mustWin ? { mustWin: true } : {}) },
+        setup: { seed: token(12), home: def(home, 'home'), away: def(away, 'away'), ruleset, rules: RULES_VERSION, ...(opts.mustWin ? { mustWin: true } : {}) },
         tokens: { home: token(), away: token() },
     };
     store.createMatch({ ...m, teams: { home: home.id, away: away.id } });
@@ -456,6 +457,7 @@ route('POST', '/api/leagues/:id/finish', async (req, res, [id]) => {
 route('POST', '/api/league-challenges/:id', async (req, res, [id]) => { const u = needUser(req); json(res, 200, leagues.answer(u, id!, (await body(req)).action)); });
 route('GET', '/api/games/:id', (req, res, [id]) => { json(res, 200, leagues.game(needUser(req), id!)); });
 route('POST', '/api/games/:id/events', async (req, res, [id]) => { const u = needUser(req); leagues.addEvent(u, id!, (await body(req)).body); json(res, 200, leagues.game(u, id!)); });
+route('POST', '/api/games/:id/prepare', async (req, res, [id]) => { const u = needUser(req); leagues.prepare(u, id!, (await body(req)).picks); json(res, 200, leagues.game(u, id!)); });
 route('POST', '/api/games/:id/call-off', async (req, res, [id]) => {
     const u = needUser(req);
     leagues.callOff(u, id!, (await body(req)).reason);
@@ -466,6 +468,34 @@ route('POST', '/api/games/:id/result', async (req, res, [id]) => {
     const b = await body(req);
     leagues.transition(u, id!, b.action, b.reason);
     json(res, 200, leagues.game(u, id!));
+});
+
+// "Something's wrong": a player's word from inside a league match, kept with the move it was at.
+route('POST', '/api/matches/:id/report', async (req, res, [id]) => {
+    const u = needUser(req), b = await body(req);
+    const text = typeof b.text === 'string' ? b.text.trim().slice(0, 1000) : '';
+    const m = load(id!);
+    if (!m) throw new HttpError(404, 'No such match.');
+    if (!text) throw new HttpError(400, 'Say what is wrong.');
+    if (!chatLimit(`report:${u.toLowerCase()}`)) throw new HttpError(429, 'Slow down, herald.');
+    store.addReport({ matchId: id!, seq: m.state.seq, half: m.state.half, turn: Math.max(m.state.turn.home, m.state.turn.away), user: u, text });
+    console.log(`report on match ${id} at move ${m.state.seq} by ${u}: ${text}`);
+    json(res, 200, { ok: true });
+});
+route('GET', '/api/leagues/:id/reports', (req, res, [id]) => {
+    if (store.roleIn(id!, needUser(req)) !== 'commissioner') throw new HttpError(403, 'Only a commissioner reads the reports.');
+    json(res, 200, { reports: store.reports(id!).map((r): MatchReport => {
+        const m = load(r.matchId);
+        return { ...r, title: m ? `${m.stored.setup.home.name} v ${m.stored.setup.away.name}` : 'A match', over: m?.state.status === 'over' };
+    }) });
+});
+/** A finished match as a file (setup and every move), for the replay tools. Never while it is played: the seed gives the dice away. */
+route('GET', '/api/matches/:id/replay', (req, res, [id]) => {
+    const u = needUser(req), m = load(id!), g = store.gameOfMatch(id!);
+    if (!m) throw new HttpError(404, 'No such match.');
+    if (!g || store.roleIn(g.leagueId, u) !== 'commissioner') throw new HttpError(403, 'Only a commissioner can take the match away.');
+    if (m.state.status !== 'over') throw new HttpError(409, 'Once the match is over.');
+    json(res, 200, { setup: m.stored.setup, rosters: rostersOf(m.stored), log: store.actions(id!), ai: null }, { 'Content-Disposition': `attachment; filename="match-${id}.json"` });
 });
 
 route('POST', '/api/matches', async (req, res) => { needUser(req); json(res, 200, createLinkMatch((await readBody(req)) as unknown as CreateMatchRequest)); });

@@ -1450,3 +1450,8 @@ a.hb-name:hover { text-decoration: underline; text-decoration-thickness: 1px; }
 .pw-go { display: flex; gap: 12px; align-items: center; }
 .todo-list, .team-games { grid-template-columns: minmax(0, 1fr); }
 .lobby-main, .lobby-side { min-width: 0; }
+
+/* injuries, the fallen, reports from matches */
+.skill.hurt { background: rgba(163,32,26,.14); border-color: rgba(163,32,26,.55); color: #7A1410; font-weight: 700; }
+.fallen > div { padding: 5px 0; }
+.match-report { padding: 8px 0; border-top: 1px solid rgba(90,60,30,.25); }

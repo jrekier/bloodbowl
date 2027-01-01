@@ -103,7 +103,7 @@ export function Lobby({ me }: { me: Me }) {
 }
 
 const TODO_CTA: Record<Todo['kind'], string> = {
-    move: 'Play', table: 'Resume', postgame: 'Finish', agree: 'Agree', confirm: 'Confirm', dispute: 'Settle', answer: 'Answer', fixture: 'Arrange', approve: 'See',
+    move: 'Play', prep: 'Choose', table: 'Resume', postgame: 'Finish', agree: 'Agree', confirm: 'Confirm', dispute: 'Settle', answer: 'Answer', fixture: 'Arrange', approve: 'See',
 };
 
 function TodoRow({ t }: { t: Todo }) {

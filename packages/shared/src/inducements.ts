@@ -2,7 +2,8 @@
 // Classic, Spike! Journal 22 for Sevens — and how the purchases go into the rules kernel's TeamDef.
 // Prices as of the latest FAQ (Prayers to Nuffle went from 10,000 to 25,000 gp).
 
-import type { Induced, Measure, PlayerDef, Prayer, RulesetId, TeamDef } from '@bb/rules';
+import { TRAINING_SKILLS, type Coach, type Induced, type Measure, type PlayerDef, type Prayer, type RulesetId, type TeamDef } from '@bb/rules';
+import { teamRules, teamValue, type Team } from './ledger.js';
 import { RACES } from './races.js';
 import type { Profile } from './rosters.js';
 
@@ -139,6 +140,59 @@ export function pettyCash(tv: { home?: number; away?: number }, treasury: { home
         [under]: diff + favouriteSpends + Math.min(50_000, treasury[under] ?? 0),
         underdog: under,
     } as { home: number; away: number; underdog: 'home' | 'away' };
+}
+
+// ── before a league match in the app ─────────────────────────────────────
+
+export interface PrepState {
+    tv: Record<Coach, number>;
+    underdog: Coach | null;
+    lists: Record<Coach, InducementDef[]>;
+    cost: Record<Coach, number>;
+    /** What each side may spend, given what the favourite has spent. */
+    budget: Record<Coach, number>;
+    /** The part of each side's spending that comes out of its treasury (petty cash goes first). */
+    fromTreasury: Record<Coach, number>;
+    /** Whose coach is to choose now: the favourite (from its treasury), then the underdog. Null: ready to play. */
+    due: Coach | null;
+}
+/** Where the inducements of a match stand. A side that can't afford anything isn't asked. */
+export function prepState(teams: Record<Coach, Team>, picks: Partial<Record<Coach, Picks>>, ruleset: RulesetId): PrepState {
+    const both = <T>(f: (c: Coach) => T): Record<Coach, T> => ({ home: f('home'), away: f('away') });
+    const tv = both(c => teamValue(teams[c])), treasury = both(c => teams[c].treasury);
+    const lists = both(c => inducementList(ruleset, { race: teams[c].race, specialRules: teamRules(teams[c]) }));
+    const cost = both(c => picksCost(lists[c], picks[c] ?? NO_PICKS, teams[c].race));
+    const under = pettyCash(tv, treasury).underdog;
+    if (!under) return { tv, underdog: null, lists, cost, budget: { home: 0, away: 0 }, fromTreasury: { home: 0, away: 0 }, due: null };
+    const fav: Coach = under === 'home' ? 'away' : 'home';
+    const cash = pettyCash(tv, treasury, cost[fav]);
+    const budget = { home: cash.home, away: cash.away };
+    const petty = Math.abs(tv.home - tv.away) + cost[fav];
+    const canBuy = (c: Coach) => lists[c].some(d => d.key !== 'mercenaries' && d.cost <= budget[c]);
+    const due = [fav, under].find(c => !picks[c] && canBuy(c)) ?? null;
+    return { tv, underdog: under, lists, cost, budget, due, fromTreasury: both(c => (c === fav ? cost[c] : Math.max(0, cost[c] - petty))) };
+}
+
+/** A coach's choice as sent by his browser, checked against his list: null if anything in it isn't on offer. */
+export function validPicks(raw: unknown, list: InducementDef[], race: string): Picks | null {
+    const r = raw as { n?: unknown; mercs?: unknown } | null;
+    if (!r || typeof r !== 'object' || !r.n || typeof r.n !== 'object' || !Array.isArray(r.mercs)) return null;
+    const n: Picks['n'] = {};
+    for (const [k, v] of Object.entries(r.n as Record<string, unknown>)) {
+        if (v === 0 || v === undefined) continue;
+        const d = list.find(x => x.key === k && x.key !== 'mercenaries');
+        if (!d || !Number.isInteger(v) || (v as number) < 0 || (v as number) > d.max) return null;
+        n[d.key] = v as number;
+    }
+    const most = list.find(d => d.key === 'mercenaries')?.max ?? 0, positions = mercenaryPositions(race);
+    if (r.mercs.length > most) return null;
+    const mercs: Merc[] = [];
+    for (const m of r.mercs as { pos?: unknown; skill?: unknown }[]) {
+        const p = positions.find(x => x.pos === m?.pos);
+        if (!p || (m.skill !== undefined && !(TRAINING_SKILLS as readonly unknown[]).includes(m.skill))) return null;
+        mercs.push({ pos: p.pos, ...(m.skill ? { skill: m.skill as string } : {}) });
+    }
+    return { n, mercs };
 }
 
 /** The computer's shopping: re-rolls first, then what it knows how to use, as far as the money goes. */

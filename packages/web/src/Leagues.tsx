@@ -5,7 +5,7 @@
 import { nameFit } from './decor';
 import { Fixture } from './Fixtures';
 import { Champion, PlayoffsTab } from './Playoffs';
-import { CHALLENGE_DAYS, gp, raceName, type GameMode, type LeagueChallenge, type LeagueSummary, type LeagueTeam, type LeagueView, type Me } from '@bb/shared';
+import { CHALLENGE_DAYS, gp, raceName, type GameMode, type LeagueChallenge, type LeagueSummary, type LeagueTeam, type LeagueView, type MatchReport, type Me } from '@bb/shared';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { go, link } from './nav';
@@ -172,7 +172,7 @@ export function LeaguePage({ id, me, tab: asked }: { id: string; me: Me; tab?: s
                 <Challenges v={v} byId={byId} me={meL} comm={comm} onAnswer={(id, a) => act('POST', `/api/league-challenges/${id}`, { action: a })} />
             )}
             {shown === 'games' && <GamesList v={v} byId={byId} me={meL} onCallOff={comm ? (gid, why) => act('POST', `/api/games/${gid}/call-off`, { reason: why }) : undefined} />}
-            {shown === 'settings' && comm && <Settings v={v} onSave={b => act('POST', `/api/leagues/${id}`, b)} />}
+            {shown === 'settings' && comm && <><Settings v={v} onSave={b => act('POST', `/api/leagues/${id}`, b)} /><Reports id={id} /></>}
         </Page>
     );
 }
@@ -357,6 +357,27 @@ export function GamesList({ v, byId, me, onCallOff }: { v: LeagueView; byId: Map
                 </a>
             ))}
         </div>
+    );
+}
+
+/** What players reported from inside the league's matches, for the commissioner: newest first. */
+function Reports({ id }: { id: string }) {
+    const [list, setList] = useState<MatchReport[] | null>(null);
+    useEffect(() => { api<{ reports: MatchReport[] }>('GET', `/api/leagues/${id}/reports`).then(r => setList(r.reports), () => {}); }, [id]);
+    if (!list) return null;
+    return (
+        <section className="card parchment form-card">
+            <h2 className="card-h">Reports from matches</h2>
+            {list.length === 0 && <div className="sub">None. In a match, “Something’s wrong” sends thee a word, with the move it happened at.</div>}
+            {list.map(r => (
+                <div key={r.id} className="match-report">
+                    <div>“{r.text}”</div>
+                    <div className="sub">{r.user} · {r.title} · {r.turn ? `half ${r.half}, turn ${r.turn}` : 'before kick-off'}, move {r.seq} · {ago(r.at)}
+                        {r.gameId && <> · <a className="link" {...link(`/games/${r.gameId}`)}>The game</a></>}
+                        {r.over && <> · <a className="link" href={`/api/matches/${r.matchId}/replay`} download>Match file</a></>}</div>
+                </div>
+            ))}
+        </section>
     );
 }
 
