@@ -31,6 +31,29 @@ export const learnableSkills = (): string[] => [...CATEGORY.keys()];
 /** The skill's category; anything not in a skill table (Loner, Stab, Right Stuff…) is a trait. */
 export const skillCategory = (skill: string): SkillCategory => CATEGORY.get(skill) ?? 'trait';
 
+/** Skills only for a player with one of these traits (2025 rulebook and its FAQ). */
+const NEEDS: Record<string, string[]> = {
+    'Bullseye': ['Throw Team-Mate', 'Kick Team-Mate'],
+    'Strong Arm': ['Throw Team-Mate', 'Kick Team-Mate'],
+    'Lethal Flight': ['Right Stuff'],
+    'Saboteur': ['Secret Weapon'],
+    // a trait that gives him a Special Action
+    'Violent Innovator': ['Ball & Chain', 'Bombardier', 'Breathe Fire', 'Chainsaw', 'Hypnotic Gaze', 'Kick Team-Mate', 'Projectile Vomit', 'Stab'],
+};
+/** What can't go together on one player. */
+const CLASH: [string, string[]][] = [
+    ['Frenzy', ['Grab', 'Hit and Run', 'Multiple Block']],
+    ['Pogo', ['Leap']],
+    ['Ball & Chain', ['Diving Tackle', 'Eye Gouge', 'Frenzy', 'Grab', 'Hit and Run', 'Leap', 'Multiple Block', 'On the Ball', 'Shadowing', 'Steady Footing']],
+];
+/** Why a player with these skills and traits can't have this one too (null when he can). */
+export function skillBarred(skill: string, has: readonly string[]): string | null {
+    const needs = NEEDS[skill];
+    if (needs && !needs.some(n => has.includes(n))) return needs.length > 2 ? `${skill} is only for players with a Special Action of their own.` : `${skill} is only for players with ${needs.join(' or ')}.`;
+    const foe = CLASH.flatMap(([a, bs]) => (skill === a ? bs : bs.includes(skill) ? [a] : [])).find(x => has.includes(x));
+    return foe ? `${skill} and ${foe} can’t go together.` : null;
+}
+
 /** Where the initials would make two skills look alike. */
 const ABBR: Record<string, string> = { Taunt: 'Tn', Leader: 'Ld', 'Multiple Block': 'Mu' };
 

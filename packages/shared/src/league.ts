@@ -14,7 +14,7 @@ import type { FormatId, Team } from './ledger.js';
 import type { Season } from './redraft.js';
 import { LEAGUE_ENTRIES, type LeagueEntry, type TeamKind } from './enrol.js';
 import { skillAccess, CATEGORY_NAME } from './skillAccess.js';
-import { ELITE_SKILLS, learnableSkills, skillCategory, skillTable, type SkillCategory } from './skills.js';
+import { ELITE_SKILLS, learnableSkills, skillBarred, skillCategory, skillTable, type SkillCategory } from './skills.js';
 import type { Finish, LeaguePhase, Playoffs } from './playoffs.js';
 
 export type Side = Coach;
@@ -172,7 +172,7 @@ export const sevensAdvanceValue = (cat: SkillPick, before: number, skill: string
 
 /**
  * Why this player can't gain this skill as a Primary or Secondary advancement (null when he can): it must be in one of
- * his position's categories of that kind, new to him, and (in Sevens) not Leader or Pro.
+ * his position's categories of that kind, new to him, not barred by what he has or lacks, and (in Sevens) not Leader or Pro.
  */
 export function advanceError(team: Team, pid: string | undefined, skill: string, pick: SkillPick, sevens = true): string | null {
     const p = team.players.find(x => x.pid === pid);
@@ -181,6 +181,8 @@ export function advanceError(team: Team, pid: string | undefined, skill: string,
     if (!learnableSkills().includes(k)) return `${k} is not in the skill tables.`;
     if (sevens && SEVENS_BANNED_SKILLS.includes(k)) return `No player may learn ${k} in Sevens.`;
     if (p.skills.includes(k)) return `${p.name} already has ${k}.`;
+    const barred = skillBarred(k, p.skills);
+    if (barred) return barred;
     const a = skillAccess(team.race, p.position);
     const cats = pick === 'primary' ? a.primary : a.secondary;
     const cat = skillCategory(k);

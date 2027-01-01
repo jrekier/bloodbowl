@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advanceError, foldTeam, RACES, sevensAdvanceValue, skillAccess, skillFromRoll, skillTable, type EntryBody, type TeamEntry } from '../src/index.js';
+import { advanceError, foldTeam, RACES, RACE_KEYS, sevensAdvanceValue, skillAccess, skillBarred, skillFromRoll, skillTable, type EntryBody, type TeamEntry } from '../src/index.js';
 
 describe('skill categories', () => {
     it('every position of every race has its Primary and Secondary categories', () => {
@@ -37,4 +37,31 @@ describe('skill categories', () => {
 import { RACE_GUIDE, RACE_KEYS as KEYS } from '../src/index.js';
 describe('the race guide', () => {
     it('has every race', () => { for (const r of KEYS) expect(RACE_GUIDE[r], r).toBeDefined(); });
+});
+
+describe('skills not every player may have', () => {
+    it('the ones that need a trait', () => {
+        expect(skillBarred('Bullseye', ['Regeneration'])).toMatch(/Throw Team-Mate or Kick Team-Mate/);
+        expect(skillBarred('Bullseye', ['Throw Team-Mate'])).toBeNull();
+        expect(skillBarred('Strong Arm', ['Kick Team-Mate'])).toBeNull();
+        expect(skillBarred('Strong Arm', [])).not.toBeNull();
+        expect(skillBarred('Lethal Flight', ['Stunty'])).not.toBeNull();
+        expect(skillBarred('Lethal Flight', ['Right Stuff'])).toBeNull();
+        expect(skillBarred('Saboteur', [])).not.toBeNull();
+        expect(skillBarred('Saboteur', ['Secret Weapon'])).toBeNull();
+        expect(skillBarred('Violent Innovator', ['Throw Team-Mate'])).not.toBeNull();
+        expect(skillBarred('Violent Innovator', ['Stab'])).toBeNull();
+    });
+    it('the ones that exclude each other, whichever came first', () => {
+        for (const k of ['Grab', 'Hit and Run', 'Multiple Block']) { expect(skillBarred(k, ['Frenzy'])).toMatch(/can’t go together/); expect(skillBarred('Frenzy', [k])).toMatch(/can’t go together/); }
+        expect(skillBarred('Leap', ['Pogo'])).not.toBeNull();
+        expect(skillBarred('Steady Footing', ['Ball & Chain'])).not.toBeNull();
+        expect(skillBarred('Grab', ['Block'])).toBeNull();
+    });
+    it('no position in the app breaks them from the start, and the traits are spelt as the rosters spell them', () => {
+        const all = new Set(RACE_KEYS.flatMap(r => RACES[r]!.positions.flatMap(p => p.skills)));
+        for (const t of ['Throw Team-Mate', 'Kick Team-Mate', 'Right Stuff', 'Secret Weapon', 'Ball & Chain', 'Bombardier', 'Breathe Fire', 'Chainsaw', 'Hypnotic Gaze', 'Projectile Vomit', 'Stab', 'Pogo', 'Hit and Run', 'Frenzy']) expect(all.has(t), t).toBe(true);
+        const odd = RACE_KEYS.flatMap(r => RACES[r]!.positions.flatMap(p => p.skills.flatMap(k => (skillBarred(k, p.skills) ? [`${r} ${p.pos}: ${k}`] : []))));
+        expect(odd).toEqual([]);
+    });
 });
