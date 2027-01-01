@@ -5,8 +5,8 @@
 // judged by the book (Spike! Journal 22 for Sevens, the BB2025 rulebook for Classic). What is changed by hand later is
 // listed for the coaches to see, never forbidden.
 
-import { foldTeam, gp, revokedBy, type FormatId, type Team, type TeamEntry } from './ledger.js';
-import { position, prices, RACES, REROLL_COST, STAFF_COSTS, STAFF_LIMITS } from './races.js';
+import { foldTeam, gp, revokedBy, type EntryBody, type FormatId, type Team, type TeamEntry } from './ledger.js';
+import { position, prices, RACES, STAFF_LIMITS } from './races.js';
 import { STAT_KEYS } from './stats.js';
 
 /** What a draft may hold, by format. */
@@ -34,11 +34,13 @@ export interface TeamRecord {
     spent: number; budget: number;
     /** What the draft has against each format's rules (nothing: it is by the book). */
     faults: Record<FormatId, string[]>;
-    /** It lacks only players: the draft isn't finished. */
-    unfinished: boolean;
     /** It has played in a league. */
     played: boolean;
-    /** Changed by hand since its first league game. */
+    /** It has played since it was drafted or redrafted: a new season asks for a redraft. */
+    due: boolean;
+    /** Times redrafted; and whether the coach is in the middle of one. */
+    redrafts: number; redrafting: boolean;
+    /** Changed by hand since its first league game (after a redraft: since the first one after it). */
     byHand: string[];
 }
 
@@ -106,24 +108,33 @@ function standingEntries(entries: TeamEntry[]): TeamEntry[] {
     return entries.filter(e => e.body.kind !== 'revoke' && !(e.id > 0 && gone.has(e.id)));
 }
 
-/** The team's own hand in things since its first league game: gifts, and hires nobody paid for. */
-function handChanges(t0: Team, entries: TeamEntry[]): string[] {
-    const fold = (n: number) => foldTeam(t0.id, t0.owner, entries.slice(0, n));
-    const first = entries.findIndex(e => e.source !== 'manual');
+/**
+ * What buying costs once the draft is done: a player his hiring fee, staff its price, a re-roll in Classic twice what it
+ * cost at the draft (Sevens: the same). Fans can't be bought. `was`: the team before.
+ */
+export function laterPrice(was: Team, b: EntryBody, format: FormatId): number {
+    if (b.kind === 'hire') return position(was.race, b.position)?.cost ?? 0;
+    if (b.kind !== 'staff') return 0;
+    const c = prices(was.race, format), up = (k: 'rerolls' | 'assistantCoaches' | 'cheerleaders') => Math.max(0, (b[k] ?? 0) - was[k]);
+    return up('rerolls') * c.reroll * (format === 'bb11' ? 2 : 1) + up('assistantCoaches') * c.assistantCoach + up('cheerleaders') * c.cheerleader + (b.apothecary && !was.apothecary ? c.apothecary : 0);
+}
+
+/** The coach's own hand in things from entry `from` up to `to`: gifts, and hires nobody paid for. */
+function handChanges(t0: Team, entries: TeamEntry[], format: FormatId, from: number, to = entries.length): string[] {
     let bought = 0, paid = 0, given = 0, skills = 0, stats = 0, value = 0, fans = 0;
-    entries.forEach(({ body: b, source }, i) => {
-        if (source !== 'manual' || i < first) return;
-        if (b.kind === 'hire') bought += position(t0.race, b.position)?.cost ?? 0;
-        else if (b.kind === 'staff') {
-            const was = fold(i), now = fold(i + 1), up = (k: 'rerolls' | 'assistantCoaches' | 'cheerleaders' | 'fans') => Math.max(0, now[k] - was[k]);
-            bought += up('rerolls') * REROLL_COST + up('assistantCoaches') * STAFF_COSTS.assistantCoach + up('cheerleaders') * STAFF_COSTS.cheerleader + (now.apothecary && !was.apothecary ? STAFF_COSTS.apothecary : 0);
-            fans += up('fans');
+    for (let i = from; i < to; i++) {
+        const { body: b, source } = entries[i]!;
+        if (source !== 'manual') continue;
+        if (b.kind === 'hire' || b.kind === 'staff') {
+            const was = foldTeam(t0.id, t0.owner, entries.slice(0, i));
+            bought += laterPrice(was, b, format); paid += b.paid ?? 0;
+            if (b.kind === 'staff') fans += Math.max(0, (b.fans ?? 0) - was.fans);
         }
         else if (b.kind === 'treasury') { if (b.delta < 0) paid -= b.delta; else given += b.delta; }
         else if (b.kind === 'skill' && b.add) skills += 1;
         else if (b.kind === 'stat') stats += 1;
         else if (b.kind === 'value') value += 1;
-    });
+    }
     return [
         ...(skills ? [`${count(skills, 'skill')} given by hand`] : []),
         ...(stats ? [`${count(stats, 'characteristic')} changed by hand`] : []),
@@ -134,30 +145,42 @@ function handChanges(t0: Team, entries: TeamEntry[]): string[] {
     ];
 }
 
-/** How the team was drafted and what has become of it. */
+/** How the team was drafted (or last redrafted) and what has become of it. */
 export function teamRecord(id: string, owner: string, all: TeamEntry[]): TeamRecord {
-    const entries = standingEntries(all);
-    const first = entries.findIndex(e => e.source !== 'manual'), played = first >= 0;
-    const t = foldTeam(id, owner, played ? entries.slice(0, first) : entries);
+    const entries = standingEntries(all), at = (n: number) => foldTeam(id, owner, entries.slice(0, n));
+    const league = (from: number) => { const i = entries.findIndex((e, k) => k >= from && e.source.startsWith('league:')); return i < 0 ? entries.length : i; };
+    const r = entries.map(e => e.body.kind).lastIndexOf('redraft'), redrafts = entries.filter(e => e.body.kind === 'redraft').length;
+    const first = league(Math.max(0, r)), playedSince = first < entries.length, played = playedSince || redrafts > 0;
+    const t = at(first), redrafting = !!at(entries.length).redraft;
+    const common = { played, due: playedSince, redrafts, redrafting };
+    const b = r >= 0 ? entries[r]!.body : null;
+    if (b?.kind === 'redraft') {
+        const other: FormatId = b.format === 'bb7' ? 'bb11' : 'bb7', few = tooFew(t, b.format);
+        const own = [...(few ? [few] : []), ...rosterFaults(t, b.format, true), ...handChanges(t, entries, b.format, r + 1, first).map(x => `Since the redraft: ${x}.`)];
+        const faults = { [b.format]: own, [other]: [`Redrafted for ${b.format === 'bb7' ? 'Sevens' : 'Classic'}.`] } as Record<FormatId, string[]>;
+        return { kind: own.length ? 'open' : 'evolved', format: b.format, spent: b.spent, budget: b.budget, faults, ...common, byHand: handChanges(t, entries, b.format, first) };
+    }
     const faults = { bb7: draftFaults(t, 'bb7'), bb11: draftFaults(t, 'bb11') };
     const good = (f: FormatId) => !faults[f].length && !tooFew(t, f);
     // an eleven can be either: a rich one by Classic's rules is a Classic team, a cheaper one a Sevens team over its budget
     const classic = t.players.length > DRAFT.bb7.max || (good('bb11') && draftCost(t, 'bb11') > (DRAFT.bb7.budget + DRAFT.bb11.budget) / 2);
     const format: FormatId = !good('bb7') && classic ? 'bb11' : 'bb7';
-    const short = tooFew(t, format), unfinished = !played && !faults[format].length && !!short;
+    const unfinished = !played && !faults[format].length && !!tooFew(t, format);
     for (const f of ['bb7', 'bb11'] as const) { const s = tooFew(t, f); if (s) faults[f].unshift(s); }
     return {
         kind: unfinished ? 'draft' : faults[format].length ? 'open' : played ? 'evolved' : 'new',
-        format, spent: draftCost(t, format), budget: DRAFT[format].budget, faults, unfinished, played, byHand: played ? handChanges(t, entries) : [],
+        format, spent: draftCost(t, format), budget: DRAFT[format].budget, faults, ...common, byHand: played ? handChanges(t, entries, format, first) : [],
     };
 }
 
-/** Why a league doesn't take this team, or null if it does. */
-export function entryRefusal(r: TeamRecord, format: FormatId, entry: LeagueEntry): string | null {
-    if (entry === 'open') return null;
+/** Why a league doesn't take this team, or null if it does. `back`: it was in this very league before. */
+export function entryRefusal(r: TeamRecord, format: FormatId, entry: LeagueEntry, back = false): string | null {
+    if (r.redrafting) return 'Its redraft isn’t finished.';
+    if (entry === 'open' || back) return null;
+    if (entry === 'new' && r.played) return 'It has played league games already: this league takes new teams only.';
     const f = r.faults[format];
     if (f.length) return f.join(' ');
-    return entry === 'new' && r.played ? 'It has played league games already: this league takes new teams only.' : null;
+    return r.due ? 'It has played a season: redraft it for the next one first, on its own page.' : null;
 }
 
 export const TEAM_KIND: Record<TeamKind, { name: string; note: string }> = {
@@ -168,6 +191,6 @@ export const TEAM_KIND: Record<TeamKind, { name: string; note: string }> = {
 };
 export const LEAGUE_ENTRY: Record<LeagueEntry, { name: string; note: string }> = {
     new: { name: 'New teams', note: 'Freshly drafted within the budget: everyone starts level.' },
-    rules: { name: 'By the rules', note: 'New teams, and teams that grew in earlier leagues from a draft within the budget.' },
+    rules: { name: 'By the rules', note: 'New teams within the budget, and teams from earlier leagues once redrafted for the new season.' },
     open: { name: 'Open', note: 'Any team at all, whatever it cost and however it was made.' },
 };

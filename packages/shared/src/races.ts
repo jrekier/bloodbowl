@@ -3,6 +3,7 @@
 // Limits are reference data: the builder warns, it never blocks.
 
 import data from './races.json' with { type: 'json' };
+import type { RulesetId } from '@bb/rules';
 import type { RGB, SpriteRef } from './rosters.js';
 
 export interface PositionDef {
@@ -96,8 +97,8 @@ const CLASSIC_REROLL: Record<string, number> = {
     oldworldalliance: 70, orcs: 60, undead: 70, skaven: 50, slann: 50, snotling: 70, tombkings: 60, underworld: 70, vampire: 60, woodelf: 50,
 };
 /** The price list of a draft, by format. */
-export function prices(race: string, format: 'bb7' | 'bb11') {
-    return format === 'bb7' ? { reroll: REROLL_COST, ...STAFF_COSTS }
+export function prices(race: string, format: RulesetId) {
+    return format !== 'bb11' ? { reroll: REROLL_COST, ...STAFF_COSTS }
         : { reroll: (CLASSIC_REROLL[race] ?? 60) * 1000, cheerleader: 10_000, assistantCoach: 10_000, dedicatedFan: 5_000, apothecary: 50_000 };
 }
 

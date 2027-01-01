@@ -27,7 +27,8 @@ describe('how a team came to be', () => {
             hire(9, 'Orc Lineman'), { kind: 'treasury', delta: -50_000 }];
         const r = rec(...es);
         expect(r).toMatchObject({ kind: 'evolved', spent: 600_000, byHand: [] });
-        expect(entryRefusal(r, 'bb7', 'rules')).toBeNull();
+        expect(entryRefusal(r, 'bb7', 'rules')).toMatch(/redraft it/);
+        expect(entryRefusal(r, 'bb7', 'open')).toBeNull();
         expect(entryRefusal(r, 'bb7', 'new')).toMatch(/played league games/);
         expect(teamWarnings(foldTeam('t', 'ann', ledger(create, ...es))).join(' ')).not.toMatch(/budget|by hand/);
     });

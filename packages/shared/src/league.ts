@@ -10,7 +10,8 @@
 
 import { rulesOf, weatherFor, type Casualty, type Coach, type GameEvent as MatchEvent, type KickoffEvent, type RulesetId, type Weather } from '@bb/rules';
 import type { Picks } from './inducements.js';
-import type { Team } from './ledger.js';
+import type { FormatId, Team } from './ledger.js';
+import type { Season } from './redraft.js';
 import { LEAGUE_ENTRIES, type LeagueEntry, type TeamKind } from './enrol.js';
 import { skillAccess, CATEGORY_NAME } from './skillAccess.js';
 import { ELITE_SKILLS, learnableSkills, skillCategory, skillTable, type SkillCategory } from './skills.js';
@@ -106,6 +107,10 @@ export interface TeamPlay {
         opponents: { teamId: string; name: string; race: string; coach: string; bot?: true }[];
     }[];
     games: TeamGame[];
+    /** Its season is over: it may be redrafted, on this budget. */
+    redraft?: { format: FormatId; budget: number; season: Season };
+    /** Redrafted, and nothing played since: it can be taken back. */
+    redraftUndo?: true;
     /** Coached by the computer. */
     bot?: true;
 }

@@ -13,7 +13,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { GameEvent as MatchEvent, RulesetId } from '@bb/rules';
 import {
-    advanceError, buildReport, entryRefusal, teamRecord, fitTeam, foldTeam, NO_PICKS, prepState, validPicks, fixtureName, makeBracket, penaltyWinner, podium, PRIZES, QUALIFIERS, recordWinner, undoBlocked, undoWinner, CHALLENGE_DAYS, FIXABLE, struckBy, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
+    advanceError, buildReport, entryRefusal, redraftBudget, redraftEntries, redraftFaults, revokedBy, rollOffseason, validPlan, type FormatId, type Season, teamRecord, fitTeam, foldTeam, NO_PICKS, prepState, validPicks, fixtureName, makeBracket, penaltyWinner, podium, PRIZES, QUALIFIERS, recordWinner, undoBlocked, undoWinner, CHALLENGE_DAYS, FIXABLE, struckBy, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
     type EntryBody, type GameReport, type GameView, type LeagueChallenge, type LeagueGameSummary, type LeagueSummary, type LeagueTeam,
     type Finish, type Picks, type Playoffs, type LeagueView, type Learnable, type LoggedEvent, type Side, type SkillPick, type TableEvent, type Team, type TeamGame, type TeamPlay, type Todo,
 } from '@bb/shared';
@@ -95,7 +95,7 @@ export class Leagues {
             const t = this.d.team(lt.teamId);
             if (!t) return [];
             const r = this.drafted(t);
-            return [{ teamId: t.id, name: t.name, race: t.race, coach: t.owner, colour: t.colour, tv: teamValue(t), status: lt.status, joined: lt.joined, kind: r.kind, notes: [...r.faults[l.ruleset], ...r.byHand.map(x => `Since the draft: ${x}.`)], ...(this.s.isBot(t.owner) ? { bot: true as const } : {}) }];
+            return [{ teamId: t.id, name: t.name, race: t.race, coach: t.owner, colour: t.colour, tv: teamValue(t, l.ruleset), status: lt.status, joined: lt.joined, kind: r.kind, notes: [...r.faults[l.ruleset], ...r.byHand.map(x => `Since the draft: ${x}.`)], ...(this.s.isBot(t.owner) ? { bot: true as const } : {}) }];
         });
         this.tidyChallenges(l.id);
         const challenges: LeagueChallenge[] = this.s.leagueChallenges(l.id).map(c => ({
@@ -155,13 +155,13 @@ export class Leagues {
         const t = typeof teamId === 'string' ? this.d.team(teamId) : null;
         if (!t || !same(t.owner, user) || t.retired) throw new HttpError(400, 'Pick one of your teams.');
         if (t.players.length === 0) throw new HttpError(400, 'That team has no players yet.');
-        const elsewhere = this.s.leaguesOfTeam(t.id).find(x => x.leagueId !== l.id && x.status !== 'withdrawn');
+        const elsewhere = this.s.leaguesOfTeam(t.id).find(x => x.leagueId !== l.id && x.status !== 'withdrawn' && this.s.league(x.leagueId)?.phase !== 'finished');
         if (elsewhere) throw new HttpError(409, `That team already plays in ${this.s.league(elsewhere.leagueId)?.name ?? 'another league'}.`);
         const now = this.s.leaguesOfTeam(t.id).find(x => x.leagueId === l.id);
         if (now && now.status !== 'withdrawn') throw new HttpError(409, 'That team is already registered.');
         const settings = leagueSettings(l.settings, l.ruleset);
-        const no = entryRefusal(this.drafted(t), l.ruleset, settings.entry);
-        if (no) throw new HttpError(400, `${t.name} can’t sign up. ${no}${settings.entry === 'rules' ? ' It may still play friendlies, or in an open league.' : ''}`);
+        const no = entryRefusal(this.drafted(t), l.ruleset, settings.entry, !!now);
+        if (no) throw new HttpError(400, `${t.name} can’t sign up. ${no}${settings.entry === 'rules' && !this.drafted(t).due && !t.redraft ? ' It may still play friendlies, or in an open league.' : ''}`);
         this.s.setLeagueTeam(l.id, t.id, settings.approveTeams && role !== 'commissioner' ? 'pending' : 'active');
     }
 
@@ -263,6 +263,57 @@ export class Leagues {
         return { gameId: gid };
     }
 
+    // ── between seasons ──────────────────────────────────────────────────
+
+    /** When the team's last season was closed (0: never). */
+    private seasonEnd(teamId: string) {
+        const es = this.s.entries(teamId), gone = revokedBy(es);
+        return Math.max(0, ...es.filter(e => e.body.kind === 'offseason' && !gone.has(e.id)).map(e => e.at));
+    }
+    /** The season behind a team that may be redrafted now: it has played, and is in no league still going on. */
+    private seasonOver(t: Team): { format: FormatId; budget: number; season: Season } | null {
+        const r = this.drafted(t);
+        if (t.retired || t.redraft || !r.due) return null;
+        if (this.s.leaguesOfTeam(t.id).some(x => x.status !== 'withdrawn' && this.s.league(x.leagueId)?.phase !== 'finished')) return null;
+        const since = this.seasonEnd(t.id);
+        const games = this.s.confirmedGames().filter(g => g.leagueId && (g.home === t.id || g.away === t.id) && g.created > since).sort((a, b) => a.created - b.created);
+        const last = games.at(-1), format: FormatId = last ? (this.s.league(last.leagueId)?.ruleset === 'bb11' ? 'bb11' : 'bb7') : r.format;
+        const won = games.map(g => this.report(g).winner).map((w, i) => (w === null ? null : games[i]![w] === t.id));
+        const season = { games: games.length, wins: won.filter(w => w === true).length, draws: won.filter(w => w === null).length };
+        return { format, season, budget: redraftBudget(t.treasury, season, format) };
+    }
+    private ownTeam(user: string, teamId: string): Team {
+        const t = this.d.team(teamId);
+        if (!t || !same(t.owner, user)) throw new HttpError(404, 'No such team of thine.');
+        return t;
+    }
+    /** The season is over: the dice are rolled once, here, and the coach sees them before he redrafts. */
+    offseason(user: string, teamId: string) {
+        const t = this.ownTeam(user, teamId), over = this.seasonOver(t);
+        if (!over) throw new HttpError(409, t.redraft ? 'The off-season has begun already.' : 'A team is redrafted between seasons: once it has played, and its league is finished.');
+        this.s.appendEntry(t.id, rollOffseason(t, over.season, over.format, () => die(6)), user, 'redraft');
+    }
+    redraft(user: string, teamId: string, b: unknown) {
+        const t = this.ownTeam(user, teamId), plan = validPlan(t, b), past = this.s.entries(t.id);
+        if (!plan) throw new HttpError(400, 'Malformed redraft.');
+        const no = redraftFaults(t, past, plan);
+        if (no.length) throw new HttpError(400, no.join(' '));
+        const bodies = redraftEntries(t, plan, past.filter(e => e.body.kind === 'hire').length);
+        this.s.transaction(() => { for (const x of bodies) this.s.appendEntry(t.id, x, user, 'redraft'); });
+    }
+    /** The entries of a redraft nothing has been played with since, or null. */
+    private redraftStanding(t: Team) {
+        if (this.drafted(t).due || this.s.leaguesOfTeam(t.id).some(x => x.status !== 'withdrawn' && this.s.league(x.leagueId)?.phase !== 'finished')) return null;
+        const es = this.s.entries(t.id), gone = revokedBy(es), r = es.map(e => e.body.kind === 'redraft' && !gone.has(e.id)).lastIndexOf(true);
+        // what the coach bought or changed since goes with it
+        return r < 0 ? null : es.slice(r).filter(e => !gone.has(e.id) && ['redraft', 'hire', 'fire', 'staff', 'treasury'].includes(e.body.kind));
+    }
+    undoRedraft(user: string, teamId: string) {
+        const t = this.ownTeam(user, teamId), es = this.redraftStanding(t);
+        if (!es) throw new HttpError(409, 'No redraft to take back.');
+        this.s.transaction(() => { for (const e of es) this.s.appendEntry(t.id, { kind: 'revoke', id: e.id }, user, 'redraft'); });
+    }
+
     // ── friendlies ───────────────────────────────────────────────────────
 
     /**
@@ -316,7 +367,8 @@ export class Leagues {
                 opponent: { name: o.name, race: o.race, coach: o.owner }, score: [r.score[us], r.score[them]], status: g.status, mode: g.mode, updated: g.updated,
             };
         });
-        return { leagues, games, ...(this.s.isBot(this.d.team(teamId)?.owner ?? '') ? { bot: true as const } : {}) };
+        const t = this.d.team(teamId), may = t && this.seasonOver(t);
+        return { leagues, games, ...(may ? { redraft: may } : {}), ...(t && this.redraftStanding(t) ? { redraftUndo: true as const } : {}), ...(this.s.isBot(this.d.team(teamId)?.owner ?? '') ? { bot: true as const } : {}) };
     }
 
     // ── what waits on a coach ────────────────────────────────────────────
@@ -504,6 +556,12 @@ export class Leagues {
         this.needCommissioner(l, user);
         if (l.phase !== 'finished' || !l.finish) throw new HttpError(409, 'The league isn’t finished.');
         const fin = l.finish;
+        for (const lt of this.s.leagueTeams(l.id)) {          // the teams have moved on
+            const t = this.d.team(lt.teamId);
+            if (!t || lt.status === 'withdrawn') continue;
+            if (this.seasonEnd(t.id) > fin.at) throw new HttpError(409, `${t.name} has been redrafted for a new season: this one can’t be reopened.`);
+            if (this.s.leaguesOfTeam(t.id).some(x => x.leagueId !== l.id && x.status !== 'withdrawn' && this.s.league(x.leagueId)?.phase !== 'finished')) throw new HttpError(409, `${t.name} plays in another league now: this one can’t be reopened.`);
+        }
         this.s.transaction(() => {
             for (const [t, v] of Object.entries(fin.prizes))
                 if (this.d.team(t)) this.s.appendEntry(t, { kind: 'treasury', delta: -v }, user, `league:${l.id}:prizes`, `${l.name} reopened: prize taken back`);
@@ -784,8 +842,7 @@ export class Leagues {
         let gone: Team['players'][number] | undefined;
         if (!alive && !dead) {
             const es = this.s.entries(teamId);
-            const i = es.map(e => e.body.kind === 'fire' && e.body.pid === pid).lastIndexOf(true);
-            gone = i >= 0 ? foldTeam(teamId, t.owner, es.slice(0, i)).players.find(p => p.pid === pid) : undefined;
+            for (let i = es.length - 1; i >= 0 && !gone; i--) if (['fire', 'offseason', 'redraft'].includes(es[i]!.body.kind)) gone = foldTeam(teamId, t.owner, es.slice(0, i)).players.find(p => p.pid === pid);
         }
         const player = alive ?? dead ?? gone;
         if (!player) throw new HttpError(404, 'No such player.');

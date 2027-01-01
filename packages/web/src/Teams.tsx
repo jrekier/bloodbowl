@@ -3,7 +3,7 @@
 // limits and the budget as warnings and never stops a coach.
 
 import {
-    better, BUDGET, CATEGORY_NAME, changes, revokedBy, skillAccess, skillCategory, COLOURS, describeEntry, FAVOUR_RULE, FAVOURS, findRule, fitTeam, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGuide, raceLeague, raceName, sameColour, DRAFT, prices, TEAM_KIND, teamRecord, teamValue, teamWarnings, type TeamRecord,
+    better, BUDGET, CATEGORY_NAME, changes, revokedBy, skillAccess, skillCategory, COLOURS, describeEntry, FAVOUR_RULE, FAVOURS, findRule, fitTeam, foldTeam, gp, LEAGUES, newPlayerName, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGuide, raceLeague, raceName, sameColour, DRAFT, laterPrice, prices, TEAM_KIND, teamRecord, teamValue, teamWarnings, type TeamRecord,
     showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, SPECIAL_RULES_OFF_PITCH, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
     type Changes, type EntryBody, type TeamGame, type TeamPlay, type FormatId, type FormationRole, type Me, type Spot, type RGB, type StatKey, type Team, type TeamEntry,
 } from '@bb/shared';
@@ -13,6 +13,7 @@ import { go, link } from './nav';
 import { ago, CoachLink, Logo, Page, Sprite } from './Shell';
 import { css, light } from './kits';
 import { Formations, sameSpots } from './Formations';
+import { Redraft, SeasonOver } from './Redraft';
 import { RuleChip } from './Rules';
 import { ChallengeTeam } from './Challenge';
 
@@ -347,12 +348,39 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
     const record = teamRecord(id, v.team.owner, entries), D = DRAFT[record.format], over = record.spent > record.budget;
     const tv = teamValue(t), warnings = [...new Set([...record.faults[record.format].filter(() => record.kind === 'open'), ...teamWarnings(t, record.format)])];
 
+    /** Once the draft is done, hiring is paid from the treasury. */
+    const buying = (record.played || record.due) && !t.redraft;
     const add = (body: EntryBody, reason?: string) => {
         if (!mine || busy) return;
         setErr(null);
         if (body.kind === 'colours' && sameColour(body.colour, body.awayColour)) { setErr('The home and away kits must be different colours.'); return; }
         if (body.kind === 'hire') body = { ...body, pid: `p${hired + pending.filter(p => p.body.kind === 'hire').length + 1}` };   // the server numbers them the same way
+        // what was bought a moment ago and not saved yet is simply not bought
+        if (body.kind === 'fire') {
+            const rest = unhire(pending, body.pid);
+            if (rest) { setPending(rest); return; }
+        }
+        if (body.kind === 'staff') {
+            const back = unbuy(t, pending, body);
+            if (back) { setPending(back); return; }
+        }
+        if (buying && (body.kind === 'hire' || body.kind === 'staff')) {
+            const price = laterPrice(t, body, record.format);
+            if (price > t.treasury) {
+                if (!confirm(`That costs ${gp(price)}, and the treasury holds ${gp(t.treasury)}. Hire without paying? It will be noted on the team.`)) return;
+            } else if (price > 0) body = { ...body, paid: price };
+        }
         setPending([...pending, { body, ...(reason ? { reason } : {}) }]);
+    };
+    /** The off-season, the redraft, or taking it back. */
+    const season = async (path: string, b: unknown) => {
+        setBusy(true); setErr(null);
+        try {
+            setV(await api<TeamView>('POST', `/api/teams/${id}/${path}`, b));
+            setPending([]); setTab('roster');
+            setPlay(await api<TeamPlay>('GET', `/api/teams/${id}/play`));
+        } catch (x) { setErr(x instanceof ApiError ? x.message : 'Something went wrong.'); }
+        finally { setBusy(false); }
     };
     /** A formation being edited is one draft entry (the latest wins); back to what is saved, and there is none. */
     const setFormation = (format: FormatId, role: FormationRole, spots: Spot[]) => {
@@ -382,7 +410,8 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
     const pct = Math.min(100, (record.spent / record.budget) * 100);
     // Drafting (own team, roster tab): the squad on the left and the hires on the right, on a wide page. The rulebook notes
     // go under the hires and the save bar floats at the bottom, so hiring never pushes the boxes about.
-    const drafting = mine && tab === 'roster';
+    const redrafting = mine && !!t.redraft;
+    const drafting = mine && tab === 'roster' && !redrafting;
     const notes = (warnings.length > 0 || record.byHand.length > 0) && (
         <div className="notes card parchment">
             <div className="notes-h">Notes from the rulebook <small>(advice only: the coaches decide)</small></div>
@@ -409,24 +438,29 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
             {!mine && play && !t.retired && <ChallengeTeam teamId={t.id} name={t.name} play={play} me={me.username} />}
             {playing && play && <PlayWith team={v.team} play={play} onClose={() => setPlaying(false)} />}
 
-            <div className="budget card parchment">
+            {mine && play?.redraft && pending.length === 0 && !t.redraft && <SeasonOver offer={play.redraft} busy={busy} onGo={() => { if (confirm('Close the season and roll the off-season’s dice? This can’t be undone.')) season('offseason', {}); }} />}
+            {mine && play?.redraftUndo && <div className="sub light">Redrafted, and not yet played since. <button className="link" disabled={busy} onClick={() => { if (confirm('Take the redraft back and do it again? What was bought since goes too.')) season('redraft', { undo: true }); }}>Redo the redraft</button></div>}
+            {redrafting && <h2 className="section-h">Redraft for the new season</h2>}
+
+            {!redrafting && <div className="budget card parchment">
                 <div className="budget-row">
-                    <div><small>{record.played ? 'Drafted for' : 'Spent drafting'}</small><b className={over ? 'over' : ''}>{gp(record.spent)}</b><small> of {gp(record.budget)}</small></div>
+                    <div><small>{record.redrafts ? 'Redrafted for' : record.played ? 'Drafted for' : 'Spent drafting'}</small><b className={over ? 'over' : ''}>{gp(record.spent)}</b><small> of {gp(record.budget)}</small></div>
                     <div><small>Team value</small><b>{gp(tv)}</b>{t.players.some(p => p.missNext) && <small> ({gp(teamValue(fitTeam(t)))} next game)</small>}</div>
                     <div><small>Players</small><b>{t.players.length}</b><small> of {D.min}–{D.max}</small></div>
                     <div><small>Treasury</small><b>{gp(t.treasury)}</b></div>
                 </div>
                 {!record.played && <div className="budget-bar"><i style={{ width: `${pct}%` }} className={over ? 'over' : ''} /></div>}
-            </div>
+            </div>}
 
-            {!drafting && notes}
+            {!drafting && !redrafting && notes}
             {err && <div className="warn">{err}</div>}
 
-            <div className="tabs">
+            {redrafting && <Redraft t={v.team} history={history} busy={busy} newName={(pos, taken) => newPlayerName(t.race, pos, taken, Math.random)} onSign={plan => season('redraft', { plan })} />}
+            {!redrafting && <div className="tabs">
                 {tabs.map(([k, label]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}
-            </div>
+            </div>}
 
-            {tab === 'roster' && (
+            {tab === 'roster' && !redrafting && (
                 <div className={drafting ? 'draft' : undefined}>
                 <div className="roster">
                     {drafting && <h2 className="section-h">Thy squad <small className="count">{t.players.length} of {D.min}–{D.max}</small></h2>}
@@ -451,7 +485,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                 </div>
             {mine && (
                 <div className="hire" id="hire">
-                    <h2 className="section-h">Hire</h2>
+                    <h2 className="section-h">Hire{buying && <small className="count"> {gp(t.treasury)} in the treasury</small>}</h2>
                     {RACES[t.race]!.positions.map(pd => {
                         const n = t.players.filter(p => p.position === pd.pos).length;
                         return (
@@ -478,7 +512,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
 
             {tab === 'formations' && <Formations t={t} mine={mine} onChange={setFormation} />}
 
-            {tab === 'staff' && <Staff t={t} format={record.format} mine={mine} busy={busy} add={add} />}
+            {tab === 'staff' && <Staff t={t} format={record.format} buying={buying} mine={mine} busy={busy} add={add} />}
 
             {tab === 'kit' && (
                 <div className="card parchment form-card">
@@ -524,6 +558,26 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
             )}
         </Page>
     );
+}
+
+type Pending = { body: EntryBody; reason?: string }[];
+const pidNo = (pid: string) => Number(pid.slice(1));
+/** The draft without a man hired in it (the later ones move up a number, as the server will count them); null if he was hired before. */
+function unhire(pending: Pending, pid: string): Pending | null {
+    if (!pending.some(p => p.body.kind === 'hire' && p.body.pid === pid)) return null;
+    const up = (x: string) => (pidNo(x) > pidNo(pid) ? `p${pidNo(x) - 1}` : x);
+    return pending.filter(p => !('pid' in p.body && p.body.pid === pid)).map(p => {
+        const b = p.body;
+        if (b.kind === 'formation') return { ...p, body: { ...b, spots: b.spots.filter(q => q.pid !== pid).map(q => ({ ...q, pid: up(q.pid) })) } };
+        return 'pid' in b ? { ...p, body: { ...b, pid: up(b.pid) } as EntryBody } : p;
+    });
+}
+/** The draft without its last purchase of staff, if that is what this change takes back; else null. */
+function unbuy(t: Team, pending: Pending, b: Extract<EntryBody, { kind: 'staff' }>): Pending | null {
+    const k = (['rerolls', 'apothecary', 'assistantCoaches', 'cheerleaders'] as const).find(x => b[x] !== undefined);
+    if (!k || Number(b[k]) !== Number(t[k]) - 1) return null;
+    const i = pending.map(p => p.body.kind === 'staff' && p.body[k] !== undefined).lastIndexOf(true), x = pending[i]?.body;
+    return x?.kind === 'staff' && x[k] === t[k] && x.paid ? pending.filter((_, j) => j !== i) : null;
 }
 
 /** The five characteristics; with `c`, the ones that differ from the position's profile are marked (▲ better, ▼ worse). */
@@ -638,10 +692,11 @@ function PlayerRow({ career, p, race, sprite, colour, mine, busy, onRename, onSk
     );
 }
 
-function Staff({ t, format, mine, busy, add }: { t: Team; format: FormatId; mine: boolean; busy: boolean; add: (b: EntryBody, reason?: string) => void }) {
+function Staff({ t, format, buying, mine, busy, add }: { t: Team; format: FormatId; buying: boolean; mine: boolean; busy: boolean; add: (b: EntryBody, reason?: string) => void }) {
     const [delta, setDelta] = useState('');
     const [reason, setReason] = useState('');
     const c = prices(t.race, format), D = DRAFT[format];
+    const laterCost = buying ? laterPrice(t, { kind: 'staff', rerolls: t.rerolls + 1 }, format) : c.reroll;
     const row = (label: string, cost: string, value: number, max: number, set: (n: number) => EntryBody, min = 0) => (
         <div className="staff-row">
             <div className="grow"><b>{label}</b><div className="sub">{cost} · up to {max}</div></div>
@@ -661,7 +716,7 @@ function Staff({ t, format, mine, busy, add }: { t: Team; format: FormatId; mine
                         : <b>{t.favour ?? '—'}</b>}
                 </div>
             )}
-            {row('Team re-rolls', `${gp(c.reroll)} each`, t.rerolls, D.rerolls, n => ({ kind: 'staff', rerolls: n }))}
+            {row('Team re-rolls', `${gp(laterCost)} each`, t.rerolls, D.rerolls, n => ({ kind: 'staff', rerolls: n }))}
             <div className="staff-row">
                 <div className="grow"><b>Apothecary</b><div className="sub">{gp(c.apothecary)} · patches up one player a match</div></div>
                 {RACES[t.race]?.noApothecary && !t.apothecary ? <span className="sub">Not for {raceName(t.race)}</span>
@@ -669,10 +724,10 @@ function Staff({ t, format, mine, busy, add }: { t: Team; format: FormatId; mine
             </div>
             {row('Assistant coaches', `${gp(c.assistantCoach)} each`, t.assistantCoaches, D.assistantCoaches, n => ({ kind: 'staff', assistantCoaches: n }))}
             {row('Cheerleaders', `${gp(c.cheerleader)} each`, t.cheerleaders, D.cheerleaders, n => ({ kind: 'staff', cheerleaders: n }))}
-            {row('Dedicated fans', `first free, then ${gp(c.dedicatedFan)} each`, t.fans, D.fansLater, n => ({ kind: 'staff', fans: n }), STAFF_LIMITS.fanFactorMin)}
+            {row('Dedicated fans', buying ? 'won and lost in games, not for sale' : `first free, then ${gp(c.dedicatedFan)} each`, t.fans, D.fansLater, n => ({ kind: 'staff', fans: n }), STAFF_LIMITS.fanFactorMin)}
             <div className="note left">Cheerleaders, assistant coaches and fans add to the kick-off rolls (Cheering Fans, Brilliant Coaching, Pitch Invasion).</div>
             <div className="treasury">
-                <div className="grow"><b>Treasury</b><div className="sub">Kept in step with thy league by hand: every change is noted in the history.</div></div>
+                <div className="grow"><b>Treasury</b><div className="sub">{buying ? 'League games fill it, and hires are paid from it. Anything else thou canst note by hand.' : 'What is left of the draft, and what league games bring. Every change is noted in the history.'}</div></div>
                 <b className="staff-n">{gp(t.treasury)}</b>
             </div>
             {mine && (

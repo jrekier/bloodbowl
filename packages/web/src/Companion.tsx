@@ -409,7 +409,7 @@ function TableCards({ g, add }: { g: GameView; add: Add }) {
     const started = s.turns.home + s.turns.away > 0 || s.half > 1;
     const cards: ReactNode[] = [];
     if (!started && !hidden.pre) {
-        const tv = { home: teamValue(g.teams.home), away: teamValue(g.teams.away) };
+        const tv = { home: teamValue(g.teams.home, g.ruleset), away: teamValue(g.teams.away, g.ruleset) };
         const under = tv.home === tv.away ? null : tv.home < tv.away ? 'home' : 'away';
         const short = SIDES.filter(x => g.teams[x].players.length < R.onPitch);
         cards.push(

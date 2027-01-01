@@ -154,4 +154,35 @@ describe('play-offs and the end of a league', () => {
         expect(fin.places[0]).toBe('ta');
         expect(treasury(team('ta')) - before).toBe(100_000);
     });
+
+    it('a team is redrafted between seasons, and only then joins the next league', () => {
+        const { L, lid, team, regular, store } = setup();
+        regular(['ta', 'ann'], ['tb', 'bob'], 'away');
+        expect(L.teamPlay('ta').redraft).toBeUndefined();                       // the league goes on
+        expect(() => L.offseason('ann', 'ta')).toThrow(/between seasons/);
+        L.finish('ann', lid);
+        const next = L.create('ann', { name: 'Second Season', ruleset: 'bb7' });
+        expect(() => L.register('ann', next, 'ta')).toThrow(/redraft it/);
+        const offer = L.teamPlay('ta').redraft!;
+        expect(offer.season).toEqual({ games: 1, wins: 1, draws: 0 });
+        expect(offer.budget).toBe(Math.min(750_000, 610_000 + treasury(team('ta'))));
+        expect(() => L.offseason('bob', 'ta')).toThrow(/No such team/);
+        L.offseason('ann', 'ta');
+        expect(() => L.offseason('ann', 'ta')).toThrow(/already/);
+        expect(() => L.register('ann', next, 'ta')).toThrow(/isn’t finished/);
+        expect(() => L.unfinish('ann', lid)).toThrow(/redrafted/);
+        const keep = team('ta')!.players.map(p => p.pid), plan = { keep, hires: [{ position: 'Blitzer', name: 'Star', sprite: 0 }], rerolls: 0, apothecary: false, assistantCoaches: 0, cheerleaders: 0, fans: 1 };
+        expect(() => L.redraft('ann', 'ta', { ...plan, rerolls: 4 })).toThrow(/over the budget/);
+        L.redraft('ann', 'ta', plan);
+        expect(team('ta')!.players).toHaveLength(8);
+        expect(treasury(team('ta'))).toBe(offer.budget - 7 * 70_000 - 85_000);
+        expect(L.teamPlay('ta').redraftUndo).toBe(true);
+        L.undoRedraft('ann', 'ta');
+        expect(team('ta')).toMatchObject({ redraft: { format: 'bb7', budget: offer.budget } });
+        L.redraft('ann', 'ta', plan);
+        expect(new Set(store.entries('ta').filter(e => e.body.kind === 'hire').map(e => (e.body as { pid: string }).pid)).size).toBe(9);      // numbers are never reused
+        L.register('ann', next, 'ta');
+        expect(() => L.undoRedraft('ann', 'ta')).toThrow(/No redraft/);          // it is in a league now
+        expect(L.view('ann', next).teams[0]!.kind).toBe('evolved');
+    });
 });

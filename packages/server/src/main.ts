@@ -97,7 +97,7 @@ function team(id: string): Team | null {
     const owner = store.teamOwner(id);
     return owner ? foldTeam(id, owner, store.entries(id)) : null;
 }
-const teamView = (t: Team) => { const record = teamRecord(t.id, t.owner, store.entries(t.id)); return { team: t, cost: teamCost(t), tv: teamValue(t), record, warnings: teamWarnings(t, record.format) }; };
+const teamView = (t: Team) => { const record = teamRecord(t.id, t.owner, store.entries(t.id)); return { team: t, cost: teamCost(t), tv: teamValue(t, record.format), record, warnings: teamWarnings(t, record.format) }; };
 
 // ── HTTP helpers ────────────────────────────────────────────────────────
 
@@ -406,6 +406,7 @@ route('POST', '/api/teams/:id/entries', async (req, res, [id]) => {
     if (!t0) throw new HttpError(404, 'No such team.');
     if (t0.owner.toLowerCase() !== u.toLowerCase()) throw new HttpError(403, 'Only the coach of this team can change it.');
     const b = await readBody(req);
+    const busy = (x?: EntryBody) => t0.redraft && ['hire', 'fire', 'staff', 'treasury'].includes(x?.kind ?? '');
     // One entry (`body`) or a saved batch (`entries`: body and reason each): a batch goes in whole or not at all.
     const raw: { body: EntryBody; reason?: unknown }[] = Array.isArray(b.entries) ? b.entries : [{ body: b.body, reason: b.reason }];
     if (raw.length === 0 || raw.length > 200) throw new HttpError(400, 'Nothing to save.');
@@ -423,16 +424,24 @@ route('POST', '/api/teams/:id/entries', async (req, res, [id]) => {
             // only a change made on the team page (a league result's entries change with the game), and not twice
             const target = past.find(e => e.id === (body as { id: number }).id);
             if (!target || target.body.kind === 'create') throw new HttpError(400, 'No such change to take back.');
-            if (target.source !== 'manual') throw new HttpError(400, 'That came from a league game: correct the game instead.');
+            if (target.source !== 'manual') throw new HttpError(400, target.source === 'redraft' ? 'A redraft is taken back whole, on the team’s page.' : 'That came from a league game: correct the game instead.');
             if (revokedBy(past).has(target.id)) throw new HttpError(409, 'That change was already taken back.');
         }
-        const err = validEntry(body, t);
+        const err = busy(body) ? 'Finish the redraft first.' : validEntry(body, t);
         if (err) throw new HttpError(400, err);
         bodies.push(body);
         t = foldTeam(id!, t0.owner, [...past, ...bodies.map((x, i) => ({ id: 0, teamId: id!, body: x, author: u, source: 'manual', at: i }))]);
     }
     bodies.forEach((body, i) => { const r = raw[i]!.reason; store.appendEntry(id!, body, u, 'manual', typeof r === 'string' ? r.slice(0, 200) : undefined); });
     if (bodies.some(x => x.kind === 'retire')) { for (const c of store.challenges()) if (c.teamId === id) store.removeChallenge(c.id); lobbyChanged(); }
+    json(res, 200, { ...teamView(team(id!)!), history: store.entries(id!) });
+});
+
+/** Between seasons: the off-season's dice, then the new draft; or take that draft back while nothing has been played with it. */
+route('POST', '/api/teams/:id/offseason', (req, res, [id]) => { leagues.offseason(needUser(req), id!); json(res, 200, { ...teamView(team(id!)!), history: store.entries(id!) }); });
+route('POST', '/api/teams/:id/redraft', async (req, res, [id]) => {
+    const u = needUser(req), b = await readBody(req);
+    if (b.undo === true) leagues.undoRedraft(u, id!); else leagues.redraft(u, id!, b.plan);
     json(res, 200, { ...teamView(team(id!)!), history: store.entries(id!) });
 });
 
@@ -678,7 +687,7 @@ function lobbyFor(user: string | null): LobbyState {
     }
     const challenges: Challenge[] = store.challenges().flatMap(c => {
         const t = team(c.teamId);
-        return t && !t.retired ? [{ id: c.id, coach: c.username, teamId: t.id, team: t.name, race: t.race, tv: teamValue(t), created: c.created, ruleset: c.ruleset, mode: c.mode }] : [];
+        return t && !t.retired ? [{ id: c.id, coach: c.username, teamId: t.id, team: t.name, race: t.race, tv: teamValue(t, c.ruleset), created: c.created, ruleset: c.ruleset, mode: c.mode }] : [];
     });
     const side = (id: string) => { const t = team(id); return { team: t?.name ?? '?', race: t?.race ?? '', coach: t?.owner ?? '?' }; };
     const friendlies = user ? leagues.friendlies(user, store.teamIds(user)).map(f => ({ id: f.id, home: side(f.home), away: side(f.away), score: f.score, status: f.status, updated: f.updated })) : [];

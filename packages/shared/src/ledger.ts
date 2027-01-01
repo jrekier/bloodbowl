@@ -4,8 +4,8 @@
 // is another entry. Leagues build on this: post-game updates and commissioner
 // fixes are entries too (see docs/design.md, "Leagues & team management").
 
-import { rulesOf, setupDepth, type TeamDef } from '@bb/rules';
-import { FAVOUR_RULE, FAVOURS, position, RACE_NAMES, RACES, REROLL_COST, STAFF_COSTS, STAFF_LIMITS } from './races.js';
+import { rulesOf, setupDepth, type RulesetId, type TeamDef } from '@bb/rules';
+import { FAVOUR_RULE, FAVOURS, position, prices, RACE_NAMES, RACES, REROLL_COST, STAFF_COSTS, STAFF_LIMITS } from './races.js';
 import { rosterFaults, tooFew } from './enrol.js';
 import { journeymanDef, type RGB, type Roster } from './rosters.js';
 import { better, clampStat, STAT_KEYS, STAT_LABEL, type StatKey } from './stats.js';
@@ -14,7 +14,7 @@ export type EntryBody =
     | { kind: 'create'; race: string; name: string; colour: RGB; awayColour: RGB }
     | { kind: 'rename'; name: string }
     | { kind: 'colours'; colour: RGB; awayColour: RGB }
-    | { kind: 'hire'; pid: string; position: string; name: string; sprite: number }
+    | { kind: 'hire'; pid: string; position: string; name: string; sprite: number; /** Taken from the treasury (hired after the draft). */ paid?: number }
     | { kind: 'fire'; pid: string }
     | { kind: 'renamePlayer'; pid: string; name: string }
     | { kind: 'skill'; pid: string; skill: string; add: boolean }
@@ -28,7 +28,7 @@ export type EntryBody =
     | { kind: 'captain'; pid: string }
     /** "Favoured of…" (Chaos Chosen): the god the team follows; a later entry changes it. */
     | { kind: 'favour'; god: string }
-    | { kind: 'staff'; rerolls?: number; apothecary?: boolean; assistantCoaches?: number; cheerleaders?: number; fans?: number }
+    | { kind: 'staff'; rerolls?: number; apothecary?: boolean; assistantCoaches?: number; cheerleaders?: number; fans?: number; paid?: number }
     | { kind: 'treasury'; delta: number }
     /** Star Player Points earned (a league game) or spent (an advancement): `delta` is added to the player's SPP. */
     | { kind: 'spp'; pid: string; delta: number }
@@ -43,6 +43,10 @@ export type EntryBody =
     | { kind: 'recover'; pid: string }
     /** Killed in a game: off the roster, remembered among the fallen. `by`: who did it. */
     | { kind: 'death'; pid: string; by?: string }
+    /** A season over (shared/redraft.ts): the dice of the off-season, and the gold for the new draft. Written by the server. */
+    | { kind: 'offseason'; format: FormatId; budget: number; season: { games: number; wins: number; draws: number }; healed: string[]; calm: { pid: string; skill: string }[]; called: string[] }
+    /** The team built anew for the next season: who stays, the staff; what is left of the budget is the treasury. New men follow as `hire`s. */
+    | { kind: 'redraft'; format: FormatId; budget: number; spent: number; keep: string[]; rerolls: number; apothecary: boolean; assistantCoaches: number; cheerleaders: number; fans: number }
     | { kind: 'retire' }
     | { kind: 'restore' }
     /** Take back an earlier entry (a misclick). Taking back a `revoke` puts the entry back. */
@@ -61,7 +65,7 @@ export interface TeamEntry {
     body: EntryBody;
     author: string;          // username
     reason?: string;
-    source: string;          // 'manual' | 'match:<id>' | 'league:<id>'
+    source: string;          // 'manual' | 'match:<id>' | 'league:<id>' | 'redraft'
     at: number;              // ms
 }
 
@@ -76,6 +80,7 @@ export interface TeamPlayer {
     spp?: number;            // Star Player Points (league games)
     missNext?: boolean;      // hurt: he misses the next league game
     niggling?: number;       // niggling injuries (Classic)
+    seasons?: number;        // seasons he has been through with the team
 }
 
 /** A player killed in a game. */
@@ -103,6 +108,8 @@ export interface Team {
     fallen?: Fallen[];
     /** In a game's snapshot (`fitTeam`): who sits this one out. They are not in `players`. */
     out?: { pid: string; name: string }[];
+    /** Between seasons: the gold for the redraft the coach has yet to do. */
+    redraft?: { format: FormatId; budget: number };
     retired: boolean;
     created: number;
     updated: number;
@@ -119,6 +126,12 @@ export function revokedBy(entries: TeamEntry[]): Map<number, number> {
         if (e.body.kind === 'revoke' && !out.has(e.body.id)) out.set(e.body.id, e.id);
     }
     return out;
+}
+
+/** Players off the roster, and out of the saved formations. */
+function leave(t: Team, gone: (p: { pid: string }) => boolean) {
+    t.players = t.players.filter(p => !gone(p));
+    for (const f of Object.values(t.formations)) for (const r of ['kick', 'receive'] as const) if (f[r]) f[r] = f[r]!.filter(q => !gone(q));
 }
 
 /** The team as it stands after its entries, oldest first. */
@@ -140,6 +153,7 @@ export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team 
                 if (!pd) break;
                 t.players.push({ pid: b.pid, name: b.name, position: pd.pos, sprite: b.sprite, ma: pd.ma, st: pd.st, ag: pd.ag, pa: pd.pa, av: pd.av,
                     skills: [...pd.skills], extra: [], cost: pd.cost });
+                if (b.paid) t.treasury = Math.max(0, t.treasury - b.paid);
                 break;
             }
             case 'injury': {
@@ -152,8 +166,23 @@ export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team 
             case 'recover': { const p = t.players.find(x => x.pid === b.pid); if (p) delete p.missNext; break; }
             case 'fire': case 'death':
                 if (b.kind === 'death') { const p = t.players.find(x => x.pid === b.pid); if (p) (t.fallen ??= []).push({ ...p, ...(b.by ? { by: b.by } : {}), at }); }
-                t.players = t.players.filter(p => p.pid !== b.pid);
-                for (const f of Object.values(t.formations)) for (const r of ['kick', 'receive'] as const) if (f[r]) f[r] = f[r]!.filter(q => q.pid !== b.pid);
+                leave(t, p => p.pid === b.pid);
+                break;
+            case 'offseason':
+                leave(t, p => b.called.includes(p.pid));
+                for (const p of t.players) {
+                    p.seasons = (p.seasons ?? 0) + 1;
+                    delete p.missNext;
+                    const n = (p.niggling ?? 0) - b.healed.filter(x => x === p.pid).length;
+                    if (n > 0) p.niggling = n; else delete p.niggling;
+                    for (const c of b.calm) if (c.pid === p.pid) { p.skills = p.skills.filter(s => s !== c.skill); p.extra = p.extra.filter(s => s !== c.skill); }
+                }
+                t.redraft = { format: b.format, budget: b.budget };
+                break;
+            case 'redraft':
+                leave(t, p => !b.keep.includes(p.pid));
+                Object.assign(t, { rerolls: b.rerolls, apothecary: b.apothecary, assistantCoaches: b.assistantCoaches, cheerleaders: b.cheerleaders, fans: b.fans, treasury: Math.max(0, b.budget - b.spent) });
+                delete t.redraft;
                 break;
             case 'renamePlayer': { const p = t.players.find(x => x.pid === b.pid); if (p) p.name = b.name; break; }
             case 'skill': {
@@ -197,6 +226,7 @@ export function foldTeam(id: string, owner: string, entries: TeamEntry[]): Team 
                 if (b.assistantCoaches !== undefined) t.assistantCoaches = clampInt(b.assistantCoaches);
                 if (b.cheerleaders !== undefined) t.cheerleaders = clampInt(b.cheerleaders);
                 if (b.fans !== undefined) t.fans = clampInt(b.fans);
+                if (b.paid) t.treasury = Math.max(0, t.treasury - b.paid);
                 break;
             case 'treasury': t.treasury = Math.max(0, t.treasury + Math.floor(Number(b.delta) || 0)); break;
             case 'spp': { const p = [...t.players, ...(t.fallen ?? [])].find(x => x.pid === b.pid); if (p) p.spp = Math.max(0, (p.spp ?? 0) + Math.trunc(Number(b.delta) || 0)); break; }
@@ -221,10 +251,11 @@ export function teamCost(t: Team) {
         + Math.max(0, t.fans - STAFF_LIMITS.fanFactorMin) * STAFF_COSTS.dedicatedFan;
 }
 
-/** Team Value: players, re-rolls and sideline staff (not fans, not treasury). */
-export function teamValue(t: Team) {
-    return t.players.reduce((s, p) => s + p.cost, 0) + t.rerolls * REROLL_COST + (t.apothecary ? STAFF_COSTS.apothecary : 0)
-        + t.assistantCoaches * STAFF_COSTS.assistantCoach + t.cheerleaders * STAFF_COSTS.cheerleader;
+/** Team Value: players, re-rolls and sideline staff at their format's prices (not fans, not treasury). */
+export function teamValue(t: Team, format: RulesetId = 'bb7') {
+    const c = prices(t.race, format);
+    return t.players.reduce((s, p) => s + p.cost, 0) + t.rerolls * c.reroll + (t.apothecary ? c.apothecary : 0)
+        + t.assistantCoaches * c.assistantCoach + t.cheerleaders * c.cheerleader;
 }
 
 /** The team as it can take the pitch now: without the players who miss this game (they are listed in `out`). */
@@ -307,7 +338,7 @@ export function describeEntry(e: TeamEntry, t?: Team): string {
         case 'create': return `Founded ${b.name} (${raceName(b.race)}).`;
         case 'rename': return `Renamed the team ${b.name}.`;
         case 'colours': return 'Changed the team colours.';
-        case 'hire': return `Hired ${b.name}, ${b.position}.`;
+        case 'hire': return `Hired ${b.name}, ${b.position}${b.paid ? `, for ${gp(b.paid)}` : ''}.`;
         case 'fire': return `Let ${who(b.pid)} go.`;
         case 'injury': return `${who(b.pid)} is hurt: he misses the next game${b.result === 'si' ? ', and has a niggling injury' : b.result === 'li' ? ', and a lasting injury lowers a characteristic' : ''}.`;
         case 'recover': return `${who(b.pid)} is fit again.`;
@@ -329,13 +360,15 @@ export function describeEntry(e: TeamEntry, t?: Team): string {
             if (b.assistantCoaches !== undefined) parts.push(`assistant coaches ${b.assistantCoaches}`);
             if (b.cheerleaders !== undefined) parts.push(`cheerleaders ${b.cheerleaders}`);
             if (b.fans !== undefined) parts.push(`dedicated fans ${b.fans}`);
-            return `Staff: ${parts.join(', ')}.`;
+            return `Staff: ${parts.join(', ')}${b.paid ? ` (paid ${gp(b.paid)})` : ''}.`;
         }
         case 'treasury': return `${b.delta >= 0 ? '+' : '−'}${gp(Math.abs(b.delta))} to the treasury.`;
         case 'spp': return `${who(b.pid)}: ${b.delta >= 0 ? '+' : '−'}${Math.abs(b.delta)} SPP.`;
         case 'formation': return b.spots.length
             ? `Set the ${FORMAT_NAME[b.format]} ${ROLE_NAME[b.role]} formation (${b.spots.length} player${b.spots.length === 1 ? '' : 's'}).`
             : `Back to the default ${FORMAT_NAME[b.format]} ${ROLE_NAME[b.role]} formation.`;
+        case 'offseason': return `The season is over: ${b.season.games} game${b.season.games === 1 ? '' : 's'}, ${b.season.wins} won. ${gp(b.budget)} for the redraft.${b.called.length ? ` Called up to the first team: ${b.called.length} player${b.called.length === 1 ? '' : 's'}.` : ''}`;
+        case 'redraft': return `Redrafted for a new season: ${b.keep.length} player${b.keep.length === 1 ? '' : 's'} kept, ${gp(b.spent)} of ${gp(b.budget)} spent.`;
         case 'revoke': return 'Took back an earlier change.';
         case 'retire': return 'Retired the team.';
         case 'restore': return 'Brought the team back.';
@@ -344,6 +377,8 @@ export function describeEntry(e: TeamEntry, t?: Team): string {
 
 /** Two kit colours the same (the home and away kits must differ). */
 export const sameColour = (a: RGB, b: RGB) => a.every((v, i) => v === b[i]);
+
+const badPay = (paid: unknown, t: Team) => (paid === undefined ? null : !Number.isInteger(paid) || (paid as number) < 0 ? 'Bad price.' : (paid as number) > t.treasury ? 'Not enough gold in the treasury.' : null);
 
 /** Check an entry from a client before it goes in the ledger: shape and data only, never the rules. */
 export function validEntry(b: unknown, t: Team | null): string | null {
@@ -362,7 +397,7 @@ export function validEntry(b: unknown, t: Team | null): string | null {
         case 'colours':
             if (!(rgb(e.colour) && rgb(e.awayColour))) return 'Bad colours.';
             return sameColour(e.colour, e.awayColour) ? 'The home and away kits must be different colours.' : null;
-        case 'hire': return position(t.race, e.position) && name(e.name) && Number.isInteger(e.sprite) && e.sprite >= 0 ? null : 'Bad hire.';
+        case 'hire': return position(t.race, e.position) && name(e.name) && Number.isInteger(e.sprite) && e.sprite >= 0 ? badPay(e.paid, t) : 'Bad hire.';
         case 'fire': return hasP(e.pid) ? null : 'No such player.';
         case 'injury': return hasP(e.pid) && ['sh', 'si', 'li'].includes(e.result) ? null : 'Bad injury.';
         case 'recover': return t.players.some(p => p.pid === e.pid && p.missNext) ? null : 'He is fit already.';
@@ -391,7 +426,7 @@ export function validEntry(b: unknown, t: Team | null): string | null {
             if (!RACES[t.race]?.specialRules.includes(FAVOUR_RULE)) return 'This team has no Favoured of… rule.';
             return (FAVOURS as readonly string[]).includes(e.god) ? null : 'Not one of the gods on offer.';
         case 'staff': return ['rerolls', 'assistantCoaches', 'cheerleaders', 'fans'].every(k => (e as Record<string, unknown>)[k] === undefined || Number.isInteger((e as Record<string, unknown>)[k]))
-            && (e.apothecary === undefined || typeof e.apothecary === 'boolean') ? null : 'Bad staff.';
+            && (e.apothecary === undefined || typeof e.apothecary === 'boolean') ? badPay(e.paid, t) : 'Bad staff.';
         case 'treasury': return Number.isInteger(e.delta) && Math.abs(e.delta) <= 10_000_000 ? null : 'Bad amount.';
         case 'spp': return hasP(e.pid) && Number.isInteger(e.delta) && e.delta !== 0 && Math.abs(e.delta) <= 200 ? null : 'Bad SPP.';
         case 'formation': {

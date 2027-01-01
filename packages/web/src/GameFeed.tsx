@@ -225,7 +225,7 @@ export function useFeed(g: GameView) {
     }
     lines.unshift({
         key: 'start', chapter: 'pre', icon: 'watch', title: <>The teams take the field{start ? <> at {clock(start)}</> : null}</>,
-        body: <span className="cl-pair">{SIDES.map(s => <span key={s}>{T(s)}: TV {gp(teamValue(g.teams[s]))}, {gp(g.teams[s].treasury)} in the coffers, {g.teams[s].fans} dedicated fans</span>)}</span>,
+        body: <span className="cl-pair">{SIDES.map(s => <span key={s}>{T(s)}: TV {gp(teamValue(g.teams[s], g.ruleset))}, {gp(g.teams[s].treasury)} in the coffers, {g.teams[s].fans} dedicated fans</span>)}</span>,
     });
     return { lines: lines.reverse(), start, lastAt };
 }

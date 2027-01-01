@@ -159,7 +159,7 @@ export interface PrepState {
 /** Where the inducements of a match stand. A side that can't afford anything isn't asked. */
 export function prepState(teams: Record<Coach, Team>, picks: Partial<Record<Coach, Picks>>, ruleset: RulesetId): PrepState {
     const both = <T>(f: (c: Coach) => T): Record<Coach, T> => ({ home: f('home'), away: f('away') });
-    const tv = both(c => teamValue(teams[c])), treasury = both(c => teams[c].treasury);
+    const tv = both(c => teamValue(teams[c], ruleset)), treasury = both(c => teams[c].treasury);
     const lists = both(c => inducementList(ruleset, { race: teams[c].race, specialRules: teamRules(teams[c]) }));
     const cost = both(c => picksCost(lists[c], picks[c] ?? NO_PICKS, teams[c].race));
     const under = pettyCash(tv, treasury).underdog;

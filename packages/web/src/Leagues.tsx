@@ -208,7 +208,7 @@ function RegisterTeam({ teams, league, me, onRegister }: { teams: TeamView[]; le
     const free = teams.filter(t => !inLeague.has(t.team.id) && t.team.players.length > 0);
     const [pick, setPick] = useState('');
     const entry = league.league.settings.entry;
-    const refusal = (t: TeamView) => entryRefusal(t.record, league.league.ruleset === 'bb11' ? 'bb11' : 'bb7', entry);
+    const refusal = (t: TeamView) => entryRefusal(t.record, league.league.ruleset === 'bb11' ? 'bb11' : 'bb7', entry, league.teams.some(x => x.teamId === t.team.id));
     const out = free.filter(refusal);
     const has = league.teams.some(t => t.coach.toLowerCase() === me && t.status !== 'withdrawn');
     if (free.length === 0) return has ? null : <div className="empty">Raise a team on the Teams page to sign it up here.</div>;
