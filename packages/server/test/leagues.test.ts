@@ -460,4 +460,19 @@ describe('leagues', () => {
         L.transition('ann', gid, 'reopen');
         expect(L.record()).toEqual([]);
     });
+
+    it('a roll keeps the id it was sent with: the page finds it, and a retry does not roll again', () => {
+        const { L, store, game } = pair();
+        store.appendEntry('ta', { kind: 'skill', pid: 'p3', skill: 'Guard', add: true }, 'ann');
+        const gid = game('table');
+        L.addEvent('ann', gid, { k: 'fullTime' });
+        for (const b of [
+            { k: 'drafted', side: 'home', player: 'p3' }, { k: 'randomPlayer', side: 'home' }, { k: 'fans', side: 'home' }, { k: 'postFans', side: 'home' },
+            { k: 'advance', side: 'away', player: 'p1', skill: '', cat: 'primary', options: ['Block', 'Tackle', 'Fend'] },
+        ]) {
+            const cid = `cid-${b.k}-1234`, id = L.addEvent('ann', gid, { ...b, roll: true, cid });
+            expect(L.game('ann', gid).log.find(e => (e.body as { cid?: string }).cid === cid)?.id, b.k).toBe(id);
+            expect(L.addEvent('ann', gid, { ...b, roll: true, cid }), b.k).toBe(id);
+        }
+    });
 });

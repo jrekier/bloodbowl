@@ -815,6 +815,8 @@ export class Leagues {
         if (who.by !== 'either' && side !== who.by && !referee) throw new HttpError(403, `That one is for ${g.teams[who.by].owner} to roll.`);
 
         const b = this.complete(g, rest, roll === true, log, sevens);
+        // the sender's id stays on the entry: his page finds the roll by it, and a retry doesn't roll again
+        if (typeof rest.cid === 'string') (b as { cid?: string }).cid = rest.cid;
         const err = validTableEvent(b);
         if (err) throw new HttpError(400, err);
         if (b.k === 'void') {
