@@ -96,7 +96,7 @@ export function Redraft({ t, history, busy, newName, onSign }: { t: Team; histor
                 {row('Cheerleaders', `${gp(c.cheerleader)} each`, 'cheerleaders', D.cheerleaders)}
                 {row('Dedicated fans', `first free, then ${gp(c.dedicatedFan)} each`, 'fans', D.fans, 1)}
             </section>
-            {faults.length > 0 && <div className="warn">{faults.join(' ')}</div>}
+            {faults.length > 0 && <div className="card parchment form-card"><div className="warn">{faults.join(' ')}</div></div>}
             <div className="btns"><button className="btn pri" disabled={busy || faults.length > 0} onClick={() => onSign(plan)}>Sign the new roster</button></div>
         </div>
     );
