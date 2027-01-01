@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draftFold, draftTeam, RACE_KEYS, teamCost, teamWarnings, BUDGET, validEntry, type Team } from '../src/index.js';
+import { draftCost, draftFold, draftTeam, RACE_KEYS, teamCost, teamWarnings, BUDGET, validEntry, type Team } from '../src/index.js';
 
 const dice = (seed: number) => () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 describe('the computer drafts a team', () => {
@@ -12,7 +12,8 @@ describe('the computer drafts a team', () => {
             bodies.forEach((b, i) => expect(validEntry(b, i ? draftFold(bodies.slice(0, i)) : (null as Team | null))).toBeNull());
             const c = draftFold(draftTeam(race, 'bb11', dice(k)));
             expect(c.players.length).toBeGreaterThanOrEqual(11);
-            expect(teamCost(c)).toBeLessThanOrEqual(1_000_000);
+            expect(draftCost(c, 'bb11')).toBeLessThanOrEqual(1_000_000);
+            expect(teamWarnings(c, 'bb11')).toEqual([]);
         }
     });
     it('no two players of one name, and a team name not taken', () => {

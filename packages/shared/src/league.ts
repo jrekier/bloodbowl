@@ -11,6 +11,7 @@
 import { rulesOf, weatherFor, type Casualty, type Coach, type GameEvent as MatchEvent, type KickoffEvent, type RulesetId, type Weather } from '@bb/rules';
 import type { Picks } from './inducements.js';
 import type { Team } from './ledger.js';
+import { LEAGUE_ENTRIES, type LeagueEntry, type TeamKind } from './enrol.js';
 import { skillAccess, CATEGORY_NAME } from './skillAccess.js';
 import { ELITE_SKILLS, learnableSkills, skillCategory, skillTable, type SkillCategory } from './skills.js';
 import type { Finish, LeaguePhase, Playoffs } from './playoffs.js';
@@ -28,6 +29,8 @@ export interface SppValues { td: number; cas: number; comp: number; int: number;
  */
 export type Advancement = 'spp' | 'sevens';
 export interface LeagueSettings {
+    /** Which teams may sign up: freshly drafted, any drafted by the rules, or any at all. */
+    entry: LeagueEntry;
     /** New teams wait for the commissioner's approval. */
     approveTeams: boolean;
     /**
@@ -40,6 +43,7 @@ export interface LeagueSettings {
     spp: SppValues;
 }
 export const DEFAULT_SETTINGS: LeagueSettings = {
+    entry: 'rules',
     approveTeams: false,
     strict: false,
     advancement: 'spp',
@@ -53,6 +57,7 @@ export function leagueSettings(raw: unknown, ruleset?: RulesetId): LeagueSetting
     const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 99 ? Math.floor(v) : d);
     const P = DEFAULT_SETTINGS.points, S = DEFAULT_SETTINGS.spp;
     return {
+        entry: LEAGUE_ENTRIES.includes(r.entry as LeagueEntry) ? r.entry! : DEFAULT_SETTINGS.entry,
         approveTeams: typeof r.approveTeams === 'boolean' ? r.approveTeams : DEFAULT_SETTINGS.approveTeams,
         strict: typeof r.strict === 'boolean' ? r.strict : DEFAULT_SETTINGS.strict,
         advancement: r.advancement === 'spp' || r.advancement === 'sevens' ? r.advancement : ruleset === 'bb7' ? 'sevens' : 'spp',
@@ -85,6 +90,9 @@ export interface LeagueTeam {
     tv: number; status: LeagueTeamStatus; joined: number;
     /** Coached by the computer. */
     bot?: true;
+    kind: TeamKind;
+    /** What the draft has against the league's rules, and what was changed by hand since. */
+    notes: string[];
 }
 export interface LeagueChallenge {
     id: string; from: string; to: string; mode: GameMode; note: string | null;

@@ -3,8 +3,9 @@
 // caller brings the randomness.
 
 import type { RulesetId } from '@bb/rules';
-import { FAVOUR_RULE, FAVOURS, PLAYER_NAMES, position, RACES, REROLL_COST, STAFF_COSTS, BUDGET, type PositionDef } from './races.js';
-import { foldTeam, teamCost, teamWarnings, type EntryBody, type Team } from './ledger.js';
+import { FAVOUR_RULE, FAVOURS, PLAYER_NAMES, position, RACES, prices, type PositionDef } from './races.js';
+import { foldTeam, teamWarnings, type EntryBody, type Team } from './ledger.js';
+import { DRAFT, SEVENS_POSITIONALS, teamRecord } from './enrol.js';
 
 const NAMES = ['Gutter Grinders', 'Iron Mockery', 'Ruinous Racket', 'Cogwork Crushers', 'Bolt and Chain', 'Unlucky Thirteens', 'Ditch Diggers', 'Sour Ale Stompers', 'Mudville Maulers', 'Broken Teeth',
     'Grim Tidings', 'Clockwork Calamity', 'Rusty Halberds', 'Wailing Cogs', 'Tin Tyrants', 'Brass Monkeys', 'Crooked Crossbars', 'Last Orders', 'Midden Marauders', 'Pudding Lane Punishers'];
@@ -22,17 +23,19 @@ export const mainLineman = (race: string): PositionDef => RACES[race]!.positions
 
 export function draftTeam(race: string, ruleset: RulesetId, rnd: () => number, taken: string[] = []): EntryBody[] {
     const R = RACES[race]!, sevens = ruleset !== 'bb11', line = mainLineman(race);
-    const gold = sevens ? BUDGET : 1_000_000, fewest = sevens ? R.min : 11, rerolls = sevens ? 1 : 2;
+    const format = sevens ? 'bb7' : 'bb11', { budget: gold, min: fewest } = DRAFT[format], cost = prices(race, format), rerolls = sevens ? 1 : 2;
     const pick = <T>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)]!;
     const free = NAMES.filter(n => !taken.includes(n));
     const create: EntryBody = { kind: 'create', race, name: free.length ? pick(free) : `${pick(NAMES)} ${Math.floor(rnd() * 900 + 100)}`, colour: R.colour, awayColour: R.colour.every(v => v > 200) ? [40, 40, 40] : [235, 235, 235] };
 
     const attempt = (): { bodies: EntryBody[]; notes: number; spent: number } => {
         let n = (sevens ? 8 : 12) + (line.cost <= 30_000 ? 2 : 0);
-        while (n > fewest && n * line.cost + rerolls * REROLL_COST > gold) n -= 1;
+        // the lesser folk may not outnumber the rest, and only so many of the rest may come
+        if (sevens && line.skills.includes('Insignificant')) n = Math.min(n, 2 * SEVENS_POSITIONALS);
+        while (n > fewest && n * line.cost + rerolls * cost.reroll > gold) n -= 1;
         const squad = Array<PositionDef>(n).fill(line);
-        let left = gold - rerolls * REROLL_COST - n * line.cost;
-        for (let dear = 0; dear < n - (sevens ? 3 : 4); dear++) {
+        let left = gold - rerolls * cost.reroll - n * line.cost;
+        for (let dear = 0; dear < (sevens ? Math.min(SEVENS_POSITIONALS, n - 3) : n - 4); dear++) {
             const big = squad.filter(p => p.bigGuy).length;
             const can = R.positions.filter(p => !p.lineman && p.cost - line.cost <= left && squad.filter(q => q.pos === p.pos).length < p.limit && !(p.bigGuy && R.bigGuys !== undefined && big >= R.bigGuys));
             if (!can.length) break;
@@ -46,9 +49,9 @@ export function draftTeam(race: string, ruleset: RulesetId, rnd: () => number, t
             names.push(name);
             bodies.push({ kind: 'hire', pid: `p${i + 1}`, position: p.pos, name, sprite: (seen[p.pos] = (seen[p.pos] ?? -1) + 1) });
         });
-        const more = Math.floor(Math.max(0, left) / REROLL_COST);
-        left -= more * REROLL_COST;
-        bodies.push({ kind: 'staff', rerolls: rerolls + more, ...(!R.noApothecary && left >= STAFF_COSTS.apothecary ? { apothecary: true } : {}) });
+        const more = Math.min(Math.floor(Math.max(0, left) / cost.reroll), sevens ? 5 : 2);
+        left -= more * cost.reroll;
+        bodies.push({ kind: 'staff', rerolls: rerolls + more, ...(!R.noApothecary && left >= cost.apothecary ? { apothecary: true } : {}) });
         const vet = squad.findIndex(p => p.lineman);
         if (sevens && vet >= 0) bodies.push({ kind: 'veteran', pid: `p${vet + 1}` });
         if (R.specialRules.includes('Team Captain')) {
@@ -56,12 +59,13 @@ export function draftTeam(race: string, ruleset: RulesetId, rnd: () => number, t
             if (c >= 0) bodies.push({ kind: 'captain', pid: `p${c + 1}` });
         }
         if (R.specialRules.includes(FAVOUR_RULE)) bodies.push({ kind: 'favour', god: pick(FAVOURS) });
-        const t = draftFold(bodies);
-        return { bodies, notes: teamWarnings(t).filter(w => sevens || !/^Over the draft|at most|No Veteran/.test(w)).length, spent: teamCost(t) };
+        const r = teamRecord('draft', '', draftEntries(bodies));
+        return { bodies, notes: teamWarnings(draftFold(bodies), format).length + r.faults[format].length, spent: r.spent };
     };
     return Array.from({ length: 30 }, attempt).sort((a, b) => a.notes - b.notes || b.spent - a.spent)[0]!.bodies;
 }
 /** The team these entries make (not stored yet). */
-export const draftFold = (bodies: EntryBody[]): Team => foldTeam('draft', '', bodies.map((body, i) => ({ id: i + 1, teamId: 'draft', body, author: '', source: 'manual', at: 0 })));
+export const draftFold = (bodies: EntryBody[]): Team => foldTeam('draft', '', draftEntries(bodies));
+const draftEntries = (bodies: EntryBody[]) => bodies.map((body, i) => ({ id: i + 1, teamId: 'draft', body, author: '', source: 'manual', at: 0 }));
 /** What a player of this position costs to hire. */
 export const hireCost = (race: string, pos: string) => position(race, pos)?.cost ?? 0;

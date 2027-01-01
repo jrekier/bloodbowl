@@ -13,7 +13,7 @@
    "max": 11,
    "positions": [
     {
-     "pos": "Halfling Hopeful",
+     "pos": "Halfling Hopeful", "lineman": true,
      "ma": 5,
      "st": 2,
      "ag": 3,
@@ -6003,7 +6003,7 @@
      ]
     },
     {
-     "pos": "Renegade Goblin",
+     "pos": "Renegade Goblin", "lineman": true,
      "ma": 6,
      "st": 2,
      "ag": 3,
@@ -6036,7 +6036,7 @@
      ]
     },
     {
-     "pos": "Renegade Orc",
+     "pos": "Renegade Orc", "lineman": true,
      "ma": 5,
      "st": 3,
      "ag": 3,
@@ -6066,7 +6066,7 @@
      ]
     },
     {
-     "pos": "Renegade Skaven",
+     "pos": "Renegade Skaven", "lineman": true,
      "ma": 7,
      "st": 3,
      "ag": 3,
@@ -6096,7 +6096,7 @@
      ]
     },
     {
-     "pos": "Renegade Dark Elf",
+     "pos": "Renegade Dark Elf", "lineman": true,
      "ma": 6,
      "st": 3,
      "ag": 2,

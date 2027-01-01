@@ -3,8 +3,8 @@
 // limits and the budget as warnings and never stops a coach.
 
 import {
-    better, BUDGET, CATEGORY_NAME, changes, revokedBy, skillAccess, skillCategory, COLOURS, describeEntry, FAVOUR_RULE, FAVOURS, findRule, fitTeam, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGuide, raceLeague, raceName, REROLL_COST, sameColour, teamCost, teamValue, teamWarnings,
-    showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, SPECIAL_RULES_OFF_PITCH, STAFF_COSTS, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
+    better, BUDGET, CATEGORY_NAME, changes, revokedBy, skillAccess, skillCategory, COLOURS, describeEntry, FAVOUR_RULE, FAVOURS, findRule, fitTeam, foldTeam, gp, LEAGUES, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGuide, raceLeague, raceName, sameColour, DRAFT, prices, TEAM_KIND, teamRecord, teamValue, teamWarnings, type TeamRecord,
+    showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, SPECIAL_RULES_OFF_PITCH, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
     type Changes, type EntryBody, type TeamGame, type TeamPlay, type FormatId, type FormationRole, type Me, type Spot, type RGB, type StatKey, type Team, type TeamEntry,
 } from '@bb/shared';
 import { Fragment, useEffect, useMemo, useState } from 'react';
@@ -16,7 +16,7 @@ import { Formations, sameSpots } from './Formations';
 import { RuleChip } from './Rules';
 import { ChallengeTeam } from './Challenge';
 
-export interface TeamView { team: Team; cost: number; tv: number; warnings: string[]; history?: TeamEntry[] }
+export interface TeamView { team: Team; cost: number; tv: number; record: TeamRecord; warnings: string[]; history?: TeamEntry[] }
 
 // ── the list ────────────────────────────────────────────────────────────
 
@@ -53,6 +53,7 @@ function TeamCard({ t }: { t: TeamView }) {
             <span className={`tc-banner ${light(t.team.colour) ? 'light' : ''}`} style={{ background: css(t.team.colour) }}><Logo race={t.team.race} size={34} /></span>
             <span className="tc-name">{t.team.name}</span>
             <span className="sub">{raceName(t.team.race)} · {t.team.players.length} player{t.team.players.length === 1 ? '' : 's'} · TV {gp(t.tv)}</span>
+            {t.record.kind === 'open' && <span className="tc-warn">{TEAM_KIND.open.name}</span>}
             {t.warnings.length > 0 && <span className="tc-warn">{t.warnings.length} note{t.warnings.length === 1 ? '' : 's'} from the rulebook</span>}
         </a>
     );
@@ -341,8 +342,10 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
     /** Changes are drafted here and go into the ledger together when saved; the page shows the team as it would stand. */
     const history = v.history ?? [];
     const hired = history.filter(e => e.body.kind === 'hire').length;
-    const t = pending.length === 0 ? v.team : foldTeam(id, v.team.owner, [...history, ...pending.map(({ body }, i) => ({ id: 0, teamId: id, body, author: me.username, source: 'manual', at: i }))]);
-    const cost = teamCost(t), tv = teamValue(t), warnings = teamWarnings(t);
+    const entries = [...history, ...pending.map(({ body }, i) => ({ id: 0, teamId: id, body, author: me.username, source: 'manual', at: i }))];
+    const t = pending.length === 0 ? v.team : foldTeam(id, v.team.owner, entries);
+    const record = teamRecord(id, v.team.owner, entries), D = DRAFT[record.format], over = record.spent > record.budget;
+    const tv = teamValue(t), warnings = [...new Set([...record.faults[record.format].filter(() => record.kind === 'open'), ...teamWarnings(t, record.format)])];
 
     const add = (body: EntryBody, reason?: string) => {
         if (!mine || busy) return;
@@ -376,14 +379,16 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
 
     const roster = teamRoster(t);
     const tabs: [Tab, string][] = [['roster', `Roster (${t.players.length})`], ['games', `Games${play?.games.length ? ` (${play.games.length})` : ''}`], ['formations', 'Formations'], ['staff', 'Staff & gold'], ['kit', 'Kit'], ['history', 'History']];
-    const pct = Math.min(100, (cost / BUDGET) * 100);
+    const pct = Math.min(100, (record.spent / record.budget) * 100);
     // Drafting (own team, roster tab): the squad on the left and the hires on the right, on a wide page. The rulebook notes
     // go under the hires and the save bar floats at the bottom, so hiring never pushes the boxes about.
     const drafting = mine && tab === 'roster';
-    const notes = warnings.length > 0 && (
+    const notes = (warnings.length > 0 || record.byHand.length > 0) && (
         <div className="notes card parchment">
             <div className="notes-h">Notes from the rulebook <small>(advice only: the coaches decide)</small></div>
             <ul>{warnings.map(w => <li key={w}>{w}</li>)}</ul>
+            {record.kind === 'open' && <div className="sub">Such a team plays friendlies, and leagues open to any team{record.format === 'bb7' && !record.faults.bb11.length ? '; a Classic league would take it too' : ''}.</div>}
+            {record.byHand.length > 0 && <div className="sub">By hand since its first league game: {record.byHand.join(', ')}.</div>}
         </div>
     );
     return (
@@ -392,7 +397,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                 <span className={`tc-banner big ${light(t.colour) ? 'light' : ''}`} style={{ background: css(t.colour) }}><Logo race={t.race} size={48} /></span>
                 <div className="grow">
                     <EditableName value={t.name} editable={mine} onSave={name => add({ kind: 'rename', name })} className="page-h" />
-                    <div className="sub">{raceName(t.race)} · coached by <CoachLink name={t.owner}>{mine ? 'thee' : t.owner}</CoachLink>{t.retired ? ' · retired' : ''}</div>
+                    <div className="sub">{raceName(t.race)} · coached by <CoachLink name={t.owner}>{mine ? 'thee' : t.owner}</CoachLink>{t.retired ? ' · retired' : ''} · <span className={`kind-tag ${record.kind}`} title={TEAM_KIND[record.kind].note}>{TEAM_KIND[record.kind].name}{record.format === 'bb11' ? ' (Classic)' : ''}</span></div>
                     {play && play.leagues.length > 0 && (
                         <div className="team-leagues">{play.leagues.map(l => (
                             <a key={l.id} className="chip-link" {...link(`/leagues/${l.id}`)}>{l.name}{l.status === 'pending' ? ' (awaiting approval)' : l.phase === 'playoffs' ? ' · play-offs' : l.phase === 'finished' ? ' · finished' : ''}</a>
@@ -406,12 +411,12 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
 
             <div className="budget card parchment">
                 <div className="budget-row">
-                    <div><small>Spent drafting</small><b className={cost > BUDGET ? 'over' : ''}>{gp(cost)}</b><small> of {gp(BUDGET)}</small></div>
+                    <div><small>{record.played ? 'Drafted for' : 'Spent drafting'}</small><b className={over ? 'over' : ''}>{gp(record.spent)}</b><small> of {gp(record.budget)}</small></div>
                     <div><small>Team value</small><b>{gp(tv)}</b>{t.players.some(p => p.missNext) && <small> ({gp(teamValue(fitTeam(t)))} next game)</small>}</div>
-                    <div><small>Players</small><b>{t.players.length}</b><small> of 7–11</small></div>
+                    <div><small>Players</small><b>{t.players.length}</b><small> of {D.min}–{D.max}</small></div>
                     <div><small>Treasury</small><b>{gp(t.treasury)}</b></div>
                 </div>
-                <div className="budget-bar"><i style={{ width: `${pct}%` }} className={cost > BUDGET ? 'over' : ''} /></div>
+                {!record.played && <div className="budget-bar"><i style={{ width: `${pct}%` }} className={over ? 'over' : ''} /></div>}
             </div>
 
             {!drafting && notes}
@@ -424,7 +429,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
             {tab === 'roster' && (
                 <div className={drafting ? 'draft' : undefined}>
                 <div className="roster">
-                    {drafting && <h2 className="section-h">Thy squad <small className="count">{t.players.length} of 7–11</small></h2>}
+                    {drafting && <h2 className="section-h">Thy squad <small className="count">{t.players.length} of {D.min}–{D.max}</small></h2>}
                     {t.players.length === 0 && <div className="empty">Nobody signed yet. {mine && <a href="#hire">Hire some brutes.</a>}</div>}
                     {t.players.map((p, i) => (
                         <PlayerRow key={p.pid} career={v.team.players.some(x => x.pid === p.pid) ? `/teams/${t.id}/players/${p.pid}` : undefined} p={p} race={t.race} sprite={roster.players[i]!.sprite} colour={t.colour} mine={mine} busy={busy}
@@ -473,7 +478,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
 
             {tab === 'formations' && <Formations t={t} mine={mine} onChange={setFormation} />}
 
-            {tab === 'staff' && <Staff t={t} mine={mine} busy={busy} add={add} />}
+            {tab === 'staff' && <Staff t={t} format={record.format} mine={mine} busy={busy} add={add} />}
 
             {tab === 'kit' && (
                 <div className="card parchment form-card">
@@ -633,9 +638,10 @@ function PlayerRow({ career, p, race, sprite, colour, mine, busy, onRename, onSk
     );
 }
 
-function Staff({ t, mine, busy, add }: { t: Team; mine: boolean; busy: boolean; add: (b: EntryBody, reason?: string) => void }) {
+function Staff({ t, format, mine, busy, add }: { t: Team; format: FormatId; mine: boolean; busy: boolean; add: (b: EntryBody, reason?: string) => void }) {
     const [delta, setDelta] = useState('');
     const [reason, setReason] = useState('');
+    const c = prices(t.race, format), D = DRAFT[format];
     const row = (label: string, cost: string, value: number, max: number, set: (n: number) => EntryBody, min = 0) => (
         <div className="staff-row">
             <div className="grow"><b>{label}</b><div className="sub">{cost} · up to {max}</div></div>
@@ -655,15 +661,15 @@ function Staff({ t, mine, busy, add }: { t: Team; mine: boolean; busy: boolean; 
                         : <b>{t.favour ?? '—'}</b>}
                 </div>
             )}
-            {row('Team re-rolls', `${gp(REROLL_COST)} each`, t.rerolls, STAFF_LIMITS.rerolls, n => ({ kind: 'staff', rerolls: n }))}
+            {row('Team re-rolls', `${gp(c.reroll)} each`, t.rerolls, D.rerolls, n => ({ kind: 'staff', rerolls: n }))}
             <div className="staff-row">
-                <div className="grow"><b>Apothecary</b><div className="sub">{gp(STAFF_COSTS.apothecary)} · patches up one player a match</div></div>
+                <div className="grow"><b>Apothecary</b><div className="sub">{gp(c.apothecary)} · patches up one player a match</div></div>
                 {RACES[t.race]?.noApothecary && !t.apothecary ? <span className="sub">Not for {raceName(t.race)}</span>
                     : mine ? <button className={`btn ${t.apothecary ? 'pri' : 'sec'} small`} disabled={busy} onClick={() => add({ kind: 'staff', apothecary: !t.apothecary })}>{t.apothecary ? 'Hired' : 'Hire'}</button> : <b>{t.apothecary ? 'Yes' : 'No'}</b>}
             </div>
-            {row('Assistant coaches', `${gp(STAFF_COSTS.assistantCoach)} each`, t.assistantCoaches, STAFF_LIMITS.assistantCoaches, n => ({ kind: 'staff', assistantCoaches: n }))}
-            {row('Cheerleaders', `${gp(STAFF_COSTS.cheerleader)} each`, t.cheerleaders, STAFF_LIMITS.cheerleaders, n => ({ kind: 'staff', cheerleaders: n }))}
-            {row('Dedicated fans', `first free, then ${gp(STAFF_COSTS.dedicatedFan)} each`, t.fans, STAFF_LIMITS.fanFactor, n => ({ kind: 'staff', fans: n }), STAFF_LIMITS.fanFactorMin)}
+            {row('Assistant coaches', `${gp(c.assistantCoach)} each`, t.assistantCoaches, D.assistantCoaches, n => ({ kind: 'staff', assistantCoaches: n }))}
+            {row('Cheerleaders', `${gp(c.cheerleader)} each`, t.cheerleaders, D.cheerleaders, n => ({ kind: 'staff', cheerleaders: n }))}
+            {row('Dedicated fans', `first free, then ${gp(c.dedicatedFan)} each`, t.fans, D.fansLater, n => ({ kind: 'staff', fans: n }), STAFF_LIMITS.fanFactorMin)}
             <div className="note left">Cheerleaders, assistant coaches and fans add to the kick-off rolls (Cheering Fans, Brilliant Coaching, Pitch Invasion).</div>
             <div className="treasury">
                 <div className="grow"><b>Treasury</b><div className="sub">Kept in step with thy league by hand: every change is noted in the history.</div></div>

@@ -16,7 +16,7 @@ import {
     type Action, type Coach, type GameEvent, type MatchState, type RulesetId,
 } from '@bb/rules';
 import {
-    fitTeam, foldTeam, inducementList, revokedBy, teamRules, withInducements, rosterByKey, teamCost, teamDef, teamRoster, teamValue, teamWarnings, toTeamDef, validEntry,
+    fitTeam, foldTeam, inducementList, revokedBy, teamRules, withInducements, rosterByKey, teamCost, teamDef, teamRoster, teamRecord, teamValue, teamWarnings, toTeamDef, validEntry,
     coachRecord, RACES, type CoachProfile, type Trophy, type Challenge, type ClientMsg, type CreateMatchRequest, type EntryBody, type LobbyState, type MatchInfo, type MatchReport, type MatchSummary, type Picks,
     type Roster, type Seat, type ServerMsg, type Team, type TeamGame, type TeamPlay, type Todo,
 } from '@bb/shared';
@@ -97,7 +97,7 @@ function team(id: string): Team | null {
     const owner = store.teamOwner(id);
     return owner ? foldTeam(id, owner, store.entries(id)) : null;
 }
-const teamView = (t: Team) => ({ team: t, cost: teamCost(t), tv: teamValue(t), warnings: teamWarnings(t) });
+const teamView = (t: Team) => { const record = teamRecord(t.id, t.owner, store.entries(t.id)); return { team: t, cost: teamCost(t), tv: teamValue(t), record, warnings: teamWarnings(t, record.format) }; };
 
 // ── HTTP helpers ────────────────────────────────────────────────────────
 

@@ -27,9 +27,23 @@ function setup() {
 }
 
 describe('leagues', () => {
+    it('a league takes teams drafted by the rules, unless it is open to all', () => {
+        const { L, store } = setup();
+        const lid = L.create('ann', { name: 'Old World Cup', ruleset: 'bb7' });
+        L.join('cid', lid, ''); L.join('bob', lid, '');
+        expect(() => L.register('cid', lid, 'tc')).toThrow(/Only 1 player.*friendlies/);
+        store.appendEntry('tb', { kind: 'staff', rerolls: 4 }, 'bob');
+        expect(() => L.register('bob', lid, 'tb')).toThrow(/over the 600k budget/);
+        L.update('ann', lid, { settings: { entry: 'open' } });
+        L.update('ann', lid, { settings: { strict: true } });                 // one setting at a time: the others stay
+        L.register('bob', lid, 'tb');
+        L.register('ann', lid, 'ta');
+        expect(L.view('ann', lid).teams.map(t => [t.teamId, t.kind, t.notes.length]).sort()).toEqual([['ta', 'new', 0], ['tb', 'open', 1]]);
+    });
+
     it('join, register, challenge, play on the table, confirm, and the ledgers follow', () => {
         const { L, team, store } = setup();
-        const lid = L.create('ann', { name: 'Old World Cup', ruleset: 'bb11', code: 'skull' });
+        const lid = L.create('ann', { name: 'Old World Cup', ruleset: 'bb11', entry: 'open', code: 'skull' });
         L.update('ann', lid, { settings: { strict: true } });
         expect(() => L.join('bob', lid, 'wrong')).toThrow(/code/);
         L.join('bob', lid, 'SKULL');
@@ -141,7 +155,7 @@ describe('leagues', () => {
 
     it('an app game: the match makes the highlights, the coaches do the post-game', () => {
         const { L, matches, team, buyNothing } = setup();
-        const lid = L.create('ann', { name: 'App League', ruleset: 'bb11' });
+        const lid = L.create('ann', { name: 'App League', ruleset: 'bb11', entry: 'open' });
         L.update('ann', lid, { settings: { strict: true } });
         L.join('bob', lid, undefined);
         L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
@@ -289,7 +303,7 @@ describe('leagues', () => {
 
     it('open challenges do not dangle: they lapse, follow a team out, or a commissioner cancels them', () => {
         const { L, store } = setup();
-        const lid = L.create('ann', { name: 'Tidy League', ruleset: 'bb7' });
+        const lid = L.create('ann', { name: 'Tidy League', ruleset: 'bb7', entry: 'open' });
         L.join('bob', lid, undefined); L.join('cid', lid, undefined);
         L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb'); L.register('cid', lid, 'tc');
         L.challenge('bob', lid, { from: 'tb', to: 'tc', mode: 'table' });
@@ -311,7 +325,7 @@ describe('leagues', () => {
 
     it('every misclick can be taken back: corrections keep their place, strikes can be restored, results reopened', () => {
         const { L, team } = setup();
-        const lid = L.create('ann', { name: 'Fix League', ruleset: 'bb11' });
+        const lid = L.create('ann', { name: 'Fix League', ruleset: 'bb11', entry: 'open' });
         L.join('bob', lid, undefined);
         L.register('ann', lid, 'ta'); L.register('bob', lid, 'tb');
         L.challenge('ann', lid, { from: 'ta', to: 'tb', mode: 'table' });

@@ -72,7 +72,7 @@ export function DemoGame({ live = false, playoff }: { live?: boolean; playoff?: 
 
 /** #demo-league: a league's games and challenges with made-up teams, no server. */
 export function DemoLeague() {
-    const T = (teamId: string, name: string, race: string, coach: string, colour: [number, number, number]): LeagueTeam => ({ teamId, name, race, coach, colour, tv: 600_000, status: 'active', joined: 0 });
+    const T = (teamId: string, name: string, race: string, coach: string, colour: [number, number, number]): LeagueTeam => ({ teamId, name, race, coach, colour, tv: 600_000, status: 'active', joined: 0, kind: 'new', notes: [] });
     const teams = [T('a', 'Trash Pandas', 'skaven', 'jerem', [214, 84, 30]), T('b', 'Kaboom Kompany', 'snotling', 'Meojifo', [46, 160, 60]),
         T('c', 'The Unstoppable African Swallows of Bastonne', 'bretonnian', 'Jerem', [120, 30, 60]), T('d', 'The guys', 'humans', 'Jerem2', [200, 40, 40])];
     const byId = new Map(teams.map(t => [t.teamId, t]));
@@ -110,7 +110,7 @@ export function DemoLeague() {
 
 /** #demo-playoffs / #demo-finished: a league's play-offs (eight teams, under way) or the league finished, no server. */
 export function DemoPlayoffs({ finished }: { finished?: boolean }) {
-    const T = (teamId: string, name: string, race: string, coach: string, colour: [number, number, number]): LeagueTeam => ({ teamId, name, race, coach, colour, tv: 600_000, status: 'active', joined: 0 });
+    const T = (teamId: string, name: string, race: string, coach: string, colour: [number, number, number]): LeagueTeam => ({ teamId, name, race, coach, colour, tv: 600_000, status: 'active', joined: 0, kind: 'new', notes: [] });
     const teams = [
         T('a', 'Trash Pandas', 'skaven', 'jerem', [214, 84, 30]), T('b', 'Kaboom Kompany', 'snotling', 'Meojifo', [46, 160, 60]),
         T('c', 'The Unstoppable African Swallows of Bastonne', 'bretonnian', 'Jerem', [120, 30, 60]), T('d', 'The guys', 'humans', 'Jerem2', [200, 40, 40]),

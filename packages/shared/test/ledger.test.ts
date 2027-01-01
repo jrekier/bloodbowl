@@ -38,7 +38,6 @@ describe('team ledger', () => {
         const t = foldTeam('t1', 'jorgen', ledger(create, ...hires, { kind: 'staff', rerolls: 8 }));
         expect(t.players).toHaveLength(13);
         const w = teamWarnings(t).join(' ');
-        expect(w).toMatch(/budget/);
         expect(w).toMatch(/at most 11/);
         expect(w).toMatch(/13 × Orc Blitzer/);
         expect(w).toMatch(/8 re-rolls/);

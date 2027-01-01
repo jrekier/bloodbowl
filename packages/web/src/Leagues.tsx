@@ -5,7 +5,7 @@
 import { nameFit } from './decor';
 import { Fixture } from './Fixtures';
 import { Champion, PlayoffsTab } from './Playoffs';
-import { CHALLENGE_DAYS, gp, RACE_KEYS, raceName, type LeagueChallenge, type LeagueSummary, type LeagueTeam, type LeagueView, type MatchReport, type Me } from '@bb/shared';
+import { CHALLENGE_DAYS, entryRefusal, gp, LEAGUE_ENTRIES, LEAGUE_ENTRY, RACE_KEYS, raceName, TEAM_KIND, type LeagueEntry, type LeagueChallenge, type LeagueSummary, type LeagueTeam, type LeagueView, type MatchReport, type Me } from '@bb/shared';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { go, link } from './nav';
@@ -65,17 +65,28 @@ function LeagueCard({ l }: { l: LeagueSummary }) {
     );
 }
 
+/** Which teams a league takes. */
+function EntryPick({ value, onChange }: { value: LeagueEntry; onChange: (e: LeagueEntry) => void }) {
+    return (
+        <div className="field"><span>Which teams may sign up</span>
+            <div className="seg">{LEAGUE_ENTRIES.map(e => <button key={e} className={value === e ? 'on' : ''} onClick={() => onChange(e)}>{LEAGUE_ENTRY[e].name}</button>)}</div>
+            <div className="sub">{LEAGUE_ENTRY[value].note}</div>
+        </div>
+    );
+}
+
 function NewLeague() {
     const [open, setOpen] = useState(false);
     const [name, setName] = useState('');
     const [ruleset, setRuleset] = useState<'bb7' | 'bb11'>('bb7');
     const [code, setCode] = useState('');
+    const [entry, setEntry] = useState<LeagueEntry>('rules');
     const [err, setErr] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     if (!open) return <button className="btn sec" onClick={() => setOpen(true)}>Found a league</button>;
     const create = async () => {
         setBusy(true); setErr(null);
-        try { const r = await api<{ id: string }>('POST', '/api/leagues', { name: name.trim(), ruleset, code: code.trim() }); go(`/leagues/${r.id}`); }
+        try { const r = await api<{ id: string }>('POST', '/api/leagues', { name: name.trim(), ruleset, code: code.trim(), entry }); go(`/leagues/${r.id}`); }
         catch (x) { setErr(errText(x)); setBusy(false); }
     };
     return (
@@ -86,7 +97,8 @@ function NewLeague() {
                 <button className={ruleset === 'bb7' ? 'on' : ''} onClick={() => setRuleset('bb7')}>Sevens</button>
                 <button className={ruleset === 'bb11' ? 'on' : ''} onClick={() => setRuleset('bb11')}>Classic</button>
             </div>
-            <label className="field"><span>Join code (leave empty for an open league)</span><input value={code} onChange={e => setCode(e.target.value)} maxLength={20} placeholder="skulls" /></label>
+            <label className="field"><span>Join code (leave empty to let anyone in)</span><input value={code} onChange={e => setCode(e.target.value)} maxLength={20} placeholder="skulls" /></label>
+            <EntryPick value={entry} onChange={setEntry} />
             {err && <div className="warn">{err}</div>}
             <div className="btns two">
                 <button className="btn sec" onClick={() => setOpen(false)}>Cancel</button>
@@ -195,6 +207,9 @@ function RegisterTeam({ teams, league, me, onRegister }: { teams: TeamView[]; le
     const inLeague = new Set(league.teams.filter(t => t.status !== 'withdrawn').map(t => t.teamId));
     const free = teams.filter(t => !inLeague.has(t.team.id) && t.team.players.length > 0);
     const [pick, setPick] = useState('');
+    const entry = league.league.settings.entry;
+    const refusal = (t: TeamView) => entryRefusal(t.record, league.league.ruleset === 'bb11' ? 'bb11' : 'bb7', entry);
+    const out = free.filter(refusal);
     const has = league.teams.some(t => t.coach.toLowerCase() === me && t.status !== 'withdrawn');
     if (free.length === 0) return has ? null : <div className="empty">Raise a team on the Teams page to sign it up here.</div>;
     return (
@@ -202,8 +217,11 @@ function RegisterTeam({ teams, league, me, onRegister }: { teams: TeamView[]; le
             <summary className="card-h">{has ? 'Register another team' : 'Register a team'}</summary>
             <select className="select" value={pick} onChange={e => setPick(e.target.value)}>
                 <option value="">Pick one of thy teams…</option>
-                {free.map(t => <option key={t.team.id} value={t.team.id}>{t.team.name} ({raceName(t.team.race)}, TV {gp(t.tv)})</option>)}
+                {free.map(t => <option key={t.team.id} value={t.team.id} disabled={!!refusal(t)}>{t.team.name} ({raceName(t.team.race)}, TV {gp(t.tv)})</option>)}
             </select>
+            {entry !== 'rules' && <div className="sub">{LEAGUE_ENTRY[entry].name}. {LEAGUE_ENTRY[entry].note}</div>}
+            {out.length > 0 && <details className="sub"><summary>{out.length === 1 ? 'One of thy teams' : `${out.length} of thy teams`} can’t sign up here. Why?</summary>
+                {out.map(t => <div key={t.team.id}><a className="name-link" {...link(`/teams/${t.team.id}`)}><b>{t.team.name}</b></a>: {refusal(t)}</div>)}</details>}
             {league.league.settings.approveTeams && <div className="sub">The commissioner approves new teams.</div>}
             <button className="btn pri" disabled={!pick} onClick={() => onRegister(pick)}>Sign it up</button>
         </details>
@@ -267,7 +285,7 @@ function TeamsAdmin({ v, regular, onStatus, onAdd }: { v: LeagueView; regular: b
             {teams.map(t => (
                 <div key={t.teamId} className="ng-row">
                     <Banner t={t} />
-                    <span className="grow"><a className="ng-name" {...link(`/teams/${t.teamId}`)}>{t.name}</a><span className="sub">{raceName(t.race)} · TV {gp(t.tv)} · {t.coach}{t.bot ? ' (computer)' : ''}{t.status === 'pending' ? ' · awaiting approval' : ''}</span></span>
+                    <span className="grow"><a className="ng-name" {...link(`/teams/${t.teamId}`)}>{t.name}</a><span className="sub">{raceName(t.race)} · TV {gp(t.tv)} · {t.coach}{t.bot ? ' (computer)' : ''}{t.status === 'pending' ? ' · awaiting approval' : ''} · {TEAM_KIND[t.kind].name.toLowerCase()}</span>{t.notes.length > 0 && <span className="sub admin-note">{t.notes.join(' ')}</span>}</span>
                     {t.status === 'pending' && <button className="btn pri small" onClick={() => onStatus(t.teamId, 'approve')}>Approve</button>}
                     <button className="link" onClick={() => { if (confirm(`Withdraw ${t.name} from the league? Its results stay in the table's history.`)) onStatus(t.teamId, 'withdraw'); }}>Withdraw</button>
                 </div>
@@ -380,6 +398,7 @@ function Settings({ v, onSave }: { v: LeagueView; onSave: (b: unknown) => void }
     const S = v.league.settings;
     const [name, setName] = useState(v.league.name);
     const [code, setCode] = useState(v.league.code ?? '');
+    const [entry, setEntry] = useState(S.entry);
     const [approve, setApprove] = useState(S.approveTeams);
     const [adv, setAdv] = useState(S.advancement);
     const [strict, setStrict] = useState(S.strict);
@@ -392,6 +411,7 @@ function Settings({ v, onSave }: { v: LeagueView; onSave: (b: unknown) => void }
         <section className="card parchment form-card settings">
             <label className="field"><span>Name</span><input value={name} onChange={e => setName(e.target.value)} maxLength={40} /></label>
             <label className="field"><span>Join code (empty: anyone may join)</span><input value={code} onChange={e => setCode(e.target.value)} maxLength={20} /></label>
+            <EntryPick value={entry} onChange={setEntry} />
             <label className="check"><input type="checkbox" checked={approve} onChange={e => setApprove(e.target.checked)} /> New teams wait for a commissioner’s approval</label>
             <label className="check"><input type="checkbox" checked={strict} onChange={e => setStrict(e.target.checked)} /> Strict table games: each coach makes his own rolls, in order, and a result needs the other coach’s confirmation (off: among friends, anyone logs anything and “we agree” settles it)</label>
             <div className="field"><span>Points</span>
@@ -408,7 +428,7 @@ function Settings({ v, onSave }: { v: LeagueView; onSave: (b: unknown) => void }
                     <div className="num-row wrap">{SPP.map(([k, label]) => <span key={k}>{label} {num(spp[k], x => setSpp({ ...spp, [k]: x }))}</span>)}</div>
                 </div>
             )}
-            <button className="btn pri" onClick={() => onSave({ name, code, settings: { approveTeams: approve, strict, advancement: adv, points: pts, spp } })}>Save the settings</button>
+            <button className="btn pri" onClick={() => onSave({ name, code, settings: { entry, approveTeams: approve, strict, advancement: adv, points: pts, spp } })}>Save the settings</button>
             <div className="field"><span>Make a member a commissioner</span>
                 <div className="num-row">
                     <select className="select" value={promote} onChange={e => setPromote(e.target.value)}>

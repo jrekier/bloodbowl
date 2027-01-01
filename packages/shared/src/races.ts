@@ -89,6 +89,18 @@ export const REROLL_COST: number = data.rerollCost;
 export const STAFF_COSTS = data.staffCosts as { cheerleader: number; assistantCoach: number; dedicatedFan: number; apothecary: number };
 export const STAFF_LIMITS = data.staffLimits as { rerolls: number; cheerleaders: number; assistantCoaches: number; fanFactor: number; fanFactorMin: number; apothecary: number };
 
+/** Classic (BB2025): what a re-roll costs each team at the draft (Slann: the NAF's roster). Staff is cheaper than in Sevens. */
+const CLASSIC_REROLL: Record<string, number> = {
+    amazon: 60, blackorc: 60, bretonnian: 60, chaoschosen: 50, chaosdwarf: 70, chaosrenegade: 70, darkelf: 50, dwarfs: 60, elvenunion: 50, gnome: 50, goblin: 60,
+    halflings: 60, highelf: 50, humans: 50, imperialnobility: 60, khorne: 60, lizardmen: 70, necromantic: 70, nightgoblin: 70, norse: 60, nurgle: 60, ogre: 70,
+    oldworldalliance: 70, orcs: 60, undead: 70, skaven: 50, slann: 50, snotling: 70, tombkings: 60, underworld: 70, vampire: 60, woodelf: 50,
+};
+/** The price list of a draft, by format. */
+export function prices(race: string, format: 'bb7' | 'bb11') {
+    return format === 'bb7' ? { reroll: REROLL_COST, ...STAFF_COSTS }
+        : { reroll: (CLASSIC_REROLL[race] ?? 60) * 1000, cheerleader: 10_000, assistantCoach: 10_000, dedicatedFan: 5_000, apothecary: 50_000 };
+}
+
 /** Skills the rules engine acts on. The rest can be given to a player but do nothing yet. */
 export const SKILLS_IN_PLAY = new Set([
     'Block', 'Dodge', 'Sure Hands', 'Pass', 'Catch', 'Tackle', 'Strip Ball', 'Frenzy', 'Mighty Blow', 'Juggernaut', 'Wrestle',

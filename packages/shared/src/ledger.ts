@@ -5,7 +5,8 @@
 // fixes are entries too (see docs/design.md, "Leagues & team management").
 
 import { rulesOf, setupDepth, type TeamDef } from '@bb/rules';
-import { BUDGET, FAVOUR_RULE, FAVOURS, position, RACE_NAMES, RACES, REROLL_COST, STAFF_COSTS, STAFF_LIMITS } from './races.js';
+import { FAVOUR_RULE, FAVOURS, position, RACE_NAMES, RACES, REROLL_COST, STAFF_COSTS, STAFF_LIMITS } from './races.js';
+import { rosterFaults, tooFew } from './enrol.js';
 import { journeymanDef, type RGB, type Roster } from './rosters.js';
 import { better, clampStat, STAT_KEYS, STAT_LABEL, type StatKey } from './stats.js';
 
@@ -232,36 +233,16 @@ export function fitTeam(t: Team): Team {
     return { ...t, players: t.players.filter(p => !p.missNext), ...(out.length ? { out } : {}) };
 }
 
-/** What doesn't match the Sevens rules. Shown, never enforced: the coaches decide. */
-export function teamWarnings(t: Team): string[] {
-    const w: string[] = [];
+/** What the team as it stands has against the rules of its format. Shown, never enforced: the coaches decide. (The draft's own faults: `teamRecord`.) */
+export function teamWarnings(t: Team, format: FormatId = 'bb7'): string[] {
     const race = RACES[t.race];
     if (!race) return ['Unknown race.'];
-    const cost = teamCost(t);
-    if (cost > BUDGET) w.push(`Over the draft budget by ${gp(cost - BUDGET)}.`);
-    if (t.players.length < race.min) w.push(`Only ${t.players.length} player${t.players.length === 1 ? '' : 's'}: a Sevens team needs at least ${race.min}.`);
-    if (t.players.length > race.max) w.push(`${t.players.length} players: a Sevens team has at most ${race.max}.`);
-    for (const pd of race.positions) {
-        const n = t.players.filter(p => p.position === pd.pos).length;
-        if (n > pd.limit) w.push(`${n} × ${pd.pos}: the roster allows ${pd.limit}.`);
-    }
-    if (t.rerolls > STAFF_LIMITS.rerolls) w.push(`${t.rerolls} re-rolls: at most ${STAFF_LIMITS.rerolls}.`);
-    if (t.assistantCoaches > STAFF_LIMITS.assistantCoaches) w.push(`${t.assistantCoaches} assistant coaches: at most ${STAFF_LIMITS.assistantCoaches}.`);
-    if (t.cheerleaders > STAFF_LIMITS.cheerleaders) w.push(`${t.cheerleaders} cheerleaders: at most ${STAFF_LIMITS.cheerleaders}.`);
-    if (t.fans > STAFF_LIMITS.fanFactor) w.push(`${t.fans} dedicated fans: at most ${STAFF_LIMITS.fanFactor}.`);
-    if (race.positions.some(pd => pd.lineman) && t.players.some(p => position(t.race, p.position)?.lineman) && !t.players.some(p => p.veteran))
+    const few = tooFew(t, format), w = [...(few ? [few] : []), ...rosterFaults(t, format)];
+    if (format === 'bb7' && t.players.some(p => position(t.race, p.position)?.lineman) && !t.players.some(p => p.veteran))
         w.push('No Veteran yet: a Sevens team names one Lineman (MA −1, a re-roll once a game).');
-    const small = t.players.filter(p => position(t.race, p.position)?.skills.includes('Insignificant')).length;
-    if (small > t.players.length - small) w.push(`${small} Insignificant players: no more than the others (${t.players.length - small}).`);
-    if (race.bigGuys !== undefined) {
-        const big = t.players.filter(p => position(t.race, p.position)?.bigGuy).length;
-        if (big > race.bigGuys) w.push(`${big} Big Guys: the roster allows ${race.bigGuys === 1 ? 'a single one' : race.bigGuys} between them.`);
-    }
     if (race.specialRules.includes(FAVOUR_RULE) && !t.favour) w.push(`No god chosen yet: the team is Favoured of ${FAVOURS.join(', ').replace(/, (\w+)$/, ' or $1')}.`);
     if (race.specialRules.includes('Team Captain') && t.players.length && !t.players.some(p => p.captain))
         w.push('No Team Captain yet: name one player who isn’t a Big Guy (he plays with Pro, free).');
-    const added = t.players.filter(p => p.extra.length);
-    if (added.length) w.push(`Skills added by hand on ${added.length} player${added.length === 1 ? '' : 's'} (not counted in team value).`);
     return w;
 }
 

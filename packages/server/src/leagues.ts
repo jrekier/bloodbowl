@@ -13,7 +13,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { GameEvent as MatchEvent, RulesetId } from '@bb/rules';
 import {
-    advanceError, buildReport, fitTeam, foldTeam, NO_PICKS, prepState, validPicks, fixtureName, makeBracket, penaltyWinner, podium, PRIZES, QUALIFIERS, recordWinner, undoBlocked, undoWinner, CHALLENGE_DAYS, FIXABLE, struckBy, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
+    advanceError, buildReport, entryRefusal, teamRecord, fitTeam, foldTeam, NO_PICKS, prepState, validPicks, fixtureName, makeBracket, penaltyWinner, podium, PRIZES, QUALIFIERS, recordWinner, undoBlocked, undoWinner, CHALLENGE_DAYS, FIXABLE, struckBy, CATEGORY_NAME, highlightsFromMatch, mayLog, ROLLABLE, skillAccess, skillCategory, skillFromRoll, skillTable, leagueSettings, SEVENS_DRAFT_RAISE, sevensAdvanceValue, SIDES, standings, standing, tableState, teamValue, validTableEvent,
     type EntryBody, type GameReport, type GameView, type LeagueChallenge, type LeagueGameSummary, type LeagueSummary, type LeagueTeam,
     type Finish, type Picks, type Playoffs, type LeagueView, type Learnable, type LoggedEvent, type Side, type SkillPick, type TableEvent, type Team, type TeamGame, type TeamPlay, type Todo,
 } from '@bb/shared';
@@ -77,13 +77,13 @@ export class Leagues {
 
     list(user: string): LeagueSummary[] { return this.s.leagues().map(l => this.summary(l, user)); }
 
-    create(user: string, b: { name?: unknown; ruleset?: unknown; code?: unknown }): string {
+    create(user: string, b: { name?: unknown; ruleset?: unknown; code?: unknown; entry?: unknown }): string {
         const name = str(b.name, 40);
         if (name.length < 3) throw new HttpError(400, 'Name the league (3 to 40 characters).');
         if (b.ruleset !== 'bb7' && b.ruleset !== 'bb11') throw new HttpError(400, 'Sevens or Classic?');
         const code = str(b.code, 20) || null;
         const lid = id();
-        this.s.createLeague({ id: lid, name, ruleset: b.ruleset, code, settings: leagueSettings({}, b.ruleset) }, user);
+        this.s.createLeague({ id: lid, name, ruleset: b.ruleset, code, settings: leagueSettings({ entry: b.entry }, b.ruleset) }, user);
         return lid;
     }
 
@@ -93,7 +93,9 @@ export class Leagues {
         const sum = this.summary(l, user);
         const teams: LeagueTeam[] = this.s.leagueTeams(l.id).flatMap(lt => {
             const t = this.d.team(lt.teamId);
-            return t ? [{ teamId: t.id, name: t.name, race: t.race, coach: t.owner, colour: t.colour, tv: teamValue(t), status: lt.status, joined: lt.joined, ...(this.s.isBot(t.owner) ? { bot: true as const } : {}) }] : [];
+            if (!t) return [];
+            const r = this.drafted(t);
+            return [{ teamId: t.id, name: t.name, race: t.race, coach: t.owner, colour: t.colour, tv: teamValue(t), status: lt.status, joined: lt.joined, kind: r.kind, notes: [...r.faults[l.ruleset], ...r.byHand.map(x => `Since the draft: ${x}.`)], ...(this.s.isBot(t.owner) ? { bot: true as const } : {}) }];
         });
         this.tidyChallenges(l.id);
         const challenges: LeagueChallenge[] = this.s.leagueChallenges(l.id).map(c => ({
@@ -133,7 +135,7 @@ export class Leagues {
         const f: { name?: string; code?: string | null; settings?: unknown } = {};
         if (b.name !== undefined) { const n = str(b.name, 40); if (n.length < 3) throw new HttpError(400, 'Name the league (3 to 40 characters).'); f.name = n; }
         if (b.code !== undefined) f.code = str(b.code, 20) || null;
-        if (b.settings !== undefined) f.settings = leagueSettings(b.settings, l.ruleset);
+        if (b.settings !== undefined) f.settings = leagueSettings({ ...leagueSettings(l.settings, l.ruleset), ...(b.settings as object) }, l.ruleset);
         this.s.updateLeague(l.id, f);
         if (typeof b.promote === 'string') {
             if (!this.s.roleIn(l.id, b.promote)) throw new HttpError(400, 'Not a member of this league.');
@@ -142,6 +144,8 @@ export class Leagues {
     }
 
     // ── teams ────────────────────────────────────────────────────────────
+
+    private drafted(t: Team) { return teamRecord(t.id, t.owner, this.s.entries(t.id)); }
 
     register(user: string, leagueId: string, teamId: unknown) {
         const l = this.need(leagueId);
@@ -156,6 +160,8 @@ export class Leagues {
         const now = this.s.leaguesOfTeam(t.id).find(x => x.leagueId === l.id);
         if (now && now.status !== 'withdrawn') throw new HttpError(409, 'That team is already registered.');
         const settings = leagueSettings(l.settings, l.ruleset);
+        const no = entryRefusal(this.drafted(t), l.ruleset, settings.entry);
+        if (no) throw new HttpError(400, `${t.name} can’t sign up. ${no}${settings.entry === 'rules' ? ' It may still play friendlies, or in an open league.' : ''}`);
         this.s.setLeagueTeam(l.id, t.id, settings.approveTeams && role !== 'commissioner' ? 'pending' : 'active');
     }
 
