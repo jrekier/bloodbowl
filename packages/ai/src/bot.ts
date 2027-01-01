@@ -889,16 +889,16 @@ export class Bot {
      * falls and the turn is over), its chance times what the position is worth after it. The best one that gains, or none.
      * `lost`: what the rest of the turn is still worth, gone if this fails.
      */
-    private bestHit(s: MatchState, players: Player[], can: (id: string, as: Act<'activate'>['as']) => boolean, lost: number): { att: string; def: string; via: Sq; as: 'block' | 'blitz'; gain: number; fall: number; why: string } | null {
+    private bestHit(s: MatchState, players: Player[], can: (id: string, as: Act<'activate'>['as']) => boolean, lost: number, floor = 0.01, only?: string): { att: string; def: string; via: Sq; as: 'block' | 'blitz'; gain: number; fall: number; why: string } | null {
         const st = this.stakes(s), share = this.gameShare(s), now = positionValue(s, st).v;
         const down = (b: MatchState, id: string): MatchState => {
             const p = b.players[id]!, had = b.ball.carrier === id;
             return { ...b, players: { ...b.players, [id]: { ...p, state: 'prone' } }, ball: had ? { ...b.ball, carrier: null, at: { ...p.at! } } : b.ball };
         };
-        const all: { a: Player; d: Player; via: Sq; as: 'block' | 'blitz'; get: number; o: ReturnType<typeof blockOdds>; b: MatchState; rough: number }[] = [];
+        const all: { a: Player; d: Player; via: Sq; as: 'block' | 'blitz'; get: number; spend: number; o: ReturnType<typeof blockOdds>; b: MatchState; rough: number }[] = [];
         const here: MoveOption = { to: { x: 0, y: 0 }, path: [], rolls: [], p: 1, pReroll: 1, rush: false, marked: false };
         for (const a of players) for (const d of this.theirs(s)) {
-            if (d.state !== 'standing' || !d.at || !a.at) continue;
+            if (d.state !== 'standing' || !d.at || !a.at || (only && d.id !== only)) continue;
             const options: ['block' | 'blitz', MoveOption][] = [];
             if (a.state === 'standing' && adjacent(a.at, d.at) && can(a.id, 'block')) options.push(['block', { ...here, to: a.at }]);
             // (on the ground beside him: up, and hit him from there)
@@ -906,11 +906,12 @@ export class Bot {
             if (!s.used.blitz && can(a.id, 'blitz')) for (const o of Object.values(this.opts(s, a.id))) if (adjacent(o.to, d.at)) options.push(['blitz', o]);
             for (const [as, o] of options) {
                 const up = Bot.off.has('getup') ? 0 : standCost(a);
-                if (as === 'blitz' && a.ma + 2 - o.path.length - (a.state === 'prone' ? 3 : 0) < 1) continue;
-                const get = o.pReroll * (as === 'blitz' && o.path.length + up + 1 > a.ma ? 5 / 6 : 1);
+                // (moveUsed: asked of a man already on his way, a blitz thought over again)
+                if (as === 'blitz' && a.ma + 2 - a.moveUsed - o.path.length - (a.state === 'prone' ? 3 : 0) < 1) continue;
+                const get = o.pReroll * ((as === 'blitz' || a.moveUsed) && a.moveUsed + o.path.length + up + 1 > a.ma ? 5 / 6 : 1);
                 const b = as === 'block' ? s : { ...s, players: { ...s.players, [a.id]: { ...a, at: o.to, state: 'standing' as const } } };
                 const { n, chooser } = blockDice(b, a.id, d.id), odds = hitOdds(b, b.players[a.id]!, d, n, chooser, s.ball.carrier, as === 'blitz');
-                all.push({ a, d, via: o.to, as, get, o: odds, b, rough: get * (odds.pDefDown * (s.ball.carrier === d.id ? 3 : 1) - odds.pAttDown) - (1 - get) });
+                all.push({ a, d, via: o.to, as, get, spend: o.pReroll > o.p + 1e-9 ? 1 - o.p : 0, o: odds, b, rough: get * (odds.pDefDown * (s.ball.carrier === d.id ? 3 : 1) - odds.pAttDown) - (1 - get) });
             }
         }
         type Hit = { att: string; def: string; via: Sq; as: 'block' | 'blitz'; gain: number; fall: number; why: string };
@@ -929,8 +930,11 @@ export class Bot {
             // (both down is in either chance: he goes down, and so does our man, and the turn ends)
             const both = Bot.off.has('both') ? 0 : o.pBoth ?? 0, vBoth = both ? positionValue(down(down(b, d.id), a.id), st).v + cd - ca - lost : 0;
             const push = Math.max(0, 1 - o.pDefDown - o.pAttDown + both);
-            const v = get * ((o.pDefDown - both) * vDown + both * vBoth + push * vPush + (o.pAttDown - both) * vFall) + (1 - get) * vFall;
-            if (v > now + 0.01) good.push({ att: a.id, def: d.id, via: h.via, as: h.as, gain: v - now, fall: 1 - get + get * o.pAttDown,
+            // a team re-roll his way there may eat is one less for the turns to come (a friend's game, 31 Dec: on turn 1, the ball
+            // safe, two rushes and one die against Block, and the only re-roll gone on the way)
+            const eats = h.spend * Bot.knob('rrcost', 0.1) * Math.min(1, this.sit.turnsLeft / 6);
+            const v = -eats + get * ((o.pDefDown - both) * vDown + both * vBoth + push * vPush + (o.pAttDown - both) * vFall) + (1 - get) * vFall;
+            if (v > now + floor) good.push({ att: a.id, def: d.id, via: h.via, as: h.as, gain: v - now, fall: 1 - get + get * o.pAttDown,
                 why: `${now.toFixed(2)} now; down ${(o.pDefDown * get * 100).toFixed(0)}% → ${vDown.toFixed(2)}, pushed → ${vPush.toFixed(2)}, we fall ${((1 - get + get * o.pAttDown) * 100).toFixed(0)}% → ${vFall.toFixed(2)}` });
         }
         if (!good.length) return null;
@@ -1173,6 +1177,49 @@ export class Bot {
         return this.mine(s).filter(p => p.id !== acting && !p.acted && p.state === 'standing').length >= 2;
     }
 
+    /** Our ball, looked after, and turns to come: a failure is weighed against the re-roll, not simply undone. */
+    private calm(s: MatchState, p: Player): boolean {
+        const c = s.ball.carrier ? s.players[s.ball.carrier] : null;
+        // (their ball or a loose one as well, and a re-roll at 0.2 TD, about what it is worth over a game: tried, and no better,
+        // -0.06 wins less losses, standard error 0.04. A turnover now is sure; the one saved for may never come)
+        return this.feels(s) && !!c && c.team === this.me && c.id !== p.id && c.acted && this.sit.turnsLeft > 2 && s.rerolls[this.me] < this.sit.turnsLeft;
+    }
+    /** What the others would still add to this turn if it goes on: their places, and the best hit left. */
+    private stillToCome(s: MatchState, p: Player): number {
+        const others = this.mine(s).filter(q => q.id !== p.id && q.id !== s.ball.carrier && !q.acted && q.at && q.state !== 'stunned');
+        if (!others.length) return 0;
+        const kept = this.layout, up = others.filter(q => q.state === 'standing');
+        this.layout = null;
+        const places = up.length && this.arrange(s, up, false) ? this.layout!.gain : 0;
+        this.layout = kept;
+        return places + (this.bestHit(s, others, (_, as) => as === 'block' || !s.used.blitz, 0)?.gain ?? 0);
+    }
+    /**
+     * Mitigation (the user, 31 Dec: two rushes for a one-die block on turn 1, everyone else done; he should have let the first
+     * failed rush go): the turn ending here with the re-roll in hand, against paying for it and what it then leads to. In TD:
+     * [give up, carry on]. `at`: where he goes down; `q`: the chance the roll comes off this time.
+     */
+    private salvage(s: MatchState, p: Player, at: Sq, q: number, block?: { def: string; both: boolean }): [number, number] {
+        const st = this.stakes(s), share = this.gameShare(s), price = Bot.knob('rrprice', 0.1) * Math.min(1, this.sit.turnsLeft / 6) / Math.max(1, s.rerolls[this.me]);
+        const b: MatchState = { ...s, stack: [], used: { ...s.used, blitz: true }, rerollUsed: { ...s.rerollUsed, [this.me]: true }, players: { ...s.players, [p.id]: { ...p, at, state: 'standing' } } };
+        const lost = this.stillToCome(b, p), man = b.players[p.id]!;
+        const fallen = (x: MatchState, id: string): MatchState => ({ ...x, players: { ...x.players, [id]: { ...x.players[id]!, state: 'prone' } } });
+        const foe = block ? s.players[block.def]! : null;
+        const give = positionValue(block?.both ? fallen(fallen(b, p.id), foe!.id) : fallen(b, p.id), st).v - downCost(p, this.worth(s, p), share) + (block?.both ? downCost(foe!, this.worth(s, foe!), share, p) : 0) - lost;
+        if (block) {
+            const h = this.bestHit(b, [{ ...man, moveUsed: 0 }], (_, as) => as === 'block', lost, -9, block.def);
+            return [give, q * (positionValue(b, st).v + (h?.gain ?? 0)) + (1 - q) * give - price];
+        }
+        return [give, q * this.onward(b, man, lost) + (1 - q) * give - price];
+    }
+    /** What the rest of his action may still bring from where he stands: the hit he set out for, his place, or nothing more. */
+    private onward(b: MatchState, p: Player, lost: number): number {
+        const st = this.stakes(b), goal = this.plans.get(p.id), here = positionValue(b, st).v;
+        if (goal?.kind === 'blitz') return here + (this.bestHit({ ...b, used: { ...b.used, blitz: false } }, [p], () => true, lost)?.gain ?? 0);
+        if (goal && 'to' in goal && typeof goal.to === 'object') return Math.max(here, positionValue({ ...b, players: { ...b.players, [p.id]: { ...p, at: goal.to } } }, st).v);
+        return here;
+    }
+
     private reroll(s: MatchState, top: MatchState['stack'][number]): Action {
         const me = this.me;
         if (top.kind === 'block') {
@@ -1185,6 +1232,11 @@ export class Bot {
             const face = top.dice[vals.indexOf(got)];
             const carrierUp = s.ball.carrier === def.id && !!face && !worth(face).down;
             const urgent = carrierUp && !Bot.off.has('reroll') && this.threatNow(s, def.id).td >= 0.5;
+            if (got < 0 && !urgent && att.at && this.calm(s, att) && !Bot.off.has('salvage')) {
+                const w = face ? worth(face) : null, [give, on] = this.salvage(s, att, att.at, 1, { def: def.id, both: !!w?.down });
+                this.note(`block dice re-roll? ${face}: let it go ${give.toFixed(2)} TD, re-roll ${on.toFixed(2)} TD: ${on > give ? 'yes' : 'no'}`);
+                return { t: 'reroll', use: on > give };
+            }
             const use = (got < 0 && this.rerollMatters(s)) || urgent;
             this.note(`block dice re-roll? best face for us ${face} (${got.toFixed(1)}); ${use ? (urgent ? 'yes: their carrier still up with a walk-in on' : 'yes: a turnover that matters') : got < 0 ? 'no: the turnover doesn\'t matter enough' : 'no: the result is fine'}`);
             return { t: 'reroll', use };
@@ -1204,6 +1256,14 @@ export class Bot {
             if (f.test === 'trait') return { t: 'reroll', use: carrier || s.rerolls[me] >= 2 };
             // a failure here ends the turn: worth a re-roll if it matters
             const ballRoll = f.test === 'pickup' || f.test === 'catch';
+            const step = [...s.stack].reverse().find(x => x.kind === 'step') as { to: Sq } | undefined;
+            // (no step: the rush a blitz needs for the block itself)
+            const blk = step ? undefined : [...s.stack].reverse().find((x): x is BlockFrame => x.kind === 'block' && x.attId === f.playerId), at = step?.to ?? (blk && p?.at);
+            if (!carrier && !ballRoll && p && at && (f.test === 'rush' || f.test === 'dodge') && this.calm(s, p) && !Bot.off.has('salvage')) {
+                const [give, on] = this.salvage(s, p, at, rollChance(f.target, f.mod), blk && { def: blk.defId, both: false });
+                this.note(`failed ${f.test} by ${this.nm(f.playerId, s)}: let it go ${give.toFixed(2)} TD, re-roll ${on.toFixed(2)} TD: ${on > give ? 'yes' : 'no'}`);
+                return { t: 'reroll', use: on > give };
+            }
             const use = carrier || ballRoll || this.rerollMatters(s);
             this.note(`failed ${f.test} by ${this.nm(f.playerId, s)}: re-roll ${use ? 'yes' : 'no'} (${carrier ? 'the carrier' : ballRoll ? 'a ball roll' : use ? 'the turnover matters' : 'nothing hangs on it'}; ${s.rerolls[me]} left, ${this.sit.turnsLeft} turns left)`);
             return { t: 'reroll', use };
@@ -2681,6 +2741,14 @@ export class Bot {
                     return by('endActivation')[0] ?? this.fallback(acts, by);
                 }
                 const tgt = s.players[goal.target];
+                // the re-roll went on the way: is the rest still worth it without one?
+                if (s.rerollUsed[this.me] && this.calm(s, p) && !Bot.off.has('stop') && by('endActivation').length) {
+                    const b: MatchState = { ...s, stack: [], used: { ...s.used, blitz: false } };
+                    if (!this.bestHit(b, [p], () => true, this.stillToCome({ ...b, used: { ...b.used, blitz: true } }, p))) {
+                        this.note('the re-roll is gone and the hit no longer worth its risk: he stops here');
+                        return by('endActivation')[0]!;
+                    }
+                }
                 // (from the square he had in mind, whose dice he counted on, not from the first one beside him)
                 if (tgt?.at && adjacent(p.at!, tgt.at) && (Bot.off.has('via') || sqEq(p.at, goal.via) || !adjacent(goal.via, tgt.at) || !this.opts(s, p.id)[sqKey(goal.via)])) {
                     const hit = this.strike(s, p, goal.target, acts);

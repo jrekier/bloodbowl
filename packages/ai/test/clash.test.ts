@@ -115,3 +115,48 @@ describe('a prone man blitzes from where he lies', () => {
         expect(e.blitz?.id).toBe('a1'); expect(e.p).toBeGreaterThan(0.1);
     });
 });
+
+it('a hit is worth less when its way there may eat the team re-roll', () => {
+    const s = scene({ h1: { x: 1, y: 13 }, a1: { x: 2, y: 6 }, h2: { x: 5, y: 12 }, a2: { x: 5, y: 6 } }, { a1: { skills: ['Block'] } });
+    s.ball = { ...s.ball, at: { x: 5, y: 12 }, carrier: 'h2' };
+    const hit = (rerolls: number, price: number) => {
+        const st = { ...s, rerolls: { home: rerolls, away: 0 } }, bot = new Bot('home', 1) as any, was = Bot.knobs.get('rrcost');
+        Bot.knobs.set('rrcost', price); bot.decide(st);
+        // only the square beyond two rushes, so the way there is the same each time
+        const way = Object.values(bot.opts(st, 'h1') as Record<string, { to: Sq; rush: boolean }>).filter(o => o.rush && Math.abs(o.to.x - 2) <= 1 && Math.abs(o.to.y - 6) <= 1);
+        bot.opts = () => Object.fromEntries(way.slice(0, 1).map((o, i) => [i, o]));
+        const h = bot.bestHit(st, [st.players.h1], (_: string, as: string) => as === 'blitz', -1);
+        if (was === undefined) Bot.knobs.delete('rrcost'); else Bot.knobs.set('rrcost', was);
+        return h.gain as number;
+    };
+    expect(hit(1, 0) - hit(1, 0.1)).toBeCloseTo(0.1 / 6, 3);        // one rush on the way: a sixth of a re-roll
+    expect(hit(0, 0) - hit(0, 0.1)).toBeCloseTo(0, 6);              // none to lose
+});
+
+describe('mitigation: a failed rush is weighed against the re-roll', () => {
+    // a friend's game, 31 Dec: turn 1, the ball safe, everyone else done; two rushes for one die against a Dwarf with Block
+    const start = (others: boolean) => {
+        const s = scene({ h1: { x: 1, y: 13 }, h2: { x: 5, y: 12 }, h3: { x: 5, y: 11 }, h4: { x: 2, y: 11 }, h6: { x: 4, y: 11 }, h7: { x: 6, y: 11 }, h8: { x: 8, y: 11 },
+            a1: { x: 2, y: 6 }, a2: { x: 5, y: 6 }, a3: { x: 4, y: 6 }, a4: { x: 7, y: 6 }, a5: { x: 3, y: 5 }, a6: { x: 3, y: 4 }, a7: { x: 7, y: 4 } }, {
+            h1: { av: 9 }, h2: { av: 9, skills: ['Pass', 'Sure Hands'] }, h3: { ma: 7, av: 9, skills: ['Block', 'Tackle'] }, h4: { ma: 8, av: 8, skills: ['Catch', 'Dodge'] }, h6: { av: 9 }, h7: { av: 9 }, h8: { av: 9 },
+            ...Object.fromEntries(['a1', 'a3', 'a4'].map(id => [id, { ma: 4, ag: 4, av: 10, skills: ['Block', 'Thick Skull'] }])), a2: { ma: 5, st: 5, ag: 4, av: 10 }, a5: { ma: 7, av: 9, skills: ['Block', 'Tackle'] }, a6: { ma: 8, av: 8, skills: ['Catch', 'Dodge'] }, a7: { av: 9 } });
+        s.ball = { ...s.ball, at: { x: 5, y: 12 }, carrier: 'h2' }; s.rerolls.home = 1; s.turn.home = 1;
+        for (const id of ['h2', 'h3', 'h4', 'h6', 'h7', 'h8']) s.players[id]!.acted = others;
+        return s;
+    };
+    const offered = (s: MatchState) => {
+        for (let i = 1; i < 60; i++) {
+            let st: MatchState = { ...s, rng: [Math.imul(i, 2654435761) >>> 0, Math.imul(i, 3266489917) >>> 0, Math.imul(i, 668265263) >>> 0, 1] };
+            const bot = new Bot('home', i) as any; bot.decide(st);
+            st = apply(st, 'home', { t: 'activate', player: 'h1', as: 'blitz' }).state; bot.plans.set('h1', { kind: 'blitz', target: 'a1', via: { x: 1, y: 6 } });
+            for (let k = 0; k < 9; k++) {
+                const a = bot.decide(st); if (a.t === 'reroll') return a.use as boolean;
+                if (a.t !== 'step') break;
+                st = apply(st, 'home', a).state;
+            }
+        }
+        return null;
+    };
+    it('everyone else done: he lets it go and keeps the re-roll', () => { expect(offered(start(true))).toBe(false); });
+    it('the ball carrier still to move: the turn is worth saving', () => { expect(offered(start(false))).toBe(true); });
+});
