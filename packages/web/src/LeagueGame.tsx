@@ -7,9 +7,9 @@
 
 import { rulesOf, type Casualty, type KickoffEvent } from '@bb/rules';
 import {
-    advanceError, CATEGORY_NAME, NO_PICKS, picksCost, prepState, describeEvent, mayLog, gp, kickoffFor, raceName, SEVENS_BANNED_SKILLS, SEVENS_DRAFT_RAISE, SEVENS_MAX_FANS, sevensAdvanceValue, SIDES, skillAccess,
+    advanceError, nameable, namedSkills, namer, CATEGORY_NAME, NO_PICKS, picksCost, prepState, describeEvent, mayLog, gp, kickoffFor, raceName, SEVENS_BANNED_SKILLS, SEVENS_DRAFT_RAISE, SEVENS_MAX_FANS, sevensAdvanceValue, SIDES, skillAccess,
     skillTable, standing, struckBy, teamValue, weatherFor,
-    type Learnable, type Picks, type SkillPick,
+    type Learnable, type NamedSkills, type Picks, type SkillPick,
     type CasHow, type GameView, type LoggedEvent, type Me, type Side, type TableEvent, type Team,
 } from '@bb/shared';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -307,6 +307,8 @@ function UndoStep({ g, add, match }: { g: GameView; add: Add; match: (b: TableEv
     if (g.status !== 'live' || g.strict) return null;
     const struck = struckBy(g.log);
     const e = [...g.log].reverse().find(x => x.id > 0 && !struck.has(x.id) && match(x.body));
+    // in the app each coach takes back only what he logged himself
+    if (e && g.mode === 'app' && g.me.side && e.author.toLowerCase() !== g.coaches[g.me.side].toLowerCase()) return null;
     return e ? <button className="link undo-step" onClick={() => add({ k: 'void', ref: e.id })}>undo</button> : null;
 }
 
@@ -318,8 +320,10 @@ function AdvancePick({ g, side, add }: { g: GameView; side: Side; add: Add }) {
     const [pick, setPick] = useState<SkillPick>('primary');
     const [pid, setPid] = useState('');
     const [cat, setCat] = useState<Learnable | null>(null);
-    const [picks, setPicks] = useState(['', '', '']);
+    const [first, setFirst] = useState('');
     if (done) return <div className="sub"><b>{t.name}</b>: {done.name} learns <b>{done.skill}</b> ({done.cat === 'primary' ? 'Primary' : 'Secondary'}). <UndoStep g={g} add={add} match={b => b.k === 'advance' && b.side === side} /></div>;
+    const named = namedSkills(g.log.filter(e => e.id > 0), side);
+    if (named) return <NamingSkills g={g} side={side} named={named} add={add} />;
     if (!owner(g, { k: 'advance', side }).mine) return <Wait coach={g.coaches[side]} what={`give a ${t.name} player his new skill`} />;
     const out = hurt(g, side);
     const eligible = t.players.filter(p => !out.has(p.pid));
@@ -333,9 +337,7 @@ function AdvancePick({ g, side, add }: { g: GameView; side: Side; add: Add }) {
     const ok = (k: string) => !!p && !advanceError(t, p.pid, k, pick, g.advancement === 'sevens');
     const choices = cat ? skillTable(cat).filter(ok) : [];
     const value = (k: string) => (p ? ` (value +${gp(sevensAdvanceValue(pick, p.extra.length, k))})` : '');
-    const reset = (x: Partial<{ pick: SkillPick; pid: string }>) => { if (x.pick) setPick(x.pick); if (x.pid !== undefined) setPid(x.pid); setCat(null); setPicks(['', '', '']); };
-    const options = picks.filter(Boolean);
-    const primary = (more: Record<string, unknown>, roll?: boolean) => p && add({ k: 'advance', side, player: p.pid, name: p.name, skill: '', cat: 'primary', options, ...more }, roll);
+    const reset = (x: Partial<{ pick: SkillPick; pid: string }>) => { if (x.pick) setPick(x.pick); if (x.pid !== undefined) setPid(x.pid); setCat(null); setFirst(''); };
     return (
         <div className="advance card-inset">
             <div className="field"><span>{t.name}: a new skill for one player</span>
@@ -358,25 +360,20 @@ function AdvancePick({ g, side, add }: { g: GameView; side: Side; add: Add }) {
             )}
             {p && !(pick === 'secondary' && sr && sr.player === p.pid) && (
                 <div className="field"><span>{pick === 'primary' ? 'Primary' : 'Secondary'} category</span>
-                    {cats.length ? <div className="seg wrap">{cats.map(c => <button key={c} className={cat === c ? 'on' : ''} onClick={() => { setCat(c); setPicks(['', '', '']); }}>{CATEGORY_NAME[c]}</button>)}</div>
+                    {cats.length ? <div className="seg wrap">{cats.map(c => <button key={c} className={cat === c ? 'on' : ''} onClick={() => { setCat(c); setFirst(''); }}>{CATEGORY_NAME[c]}</button>)}</div>
                         : <div className="sub">{p.position} has no {pick === 'primary' ? 'Primary' : 'Secondary'} category.</div>}
                 </div>
             )}
             {p && cat && pick === 'primary' && (
                 <>
-                    <div className="sub">Three {CATEGORY_NAME[cat]} skills: thou, thine opponent, thou again. Then a D3.</div>
-                    {['1 · thy pick', '2 · thine opponent’s pick', '3 · thy pick'].map((l, i) => (
-                        <label key={i} className="field"><span>{l}</span>
-                            <select className="select" value={picks[i]} onChange={e => setPicks(picks.map((x, j) => (j === i ? e.target.value : x)))}>
-                                <option value="">—</option>
-                                {choices.filter(k => k === picks[i] || !picks.includes(k)).map(k => <option key={k} value={k}>{k}{value(k)}</option>)}
-                            </select>
-                        </label>
-                    ))}
-                    {choices.length < 3 && <div className="sub">Fewer than three {CATEGORY_NAME[cat]} skills left for him: name what there is.</div>}
-                    {options.length > 0 && options.length >= Math.min(3, choices.length) && (
-                        <Dice n={1} sides={3} label="The D3" cta="Learn it" go={([v]) => primary({ d3: v })} roll={() => primary({}, true)} />
-                    )}
+                    <div className="sub">Three {CATEGORY_NAME[cat]} skills are named: one by thee, one by thine opponent, one by thee again. Then a D3 decides.</div>
+                    <label className="field"><span>1 · thy pick</span>
+                        <select className="select" value={first} onChange={e => setFirst(e.target.value)}>
+                            <option value="">—</option>
+                            {choices.map(k => <option key={k} value={k}>{k}{value(k)}</option>)}
+                        </select>
+                    </label>
+                    <button className="btn pri small" disabled={!first} onClick={() => add({ k: 'advancePick', side, player: p.pid, name: p.name, category: cat, skill: first })}>Name it</button>
                 </>
             )}
             {p && pick === 'secondary' && (
@@ -396,13 +393,46 @@ function AdvancePick({ g, side, add }: { g: GameView; side: Side; add: Add }) {
     );
 }
 
+/** Sevens: the three skills for a Primary, named in turn: the coach, his opponent, the coach. Then the D3. */
+function NamingSkills({ g, side, named, add }: { g: GameView; side: Side; named: NamedSkills; add: Add }) {
+    const [pick, setPick] = useState('');
+    const t = g.teams[side], p = t.players.find(x => x.pid === named.player), n = named.options.length;
+    const { left, need } = nameable(t, named.player, named.category), cat = CATEGORY_NAME[named.category as Learnable];
+    const by = namer(side, n), who = owner(g, { k: 'advancePick', side, player: named.player, category: named.category, skill: '' });
+    const roller = owner(g, { k: 'advance', side, skill: '', cat: 'primary' });
+    const theirs = by !== side, mineToUndo = owner(g, { k: 'advancePick', side, player: named.player, category: named.category, skill: '' });
+    const lastBy = namer(side, n - 1), mayUndo = g.mode === 'table' ? mineToUndo.ok : g.me.side === lastBy;
+    const value = (k: string) => (p ? ` (value +${gp(sevensAdvanceValue('primary', p.extra.length, k))})` : '');
+    return (
+        <div className="advance card-inset">
+            <div className="sub"><b>{t.name}</b>: {named.name}{p ? ` (${p.position})` : ''} is to learn a {cat} skill.</div>
+            <div className="named">{Array.from({ length: need }, (_, i) => (
+                <div key={i} className={`named-skill ${i < n ? 'on' : i === n ? 'next' : ''}`}><small>{i + 1} · {g.coaches[namer(side, i)]}</small><b>{named.options[i] ?? '…'}</b></div>
+            ))}</div>
+            {mayUndo && <UndoStep g={g} add={add} match={b => b.k === 'advancePick' && b.side === side} />}
+            {n < need ? (who.mine ? <>
+                <label className="field"><span>{theirs ? `Thy turn to name one for ${named.name}: choose with care, or malice` : `${n + 1} · thy pick`}</span>
+                    <select className="select" value={pick} onChange={e => setPick(e.target.value)}>
+                        <option value="">—</option>
+                        {left.filter(k => !named.options.includes(k)).map(k => <option key={k} value={k}>{k}{value(k)}</option>)}
+                    </select>
+                </label>
+                <button className="btn pri small" disabled={!pick} onClick={() => { add({ k: 'advancePick', side, player: named.player, category: named.category, skill: pick }); setPick(''); }}>Name it</button>
+            </> : <Wait coach={g.coaches[by]} what={theirs ? 'name the second skill' : 'name his third skill'} />)
+                : roller.mine ? <Dice n={1} sides={3} label="The D3" cta="Learn it" go={([v]) => add({ k: 'advance', side, player: named.player, name: named.name, skill: '', cat: 'primary', d3: v! })} roll={() => add({ k: 'advance', side, player: named.player, name: named.name, skill: '', cat: 'primary' }, true)} />
+                    : <Wait coach={g.coaches[side]} what="roll the D3" />}
+        </div>
+    );
+}
+
 const letters = (cats: Learnable[]) => cats.map(c => CATEGORY_NAME[c][0]).join('') || '—';
 
 /** Sevens: each player with new skills may get an offer from a professional team (D6 ≤ his new skills). */
 function Offers({ g, add }: { g: GameView; add: Add }) {
-    if (!SIDES.every(x => g.report.advances.some(a => a.side === x))) return null;
+    const ready = SIDES.filter(x => g.report.advances.some(a => a.side === x));
+    if (g.mode === 'table' ? ready.length < 2 : !ready.length) return null;
     const rolled = new Set(g.report.drafted.map(o => `${o.side}:${o.player}`));
-    const rows = SIDES.flatMap(side => g.teams[side].players.map(p => {
+    const rows = ready.flatMap(side => g.teams[side].players.map(p => {
         if (g.report.injuries.some(i => i.side === side && i.player === p.pid && i.result === 'dead')) return { side, p, n: 0 };
         const n = p.extra.length + g.report.advances.filter(a => a.side === side && a.player === p.pid).length;
         return { side, p, n };
@@ -449,6 +479,13 @@ function MvpPick({ g, side, done, add }: { g: GameView; side: Side; done: boolea
 
 // ── the result ──────────────────────────────────────────────────────────
 
+/** A new skill still being chosen when somebody is about to settle the game (null: none). */
+function unfinished(g: GameView): string | null {
+    if (g.advancement !== 'sevens' || g.friendly) return null;
+    const x = SIDES.filter(s => !g.report.advances.some(a => a.side === s));
+    return x.length ? `${x.map(s => g.teams[s].name).join(' and ')} ${x.length > 1 ? 'have' : 'has'} not given a player a new skill yet.` : null;
+}
+
 const CAS_NAME: Record<Casualty, string> = { bh: 'badly hurt', sh: 'seriously hurt (misses the next game)', si: 'seriously injured (niggling injury, misses the next game)', li: 'lasting injury (−1 to a characteristic, misses the next game)', dead: 'dead' };
 
 function Result({ g, result }: { g: GameView; result: (a: string, reason?: string) => void }) {
@@ -483,7 +520,7 @@ function Result({ g, result }: { g: GameView; result: (a: string, reason?: strin
 
             {g.status === 'disputed' && <div className="warn">Disputed — {g.dispute}. Fix the log, then submit again.</div>}
             {(g.status === 'live' || g.status === 'disputed') && (g.me.side || g.me.commissioner) && (
-                ready ? <button className="btn pri" onClick={() => result('submit')}>{g.strict ? 'Submit the result' : 'We agree: that’s the result'}</button>
+                ready ? <button className="btn pri" onClick={() => { const w = unfinished(g); if (!w || confirm(`${w} Agree on the result anyway? The skill is then lost.`)) result('submit'); }}>{g.strict ? 'Submit the result' : 'We agree: that’s the result'}</button>
                     : <div className="sub">The result can be submitted after full time{g.mode === 'table' ? ' (or a concession)' : ''}.</div>
             )}
             {g.status === 'submitted' && (

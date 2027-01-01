@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { apply, awaiting, newMatch, RULES_VERSION, type Coach, type GameEvent as MatchEvent, type MatchState } from '@bb/rules';
-import { foldTeam, NO_PICKS, teamDef, teamWarnings, type EntryBody, type Team } from '@bb/shared';
+import { foldTeam, nameable, namedSkills, NO_PICKS, teamDef, teamWarnings, type EntryBody, type Team } from '@bb/shared';
 import { BotRunner, BOT_NAMES } from '../src/bots';
 import { Leagues } from '../src/leagues';
 import { Store } from '../src/store';
@@ -85,7 +85,27 @@ describe('computer coaches in a league', () => {
         m.state = r.state; m.events.push(...r.events);
         L.matchOver(L.game('ann', gid).matchId!);
         const g = L.game('ann', gid);
-        expect(g.report.advances.map(a => a.side)).toEqual(['away']);          // its own side only
+        // the computer names a skill for its man and waits for ann's; then it finishes its own side
+        const theirs = () => namedSkills(L.game('ann', gid).log.filter(e => e.id > 0), 'away')!;
+        expect(theirs().options).toHaveLength(1);
+        expect(g.report.advances).toEqual([]);
+        expect(L.todo('ann', ['ta'])[0]!.title).toBe(`Name a skill for ${theirs().name}`);
+        const { left } = nameable(g.teams.away, theirs().player, theirs().category);
+        const mine = left.filter(k => !theirs().options.includes(k)).at(-1)!;
+        L.addEvent('ann', gid, { k: 'advancePick', side: 'away', player: theirs().player, category: theirs().category, skill: mine });
+        expect(theirs().options).toHaveLength(3);
+        expect(theirs().options[1]).toBe(mine);
+        const learnt = L.game('ann', gid).report.advances;
+        expect(learnt.map(a => a.side)).toEqual(['away']);
+        expect(theirs().options).toContain(learnt[0]!.skill);
+        // and for ann's man, the computer names the second at once
+        L.addEvent('ann', gid, { k: 'advancePick', side: 'home', player: 'p1', category: 'general', skill: 'Block' });
+        const hers = () => namedSkills(L.game('ann', gid).log.filter(e => e.id > 0), 'home')!;
+        expect(hers().options).toHaveLength(2);
+        expect(hers().options[1]).not.toBe('Block');
+        L.addEvent('ann', gid, { k: 'advancePick', side: 'home', player: 'p1', category: 'general', skill: 'Tackle' });
+        L.addEvent('ann', gid, { k: 'advance', side: 'home', player: 'p1', cat: 'primary', skill: '', roll: true });
+        expect(L.game('ann', gid).report.advances).toHaveLength(2);
         expect(g.report.fanFactor.away).toBeDefined();
         L.addEvent('ann', gid, { k: 'fans', side: 'home', roll: true });
         L.transition('ann', gid, 'submit');

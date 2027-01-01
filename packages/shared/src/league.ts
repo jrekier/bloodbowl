@@ -12,7 +12,7 @@ import { rulesOf, weatherFor, type Casualty, type Coach, type GameEvent as Match
 import type { Picks } from './inducements.js';
 import type { Team } from './ledger.js';
 import { skillAccess, CATEGORY_NAME } from './skillAccess.js';
-import { ELITE_SKILLS, learnableSkills, skillCategory } from './skills.js';
+import { ELITE_SKILLS, learnableSkills, skillCategory, skillTable, type SkillCategory } from './skills.js';
 import type { Finish, LeaguePhase, Playoffs } from './playoffs.js';
 
 export type Side = Coach;
@@ -206,6 +206,11 @@ export type TableEvent =
      * one; a Secondary is one of the two skills of the team's last `skillRoll`.
      */
     | { k: 'advance'; side: Side; player?: string; name?: string; skill: string; cat: SkillPick; options?: string[]; d3?: number; app?: true }
+    /**
+     * Sevens, a Primary skill: one of the three the D3 will pick from. The first names the player and the category too;
+     * the coach names the first and the third, his opponent the second.
+     */
+    | { k: 'advancePick'; side: Side; player: string; name?: string; category: string; skill: string }
     /** A player picked at random by the app (the Sevens Secondary skill goes to a random player). */
     | { k: 'randomPlayer'; side: Side; player: string; name?: string; app: true }
     /** Two skills rolled on a category's table (2D6 each, re-rolling ones he can't take); he keeps one. */
@@ -273,6 +278,8 @@ export function validTableEvent(b: unknown): string | null {
             if (e.options !== undefined && !(Array.isArray(e.options) && e.options.length >= 1 && e.options.length <= 3 && e.options.every(o => typeof o === 'string' && o.length <= 40))) return 'Up to three skills to pick from.';
             if (e.d3 !== undefined && !die(e.d3, 3)) return 'A D3.';
             return SEVENS_BANNED_SKILLS.includes(e.skill.trim()) ? `No player may learn ${e.skill.trim()} in Sevens.` : null;
+        case 'advancePick': return side(e.side) && typeof e.player === 'string' && pid(e.player) && nm(e.name) && typeof e.category === 'string' && e.category.length <= 20
+            && typeof e.skill === 'string' && !!e.skill.trim() && e.skill.length <= 40 ? null : 'Which player, and which skill?';
         case 'drafted': return side(e.side) && pid(e.player) && nm(e.name) && die(e.die) && Number.isInteger(e.skills) && (e.skills as number) >= 1 && (e.skills as number) <= 20
             && (e.kept === undefined || typeof e.kept === 'boolean') ? null : 'A D6 and his number of new skills.';
         case 'keep': return side(e.side) && typeof e.player === 'string' && pid(e.player) && typeof e.kept === 'boolean' ? null : 'Keep him or not?';
@@ -330,6 +337,27 @@ export function standing<T extends { id: number; body: TableEvent }>(log: T[]): 
     return log.filter(e => e.body.k !== 'void' && e.body.k !== 'fix' && !struck.has(e.id))
         .map(e => (fixed.has(e.id) ? { ...e, body: fixed.get(e.id)!, fixed: true as const } : e));
 }
+
+/** The skills named so far for a team's Primary advancement (Sevens), or null when none is. */
+export interface NamedSkills { player: string; name: string; category: string; options: string[]; last: number }
+export function namedSkills(log: LoggedEvent[], s: Side): NamedSkills | null {
+    let n: NamedSkills | null = null;
+    for (const e of standing(log)) {
+        const b = e.body;
+        if (b.k !== 'advancePick' || b.side !== s) continue;
+        if (!n) n = { player: b.player, name: b.name ?? b.player, category: b.category, options: [b.skill], last: e.id };
+        else if (b.player === n.player) { n.options.push(b.skill); n.last = e.id; }
+    }
+    return n;
+}
+/** What may still be named for him in this category, and how many are to be named in all (three, or what is left). */
+export function nameable(t: Team, player: string, category: string): { left: string[]; need: number } {
+    const all = skillAccess(t.race, t.players.find(p => p.pid === player)?.position ?? '').primary.includes(category as never)
+        ? skillTable(category as Exclude<SkillCategory, 'trait'>).filter(k => !advanceError(t, player, k, 'primary', true)) : [];
+    return { left: all, need: Math.min(3, all.length) };
+}
+/** Whose pick it is: the second of the three is the opponent's. */
+export const namer = (s: Side, named: number): Side => (named === 1 ? otherSide(s) : s);
 
 /** Who wins a penalty shoot-out: the coach who won the most of its five roll-offs. */
 export const penaltyWinner = (rolls: [number, number][]): Side => (rolls.filter(([h, a]) => h > a).length * 2 > rolls.length ? 'home' : 'away');
@@ -527,6 +555,14 @@ export function mayLog(b: TableEvent, state: TableState | null, log: LoggedEvent
     const live = standing(log);
     if (b.k === 'penalties' && (!state || state.step !== 'penalties')) return { error: 'Penalties come after a drawn extra time.' };
     if (b.k === 'toss' && state?.step === 'extraTime') return { by: 'either' };   // the roll-off for extra time
+    if (b.k === 'advancePick') {
+        if (state ? state.step !== 'postgame' && state.step !== 'done' : !over) return { error: 'That comes after the game.' };
+        if (live.some(e => e.body.k === 'advance' && e.body.side === b.side)) return { error: 'That team has had its new skill for this game.' };
+        // on the table, among friends, one phone may do for both
+        return state && !strict ? { by: 'either' } : { by: namer(b.side, namedSkills(log, b.side)?.options.length ?? 0) };
+    }
+    // in the app each coach sits at his own screen: a team's new skill and its offers are its own coach's business
+    if (!state && over && !strict && (b.k === 'advance' || b.k === 'randomPlayer' || b.k === 'skillRoll' || b.k === 'drafted' || b.k === 'keep')) return mayLog(b, state, log, over, true);
     if (!strict && (state || over)) {
         // among friends: anyone, any order; only what would make the result wrong is refused
         const once = (k: TableEvent['k'], s: Side, extra?: (e: TableEvent) => boolean) =>
@@ -815,6 +851,7 @@ export function describeEvent(b: TableEvent, teams?: Partial<Record<Side, { name
         case 'postFans': return `${T(b.side)} roll ${b.die} for their dedicated fans.`;
         case 'advance': return `${P(b)} (${T(b.side)}) learns ${b.skill} (${b.cat === 'primary' ? 'Primary' : 'Secondary'}${b.options && b.d3 ? `: D3 ${b.d3} of ${b.options.join(', ')}` : ''}).`;
         case 'drafted': return b.die > b.skills ? `No offer for ${P(b)} (rolled ${b.die}).` : b.kept === undefined ? `${P(b)} has an offer from a professional team (rolled ${b.die})!` : b.kept ? `${P(b)} had an offer (rolled ${b.die}): ${T(b.side)} pay him to stay.` : `${P(b)} had an offer (rolled ${b.die}) and leaves for a professional team!`;
+        case 'advancePick': return `${b.skill} is named for ${P(b)} (${T(b.side)}).`;
         case 'keep': return b.kept ? `${T(b.side)} pay to keep their player.` : `${T(b.side)} let their player go.`;
         case 'randomPlayer': return `The dice pick ${P(b)} (${T(b.side)}).`;
         case 'skillRoll': return `${P(b)} rolls on the ${b.category} table: ${b.options.join(' or ')} [${b.dice.join(', ')}].`;

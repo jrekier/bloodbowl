@@ -19,8 +19,8 @@ import {
 } from '@bb/shared';
 import { HttpError } from './errors.js';
 import { career, leagueRecords, matchFacts, type GameFacts, type LeagueRecords, type PlayerPage, type RecordGame } from '@bb/shared';
-import { autoPicks, draftTeam, RACE_KEYS, raceName } from '@bb/shared';
-import { BOT_NAMES, pickAdvance, refill } from './bots.js';
+import { nameable, namedSkills, namer, autoPicks, draftTeam, RACE_KEYS, raceName } from '@bb/shared';
+import { BOT_NAMES, pickAdvance, refill, skillWorth } from './bots.js';
 import type { Applied, Store, StoredGame, StoredLeague } from './store.js';
 
 export interface LeagueDeps {
@@ -46,7 +46,7 @@ const die = (sides: number) => randomInt(1, sides + 1);
 const same = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 /** Kinds the coaches may log in an app game: the engine records the rest. */
-const APP_KINDS = new Set<TableEvent['k']>(['fans', 'mvp', 'postFans', 'advance', 'randomPlayer', 'skillRoll', 'drafted', 'keep', 'note', 'void']);
+const APP_KINDS = new Set<TableEvent['k']>(['fans', 'mvp', 'postFans', 'advance', 'advancePick', 'randomPlayer', 'skillRoll', 'drafted', 'keep', 'note', 'void']);
 
 /** Injuries that outlast the game, from the least. */
 const WORSE = ['sh', 'si', 'li', 'dead'];
@@ -342,7 +342,11 @@ export class Leagues {
                     } else if (!g.matchId) {
                         const now = this.fresh(g);
                         if (prepState(now.teams, now.prep?.picks ?? {}, this.leagueOf(g).ruleset).due === side) out.push({ kind: 'prep', title: 'Choose thy inducements', detail: vs(g.home, g.away), ...base });
-                    } else if (g.matchId && this.d.matchOf(g.matchId)?.over) out.push({ kind: 'postgame', title: 'Do the post-game', detail: score(this.report(g)), ...base });
+                    } else if (g.matchId && this.d.matchOf(g.matchId)?.over) {
+                        const own = this.s.gameEvents(g.id), them: Side = side === 'home' ? 'away' : 'home';
+                        const his = standing(own).some(e => e.body.k === 'advance' && e.body.side === them) ? null : namedSkills(own, them);
+                        out.push({ kind: 'postgame', title: his?.options.length === 1 ? `Name a skill for ${his.name}` : 'Do the post-game', detail: score(this.report(g)), ...base });
+                    }
                 } else if (g.status === 'submitted' && side && !same(g.submittedBy ?? '', user)) {
                     out.push({ kind: 'confirm', title: `Confirm the result ${g.submittedBy ?? ''} sent`, detail: score(this.report(g)), ...base });
                 } else if (g.status === 'disputed' && commissioner && !side) {
@@ -633,33 +637,59 @@ export class Leagues {
     matchOver(matchId: string) {
         const g = this.s.gameOfMatch(matchId);
         if (!g || g.status !== 'live' || g.calledOff) return;
-        for (const s of SIDES) if (this.s.isBot(g.teams[s].owner)) this.botPostgame(g, s);
+        this.botsPostgame(g);
         if (SIDES.every(s => this.s.isBot(g.teams[s].owner))) {
             this.transition(g.teams.home.owner, g.id, 'submit');
             if (this.s.leagueGame(g.id)?.status === 'submitted') this.transition(g.teams.away.owner, g.id, 'confirm');
         }
     }
-    private botPostgame(g: StoredGame, s: Side) {
-        const me = g.teams[s].owner, sevens = leagueSettings(this.leagueOf(g).settings, this.leagueOf(g).ruleset).advancement === 'sevens';
-        const now = () => this.report(g), did = (k: TableEvent['k']) => standing(this.s.gameEvents(g.id)).some(e => e.body.k === k && 'side' in e.body && e.body.side === s);
-        const add = (b: Record<string, unknown>) => { try { this.addEvent(me, g.id, b); } catch (e) { console.error(`game ${g.id}: ${me} could not log ${String(b.k)}:`, e); } };
-        if (!did('fans')) add({ k: 'fans', side: s, roll: true });
-        const hurt = new Set(now().injuries.filter(i => i.side === s && i.player).map(i => i.player!));
-        if (sevens && !did('advance')) {
-            const a = pickAdvance(g.teams[s], hurt);
-            if (a) add({ k: 'advance', side: s, player: a.player, cat: 'primary', skill: '', options: a.options, roll: true });
-            const dead = new Set(now().injuries.filter(i => i.result === 'dead').map(i => `${i.side}:${i.player}`));
-            for (const p of g.teams[s].players) {
-                if (dead.has(`${s}:${p.pid}`) || !(p.extra.length || now().advances.some(x => x.side === s && x.player === p.pid))) continue;
-                add({ k: 'drafted', side: s, player: p.pid, roll: true });
-                if (now().drafted.some(o => o.side === s && o.player === p.pid && o.pending)) add({ k: 'keep', side: s, player: p.pid, kept: (this.d.team(g[s])?.treasury ?? 0) >= p.cost });
+    /**
+     * The computers' part of an app game's post-game, as far as it can go now: naming skills goes back and forth, so this
+     * runs at the end of the match and again after each thing a person logs.
+     */
+    private botsPostgame(g: StoredGame) {
+        const bots = SIDES.filter(s => this.s.isBot(g.teams[s].owner));
+        for (let more = bots.length > 0, i = 0; more && i < 20; i++) more = bots.map(s => this.botStep(g, s)).some(Boolean);
+    }
+    /** One side's next thing to do after the game (true: something was done). */
+    private botStep(g: StoredGame, s: Side): boolean {
+        const l = this.leagueOf(g), me = g.teams[s].owner, sevens = leagueSettings(l.settings, l.ruleset).advancement === 'sevens', other: Side = s === 'home' ? 'away' : 'home';
+        const log = this.s.gameEvents(g.id), r = this.report(g);
+        const did = (k: TableEvent['k'], x: Side = s) => standing(log).some(e => e.body.k === k && 'side' in e.body && e.body.side === x);
+        const add = (b: Record<string, unknown>) => { try { this.addEvent(me, g.id, b); return true; } catch (e) { console.error(`game ${g.id}: ${me} could not log ${String(b.k)}:`, e); return false; } };
+        if (!did('fans')) return add({ k: 'fans', side: s, roll: true });
+        if (!did('postFans')) return add({ k: 'postFans', side: s, roll: true });
+        if (!sevens) {
+            const ps = g.teams[s].players, p = ps[randomInt(0, Math.max(1, ps.length))];
+            return !did('mvp') && !!p && add({ k: 'mvp', side: s, player: p.pid, name: p.name });
+        }
+        // the opponent's second skill is the computer's to name: the one it would like least to face
+        const his = did('advance', other) ? null : namedSkills(log, other);
+        if (his && his.options.length === 1) {
+            const { left, need } = nameable(g.teams[other], his.player, his.category);
+            const worst = left.filter(k => !his.options.includes(k)).sort((a, b) => skillWorth(b) - skillWorth(a))[0];
+            if (need > 1 && worst && add({ k: 'advancePick', side: other, player: his.player, category: his.category, skill: worst })) return true;
+        }
+        if (!did('advance')) {
+            const named = namedSkills(log, s);
+            if (!named) {
+                const a = pickAdvance(g.teams[s], new Set(r.injuries.filter(i => i.side === s && i.player).map(i => i.player!)));
+                if (a) return add({ k: 'advancePick', side: s, player: a.player, category: a.category, skill: a.options[0] });
+            } else {
+                const { left, need } = nameable(g.teams[s], named.player, named.category), n = named.options.length;
+                if (n >= need) return add({ k: 'advance', side: s, player: named.player, cat: 'primary', skill: '', roll: true });
+                if (namer(s, n) !== s) return false;          // the opponent names one now
+                return add({ k: 'advancePick', side: s, player: named.player, category: named.category, skill: left.filter(k => !named.options.includes(k)).sort((a, b) => skillWorth(a) - skillWorth(b))[0] });
             }
         }
-        if (!sevens && !did('mvp')) {
-            const ps = g.teams[s].players, p = ps[randomInt(0, Math.max(1, ps.length))];
-            if (p) add({ k: 'mvp', side: s, player: p.pid, name: p.name });
+        // offers come once the new skill is known
+        for (const p of g.teams[s].players) {
+            if (r.injuries.some(i => i.side === s && i.player === p.pid && i.result === 'dead') || !(p.extra.length || r.advances.some(x => x.side === s && x.player === p.pid))) continue;
+            const o = r.drafted.find(x => x.side === s && x.player === p.pid);
+            if (!o) return add({ k: 'drafted', side: s, player: p.pid, roll: true });
+            if (o.pending) return add({ k: 'keep', side: s, player: p.pid, kept: (this.d.team(g[s])?.treasury ?? 0) >= p.cost });
         }
-        if (!did('postFans')) add({ k: 'postFans', side: s, roll: true });
+        return false;
     }
     /** After a result: a computer's short team hires, and the play-offs go on. */
     private botsAfter(g: StoredGame) {
@@ -824,6 +854,12 @@ export class Leagues {
             const target = own.find(e => e.id === b.ref);
             if (!target || struckBy(own).has(target.id)) throw new HttpError(400, 'No such entry to strike.');
             // a roll the app made can't be taken back by the coach it was rolled for (no re-rolling by striking)
+            // the three skills are named in turn: only the last one, by whoever named it, and not once the D3 has fallen
+            if (target.body.k === 'advancePick' && (g.mode === 'app' || strict) && !referee) {
+                const x = target.body.side;
+                if (this.sideOf(g, target.author) !== side) throw new HttpError(403, 'Thine opponent named that one.');
+                if (namedSkills(own, x)?.last !== target.id || standing(own).some(e => e.body.k === 'advance' && e.body.side === x)) throw new HttpError(409, 'Too late to take that back.');
+            }
             const rolledFor = this.sideOf(g, target.author);
             if (strict && 'app' in target.body && target.body.app && rolledFor && rolledFor === side) throw new HttpError(403, 'Thine opponent (or a commissioner) can strike a roll the app made for thee, not thou.');
         }
@@ -840,6 +876,7 @@ export class Leagues {
         const clean = JSON.parse(JSON.stringify(b, (k, v) => (typeof v === 'string' ? v.trim().slice(0, k === 'text' ? 200 : 60) : v))) as TableEvent;
         if (!own.length) this.s.updateGame(g.id, { teams: g.teams });      // the game has begun: these are its teams
         const n = this.s.addGameEvent(g.id, user, clean);
+        if (g.mode === 'app' && matchOver && !this.s.isBot(user)) this.botsPostgame(g);
         this.d.changed?.();
         return n;
     }
@@ -900,15 +937,34 @@ export class Leagues {
                 const one = roll ? pair() : pair(dice[0], dice[1]), two = roll ? pair() : pair(dice[2], dice[3]);
                 return { k: 'skillRoll', side: sd, player: p.pid, name: p.name, category: CATEGORY_NAME[cat], dice: [one[0], one[1], two[0], two[1]], options: [...new Set([one[2], two[2]])], ...app };
             }
+            case 'advancePick': {
+                if (!team || !sevens) throw new HttpError(400, 'Which team?');
+                const named = namedSkills(log, sd), p = team.players.find(x => x.pid === (named?.player ?? e.player));
+                if (!p) throw new HttpError(400, 'Pick a player of the team.');
+                if (hurt.has(p.pid)) throw new HttpError(400, 'A player hurt this game can’t gain a skill.');
+                const category = named?.category ?? String(e.category ?? ''), skill = String(e.skill ?? '').trim();
+                const { left, need } = nameable(team, p.pid, category);
+                if (!need) throw new HttpError(400, `Not one of ${p.position}'s Primary categories, or nothing in it is left for him.`);
+                if (named && named.options.length >= need) throw new HttpError(409, 'The skills are named: roll the D3.');
+                if (named?.options.includes(skill)) throw new HttpError(400, `${skill} is named already.`);
+                const why = advanceError(team, p.pid, skill, 'primary', sevens);
+                if (why) throw new HttpError(400, why);
+                if (!left.includes(skill)) throw new HttpError(400, 'The three skills come from one category.');
+                return { k: 'advancePick', side: sd, player: p.pid, name: p.name, category, skill };
+            }
             case 'advance': {
                 if (!team) throw new HttpError(400, 'Which team?');
-                const p = team.players.find(x => x.pid === e.player);
+                const named = e.cat === 'primary' && sevens ? namedSkills(log, sd) : null;
+                const p = team.players.find(x => x.pid === (named?.player ?? e.player));
                 if (!p) throw new HttpError(400, 'Pick a player of the team.');
                 if (hurt.has(p.pid)) throw new HttpError(400, 'A player hurt this game can’t gain a skill.');
                 let skill = String(e.skill ?? '').trim();
                 let extra: Record<string, unknown> = {};
                 if (e.cat === 'primary') {
-                    const options = Array.isArray(e.options) ? (e.options as unknown[]).map(o => String(o).trim()) : [];
+                    // in the app, or by strict rules, the three were named one by one, the second by the opponent
+                    if (sevens && (named || g.mode === 'app' || leagueSettings(this.leagueOf(g).settings, this.leagueOf(g).ruleset).strict)
+                        && !(named && named.options.length >= nameable(team, p.pid, named.category).need)) throw new HttpError(409, 'Name the skills first: thou, thine opponent, thou again.');
+                    const options = named ? named.options : Array.isArray(e.options) ? (e.options as unknown[]).map(o => String(o).trim()) : [];
                     if (sevens) {
                         if (!options.length || new Set(options).size !== options.length) throw new HttpError(400, 'Name the skills the D3 picks from.');
                         for (const o of options) { const why = advanceError(team, p.pid, o, 'primary', sevens); if (why) throw new HttpError(400, why); }

@@ -180,15 +180,27 @@ describe('leagues', () => {
         add('bob', { k: 'fans', side: 'away', d3: 1, dedicated: 1 });
         add('ann', { k: 'td', side: 'home', player: 'p4', name: 'ann 4' });
         add('bob', { k: 'concede', side: 'away' });
-        const adv = (o: string[], d3 = 1) => ({ k: 'advance', side: 'home', player: 'p3', skill: '', cat: 'primary', options: o, d3 });
-        expect(() => add('ann', adv(['Sure Hands', 'Fend', 'Pro']))).toThrow(/Pro/);
-        expect(() => add('ann', adv(['Sure Hands', 'Fend', 'Dodge']))).toThrow(/Agility skill/);   // a Human Blitzer: G S primary
-        expect(() => add('ann', adv(['Sure Hands', 'Fend', 'Tackle']))).toThrow(/already has/);
-        expect(() => add('ann', adv(['Sure Hands', 'Fend']))).toThrow(/Three/);
-        expect(() => add('ann', adv(['Sure Hands', 'Fend', 'Mighty Blow']))).toThrow(/one category/);
-        expect(() => add('bob', adv(['Sure Hands', 'Fend', 'Kick']))).toThrow(/ann to roll/);
-        add('ann', adv(['Sure Hands', 'Fend', 'Kick'], 1));
-        expect(() => add('ann', { ...adv(['Fend', 'Kick', 'Taunt']), player: 'p1' })).toThrow(/had its new skill/);
+        // a Primary: ann names a skill, bob one, ann one, all of one category; then the D3
+        const name = (skill: string, more = {}) => ({ k: 'advancePick', side: 'home', player: 'p3', category: 'general', skill, ...more });
+        const d3 = { k: 'advance', side: 'home', player: 'p3', skill: '', cat: 'primary', d3: 1 };
+        expect(() => add('ann', { ...d3, options: ['Sure Hands', 'Fend', 'Kick'] })).toThrow(/Name the skills first/);
+        expect(() => add('ann', name('Pro'))).toThrow(/Pro/);
+        expect(() => add('ann', name('Dodge', { category: 'agility' }))).toThrow(/Primary categories/);      // a Human Blitzer: G S primary
+        expect(() => add('ann', name('Mighty Blow'))).toThrow(/one category/);
+        expect(() => add('ann', name('Tackle'))).toThrow(/already has/);
+        expect(() => add('bob', name('Sure Hands'))).toThrow(/ann to roll/);
+        add('ann', name('Sure Hands'));
+        expect(() => add('ann', name('Kick'))).toThrow(/bob to roll/);                 // the second is bob's
+        expect(() => add('bob', name('Sure Hands'))).toThrow(/named already/);
+        const his = add('bob', name('Fend'));
+        expect(() => add('ann', { k: 'void', ref: his })).toThrow(/opponent named/);
+        expect(() => add('bob', name('Taunt'))).toThrow(/ann to roll/);
+        expect(() => add('ann', d3)).toThrow(/Name the skills first/);
+        add('ann', name('Kick', { player: 'p1' }));                                    // the player was settled with the first
+        expect(() => add('bob', { k: 'void', ref: his })).toThrow(/Too late/);
+        expect(() => add('bob', d3)).toThrow(/ann to roll/);
+        add('ann', d3);
+        expect(() => add('ann', name('Taunt'))).toThrow(/had its new skill/);
         // bob: a Secondary for a random player, rolled by the server
         expect(() => add('bob', { k: 'skillRoll', side: 'away', category: 'devious', roll: true })).toThrow(/at random first/);
         add('bob', { k: 'randomPlayer', side: 'away', roll: true });

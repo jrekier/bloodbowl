@@ -101,10 +101,12 @@ export class BotRunner {
 
 /** What the computer likes its players to learn, best first; then anything that does something in play. */
 const WANTED = ['Block', 'Guard', 'Mighty Blow', 'Dodge', 'Tackle', 'Wrestle', 'Stand Firm', 'Side Step', 'Sure Hands', 'Claws', 'Catch', 'Pass', 'Fend', 'Accurate', 'Break Tackle', 'Sure Feet', 'Jump Up', 'Juggernaut', 'Strip Ball', 'Dauntless'];
-/** Sevens: the player who gains a Primary skill and the three skills the D3 picks from (null: nobody can). */
-export function pickAdvance(t: Team, hurt: Set<string>): { player: string; options: string[] } | null {
-    const worth = (k: string) => { const i = WANTED.indexOf(k); return (i < 0 ? WANTED.length : i) + (SKILLS_IN_PLAY.has(k) ? 0 : 100); };
-    let best: { player: string; options: string[]; score: number } | null = null;
+/** How little the computer thinks of a skill (0: the best). */
+export const skillWorth = (k: string) => { const i = WANTED.indexOf(k); return (i < 0 ? WANTED.length : i) + (SKILLS_IN_PLAY.has(k) ? 0 : 100); };
+/** Sevens: the player who gains a Primary skill, and the three skills the D3 picks from (null: nobody can). */
+export function pickAdvance(t: Team, hurt: Set<string>): { player: string; category: string; options: string[] } | null {
+    const worth = skillWorth;
+    let best: { player: string; category: string; options: string[]; score: number } | null = null;
     for (const p of t.players) {
         if (hurt.has(p.pid)) continue;
         for (const cat of skillAccess(t.race, p.position).primary) {
@@ -113,10 +115,10 @@ export function pickAdvance(t: Team, hurt: Set<string>): { player: string; optio
             const options = can.slice(0, 3);
             // good skills on a good man who has few: each new skill makes an offer from a professional team likelier
             const score = options.reduce((a, k) => a + worth(k), 0) + p.extra.length * 25 - p.cost / 10_000;
-            if (!best || score < best.score) best = { player: p.pid, options, score };
+            if (!best || score < best.score) best = { player: p.pid, category: cat, options, score };
         }
     }
-    return best && { player: best.player, options: best.options };
+    return best && { player: best.player, category: best.category, options: best.options };
 }
 
 /** A short team hires linemen while the treasury pays for them (up to `want` players). */

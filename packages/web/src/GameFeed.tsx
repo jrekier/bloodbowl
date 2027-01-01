@@ -102,7 +102,7 @@ interface Line {
 }
 
 const CAS: Record<string, string> = { bh: 'badly hurt', sh: 'seriously hurt', si: 'seriously injured', li: 'a lasting injury', dead: 'DEAD' };
-const POST = new Set(['mvp', 'postFans', 'advance', 'randomPlayer', 'skillRoll', 'drafted', 'keep']);
+const POST = new Set(['mvp', 'postFans', 'advance', 'advancePick', 'randomPlayer', 'skillRoll', 'drafted', 'keep']);
 
 export function useFeed(g: GameView) {
     const rosters = { home: teamRoster(g.teams.home), away: teamRoster(g.teams.away) };
