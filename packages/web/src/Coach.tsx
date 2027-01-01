@@ -28,7 +28,7 @@ export function CoachPage({ name }: { name: string }) {
     return (
         <Page wide>
             <div className="team-head coach-head">
-                <span className="tc-banner big crest">{crest && <Logo race={crest} size={48} />}</span>
+                <span className="tc-banner big coach-crest">{crest && <Logo race={crest} size={48} />}</span>
                 <div className="grow">
                     <h1 className="page-h">{c.username}</h1>
                     {c.motto && <div className="motto">“{c.motto}”</div>}
@@ -39,7 +39,7 @@ export function CoachPage({ name }: { name: string }) {
             {editing && <EditProfile c={c} done={x => { if (x) setC(x); setEditing(false); }} />}
             {c.trophies.length > 0 && (
                 <div className="trophies">{c.trophies.map(t => (
-                    <a key={t.leagueId + t.place} className={`trophy p${t.place}`} {...link(`/leagues/${t.leagueId}`)}><b>{['Champion', 'Second', 'Third'][t.place - 1]}</b> {t.league} <span>with {t.team}</span></a>
+                    <a key={t.leagueId + t.place} className={`coach-trophy p${t.place}`} {...link(`/leagues/${t.leagueId}`)}><b>{['Champion', 'Second', 'Third'][t.place - 1]}</b> {t.league} <span>with {t.team}</span></a>
                 ))}</div>
             )}
             {c.computerGames > 0 && (
@@ -113,7 +113,7 @@ function Form({ list }: { list: Outcome[] }) {
     return (
         <div className="form-list">{list.map(o => (
             <a key={o.gameId} className="rec-row" {...link(`/games/${o.gameId}`)}>
-                <span className={`res ${o.result}`}>{{ won: 'W', drawn: 'D', lost: 'L' }[o.result]}</span>
+                <span className={`form-mark ${o.result}`}>{{ won: 'W', drawn: 'D', lost: 'L' }[o.result]}</span>
                 <span className="grow"><b>v {o.opponent}</b><span className="sub">{o.opponentCoach} · {o.where} · {ago(o.at)}</span></span>
                 <span className="rec-n">{o.score[0]} – {o.score[1]}</span>
             </a>
