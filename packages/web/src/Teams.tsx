@@ -172,24 +172,24 @@ function RaceBrowser({ value, onPick, colour }: { value: string; onPick: (r: str
 }
 
 /** A team's games of every kind, newest first: whom, where, the score (ours first) and how it stands. */
+const FEW = 12;      // lines shown before "Show all"
 function TeamGames({ play }: { play: TeamPlay | null }) {
-    if (!play) return <div className="empty">Fetching the fixtures…</div>;
-    if (play.games.length === 0) return <div className="empty">No game played yet.</div>;
+    const [all, setAll] = useState(false);
+    if (!play || play.games.length === 0) return <section><h2 className="card-h">Games</h2><div className="sub">{play ? 'No game played yet.' : 'Fetching the fixtures…'}</div></section>;
     const state = (g: TeamGame) => g.status === 'live' ? (g.mode === 'table' ? 'On the table' : 'In play') : g.status === 'submitted' ? 'Result sent' : g.status === 'disputed' ? 'Disputed' : 'Played';
     const mark = (g: TeamGame) => g.status === 'live' ? '' : g.score[0] > g.score[1] ? 'won' : g.score[0] < g.score[1] ? 'lost' : 'drawn';
     return (
-        <div className="team-games">
-            {play.games.map(g => (
-                <a key={g.href} className="tg-row card parchment" {...link(g.href)}>
+        <section>
+            <h2 className="card-h">Games <small className="count">{play.games.length}</small></h2>
+            {(all ? play.games : play.games.slice(0, FEW)).map(g => (
+                <a key={g.href} className="rec-row" {...link(g.href)}>
                     <Logo race={g.opponent.race} size={28} />
-                    <span className="tg-text">
-                        <b>v {g.opponent.name}</b>
-                        <span className="sub">{g.where} · {g.opponent.coach} · {state(g)} · {ago(g.updated)}</span>
-                    </span>
+                    <span className="grow"><b>v {g.opponent.name}</b><span className="sub">{g.opponent.coach} · {g.where} · {state(g)} · {ago(g.updated)}</span></span>
                     <span className={`tg-score ${mark(g)}`}>{g.score[0]} – {g.score[1]}</span>
                 </a>
             ))}
-        </div>
+            {!all && play.games.length > FEW && <button className="link book-more" onClick={() => setAll(true)}>Show all {play.games.length} games</button>}
+        </section>
     );
 }
 
@@ -323,7 +323,7 @@ function ColourPick({ label, value, onChange }: { label: string; value: RGB; onC
 
 // ── the builder ─────────────────────────────────────────────────────────
 
-type Tab = 'roster' | 'games' | 'formations' | 'staff' | 'kit' | 'history';
+type Tab = 'roster' | 'games' | 'formations' | 'staff';
 
 export function TeamPage({ id, me }: { id: string; me: Me }) {
     const [v, setV] = useState<TeamView | null>(null);
@@ -409,7 +409,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
     };
 
     const roster = teamRoster(t);
-    const tabs: [Tab, string][] = [['roster', `Squad (${t.players.length})`], ['games', `Games${play?.games.length ? ` (${play.games.length})` : ''}`], ['formations', 'Formations'], ['staff', 'Staff & gold'], ['kit', 'Kit'], ['history', 'History']];
+    const tabs: [Tab, string][] = [['roster', `Squad (${t.players.length})`], ['games', 'Games & history'], ['formations', 'Formations'], ['staff', 'Staff & kit']];
     const pct = Math.min(100, (record.spent / record.budget) * 100);
     const redrafting = mine && !!t.redraft;
     const notes = (warnings.length > 0 || record.byHand.length > 0) && (
@@ -432,7 +432,7 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                     ))}</div>
                 )}
             </div>
-            {mine && !t.retired && t.players.length > 0 && !playing && <button className="btn pri small team-play-btn" onClick={() => setPlaying(true)}>Play with this team</button>}
+            {mine && tab === 'roster' && !t.retired && t.players.length > 0 && !playing && <button className="btn pri small team-play-btn" onClick={() => setPlaying(true)}>Play with this team</button>}
         </div>
     );
     const figures = (
@@ -523,36 +523,35 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                 {!(spread && shown) && hires}
                 {notes}
             </>} />}
-            {tab !== 'roster' && !redrafting && <Book sheet={<>{head}<div className={tab === 'formations' ? '' : 'book-column'}>
-            {tab === 'formations' && <Formations t={t} mine={mine} onChange={setFormation} />}
-
-            {tab === 'staff' && <Staff t={t} format={record.format} buying={buying} mine={mine} busy={busy} add={add} />}
-
-            {tab === 'kit' && (
-                <div className="card parchment form-card">
+            {tab === 'formations' && !redrafting && <Book sheet={<>{head}<Formations t={t} mine={mine} onChange={setFormation} /></>} />}
+            {tab === 'games' && !redrafting && <Book left={<>{head}<TeamGames play={play} /></>} right={
+                <History entries={v.history ?? []} mine={mine} busy={busy} onRevoke={async eid => {
+                setBusy(true); setErr(null);
+                try { setV(await api<TeamView>('POST', `/api/teams/${id}/entries`, { body: { kind: 'revoke', id: eid } })); }
+                catch (x) { setErr(x instanceof ApiError ? x.message : 'Something went wrong.'); }
+                finally { setBusy(false); }
+            }} />
+            } />}
+            {tab === 'staff' && !redrafting && <Book left={<>{head}<Staff t={t} format={record.format} buying={buying} mine={mine} busy={busy} add={add} /></>} right={<>
+                <section className="kit">
+                    <h2 className="card-h">Kit</h2>
                     {mine ? (
                         <>
                             <ColourPick label="Home kit" value={t.colour} onChange={c => add({ kind: 'colours', colour: c, awayColour: t.awayColour })} />
                             <ColourPick label="Away kit (worn on a clash)" value={t.awayColour} onChange={c => add({ kind: 'colours', colour: t.colour, awayColour: c })} />
                         </>
-                    ) : <div className="sub">Home kit <span className="swatch on" style={{ background: css(t.colour) }} /> Away kit <span className="swatch on" style={{ background: css(t.awayColour) }} /></div>}
+                    ) : <div className="sub kit-two">Home <span className="swatch on" style={{ background: css(t.colour) }} /> Away <span className="swatch on" style={{ background: css(t.awayColour) }} /></div>}
                     <div className="kit-preview">
-                        {roster.players.slice(0, 4).map((p, i) => <Sprite key={i} sprite={p.sprite} colour={t.colour} height={44} />)}
-                        {roster.players.slice(0, 4).map((p, i) => <Sprite key={`a${i}`} sprite={p.sprite} colour={t.awayColour} height={44} />)}
+                        {[t.colour, t.awayColour].map((c, k) => <span key={k}>{roster.players.slice(0, 4).map((p, i) => <Sprite key={i} sprite={p.sprite} colour={c} height={44} />)}</span>)}
                     </div>
-                    {SPECIAL_RULES && RACES[t.race]!.specialRules.map(r => <div key={r} className="note left"><b>{r}.</b> {SPECIAL_RULES[r]}{!SPECIAL_RULES_IN_PLAY.has(r) && !SPECIAL_RULES_OFF_PITCH.has(r) && <i> (not in play yet)</i>}</div>)}
-                </div>
-            )}
-
-            {tab === 'games' && <TeamGames play={play} />}
-            {tab === 'history' && <History entries={v.history ?? []} mine={mine} busy={busy} onRevoke={async eid => {
-                setBusy(true); setErr(null);
-                try { setV(await api<TeamView>('POST', `/api/teams/${id}/entries`, { body: { kind: 'revoke', id: eid } })); }
-                catch (x) { setErr(x instanceof ApiError ? x.message : 'Something went wrong.'); }
-                finally { setBusy(false); }
-            }} />}
-
-            </div></>} />}
+                </section>
+                {RACES[t.race]!.specialRules.length > 0 && (
+                    <section>
+                        <h2 className="card-h">Special rules</h2>
+                        {RACES[t.race]!.specialRules.map(r => <div key={r} className="note left"><b>{r}.</b> {SPECIAL_RULES[r]}{!SPECIAL_RULES_IN_PLAY.has(r) && !SPECIAL_RULES_OFF_PITCH.has(r) && <i> (not in play yet)</i>}</div>)}
+                    </section>
+                )}
+            </>} />}
 
             {mine && (
                 <div className="team-foot">
@@ -755,7 +754,9 @@ function Staff({ t, format, buying, mine, busy, add }: { t: Team; format: Format
     );
     const amount = Math.round(Number(delta) * 1000);
     return (
-        <div className="card parchment form-card">
+        <>
+        <section className="staff">
+            <h2 className="card-h">Staff</h2>
             {RACES[t.race]?.specialRules.includes(FAVOUR_RULE) && (
                 <div className="staff-row">
                     <div className="grow"><b>Favoured of…</b><div className="sub">The god thy team follows: which star players and inducements it may take. Nothing changes on the pitch.</div></div>
@@ -774,8 +775,11 @@ function Staff({ t, format, buying, mine, busy, add }: { t: Team; format: Format
             {row('Cheerleaders', `${gp(c.cheerleader)} each`, t.cheerleaders, D.cheerleaders, n => ({ kind: 'staff', cheerleaders: n }))}
             {row('Dedicated fans', buying ? 'won and lost in games, not for sale' : `first free, then ${gp(c.dedicatedFan)} each`, t.fans, D.fansLater, n => ({ kind: 'staff', fans: n }), STAFF_LIMITS.fanFactorMin)}
             <div className="note left">Cheerleaders, assistant coaches and fans add to the kick-off rolls (Cheering Fans, Brilliant Coaching, Pitch Invasion).</div>
+        </section>
+        <section className="staff">
+            <h2 className="card-h">Treasury</h2>
             <div className="treasury">
-                <div className="grow"><b>Treasury</b><div className="sub">{buying ? 'League games fill it, and hires are paid from it. Anything else thou canst note by hand.' : 'What is left of the draft, and what league games bring. Every change is noted in the history.'}</div></div>
+                <div className="grow"><div className="sub">{buying ? 'League games fill it, and hires are paid from it. Anything else thou canst note by hand.' : 'What is left of the draft, and what league games bring. Every change is noted in the history.'}</div></div>
                 <b className="staff-n">{gp(t.treasury)}</b>
             </div>
             {mine && (
@@ -785,7 +789,8 @@ function Staff({ t, format, buying, mine, busy, add }: { t: Team; format: Format
                     <button className="btn sec small" disabled={busy || !amount}>{amount >= 0 ? 'Add' : 'Take'} {amount ? gp(Math.abs(amount)) : ''}</button>
                 </form>
             )}
-        </div>
+        </section>
+        </>
     );
 }
 
@@ -794,27 +799,30 @@ function Staff({ t, format, buying, mine, busy, add }: { t: Team; format: Format
  * costs one tap, and the history keeps both. Changes from a league game are corrected on the game instead.
  */
 function History({ entries, mine, busy, onRevoke }: { entries: TeamEntry[]; mine: boolean; busy: boolean; onRevoke: (id: number) => void }) {
+    const [all, setAll] = useState(false);
     const revoked = revokedBy(entries);
     // Describe each entry against the team as it stood just before it, so names read right.
     const lines = entries.map((e, i) => ({ e, text: describeEntry(e, foldTeam(e.teamId, '', entries.slice(0, i + 1))) }))
         .filter(({ e }) => e.body.kind !== 'revoke').reverse();
     return (
-        <div className="history card parchment">
-            {lines.map(({ e, text }) => {
+        <section>
+            <h2 className="card-h">History</h2>
+            {(all ? lines : lines.slice(0, FEW)).map(({ e, text }) => {
                 const by = revoked.get(e.id), undoable = mine && e.source === 'manual' && e.body.kind !== 'create';
                 const byEntry = by ? entries.find(x => x.id === by) : undefined;
                 return (
-                    <div key={e.id} className={`hist-line ${by ? 'revoked' : ''}`}>
-                        <span className="hist-when">{ago(e.at)}</span>
-                        <span className="grow">{by ? <s>{text}</s> : text}{e.reason && <i> “{e.reason}”</i>}{byEntry && <span className="sub"> taken back by {byEntry.author}, {ago(byEntry.at)}</span>}</span>
-                        <span className="hist-who">{e.author}{e.source !== 'manual' ? ` · ${e.source.startsWith('league:') ? 'league game' : e.source}` : ''}</span>
+                    <div key={e.id} className={`rec-row ${by ? 'faded' : ''}`}>
+                        <span className="grow">{by ? <s>{text}</s> : text}{e.reason && <i> “{e.reason}”</i>}
+                            <span className="sub">{ago(e.at)} · {e.author}{e.source !== 'manual' ? ` · ${e.source.startsWith('league:') ? 'league game' : e.source}` : ''}{byEntry && ` · taken back by ${byEntry.author}, ${ago(byEntry.at)}`}</span>
+                        </span>
                         {undoable && (by
                             ? <button className="link" disabled={busy} onClick={() => onRevoke(by)}>Put back</button>
                             : <button className="link" disabled={busy} onClick={() => onRevoke(e.id)}>Undo</button>)}
                     </div>
                 );
             })}
-        </div>
+            {!all && lines.length > FEW && <button className="link book-more" onClick={() => setAll(true)}>Show all {lines.length} entries</button>}
+        </section>
     );
 }
 

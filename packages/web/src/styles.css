@@ -558,11 +558,6 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .treasury-form input { flex: 1; min-width: 140px; height: 38px; }
 .note.left { text-align: left; }
 .kit-preview { display: flex; gap: 4px; flex-wrap: wrap; padding: 10px; background: #456F2C; border-radius: 4px; box-shadow: inset 0 0 18px rgba(0,0,0,.35); }
-.history { gap: 0 !important; }
-.hist-line { display: flex; gap: 12px; align-items: baseline; padding: 7px 0; border-bottom: 1px dashed rgba(90,60,30,.3); font-size: 15px; color: var(--ink); }
-.hist-line:last-child { border-bottom: 0; }
-.hist-when { font: 400 13px var(--sc); color: var(--ink3); min-width: 74px; }
-.hist-who { font-size: 13px; color: var(--ink3); font-style: italic; white-space: nowrap; }
 .team-foot { display: flex; justify-content: center; padding-top: 6px; }
 .team-foot .link { color: var(--parch3); }
 .page .newmatch { padding: 0; }
@@ -1228,8 +1223,6 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .cl-fixed { font: italic 400 12px var(--ui); color: var(--ink3); }
 .sheet-back { position: fixed; inset: 0; z-index: 35; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; padding: 10px; }
 .edit-sheet { width: min(560px, 100%); max-height: 85vh; overflow-y: auto; position: static; }
-.hist-line.revoked { opacity: .7; }
-.hist-line .link { margin-left: 8px; white-space: nowrap; }
 
 /* ── fixtures: two teams face to face (league games and challenges) ── */
 .fx-card { gap: 8px !important; padding: 10px 12px !important; color: var(--ink); text-decoration: none; }
@@ -1424,10 +1417,6 @@ a.hb-name:hover { text-decoration: underline; text-decoration-thickness: 1px; }
 .chip-link:hover { background: rgba(224,172,58,.18); }
 .team-play-btn { flex: none; align-self: center; }
 @media (max-width: 600px) { .team-head { flex-wrap: wrap; } .team-play-btn { width: 100%; } }
-.team-games { display: grid; gap: 6px; }
-.tg-row { display: flex !important; flex-direction: row; align-items: center; text-align: left; gap: 10px; padding: 8px 12px !important; text-decoration: none; color: var(--ink); }
-.tg-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.tg-text b, .tg-text .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tg-score { font: 400 20px var(--display); flex: none; }
 .tg-score.won { color: #2f6b2a; } .tg-score.lost { color: #9a2a1c; }
 .play-with { display: flex; flex-direction: column; gap: 10px; }
@@ -1440,7 +1429,7 @@ a.hb-name:hover { text-decoration: underline; text-decoration-thickness: 1px; }
 .pw-fields .select { flex: 1 1 160px; min-width: 0; }
 .pw-note { flex: 1 1 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(90,60,30,.4); background: rgba(255,250,235,.6); font: inherit; }
 .pw-go { display: flex; gap: 12px; align-items: center; }
-.todo-list, .team-games { grid-template-columns: minmax(0, 1fr); }
+.todo-list { grid-template-columns: minmax(0, 1fr); }
 .lobby-main, .lobby-side { min-width: 0; }
 
 /* injuries, the fallen, reports from matches */
@@ -1532,7 +1521,14 @@ a.skill.add { text-decoration: none; }
 .book.one .book-pages { grid-template-columns: minmax(0, 1fr); }
 .book.one .book-page { padding: 28px 30px 34px; }
 .book.one .book-leaf.top { background-image: var(--parchment); }
-.book-column { width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.staff, .kit { display: flex; flex-direction: column; gap: 10px; }
+.kit { gap: 16px; } .book .kit-preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); } .kit-preview > span { display: flex; justify-content: space-evenly; }
+.kit-two { display: flex; align-items: center; gap: 8px; } .kit-two .swatch { margin-right: 14px; }
+.book .staff-row { border-bottom: 1px solid rgba(90,60,30,.22); }
+.book .treasury { border-bottom: 0; padding-bottom: 0; }
+.book .note.left + .note.left { margin-top: 8px; }
+.book-more { margin-top: 10px; }
+.rec-row > .link { flex: none; }
 .book .card.parchment:not(.notes) { background: none; box-shadow: none; padding: 0; }
 .book .empty { color: var(--ink3); }
 .book .empty a { color: var(--rubric); }
@@ -1596,7 +1592,7 @@ a.skill.add { text-decoration: none; }
     /* formations: the pitch runs to the edges of the page, for bigger squares */
     .book .f-fit { margin: 0 -11px 0 -19px; } .book .f-side { padding: 0 11px 0 19px; }
     .f-edge .more { display: none; }
-    .book.one .team-play-btn { display: none; }      /* it is on the squad's page */
+    .book-tabs.many { gap: 4px; padding: 0 8px; } .book-tabs.many button { padding: 0 7px; font-size: 13px; }
     .book .page-h { font-size: 27px; }
     .book .team-head { gap: 10px 12px; } .book .team-head .tc-banner.big { width: 56px; height: 66px; } .book .team-head .race-logo { width: 36px; height: 36px; }
     .book .hire-row { gap: 8px; } .book .hire-row .stat-row { gap: 6px; } .book .hire-row .sprite-box { width: 38px; }
