@@ -102,6 +102,17 @@ const ICON = { play: 'M7 4l13 8-13 8z', pause: 'M6 4h4v16H6zM14 4h4v16h-4z', bac
     skull: 'M12 2C6.9 2 3 5.600 3 10.300c0 2.800 1.300 4.900 3.300 6.200V20a1.500 1.500 0 0 0 1.500 1.500h8.400A1.500 1.500 0 0 0 17.700 20v-3.500c2-1.300 3.300-3.400 3.300-6.200C21 5.600 17.100 2 12 2zM8.400 13.600a2.200 2.200 0 1 1 0-4.400 2.200 2.200 0 0 1 0 4.400zm7.200 0a2.200 2.200 0 1 1 0-4.400 2.200 2.200 0 0 1 0 4.400zM12 17l-1.300-2.400h2.600z' };
 const Ico = ({ k, size = 20 }: { k: keyof typeof ICON; size?: number }) => <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true"><path d={ICON[k]} fill="currentColor" /></svg>;
 
+/** A touchdown on the strip: a little ball in the scorer's colour. */
+const TdBall = () => (
+    <svg viewBox="0 0 26 20" width="23" height="18" aria-hidden="true">
+        <g transform="rotate(-20 13 10)">
+            <path d="M1.500 10C4.500 4.500 8.700 2.500 13 2.500S21.500 4.500 24.500 10C21.500 15.500 17.300 17.500 13 17.500S4.500 15.500 1.500 10Z" fill="var(--who)" stroke="var(--ink)" strokeWidth="1.800" />
+            <path d="M6 7.200C8.200 5.400 10.500 4.700 13 4.700" stroke="#fff" strokeOpacity=".6" strokeWidth="1.400" fill="none" strokeLinecap="round" />
+            <path d="M8.500 10.300h9M10.500 8.500v3.600M13 8.500v3.600M15.500 8.500v3.600" stroke="var(--ink)" strokeWidth="1.300" strokeLinecap="round" />
+        </g>
+    </svg>
+);
+
 export function ReplayPage({ id, event }: { id: string; event: number | null }) {
     const [rec, setRec] = useState<Recorded | null>(null);
     const [err, setErr] = useState<string | null>(null);
@@ -175,7 +186,7 @@ function Projector({ id, rec, film, from }: { id: string; rec: Recorded; film: F
                 <div className="rp-marks">
                     {film.marks.map((m, i) => (
                         <button key={i} className={`rp-mark ${m.kind} ${m.at <= at ? 'past' : ''}`} style={{ left: pct(m.at), ['--who' as string]: m.side ? css(colours[m.side]) : 'var(--ink2)' }} title={m.text} aria-label={m.text}
-                            onClick={() => { jump(m.from); setPlaying(true); }}>{m.kind === 'cas' && <Ico k="skull" size={13} />}</button>
+                            onClick={() => { jump(m.from); setPlaying(true); }}>{m.kind === 'cas' && <Ico k="skull" size={13} />}{m.kind === 'td' && <TdBall />}</button>
                     ))}
                 </div>
                 <input type="range" min={0} max={film.length} value={at} onChange={e => jump(Number(e.target.value))} aria-label="Where in the match" aria-valuetext={over ? 'Full time' : `${half}${span.coach ? `, ${rec.rosters[span.coach].name}, turn ${span.turn}` : ', kick-off'}`} />
