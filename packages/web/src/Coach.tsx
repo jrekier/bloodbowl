@@ -4,6 +4,7 @@
 import { luckOf, RACE_KEYS, raceName, showStat, STAT_KEYS, STAT_LABEL, teamRoster, type CoachProfile, type Deeds, type Luck, type Me, type Outcome, type PlayerPage as Career, type Star, type Tally, type Team } from '@bb/shared';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
+import { Book, deeds, Line } from './Book';
 import { css, light } from './kits';
 import { go, link } from './nav';
 import { ago, CoachLink, coachPath, Logo, Page, Sprite } from './Shell';
@@ -85,21 +86,6 @@ export function CoachPage({ name }: { name: string }) {
         </Page>
     );
 }
-
-/** An open book on the table: two pages side by side, or one long page on a phone. */
-function Book({ left, right }: { left: ReactNode; right: ReactNode }) {
-    return (
-        <div className="book">
-            <div className="book-pages">
-                <i className="book-leaf" /><i className="book-leaf" /><i className="book-leaf" /><i className="book-leaf" /><i className="book-leaf top" />
-                <div className="book-page">{left}</div>
-                <div className="book-page">{right}</div>
-                <i className="book-ribbon" />
-            </div>
-        </div>
-    );
-}
-const Line = ({ k, n }: { k: string; n: ReactNode }) => <div className="book-line"><span>{k}</span><b>{n}</b></div>;
 
 interface TallyGroup { name: string; rows: { key: string; name: ReactNode; t: Tally; faded?: boolean }[] }
 /** Every way of counting a coach's games, for one table. Races only when they add something to the teams. */
@@ -189,7 +175,6 @@ function LuckCard({ l }: { l: Luck }) {
     );
 }
 
-const deeds = (d: Deeds) => [[d.td, 'TD'], [d.cas, 'CAS'], [d.kills, d.kills === 1 ? 'kill' : 'kills'], [d.comp, 'CP'], [d.int, 'INT']].filter(([n]) => n).map(([n, k]) => `${n} ${k}`).join(' · ');
 export function StarRow({ s, sub, n }: { s: Star; sub: string; n?: ReactNode }) {
     return (
         <a className="rec-row" {...link(playerPath(s.teamId, s.pid))}>

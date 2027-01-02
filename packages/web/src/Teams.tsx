@@ -5,8 +5,9 @@
 import {
     better, BUDGET, CATEGORY_NAME, changes, revokedBy, skillAccess, skillCategory, COLOURS, describeEntry, FAVOUR_RULE, FAVOURS, findRule, fitTeam, foldTeam, gp, LEAGUES, newPlayerName, PLAYER_NAMES, position, RACE_KEYS, RACES, raceGuide, raceLeague, raceName, sameColour, DRAFT, laterPrice, prices, TEAM_KIND, teamRecord, teamValue, teamWarnings, type TeamRecord,
     showStat, SKILLS, SKILLS_IN_PLAY, SPECIAL_RULES, SPECIAL_RULES_IN_PLAY, SPECIAL_RULES_OFF_PITCH, STAFF_LIMITS, STAT_KEYS, STAT_LABEL, teamRoster,
-    type Changes, type EntryBody, type TeamGame, type TeamPlay, type FormatId, type FormationRole, type Me, type Spot, type RGB, type StatKey, type Team, type TeamEntry,
+    type Changes, type EntryBody, type TeamGame, type TeamPlay, type FormatId, type FormationRole, type Me, type Spot, type RGB, type StatKey, type Team, type TeamEntry, type PlayerPage as Career,
 } from '@bb/shared';
+import { Book, deeds, useSpread } from './Book';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from './api';
 import { go, link } from './nav';
@@ -333,6 +334,8 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
     const [pending, setPending] = useState<{ body: EntryBody; reason?: string }[]>([]);
     const [play, setPlay] = useState<TeamPlay | null>(null);
     const [playing, setPlaying] = useState(false);
+    const [picked, setPicked] = useState<string | null>(null);      // the player whose sheet is open
+    const spread = useSpread();
     useEffect(() => { api<TeamView>('GET', `/api/teams/${id}`).then(setV, () => setMissing(true)); }, [id]);
     useEffect(() => { api<TeamPlay>('GET', `/api/teams/${id}/play`).then(setPlay, () => {}); }, [id]);
 
@@ -406,12 +409,9 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
     };
 
     const roster = teamRoster(t);
-    const tabs: [Tab, string][] = [['roster', `Roster (${t.players.length})`], ['games', `Games${play?.games.length ? ` (${play.games.length})` : ''}`], ['formations', 'Formations'], ['staff', 'Staff & gold'], ['kit', 'Kit'], ['history', 'History']];
+    const tabs: [Tab, string][] = [['roster', `Squad (${t.players.length})`], ['games', `Games${play?.games.length ? ` (${play.games.length})` : ''}`], ['formations', 'Formations'], ['staff', 'Staff & gold'], ['kit', 'Kit'], ['history', 'History']];
     const pct = Math.min(100, (record.spent / record.budget) * 100);
-    // Drafting (own team, roster tab): the squad on the left and the hires on the right, on a wide page. The rulebook notes
-    // go under the hires and the save bar floats at the bottom, so hiring never pushes the boxes about.
     const redrafting = mine && !!t.redraft;
-    const drafting = mine && tab === 'roster' && !redrafting;
     const notes = (warnings.length > 0 || record.byHand.length > 0) && (
         <div className="notes card parchment">
             <div className="notes-h">Notes from the rulebook <small>(advice only: the coaches decide)</small></div>
@@ -420,96 +420,110 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
             {record.byHand.length > 0 && <div className="sub">By hand since its first league game: {record.byHand.join(', ')}.</div>}
         </div>
     );
-    return (
-        <Page wide={drafting || tab === 'formations'}>
-            <div className="team-head" style={{ ['--kit' as string]: css(t.colour) }}>
-                <span className={`tc-banner big ${light(t.colour) ? 'light' : ''}`} style={{ background: css(t.colour) }}><Logo race={t.race} size={48} /></span>
-                <div className="grow">
-                    <EditableName value={t.name} editable={mine} onSave={name => add({ kind: 'rename', name })} className="page-h" />
-                    <div className="sub">{raceName(t.race)} · coached by <CoachLink name={t.owner}>{mine ? 'thee' : t.owner}</CoachLink>{t.retired ? ' · retired' : ''} · <span className={`kind-tag ${record.kind}`} title={TEAM_KIND[record.kind].note}>{TEAM_KIND[record.kind].name}{record.format === 'bb11' ? ' (Classic)' : ''}</span></div>
-                    {play && play.leagues.length > 0 && (
-                        <div className="team-leagues">{play.leagues.map(l => (
-                            <a key={l.id} className="chip-link" {...link(`/leagues/${l.id}`)}>{l.name}{l.status === 'pending' ? ' (awaiting approval)' : l.phase === 'playoffs' ? ' · play-offs' : l.phase === 'finished' ? ' · finished' : ''}</a>
-                        ))}</div>
-                    )}
-                </div>
-                {mine && !t.retired && t.players.length > 0 && !playing && <button className="btn pri small team-play-btn" onClick={() => setPlaying(true)}>Play with this team</button>}
+    const head = (
+        <div className="team-head" style={{ ['--kit' as string]: css(t.colour) }}>
+            <span className={`tc-banner big ${light(t.colour) ? 'light' : ''}`} style={{ background: css(t.colour) }}><Logo race={t.race} size={48} /></span>
+            <div className="grow">
+                <EditableName value={t.name} editable={mine} onSave={name => add({ kind: 'rename', name })} className="page-h" />
+                <div className="sub">{raceName(t.race)} · coached by <CoachLink name={t.owner}>{mine ? 'thee' : t.owner}</CoachLink>{t.retired ? ' · retired' : ''} · <span className={`kind-tag ${record.kind}`} title={TEAM_KIND[record.kind].note}>{TEAM_KIND[record.kind].name}{record.format === 'bb11' ? ' (Classic)' : ''}</span></div>
+                {play && play.leagues.length > 0 && (
+                    <div className="team-leagues">{play.leagues.map(l => (
+                        <a key={l.id} className="chip-link" {...link(`/leagues/${l.id}`)}>{l.name}{l.status === 'pending' ? ' (awaiting approval)' : l.phase === 'playoffs' ? ' · play-offs' : l.phase === 'finished' ? ' · finished' : ''}</a>
+                    ))}</div>
+                )}
             </div>
+            {mine && !t.retired && t.players.length > 0 && !playing && <button className="btn pri small team-play-btn" onClick={() => setPlaying(true)}>Play with this team</button>}
+        </div>
+    );
+    const figures = (
+        <div className="budget">
+            <div className="budget-row">
+                {(!record.played || record.redrafts > 0) && <div><small>{record.redrafts ? 'Redrafted for' : 'Spent'}</small><b className={over ? 'over' : ''}>{gp(record.spent)}</b><small> of {gp(record.budget)}</small></div>}
+                <div><small>Team value</small><b>{gp(tv)}</b>{t.players.some(p => p.missNext) && <small> {gp(teamValue(fitTeam(t)))} next game</small>}</div>
+                <div><small>Treasury</small><b>{gp(t.treasury)}</b></div>
+                <div><small>Players</small><b>{t.players.length}</b><small> of {D.min}–{D.max}</small></div>
+            </div>
+            {!record.played && <div className="budget-bar"><i style={{ width: `${pct}%` }} className={over ? 'over' : ''} /></div>}
+        </div>
+    );
+    // The squad on the left page; on the right the player picked, or the hires. On a phone he unfolds under his own line.
+    const shown = t.players.find(p => p.pid === picked) ?? (spread && !mine ? t.players[0] : undefined);
+    const sheet = (p: Team['players'][number]) => (
+        <PlayerSheet key={p.pid} teamId={v.team.players.some(x => x.pid === p.pid) ? t.id : undefined} inline={!spread} p={p} race={t.race} sprite={roster.players[t.players.indexOf(p)]!.sprite} colour={t.colour} mine={mine} busy={busy}
+                     onRename={name => add({ kind: 'renamePlayer', pid: p.pid, name })}
+                     onStat={(stat, delta) => add({ kind: 'stat', pid: p.pid, stat, delta })}
+                     onValue={delta => add({ kind: 'value', pid: p.pid, delta })}
+                     onVeteran={() => add({ kind: 'veteran', pid: p.pid })}
+                     onCaptain={RACES[t.race]?.specialRules.includes('Team Captain') ? () => add({ kind: 'captain', pid: p.pid }) : undefined}
+                     onFit={fit => add(fit ? { kind: 'recover', pid: p.pid } : { kind: 'injury', pid: p.pid, result: 'sh' })}
+                     onSkill={(skill, on) => add({ kind: 'skill', pid: p.pid, skill, add: on })}
+                     onFire={() => { if (confirm(`Let ${p.name} go?`)) { add({ kind: 'fire', pid: p.pid }); setPicked(null); } }} />
+    );
+    const squad = (
+        <section className="sq">
+            {t.players.length === 0 ? <div className="empty">Nobody signed yet. {mine && <a href="#hire">Hire some brutes.</a>}</div>
+                : <div className="sq-cols" aria-hidden="true"><span>{mine ? 'Thy squad' : 'The squad'}</span>{STAT_KEYS.map(k => <small key={k}>{STAT_LABEL[k]}</small>)}<small className="sq-v">Value</small></div>}
+            {t.players.map((p, i) => {
+                const on = p === shown;
+                return (
+                    <Fragment key={p.pid}>
+                        <SquadLine p={p} race={t.race} sprite={roster.players[i]!.sprite} colour={t.colour} on={on} spread={spread} onPick={() => setPicked(picked === p.pid ? null : p.pid)} />
+                        {on && !spread && sheet(p)}
+                    </Fragment>
+                );
+            })}
+        </section>
+    );
+    const fallen = !!t.fallen?.length && (
+        <section>
+            <h2 className="card-h">The fallen</h2>
+            {t.fallen.map(p => <div key={p.pid} className="rec-row"><span className="grow"><a className="name-link" {...link(`/teams/${t.id}/players/${p.pid}`)}><b>{p.name}</b></a><span className="sub">{p.position}{p.by ? `, killed by ${p.by}` : ''}, {ago(p.at)}{p.extra.length ? ` · ${p.extra.join(', ')}` : ''}</span></span></div>)}
+        </section>
+    );
+    const hires = mine && (
+        <section id="hire">
+            <h2 className="card-h">Hire{buying && <small className="count">{gp(t.treasury)} in the treasury</small>}</h2>
+            {RACES[t.race]!.positions.map(pd => {
+                const n = t.players.filter(p => p.position === pd.pos).length;
+                return (
+                    <div key={pd.pos} className={`hire-row ${n >= pd.limit ? 'full' : ''}`}>
+                        <Sprite sprite={pd.sprites[n % pd.sprites.length]!} colour={t.colour} height={40} />
+                        <div className="grow">
+                            <div className="pr-name">{pd.pos} <span className={`count ${n >= pd.limit ? 'full' : ''}`}>{n} / {pd.limit}</span></div>
+                            <Stats p={pd} />
+                            <Access race={t.race} pos={pd.pos} />
+                            <div className="skills">{pd.skills.map(s => <RuleChip key={s} name={s} className="skill" />)}</div>
+                        </div>
+                        <div className="hire-buy">
+                            <b>{gp(pd.cost)}</b>
+                            <button className="btn pri small" disabled={busy} onClick={() => add({ kind: 'hire', pid: '', position: pd.pos, name: randomName(t.race, pd.pos, t), sprite: n })}>Hire</button>
+                        </div>
+                    </div>
+                );
+            })}
+        </section>
+    );
+    return (
+        <Page wide={!redrafting}>
+            {redrafting && head}
             {!mine && play && !t.retired && <ChallengeTeam teamId={t.id} name={t.name} play={play} me={me.username} />}
             {playing && play && <PlayWith team={v.team} play={play} onClose={() => setPlaying(false)} />}
 
             {mine && play?.redraft && pending.length === 0 && !t.redraft && <SeasonOver offer={play.redraft} busy={busy} onGo={() => { if (confirm('Close the season and roll the off-season’s dice? This can’t be undone.')) season('offseason', {}); }} />}
             {mine && play?.redraftUndo && <div className="sub light">Redrafted, and not yet played since. <button className="link" disabled={busy} onClick={() => { if (confirm('Take the redraft back and do it again? What was bought since goes too.')) season('redraft', { undo: true }); }}>Redo the redraft</button></div>}
-            {redrafting && <h2 className="section-h">Redraft for the new season</h2>}
-
-            {!redrafting && <div className="budget card parchment">
-                <div className="budget-row">
-                    <div><small>{record.redrafts ? 'Redrafted for' : record.played ? 'Drafted for' : 'Spent drafting'}</small><b className={over ? 'over' : ''}>{gp(record.spent)}</b><small> of {gp(record.budget)}</small></div>
-                    <div><small>Team value</small><b>{gp(tv)}</b>{t.players.some(p => p.missNext) && <small> ({gp(teamValue(fitTeam(t)))} next game)</small>}</div>
-                    <div><small>Players</small><b>{t.players.length}</b><small> of {D.min}–{D.max}</small></div>
-                    <div><small>Treasury</small><b>{gp(t.treasury)}</b></div>
-                </div>
-                {!record.played && <div className="budget-bar"><i style={{ width: `${pct}%` }} className={over ? 'over' : ''} /></div>}
-            </div>}
-
-            {!drafting && !redrafting && notes}
             {err && <div className="warn">{err}</div>}
-
+            {redrafting && <h2 className="section-h">Redraft for the new season</h2>}
             {redrafting && <Redraft t={v.team} history={history} busy={busy} newName={(pos, taken) => newPlayerName(t.race, pos, taken, Math.random)} onSign={plan => season('redraft', { plan })} />}
-            {!redrafting && <div className="tabs">
-                {tabs.map(([k, label]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}
+
+            {!redrafting && <div className="book-tabs many">
+                {tabs.map(([k, label]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{label}</button>)}
             </div>}
-
-            {tab === 'roster' && !redrafting && (
-                <div className={drafting ? 'draft' : undefined}>
-                <div className="roster">
-                    {drafting && <h2 className="section-h">Thy squad <small className="count">{t.players.length} of {D.min}–{D.max}</small></h2>}
-                    {t.players.length === 0 && <div className="empty">Nobody signed yet. {mine && <a href="#hire">Hire some brutes.</a>}</div>}
-                    {t.players.map((p, i) => (
-                        <PlayerRow key={p.pid} career={v.team.players.some(x => x.pid === p.pid) ? `/teams/${t.id}/players/${p.pid}` : undefined} p={p} race={t.race} sprite={roster.players[i]!.sprite} colour={t.colour} mine={mine} busy={busy}
-                                   onRename={name => add({ kind: 'renamePlayer', pid: p.pid, name })}
-                                   onStat={(stat, delta) => add({ kind: 'stat', pid: p.pid, stat, delta })}
-                                   onValue={delta => add({ kind: 'value', pid: p.pid, delta })}
-                                   onVeteran={() => add({ kind: 'veteran', pid: p.pid })}
-                                   onCaptain={RACES[t.race]?.specialRules.includes('Team Captain') ? () => add({ kind: 'captain', pid: p.pid }) : undefined}
-                                   onFit={fit => add(fit ? { kind: 'recover', pid: p.pid } : { kind: 'injury', pid: p.pid, result: 'sh' })}
-                                   onSkill={(skill, on) => add({ kind: 'skill', pid: p.pid, skill, add: on })}
-                                   onFire={() => { if (confirm(`Let ${p.name} go?`)) add({ kind: 'fire', pid: p.pid }); }} />
-                    ))}
-                    {!!t.fallen?.length && (
-                        <div className="fallen card parchment">
-                            <h2 className="card-h">The fallen</h2>
-                            {t.fallen.map(p => <div key={p.pid}><a className="name-link" {...link(`/teams/${t.id}/players/${p.pid}`)}><b>{p.name}</b></a> <span className="sub">{p.position}{p.by ? ` · killed by ${p.by}` : ''} · {ago(p.at)}{p.extra.length ? ` · ${p.extra.join(', ')}` : ''}</span></div>)}
-                        </div>
-                    )}
-                </div>
-            {mine && (
-                <div className="hire" id="hire">
-                    <h2 className="section-h">Hire{buying && <small className="count"> {gp(t.treasury)} in the treasury</small>}</h2>
-                    {RACES[t.race]!.positions.map(pd => {
-                        const n = t.players.filter(p => p.position === pd.pos).length;
-                        return (
-                            <div key={pd.pos} className="hire-row card parchment">
-                                <Sprite sprite={pd.sprites[n % pd.sprites.length]!} colour={t.colour} height={40} />
-                                <div className="grow">
-                                    <div className="pr-name">{pd.pos} <span className={`count ${n >= pd.limit ? 'full' : ''}`}>{n} / {pd.limit}</span></div>
-                                    <Stats p={pd} />
-                                    <Access race={t.race} pos={pd.pos} />
-                                    <div className="skills">{pd.skills.map(s => <RuleChip key={s} name={s} className="skill" />)}</div>
-                                </div>
-                                <div className="hire-buy">
-                                    <b>{gp(pd.cost)}</b>
-                                    <button className="btn pri small" disabled={busy} onClick={() => add({ kind: 'hire', pid: '', position: pd.pos, name: randomName(t.race, pd.pos, t), sprite: n })}>Hire</button>
-                                </div>
-                            </div>
-                        );
-                    })}
-                    {notes}
-                </div>
-            )}
-                </div>
-            )}
-
+            {tab === 'roster' && !redrafting && <Book left={<>{head}{figures}{squad}{fallen}</>} right={<>
+                {spread && shown && <div className="sq-open">{sheet(shown)}{mine && <button className="link" onClick={() => setPicked(null)}>Back to hiring</button>}</div>}
+                {!(spread && shown) && hires}
+                {notes}
+            </>} />}
+            {tab !== 'roster' && !redrafting && <Book sheet={<>{head}<div className={tab === 'formations' ? '' : 'book-column'}>
             {tab === 'formations' && <Formations t={t} mine={mine} onChange={setFormation} />}
 
             {tab === 'staff' && <Staff t={t} format={record.format} buying={buying} mine={mine} busy={busy} add={add} />}
@@ -537,6 +551,8 @@ export function TeamPage({ id, me }: { id: string; me: Me }) {
                 catch (x) { setErr(x instanceof ApiError ? x.message : 'Something went wrong.'); }
                 finally { setBusy(false); }
             }} />}
+
+            </div></>} />}
 
             {mine && (
                 <div className="team-foot">
@@ -597,10 +613,38 @@ export function Stats({ p, c }: { p: { ma: number; st: number; ag: number; pa: n
     );
 }
 
-function PlayerRow({ career, p, race, sprite, colour, mine, busy, onRename, onSkill, onStat, onValue, onVeteran, onCaptain, onFit, onFire }: {
+/** One man, one ruled line: tap it to open his sheet. */
+function SquadLine({ p, race, sprite, colour, on, spread, onPick }: { p: Team['players'][number]; race: string; sprite: Parameters<typeof Sprite>[0]['sprite']; colour: RGB; on: boolean; spread: boolean; onPick: () => void }) {
+    const c = changes(race, p.position, p);
+    return (
+        <button type="button" className={`sq-line ${on ? 'on' : ''} ${p.missNext ? 'out' : ''}`} {...(spread ? { 'aria-pressed': on } : { 'aria-expanded': on })} onClick={onPick}>
+            <Sprite sprite={sprite} colour={colour} height={34} />
+            <span className="sq-who">
+                <span><b>{p.name}</b> <span className="sq-pos">{p.position}</span></span>
+                {(p.captain || p.veteran || p.missNext || !!p.niggling) && <span className="sq-marks">{[p.captain && 'Captain', p.veteran && 'Veteran', p.missNext && 'Misses the next game', p.niggling && 'Niggling injury'].filter(Boolean).join(', ')}</span>}
+                {p.skills.length > 0 && <span className="sq-skills">{p.skills.map((s, i) => <Fragment key={s}>{i > 0 && ', '}{p.extra.includes(s) ? <b>{s}</b> : s}</Fragment>)}</span>}
+            </span>
+            {STAT_KEYS.map(k => <span key={k} className={`sq-n ${c.trend[k] > 0 ? 'up' : c.trend[k] < 0 ? 'down' : ''}`} aria-label={`${STAT_LABEL[k]} ${showStat(k, p[k])}`}>{showStat(k, p[k])}</span>)}
+            <span className="sq-n sq-v">{gp(p.cost)}</span>
+        </button>
+    );
+}
+
+/** What he has done so far, and the way to his own page. */
+function CareerLine({ teamId, pid }: { teamId: string; pid: string }) {
+    const [c, setC] = useState<Career | null>(null);
+    useEffect(() => { let gone = false; api<Career>('GET', `/api/teams/${teamId}/players/${pid}`).then(x => { if (!gone) setC(x); }, () => {}); return () => { gone = true; }; }, [teamId, pid]);
+    const n = c?.games.length ?? 0;
+    return <div className="sq-career"><span className="grow">{!c ? '…' : n === 0 ? 'No league game yet.' : `${n} league game${n === 1 ? '' : 's'}${deeds(c.total) ? `: ${deeds(c.total)}` : ', nothing to boast of yet'}`}</span><a className="name-link" {...link(`/teams/${teamId}/players/${pid}`)}>Career</a></div>;
+}
+
+/** A player's sheet: all there is to know about him, and all that can be done. */
+function PlayerSheet({ teamId, inline, p, race, sprite, colour, mine, busy, onRename, onSkill, onStat, onValue, onVeteran, onCaptain, onFit, onFire }: {
     p: Team['players'][number]; race: string; sprite: Parameters<typeof Sprite>[0]['sprite']; colour: RGB; mine: boolean; busy: boolean;
-    /** His page (none yet for one just hired and not saved). */
-    career?: string;
+    /** None for one just hired and not saved: he has no career page yet. */
+    teamId?: string;
+    /** Under his line (phone), which already shows his picture and characteristics. */
+    inline: boolean;
     onRename: (n: string) => void; onSkill: (s: string, on: boolean) => void;
     onStat: (stat: StatKey, delta: number) => void; onValue: (delta: number) => void; onVeteran: () => void; onFire: () => void;
     /** Only for a team with the Team Captain rule. */
@@ -621,34 +665,40 @@ function PlayerRow({ career, p, race, sprite, colour, mine, busy, onRename, onSk
     const kind = (k: string) => { const c = skillCategory(k); return access.primary.includes(c as never) ? 0 : access.secondary.includes(c as never) ? 1 : 2; };
     const options = useMemo(() => SKILLS.filter(s => !p.skills.includes(s) && s.toLowerCase().includes(q.toLowerCase())).sort((a, b) => kind(a) - kind(b)), [p.skills, q, access]);
     return (
-        <div className="player-row card parchment">
-            <Sprite sprite={sprite} colour={colour} height={44} />
-            <div className="grow">
-                <div className="pr-top">
+        <div className={`sq-sheet ${inline ? 'inline' : ''}`}>
+            <div className="sq-sheet-h">
+                {!inline && <Sprite sprite={sprite} colour={colour} height={72} />}
+                <div className="grow">
                     <EditableName value={p.name} editable={mine} onSave={onRename} className="pr-name" />
-                    {p.captain && <RuleChip name="Team Captain" className="skill extra">© Captain</RuleChip>}
-                    {p.veteran && <RuleChip name="Sevens Veteran" className="skill extra">★ Veteran</RuleChip>}
-                    {p.missNext && <span className="skill hurt">Misses the next game</span>}
-                    {!!p.niggling && <span className="skill hurt">Niggling injury{p.niggling > 1 ? ` × ${p.niggling}` : ''}</span>}
-                    <span className="sub">{p.position} · {gp(p.cost)}{baseCost !== undefined && p.cost !== baseCost ? ` (${gp(baseCost)} ${p.cost > baseCost ? '+' : '−'} ${gp(Math.abs(p.cost - baseCost))})` : ''}</span>
+                    <div className="sub">{p.position} · {gp(p.cost)}{baseCost !== undefined && p.cost !== baseCost ? ` (${gp(baseCost)} ${p.cost > baseCost ? '+' : '−'} ${gp(Math.abs(p.cost - baseCost))})` : ''}</div>
+                    {!inline && <Stats p={p} c={c} />}
+                    <Access race={race} pos={p.position} />
                 </div>
-                <Stats p={p} c={c} />
-                <Access race={race} pos={p.position} />
-                <div className="skills">
-                    {p.skills.map(s => {
-                        const extra = p.extra.includes(s);
-                        return (
-                            <RuleChip key={s} name={s} className={`skill ${extra ? 'extra' : ''} ${SKILLS_IN_PLAY.has(s) ? '' : 'idle'}`}>
-                                {s}{extra && mine && <button className="x" aria-label={`Remove ${s}`} disabled={busy} onClick={() => onSkill(s, false)}>×</button>}
-                            </RuleChip>
-                        );
-                    })}
-                    {career && <a className="skill add" {...link(career)}>Career</a>}
-                    {mine && <button className="skill add" onClick={() => setPicking(!picking)}>{picking ? 'Close' : '+ Skill'}</button>}
-                    {mine && <button className="skill add" onClick={() => setAdjusting(!adjusting)}>{adjusting ? 'Done' : 'Stats & value'}</button>}
-                    {mine && lineman && !p.veteran && <button className="skill add" disabled={busy} title="One Lineman per Sevens team: MA −1, a re-roll once a game" onClick={onVeteran}>Make Veteran</button>}
-                    {mine && onCaptain && !p.captain && !p.skills.some(k => k.startsWith('Loner')) && <button className="skill add" disabled={busy} title="Pro for free" onClick={onCaptain}>Make Captain</button>}
+            </div>
+            <div className="skills">
+                {p.captain && <RuleChip name="Team Captain" className="skill extra">© Captain</RuleChip>}
+                {p.veteran && <RuleChip name="Sevens Veteran" className="skill extra">★ Veteran</RuleChip>}
+                {p.missNext && <span className="skill hurt">Misses the next game</span>}
+                {!!p.niggling && <span className="skill hurt">Niggling injury{p.niggling > 1 ? ` × ${p.niggling}` : ''}</span>}
+                {p.skills.map(s => {
+                    const extra = p.extra.includes(s);
+                    return (
+                        <RuleChip key={s} name={s} className={`skill ${extra ? 'extra' : ''} ${SKILLS_IN_PLAY.has(s) ? '' : 'idle'}`}>
+                            {s}{extra && mine && <button className="x" aria-label={`Remove ${s}`} disabled={busy} onClick={() => onSkill(s, false)}>×</button>}
+                        </RuleChip>
+                    );
+                })}
+            </div>
+            {teamId && <CareerLine teamId={teamId} pid={p.pid} />}
+            {mine && (
+                <div className="sq-do">
+                    <button className="btn sec small" aria-expanded={picking} onClick={() => { setPicking(!picking); setAdjusting(false); }}>{picking ? 'Close' : 'Add a skill'}</button>
+                    <button className="btn sec small" aria-expanded={adjusting} onClick={() => { setAdjusting(!adjusting); setPicking(false); }}>{adjusting ? 'Done' : 'Stats & value'}</button>
+                    {lineman && !p.veteran && <button className="btn sec small" disabled={busy} title="One Lineman per Sevens team: MA −1, a re-roll once a game" onClick={onVeteran}>Make Veteran</button>}
+                    {onCaptain && !p.captain && !p.skills.some(k => k.startsWith('Loner')) && <button className="btn sec small" disabled={busy} title="Pro for free" onClick={onCaptain}>Make Captain</button>}
+                    <button className="link fire" disabled={busy} onClick={onFire}>Let go</button>
                 </div>
+            )}
                 {adjusting && (
                     <div className="adjust">
                         <div className="sub">An advancement or an injury: each change goes in the team's history.</div>
@@ -686,8 +736,6 @@ function PlayerRow({ career, p, race, sprite, colour, mine, busy, onRename, onSk
                         </div>
                     </div>
                 )}
-            </div>
-            {mine && <button className="link fire" disabled={busy} onClick={onFire}>Let go</button>}
         </div>
     );
 }

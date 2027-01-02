@@ -729,17 +729,6 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .save-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; position: sticky; top: 0; z-index: 5; }
 .team-foot { gap: 16px; align-items: center; }
 .hire { margin-top: 14px; }
-/* drafting: the squad on the left, the hires on the right (sticky), so hiring never pushes the boxes about */
-@media (min-width: 900px) {
-  .draft { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-  /* below the sticky top bar (about 50px), and clear of the floating save bar */
-  .draft .hire { margin-top: 0; position: sticky; top: 62px; max-height: calc(100dvh - 140px); overflow-y: auto; padding: 0 4px 8px 0; }
-}
-@media (min-width: 900px) {
-  .draft .hire > .section-h { position: sticky; top: 0; z-index: 2; margin: 0 -4px 0 0; padding: 4px 4px 6px 0; background: linear-gradient(var(--ground) 75%, transparent); }
-}
-.draft .roster > .section-h .count { font: 600 14px var(--ui); color: var(--parch3); margin-left: 4px; }
-.draft .notes { margin-top: 4px; }
 /* unsaved changes: floats at the foot of the screen, so it appears without moving anything */
 .save-bar.floating { flex-direction: row !important; max-width: 720px; width: 100%; align-self: center; position: sticky; top: auto; bottom: 12px; z-index: 20; box-shadow: inset 0 0 26px rgba(110,65,20,.3), 0 0 0 2px var(--gold), 0 10px 26px rgba(0,0,0,.6) !important; }
 
@@ -1422,6 +1411,7 @@ a.hb-name:hover { text-decoration: underline; text-decoration-thickness: 1px; }
     .tabbar a.on { color: var(--gold); }
     .tabbar a.on svg { filter: drop-shadow(0 0 6px rgba(224,172,58,.45)); }
     .tabbar .tb-badge { position: absolute; top: 1px; left: calc(50% + 6px); margin: 0; }
+    .topbar:has(+ .tabbar) ~ .page .save-bar.floating { bottom: calc(66px + env(safe-area-inset-bottom)); }      /* clear of the tabs */
     .topbar:has(+ .tabbar) ~ .page, .topbar:has(+ .tabbar) ~ main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
 
@@ -1536,6 +1526,60 @@ a.skill.add { text-decoration: none; }
 .book-tabs button.on { background: linear-gradient(#BC2A20, #8E1A14); color: #F6E7C1; }
 .book-tabs .book-edit { margin-left: auto; }
 .book-tabs + .coach-grid { margin-top: 18px; }
+.book.one .book-pages { grid-template-columns: minmax(0, 1fr); }
+.book.one .book-page { padding: 28px 30px 34px; }
+.book.one .book-leaf.top { background-image: var(--parchment); }
+.book-column { width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.book .card.parchment:not(.notes) { background: none; box-shadow: none; padding: 0; }
+.book .empty { color: var(--ink3); }
+.book .empty a { color: var(--rubric); }
+.book-tabs.many { overflow-x: auto; scrollbar-width: none; }
+.book-tabs.many button { flex: none; }
+
+/* a team's book: the squad as ruled lines, and the sheet of the player picked */
+.book .page-h { color: var(--ink); text-shadow: none; font-size: 34px; }
+.book .team-head { flex-wrap: wrap; }
+.book .team-head .sub { color: var(--ink2); }
+.book .page-h .pencil { color: var(--ink3); }
+.book .chip-link { color: var(--ink2); border-color: var(--ink3); background: none; }
+.book .team-leagues { margin-top: 4px; }
+.book .budget-row { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 6px; }
+.book .budget-row b { font-size: 22px; }
+.book .budget-row { align-items: start; }
+.book .kind-tag { color: var(--ink2); } .book .kind-tag.open { color: var(--rubric); }
+.sq { display: flex; flex-direction: column; }
+.sq-cols, .sq-line { display: grid; grid-template-columns: 38px minmax(0, 1fr) repeat(5, 30px) 46px; align-items: center; column-gap: 2px; }
+.sq-cols { padding-bottom: 3px; border-bottom: 1.5px solid rgba(90,60,30,.4); color: var(--ink2); }
+.sq-cols span { grid-column: 1 / 3; font: 400 22px var(--display); color: var(--ink); }
+.sq-cols span::first-letter { color: var(--rubric); }
+.sq-cols small { font: 400 13px var(--sc); text-align: center; }
+.sq-line { width: 100%; min-height: 50px; padding: 5px 0; border: 0; border-bottom: 1px solid rgba(90,60,30,.22); background: none; color: var(--ink); text-align: left; }
+.sq-line .sprite-box { width: 34px; }
+.sq-line.on { background: rgba(163,32,26,.09); box-shadow: -8px 0 0 rgba(163,32,26,.09), 8px 0 0 rgba(163,32,26,.09); }
+@media (hover: hover) { .sq-line:not(.on):hover { background: rgba(90,60,30,.08); } }
+.sq-line.out .sprite-box { opacity: .5; }
+.sq-who { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.sq-who > span:first-child b { font: 400 18px var(--display); }
+.sq-pos, .sq-skills { font-size: 13px; color: var(--ink2); }
+.sq-skills b { color: var(--ink); }
+.sq-marks { font-size: 13px; font-weight: 700; color: var(--rubric); }
+.sq-n { text-align: center; font-weight: 700; font-size: 15px; }
+.sq-n.up { color: #2E6B1F; } .sq-n.down { color: var(--rubric); }
+.sq-v, .sq-cols .sq-v { text-align: right; } .sq-n.sq-v { font-weight: 400; color: var(--ink2); }
+.sq-sheet { display: flex; flex-direction: column; gap: 12px; }
+.sq-sheet.inline { padding: 12px 0 16px 10px; border-left: 3px solid rgba(163,32,26,.5); border-bottom: 1px solid rgba(90,60,30,.22); }
+.sq-sheet-h { display: flex; align-items: flex-start; gap: 14px; }
+.sq-sheet:not(.inline) .pr-name { font-size: 30px; }
+.sq-sheet:not(.inline) .sprite-box { width: 76px; }
+.sq-sheet .pencil { color: var(--ink3); }
+.sq-career { display: flex; gap: 10px; padding: 6px 0; border-top: 1px solid rgba(90,60,30,.22); border-bottom: 1px solid rgba(90,60,30,.22); }
+.sq-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sq-do .fire { margin-left: auto; }
+.sq-open { display: flex; flex-direction: column; gap: 16px; align-items: stretch; position: sticky; top: 70px; }
+.sq-open > .link { align-self: flex-start; }
+.book .f-edge, .book .f-edge.end, .book .fine { color: var(--ink2); }
+.book .hire-row { padding: 9px 0; border-bottom: 1px solid rgba(90,60,30,.22); }
+.book .hire-row.full .sprite-box { opacity: .5; }
 @media (max-width: 800px) {
     .book { padding: 9px 9px 15px 13px; }
     .book-pages { grid-template-columns: minmax(0, 1fr); }
@@ -1543,6 +1587,13 @@ a.skill.add { text-decoration: none; }
     .book-leaf.top { background-image: linear-gradient(90deg, rgba(110,65,20,.3), transparent 20px), var(--parchment); }
     .book-page { padding: 20px 14px 12px 24px; }
     .book-page + .book-page { padding: 12px 14px 26px 24px; }
+    .book.one .book-page { padding: 20px 14px 26px 24px; }
+    .sq-cols, .sq-line { grid-template-columns: 34px minmax(0, 1fr) repeat(5, 25px); column-gap: 0; }
+    .sq-v { display: none; }
+    .book .page-h { font-size: 27px; }
+    .book .team-head { gap: 10px 12px; } .book .team-head .tc-banner.big { width: 56px; height: 66px; } .book .team-head .race-logo { width: 36px; height: 36px; }
+    .book .hire-row { gap: 8px; } .book .hire-row .stat-row { gap: 6px; } .book .hire-row .sprite-box { width: 38px; }
+    .sq-pos { display: block; }
     .book-ribbon { display: none; }
     .book-tabs { padding: 0 12px; } .book-tabs button { padding: 0 11px; }
 }
