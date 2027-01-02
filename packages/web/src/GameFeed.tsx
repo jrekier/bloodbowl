@@ -90,8 +90,7 @@ interface Line {
     title: ReactNode;
     sub?: ReactNode;
     who?: Who;
-    minute?: number;
-    turn?: string;               // "T7"
+    turn?: string;               // "Turn 7"
     strike?: number;             // the log entry a coach may strike out
     edit?: number;               // …or correct
     fixed?: boolean;             // corrected since
@@ -112,34 +111,33 @@ export function useFeed(g: GameView) {
         const p = g.teams[side].players[i];
         return p ? { num: `#${i + 1}`, name: p.name, pos: p.position, sprite: rosters[side].players[i]?.sprite } : { num: '', name: name ?? '?', pos: 'journeyman' };
     };
-    const own = g.log.filter(e => e.id > 0 && e.at > 0);
-    const start = own.length ? Math.min(...own.map(e => e.at)) : 0;
     // every entry in its place: as last corrected, or crossed out (with the strike that a tap undoes)
     const struck = struckBy(g.log);
     const current = new Map(standing(g.log).map(e => [e.id, e]));
     const T = (s: Side) => g.teams[s].name;
     const lines: Line[] = [];
     const score = { home: 0, away: 0 };
-    let kicked = false, ended = false, lastAt = 0, firstKick = true;
+    let kicked = false, ended = false, firstKick = true;
     const Q = (k: QuipKind, id: number) => quip(k, id * 7 + g.id.length);
+    // an app match writes its own account; what its coaches add after it is the gate (told before the game) and the post-game
+    const added = (e: LoggedEvent): Chapter | null => (g.mode === 'app' && e.id > 0 ? (e.body.k === 'fans' ? 'pre' : 'post') : null);
     for (const raw of g.log) {
         if (raw.body.k === 'void' || raw.body.k === 'fix') continue;
         // play has begun once a kick-off is logged, the turn marker moves, or an entry carries a turn (an app match
         // logs its kick-offs as notes; a table game may skip the kick-off table and just start the turns)
-        if (raw.body.k === 'kickoff' || raw.body.k === 'endTurn' || (raw.turn ?? 0) > 0) kicked = true;
+        if (raw.body.k === 'kickoff' || raw.body.k === 'endTurn' || (raw.turn ?? 0) > 0 || (raw.body.k === 'note' && /^Kick-off: /.test(raw.body.text))) kicked = true;
         if (struck.has(raw.id)) {
-            if (raw.body.k !== 'endTurn') lines.push({ key: `x${raw.id}`, chapter: ended ? 'post' : !kicked ? 'pre' : halfChapter(raw.half), icon: 'quill', title: describeEvent(raw.body, g.teams, g.ruleset), restore: struck.get(raw.id) });
+            if (raw.body.k !== 'endTurn') lines.push({ key: `x${raw.id}`, chapter: added(raw) ?? (ended ? 'post' : !kicked ? 'pre' : halfChapter(raw.half)), icon: 'quill', title: describeEvent(raw.body, g.teams, g.ruleset), restore: struck.get(raw.id) });
             continue;
         }
         const e = current.get(raw.id) ?? raw;
         const b = e.body as TableEvent;
         const post = POST.has(b.k) || ended;
         if (b.k === 'kickoff') kicked = true;
-        const chapter: Chapter = post ? 'post' : !kicked ? 'pre' : halfChapter(e.half);
+        const chapter: Chapter = added(e) ?? (post ? 'post' : !kicked ? 'pre' : halfChapter(e.half));
         const base = {
             key: `e${e.id}`, chapter, ...(e.ev !== undefined && ['td', 'cas', 'interception', 'sentOff', 'ttm'].includes(b.k) ? { ev: e.ev } : {}), strike: e.id > 0 ? e.id : undefined, edit: e.id > 0 && FIXABLE.has(b.k) ? e.id : undefined, fixed: 'fixed' in e && !!e.fixed,
-            minute: e.at > 0 && start ? Math.floor((e.at - start) / 60_000) : undefined,
-            turn: e.half && e.turn && !post ? (e.half >= 3 ? `ET${e.turn}` : `T${(e.half - 1) * tph + e.turn}`) : undefined,
+            turn: e.half && e.turn && !post ? `Turn ${e.half >= 3 ? e.turn : (e.half - 1) * tph + e.turn}` : undefined,
         };
         const add = (l: Partial<Line> & Pick<Line, 'icon' | 'title'>) => lines.push({ ...base, ...l });
         switch (b.k) {
@@ -212,26 +210,23 @@ export function useFeed(g: GameView) {
             case 'clock': add({ icon: 'watch', title: describeEvent(b, g.teams, g.ruleset) }); break;
             default: break;
         }
-        if (e.at > 0 && !POST.has(b.k)) lastAt = e.at;
     }
+    if (g.mode === 'app') { const order = Object.keys(CHAPTER); lines.sort((a, b) => order.indexOf(a.chapter) - order.indexOf(b.chapter)); }
     const over = g.state ? g.state.step === 'postgame' || g.state.step === 'done' : g.matchOver;
     if (over) {
         // the final horn goes between the last play and the post-game
         const at = lines.findIndex(l => l.chapter === 'post');
-        const horn: Line = { key: 'end', chapter: 'post', icon: 'flag', title: <>The final horn: <b>{g.report.score.home} – {g.report.score.away}</b>{g.report.penalties ? <>, {T(g.report.penalties.winner)} on penalties</> : null}</>, sub: lastAt ? `at ${clock(lastAt)}` : undefined, quip: quip('gameOver', g.id.length), great: true };
+        const horn: Line = { key: 'end', chapter: 'post', icon: 'flag', title: <>The final horn: <b>{g.report.score.home} – {g.report.score.away}</b>{g.report.penalties ? <>, {T(g.report.penalties.winner)} on penalties</> : null}</>, quip: quip('gameOver', g.id.length), great: true };
         if (at < 0) lines.push(horn); else lines.splice(at, 0, horn);
         const w = g.report.winnings;
         if (w) lines.push({ key: 'winnings', chapter: 'post', icon: 'purse', title: 'Winnings', body: <span className="cl-pair">{SIDES.map(s => <span key={s}>{T(s)} <b>+{gp(w[s])}</b></span>)}</span> });
     }
     lines.unshift({
-        key: 'start', chapter: 'pre', icon: 'watch', title: <>The teams take the field{start ? <> at {clock(start)}</> : null}</>,
+        key: 'start', chapter: 'pre', icon: 'watch', title: 'The teams take the field',
         body: <span className="cl-pair">{SIDES.map(s => <span key={s}>{T(s)}: TV {gp(teamValue(g.teams[s], g.ruleset))}, {gp(g.teams[s].treasury)} in the coffers, {g.teams[s].fans} dedicated fans</span>)}</span>,
     });
-    return { lines: lines.reverse(), start, lastAt };
+    return { lines: lines.reverse() };
 }
-
-const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-const hms = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 
 // ── the heraldic stand-off ──────────────────────────────────────────────
 
@@ -250,10 +245,9 @@ function Banner({ g, side }: { g: GameView; side: Side }) {
     );
 }
 
-export function GameHeader({ g, feed }: { g: GameView; feed: ReturnType<typeof useFeed> }) {
+export function GameHeader({ g }: { g: GameView }) {
     const ref = useRef<HTMLDivElement>(null);
     const [compact, setCompact] = useState(false);
-    const [now, setNow] = useState(Date.now());
     useEffect(() => {
         const el = ref.current;
         if (!el) return;
@@ -262,8 +256,6 @@ export function GameHeader({ g, feed }: { g: GameView; feed: ReturnType<typeof u
         return () => io.disconnect();
     }, []);
     const s = g.state;
-    const running = !!s && s.step !== 'postgame' && s.step !== 'done' && feed.start > 0;
-    useEffect(() => { if (!running) return; const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, [running]);
     const r = g.report, score = s ? s.score : r.score;
     const tph = rulesOf({ ruleset: g.ruleset }).turnsPerHalf;
     const tally = (n: number) => (n ? n : '–');
@@ -295,7 +287,6 @@ export function GameHeader({ g, feed }: { g: GameView; feed: ReturnType<typeof u
                             <span>{tally(hurt('home'))}</span><Icon name="cross" size={17} /><span>{tally(hurt('away'))}</span>
                             <span>{tally(dead('home'))}</span><Icon name="tomb" size={17} /><span>{tally(dead('away'))}</span>
                         </div>
-                        {feed.start > 0 && (running ? now : feed.lastAt || now) - feed.start < 12 * 3600_000 && <div className="gp-clock">{hms((running ? now : feed.lastAt || now) - feed.start)}</div>}
                     </div>
                     <Banner g={g} side="away" />
                 </div>
@@ -359,7 +350,7 @@ export function Feed({ g, feed, strike, edit }: { g: GameView; feed: ReturnType<
                 ) : null;
                 const replay = l.ev !== undefined && g.matchId && g.matchOver ? <span className="cl-tools"><a className="cl-replay" title="Watch it again" aria-label="Watch it again" {...link(`/m/${g.matchId}/replay?ev=${l.ev}`)}>▶</a></span> : null;
                 const fixedMark = l.fixed ? <span className="cl-fixed"> (corrected)</span> : null;
-                const when = (l.turn || l.minute !== undefined) && <span className="cl-when">{l.turn}{l.turn && l.minute !== undefined ? ' · ' : ''}{l.minute !== undefined ? `${l.minute}′` : ''}</span>;
+                const when = l.turn && <span className="cl-when">{l.turn}</span>;
                 if (!l.side) return (
                     <Fragment key={l.key}>
                         {head}

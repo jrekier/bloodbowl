@@ -201,3 +201,9 @@ describe('the apothecary in an app match', () => {
         expect(rep([...hit('dead'), { e: 'apothecary', player: 'a3', result: 'ko', now: 'stunned' }]).injuries).toMatchObject([{ result: 'dead' }]);
     });
 });
+
+it('an app match: the kick-off after half time belongs to the second half', () => {
+    const kick = { e: 'kickoffEvent', event: 'High Kick', dice: [2, 3], detail: '' } as const;
+    const h = highlightsFromMatch([{ e: 'turnStart', coach: 'home', half: 1, turn: 6 }, kick, { e: 'halfTime' }, kick, { e: 'turnStart', coach: 'away', half: 2, turn: 1 }, kick], {}, {});
+    expect(h.map(x => [x.half, x.turn])).toEqual([[1, 6], [2, 0], [2, 1]]);
+});

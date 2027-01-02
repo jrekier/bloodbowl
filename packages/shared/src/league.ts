@@ -654,7 +654,7 @@ export function highlightsFromMatch(events: MatchEvent[], names: Record<string, 
         ev += 1;
         switch (e.e) {
             case 'turnStart': half = e.half; turn = e.turn; break;
-            case 'halfTime': turn = 0; break;
+            case 'halfTime': half = 2; turn = 0; break;       // the kick-off that follows is the second half's
             case 'weather': push({ k: 'note', text: `Weather: ${e.weather}.` }); break;
             case 'kickoffEvent': push({ k: 'note', text: `Kick-off: ${e.event}.`, dice: [...e.dice] }); break;
             case 'knockedDown': lastHit = { by: e.by, how: e.by ? 'block' : 'other' }; break;

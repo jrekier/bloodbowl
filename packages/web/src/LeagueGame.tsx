@@ -136,7 +136,7 @@ export function GameScreen({ g, err, add, result, prepare }: { prepare?: (p: Pic
     return (
         <Page wide>
             <div className="game-page">
-                <GameHeader g={g} feed={feed} />
+                <GameHeader g={g} />
                 {err && <div className="warn sticky">{err}</div>}
                 <StatusBanner g={g} />
                 <div className="game-body">

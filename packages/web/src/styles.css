@@ -1058,7 +1058,6 @@ details > summary.card-h { cursor: pointer; list-style: none; }
 .gp-wx { font-size: 13px; color: var(--gold); display: flex; align-items: center; gap: 4px; }
 .gp-tally { display: grid; grid-template-columns: 22px 20px 22px; gap: 2px 6px; align-items: center; justify-items: center; color: var(--parch3); font: 700 14px var(--ui); margin-top: 4px; }
 .gp-tally .gi { color: #9a8a74; }
-.gp-clock { font: 700 12px var(--ui); color: #9a8a74; font-variant-numeric: tabular-nums; }
 .gh-compact { position: fixed; left: 0; right: 0; top: 0; z-index: 40; padding: 6px 10px; background: rgba(26,18,12,.92); box-shadow: 0 4px 10px rgba(0,0,0,.5);
               transform: translateY(-110%); transition: transform .18s; }
 .gh-compact.show { transform: none; }
