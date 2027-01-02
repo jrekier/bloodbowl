@@ -106,9 +106,9 @@ export function Formations({ t, mine, onChange }: {
                 </div>
             </div>
 
-            <div className="f-body">
+            <div className="f-fit"><div className="f-body">
                 <div className="f-pitch-wrap" style={{ ['--cols' as string]: R.cols }}>
-                    <div className="f-edge">Line of scrimmage · the opponents set up beyond it</div>
+                    <div className="f-edge">Line of scrimmage<span className="more"> · the opponents set up beyond it</span></div>
                     <div className={`f-pitch ${format}`} ref={grid} style={{ gridTemplateColumns: `repeat(${R.cols}, ${cell})`, gridTemplateRows: `repeat(${depth}, ${cell})` }}
                          role="grid" aria-label={`${FORMAT_NAME[format]} ${ROLE_NAME[role]} formation`}>
                         {Array.from({ length: depth }, (_, d) => Array.from({ length: R.cols }, (_, x) => {
@@ -171,7 +171,7 @@ export function Formations({ t, mine, onChange }: {
                     </div>
                     {mine && <p className="fine left">Tap a player, then a square; or drag him. Drop him on a team-mate to swap, or back here to take him off.</p>}
                 </aside>
-            </div>
+            </div></div>
             {ghost && (() => { const url = spriteUrl(ghost, t.colour); return url ? <img className="px drag-ghost" src={url} alt="" style={{ left: dragOn!.x, top: (dragOn!.touch ? dragOn!.y - LIFT * 0.45 : dragOn!.y + 20) - 56, height: 56 }} /> : null; })()}
         </div>
     );

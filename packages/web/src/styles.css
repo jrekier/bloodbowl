@@ -823,9 +823,12 @@ kbd.mini { min-width: 16px; height: 16px; margin-left: 4px; font-size: 10px; }
 .formations { display: flex; flex-direction: column; gap: 14px; }
 .f-bar { display: flex; gap: 12px; flex-wrap: wrap; }
 .f-bar .seg { flex: 1 1 260px; background: var(--parch) var(--noise); border-color: var(--ink3); }
+/* the squares are sized from the room there is, not from the screen: the pitch sits in a book */
+.f-fit { container-type: inline-size; }
 .f-body { display: grid; grid-template-columns: auto minmax(260px, 1fr); gap: 20px; align-items: start; }
-@media (max-width: 900px) { .f-body { grid-template-columns: 1fr; } }
-.f-pitch-wrap { --fcell: min(46px, calc((100vw - 36px) / var(--cols))); display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.f-pitch-wrap { --fcell: min(46px, calc((100cqw - 292px) / var(--cols))); display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.f-edge { text-align: center; }
+@container (max-width: 760px) { .f-body { grid-template-columns: minmax(0, 1fr); } .f-pitch-wrap { --fcell: min(46px, calc((100cqw - 12px) / var(--cols))); } }
 .f-edge { font: 400 14px var(--sc); color: var(--parch3); }
 .f-edge.end { color: var(--gold); }
 .f-pitch { display: grid; position: relative; user-select: none; -webkit-user-select: none; border-radius: 2px;
@@ -1590,6 +1593,10 @@ a.skill.add { text-decoration: none; }
     .book.one .book-page { padding: 20px 14px 26px 24px; }
     .sq-cols, .sq-line { grid-template-columns: 34px minmax(0, 1fr) repeat(5, 25px); column-gap: 0; }
     .sq-v { display: none; }
+    /* formations: the pitch runs to the edges of the page, for bigger squares */
+    .book .f-fit { margin: 0 -11px 0 -19px; } .book .f-side { padding: 0 11px 0 19px; }
+    .f-edge .more { display: none; }
+    .book.one .team-play-btn { display: none; }      /* it is on the squad's page */
     .book .page-h { font-size: 27px; }
     .book .team-head { gap: 10px 12px; } .book .team-head .tc-banner.big { width: 56px; height: 66px; } .book .team-head .race-logo { width: 36px; height: 36px; }
     .book .hire-row { gap: 8px; } .book .hire-row .stat-row { gap: 6px; } .book .hire-row .sprite-box { width: 38px; }
