@@ -2,14 +2,13 @@
 // server (shared/facts.ts); this only shows them.
 
 import { luckOf, RACE_KEYS, raceName, showStat, STAT_KEYS, STAT_LABEL, teamRoster, type CoachProfile, type Deeds, type Luck, type Me, type Outcome, type PlayerPage as Career, type Star, type Tally, type Team } from '@bb/shared';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { css, light } from './kits';
 import { go, link } from './nav';
 import { ago, CoachLink, coachPath, Logo, Page, Sprite } from './Shell';
 
 const errText = (x: unknown) => (x instanceof ApiError ? x.message : 'Something went wrong.');
-const signed = (n: number, d = 0) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(d)}`;
 const wdl = (t: Tally) => `${t.won}–${t.drawn}–${t.lost}`;
 export const playerPath = (teamId: string, pid: string) => `/teams/${teamId}/players/${pid}`;
 
@@ -76,7 +75,7 @@ export function CoachPage({ name }: { name: string }) {
                         <div className="sub">From {c.play.style.matches} league match{c.play.style.matches === 1 ? '' : 'es'} in the app.</div>
                     </section>
                 )}
-                {c.play && c.play.luck.tests > 0 && <section className="card parchment"><h2 className="card-h">Nuffle’s ledger</h2><LuckCard l={c.play.luck} /></section>}
+                {c.play && c.play.luck.tests > 0 && <section className="card parchment"><LuckCard l={c.play.luck} /></section>}
                 {c.rivals.length > 0 && (
                     <section className="card parchment">
                         <h2 className="card-h">Rivals</h2>
@@ -130,23 +129,48 @@ function TallyTable({ rows }: { rows: { key: string; name: ReactNode; t: Tally }
     );
 }
 
-/** The dice, not the coach: what was rolled against what was due. */
+/** A card's title with a "?" beside it: point at it, or tap it, for a word of explanation. */
+export function HintTitle({ title, children }: { title: string; children: ReactNode }) {
+    const [open, setOpen] = useState(false);
+    const box = useRef<HTMLDivElement>(null);
+    const id = useId();
+    useEffect(() => {
+        if (!open) return;
+        const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+        const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+        document.addEventListener('pointerdown', away);
+        document.addEventListener('keydown', esc);
+        return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
+    }, [open]);
+    return (
+        <div className="hint-title" ref={box}>
+            <h2 className="card-h">{title}</h2>
+            <button type="button" className="hint-q" aria-label={`About ${title}`} aria-expanded={open} aria-describedby={id} onClick={() => setOpen(!open)}>?</button>
+            <div className={`hint-note ${open ? 'open' : ''}`} id={id} role="tooltip">{children}</div>
+        </div>
+    );
+}
+
+/** The dice, not the coach: what was rolled, beside what average luck would have given. */
 function LuckCard({ l }: { l: Luck }) {
-    const d = l.passed - l.expected, due = l.blockDice / 6;
+    const usual = Math.round(l.expected), d = l.passed - usual, face = Math.round(l.blockDice / 6);
     const verdict = l.tests < 50 ? 'Too few dice to judge yet.' : Math.abs(luckOf(l)) < 2 ? 'Nuffle is even-handed.' : d > 0 ? 'Nuffle smiles upon this coach.' : 'Nuffle owes this coach.';
+    const row = (name: string, got: ReactNode, avg: number) => <tr><td className="left">{name}</td><td><b>{got}</b></td><td>{avg}</td></tr>;
     return (
         <>
+            <HintTitle title="Luck with the dice">
+                <p><b>Average luck</b> is what ordinary dice would give: ten dodges on a 4+, five successes.</p>
+                <p>Rolls are dodges, rushes, pick-ups, passes and the like. Skulls and Pows are from this coach’s own blocks. League matches in the app only.</p>
+            </HintTitle>
             <div className="luck"><b>{verdict}</b></div>
-            <div className="figs">
-                <Figure n={signed(d, 1)} label="against what was due" title="Tests passed, less the number the odds promised" />
-                <Figure n={`${l.passed} of ${l.tests}`} label="tests passed" />
-                <Figure n={l.expected.toFixed(1)} label="were due" />
-            </div>
-            <div className="figs">
-                <Figure n={l.skulls} label={`skulls blocking (${due.toFixed(1)} due)`} />
-                <Figure n={l.pows} label={`Pows (${due.toFixed(1)} due)`} />
-            </div>
-            <div className="sub">Dodges, rushes, pick-ups, catches, passes and block dice in league matches in the app, re-rolls included. It says how the dice fell, not how well they were used.</div>
+            <table className="spp-table luck-table">
+                <thead><tr><th className="left" /><th>Rolled</th><th>Average luck</th></tr></thead>
+                <tbody>
+                    {row('Successful rolls', `${l.passed} of ${l.tests}`, usual)}
+                    {l.blockDice > 0 && row('Skulls', l.skulls, face)}
+                    {l.blockDice > 0 && row('Pows', l.pows, face)}
+                </tbody>
+            </table>
         </>
     );
 }

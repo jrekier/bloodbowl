@@ -1477,6 +1477,15 @@ a.skill.add { text-decoration: none; }
 .form-mark { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 700; font-size: 13px; color: #fff; background: #7a6a55; }
 .form-mark.won { background: #2f6b2a; } .form-mark.lost { background: #9a2a1c; }
 .luck b { font: 400 19px var(--display); color: var(--rubric); }
+.luck-table b { font: 400 19px var(--display); color: var(--ink); }
+.hint-title { position: relative; display: flex; align-items: center; gap: 8px; }
+.hint-q { position: relative; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid rgba(90,60,30,.55); background: none; color: var(--ink3); font: 700 13px/1 var(--ui); cursor: pointer; }
+.hint-q::after { content: ''; position: absolute; inset: -11px; }
+.hint-q[aria-expanded=true] { background: var(--ink3); color: var(--parch); }
+.hint-note { display: none; position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0; padding: 10px 13px; border-radius: 4px; background: #2a1a10; color: var(--parch); font-size: 14px; line-height: 1.4; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+.hint-note.open { display: block; }
+.hint-note p { margin: 0; } .hint-note p + p { margin-top: 6px; }
+@media (hover: hover) { .hint-q:hover + .hint-note { display: block; } }
 .with-logo { display: inline-flex; align-items: center; gap: 6px; }
 .trophies { display: flex; flex-wrap: wrap; gap: 8px; }
 .coach-trophy { padding: 7px 13px; border-radius: 4px; text-decoration: none; color: var(--ink); background: linear-gradient(160deg, #f0cf7a, #c9932c); }

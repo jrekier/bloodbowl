@@ -3,7 +3,7 @@
 import { luckOf, type LeagueRecords, type Star } from '@bb/shared';
 import { useEffect, useState } from 'react';
 import { api } from './api';
-import { StarRow } from './Coach';
+import { HintTitle, StarRow } from './Coach';
 import { link } from './nav';
 import { CoachLink } from './Shell';
 
@@ -24,13 +24,15 @@ export function Records({ id }: { id: string }) {
             {board('Interceptions', r.thieves, s => s.int)}
             {r.luck.length > 0 && (
                 <section className="card parchment">
-                    <h2 className="card-h">Nuffle’s favourites</h2>
+                    <HintTitle title="Nuffle’s favourites">
+                        <p><b>+3%</b>: three more successes in every hundred rolls than average luck would give.</p>
+                        <p>Rolls are dodges, rushes, pick-ups, passes and the like, in matches in the app.</p>
+                    </HintTitle>
                     {r.luck.map(({ coach, luck }) => {
                         const d = luck.passed - luck.expected;
-                        return <div key={coach} className="rec-row"><span className="grow"><b><CoachLink name={coach} /></b><span className="sub">{luck.passed} of {luck.tests} tests passed, {luck.expected.toFixed(1)} were due</span></span>
-                            <span className="rec-n" title="Tests passed beyond what was due, for every hundred rolled">{d >= 0 ? '+' : '−'}{Math.abs(luckOf(luck)).toFixed(1)}%</span></div>;
+                        return <div key={coach} className="rec-row"><span className="grow"><b><CoachLink name={coach} /></b><span className="sub">{luck.passed} of {luck.tests} rolls succeeded; average luck gives {Math.round(luck.expected)}</span></span>
+                            <span className="rec-n">{d >= 0 ? '+' : '−'}{Math.abs(luckOf(luck)).toFixed(1)}%</span></div>;
                     })}
-                    <div className="sub">Tests passed beyond what the odds promised, from matches in the app.</div>
                 </section>
             )}
             {(r.biggestWin || r.bloodiest) && (
