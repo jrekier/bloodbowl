@@ -15,6 +15,8 @@ import { describeAll, type LogLine } from './text';
 interface Recorded { setup: MatchSetup; rosters: Record<Coach, Roster>; log: { coach: Coach; action: Action }[]; summary: MatchSummary; gameId: string | null }
 
 interface Mark { at: number; /** Where to watch it from. */ from: number; kind: 'td' | 'cas' | 'half'; side?: Coach; text: string }
+/** A stretch of the match: a team's turn, or what comes before the first of a drive (no `coach`). */
+interface Span { at: number; coach?: Coach; half: number; turn: number }
 interface Film {
     /** How many actions: a position is the number of actions played (0: before the first). */
     length: number;
@@ -24,7 +26,7 @@ interface Film {
     scars: Scar[][]; news: (string | null)[];
     /** Positions where a turn begins, and where a player is about to act. */
     turns: number[]; plays: number[];
-    marks: Mark[];
+    marks: Mark[]; spans: Span[];
     /** The position an event of the match (by its index in the whole list) belongs to: where its play begins. */
     playOf: (event: number) => number;
     state: (at: number) => MatchState;
@@ -70,13 +72,19 @@ export function develop(r: Recorded): Film {
         if (b.k === 'cas') marks.push({ at, from: playOf(e.ev ?? 0), kind: 'cas', side: b.side, text: `${b.victimName ?? 'A player'} is carried off` });
     }
     all.forEach((e, i) => { if (e.e === 'halfTime' || e.e === 'extraTime') marks.push({ at: actionOf(i), from: playOf(i), kind: 'half', text: e.e === 'halfTime' ? 'Half time' : 'Extra time' }); });
+    const spans: Span[] = [{ at: 0, half: 1, turn: 0 }];
+    events.forEach((es, at) => es.forEach(e => {
+        const was = spans[spans.length - 1]!;
+        const now: Span | null = e.e === 'turnStart' ? { at, coach: e.coach, half: e.half, turn: e.turn } : e.e === 'driveStart' ? { at, half: e.half, turn: 0 } : null;
+        if (now && was.at === at) spans[spans.length - 1] = now; else if (now) spans.push(now);
+    }));
     const state = (at: number) => {
         const k = Math.min(Math.floor(at / KEY), keys.length - 1);
         let x = keys[k]!;
         for (let i = k * KEY; i < at; i++) x = apply(x, r.log[i]!.coach, r.log[i]!.action).state;
         return x;
     };
-    return { length, events, lines, lineEnd, scars, news, turns, plays, marks, playOf, state, trouble };
+    return { length, events, lines, lineEnd, scars, news, turns, plays, marks, spans, playOf, state, trouble };
 }
 
 /** How long to dwell on an action before the next, in ms at normal speed: a step is quick, a touchdown is savoured. */
@@ -89,8 +97,10 @@ function dwell(a: Action | undefined, events: GameEvent[]): number {
 }
 
 const SPEEDS = [1, 2, 4];
-const ICON = { play: 'M7 4l13 8-13 8z', pause: 'M6 4h4v16H6zM14 4h4v16h-4z', back: 'M17 4L7 12l10 8z', on: 'M7 4l10 8-10 8z', turnBack: 'M5 4h3v16H5zM20 4L9 12l11 8z', turnOn: 'M16 4h3v16h-3zM4 4l11 8-11 8z' };
-const Ico = ({ k }: { k: keyof typeof ICON }) => <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={ICON[k]} fill="currentColor" /></svg>;
+const ICON = { play: 'M7 4l13 8-13 8z', pause: 'M6 4h4v16H6zM14 4h4v16h-4z', back: 'M17 4L7 12l10 8z', on: 'M7 4l10 8-10 8z', turnBack: 'M5 4h3v16H5zM20 4L9 12l11 8z', turnOn: 'M16 4h3v16h-3zM4 4l11 8-11 8z',
+    again: 'M12 5V1L6 6l6 5V7a5.5 5.5 0 1 1-5.5 5.5H4A8 8 0 1 0 12 5z',
+    skull: 'M12 2C6.9 2 3 5.600 3 10.300c0 2.800 1.300 4.900 3.300 6.200V20a1.500 1.500 0 0 0 1.500 1.500h8.400A1.500 1.500 0 0 0 17.700 20v-3.500c2-1.300 3.300-3.400 3.300-6.200C21 5.600 17.100 2 12 2zM8.400 13.600a2.200 2.200 0 1 1 0-4.400 2.200 2.200 0 0 1 0 4.400zm7.200 0a2.200 2.200 0 1 1 0-4.400 2.200 2.200 0 0 1 0 4.400zM12 17l-1.300-2.400h2.600z' };
+const Ico = ({ k, size = 20 }: { k: keyof typeof ICON; size?: number }) => <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true"><path d={ICON[k]} fill="currentColor" /></svg>;
 
 export function ReplayPage({ id, event }: { id: string; event: number | null }) {
     const [rec, setRec] = useState<Recorded | null>(null);
@@ -140,23 +150,42 @@ function Projector({ id, rec, film, from }: { id: string; rec: Recorded; film: F
     const noop = () => {};
     const now = film.lines.slice(at ? film.lineEnd[at - 1]! : 0, film.lineEnd[at]!);
     const last = now.find(l => /^Touchdown/.test(l.text)) ?? lines[lines.length - 1];
+    const pct = (x: number) => `${(x / Math.max(1, film.length)) * 100}%`, over = at >= film.length;
+    const span = film.spans.reduce((a, b) => (b.at <= at ? b : a));
+    const half = ['First half', 'Second half', 'Extra time'][span.half - 1] ?? '';
+    const step = (k: 'turnBack' | 'back' | 'on' | 'turnOn', label: string, key: string, to: number) => (
+        <button className="rp-step" title={`${label} (${key})`} aria-label={label} disabled={to === at || (k === 'on' || k === 'turnOn' ? over : at === 0)} onClick={() => jump(to)}><Ico k={k} size={k === 'back' || k === 'on' ? 24 : 22} /></button>
+    );
     const controls = (
         <div className="card rp">
-            <div className="rp-line" aria-live="off">{film.trouble && at >= film.length ? <b>{film.trouble}</b> : at === 0 ? 'The teams take the field.' : last?.text ?? ''}</div>
+            <div className="rp-head">
+                <span className={`rp-when ${span.coach && !over ? '' : 'end'}`} style={{ ['--who' as string]: span.coach ? css(colours[span.coach]) : 'transparent' }}>
+                    {over ? 'Full time' : <><b>{span.coach ? rec.rosters[span.coach].name : 'Kick-off'}</b><small>{half}{span.coach ? ` · turn ${span.turn}` : ''}</small></>}
+                </span>
+                <span className="rp-speed" role="group" aria-label="Speed">{SPEEDS.map(x => <button key={x} className={x === speed ? 'on' : ''} aria-pressed={x === speed} aria-label={`${x} times the speed`} onClick={() => setSpeed(x)}>{x}×</button>)}</span>
+            </div>
+            <div className="rp-line" aria-live="off">{film.trouble && over ? <b>{film.trouble}</b> : at === 0 ? 'The teams take the field.' : last?.text ?? ''}</div>
             <div className="rp-track">
-                {film.marks.map((m, i) => (
-                    <button key={i} className={`rp-mark ${m.kind}`} style={{ left: `${(m.at / Math.max(1, film.length)) * 100}%`, ...(m.side ? { background: css(colours[m.side]) } : {}) }} title={m.text} aria-label={m.text}
-                        onClick={() => { jump(m.from); setPlaying(true); }}>{m.kind === 'cas' ? '+' : ''}</button>
-                ))}
-                <input type="range" min={0} max={film.length} value={at} onChange={e => jump(Number(e.target.value))} aria-label="Where in the match" />
+                <div className="rp-road" aria-hidden="true">
+                    <div className="rp-run">
+                        {film.spans.map((x, i) => <i key={i} className={x.coach ? '' : 'pause'} style={{ left: pct(x.at), width: pct((film.spans[i + 1]?.at ?? film.length) - x.at), ...(x.coach ? { ['--who' as string]: css(colours[x.coach]) } : {}) }} />)}
+                        <span className="rp-ahead" style={{ left: pct(at) }} />
+                    </div>
+                </div>
+                <div className="rp-marks">
+                    {film.marks.map((m, i) => (
+                        <button key={i} className={`rp-mark ${m.kind} ${m.at <= at ? 'past' : ''}`} style={{ left: pct(m.at), ['--who' as string]: m.side ? css(colours[m.side]) : 'var(--ink2)' }} title={m.text} aria-label={m.text}
+                            onClick={() => { jump(m.from); setPlaying(true); }}>{m.kind === 'cas' && <Ico k="skull" size={13} />}</button>
+                    ))}
+                </div>
+                <input type="range" min={0} max={film.length} value={at} onChange={e => jump(Number(e.target.value))} aria-label="Where in the match" aria-valuetext={over ? 'Full time' : `${half}${span.coach ? `, ${rec.rosters[span.coach].name}, turn ${span.turn}` : ', kick-off'}`} />
             </div>
             <div className="rp-btns">
-                <button className="btn sec small" title="Turn before (Shift ←)" aria-label="Turn before" disabled={at === 0} onClick={() => jump(before(film.turns))}><Ico k="turnBack" /></button>
-                <button className="btn sec small" title="Player before (←)" aria-label="Player before" disabled={at === 0} onClick={() => jump(before(film.plays))}><Ico k="back" /></button>
-                <button className="btn pri small rp-play" title="Space" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}><Ico k={playing ? 'pause' : 'play'} /></button>
-                <button className="btn sec small" title="Next player (→)" aria-label="Next player" disabled={at >= film.length} onClick={() => jump(after(film.plays))}><Ico k="on" /></button>
-                <button className="btn sec small" title="Next turn (Shift →)" aria-label="Next turn" disabled={at >= film.length} onClick={() => jump(after(film.turns))}><Ico k="turnOn" /></button>
-                <button className="btn sec small rp-speed" aria-label={`Speed ${speed}`} title="Speed" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)}>{speed}×</button>
+                {step('turnBack', 'Turn before', 'Shift ←', before(film.turns))}
+                {step('back', 'Player before', '←', before(film.plays))}
+                <button className="rp-play" title="Space" aria-label={playing ? 'Pause' : over ? 'Watch again' : 'Play'} onClick={toggle}><Ico k={playing ? 'pause' : over ? 'again' : 'play'} size={28} /></button>
+                {step('on', 'Next player', '→', after(film.plays))}
+                {step('turnOn', 'Next turn', 'Shift →', after(film.turns))}
             </div>
         </div>
     );
