@@ -1500,6 +1500,57 @@ a.skill.add { text-decoration: none; }
 .seg.fit button { padding: 0 14px; }
 .seg.fit button:not(.on) { color: var(--parch3); }
 
+/* a coach's record: a book lying open on the table. The sheets' outline (two pages that swell, then dive into the
+   spine) is a mask on the paper only, so nothing written on it is ever cut. */
+.book { position: relative; padding: 13px 20px 24px; border-radius: 7px; color: var(--ink);
+        background: linear-gradient(90deg, transparent calc(50% - 26px), rgba(0,0,0,.5) calc(50% - 20px), rgba(255,190,130,.10) 50%, rgba(0,0,0,.5) calc(50% + 20px), transparent calc(50% + 26px)), var(--noise), linear-gradient(170deg, #6a2418, #3c110b);
+        box-shadow: inset 0 0 0 1px #200805, inset 0 0 0 4px rgba(0,0,0,.18), inset 0 0 0 5px rgba(224,172,58,.45), 0 3px 0 #1d0805, 0 18px 34px rgba(0,0,0,.65); }
+.book-pages { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); isolation: isolate; }
+.book-leaf { --top: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 20' preserveAspectRatio='none'%3E%3Cpath d='M0 20V9C25 1 70 -2 92 7Q98.5 10 100 19Q101.5 10 108 7C130 -2 175 1 200 9V20Z'/%3E%3C/svg%3E"); --foot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 20' preserveAspectRatio='none'%3E%3Cpath d='M0 0V10C25 2 70 -1 92 8Q98.5 11 100 20Q101.5 11 108 8C130 -1 175 2 200 10V0Z'/%3E%3C/svg%3E");
+             position: absolute; z-index: -1; inset: 0 -8px -8px; background: #94774a;
+             -webkit-mask: var(--top) top / 100% 22px no-repeat, linear-gradient(#000, #000) 0 21px / 100% calc(100% - 42px) no-repeat, var(--foot) bottom / 100% 22px no-repeat;
+             mask: var(--top) top / 100% 22px no-repeat, linear-gradient(#000, #000) 0 21px / 100% calc(100% - 42px) no-repeat, var(--foot) bottom / 100% 22px no-repeat; }
+.book-leaf:nth-child(2) { inset: 0 -6px -6px; background: #dcc897; }
+.book-leaf:nth-child(3) { inset: 0 -4px -4px; background: #a3865a; }
+.book-leaf:nth-child(4) { inset: 0 -2px -2px; background: #e4d2a4; }
+.book-leaf.top { inset: 0; background-color: var(--parch);
+    background-image: linear-gradient(90deg, rgba(110,65,20,.34), transparent 4%, transparent 34%, rgba(255,250,228,.5) 41%, rgba(120,75,30,.14) 46%, rgba(60,30,10,.62) 50%, rgba(120,75,30,.2) 53%, rgba(255,250,228,.5) 60%, transparent 68%, transparent 96%, rgba(110,65,20,.34)), var(--parchment); }
+.book-page { display: flex; flex-direction: column; gap: 24px; min-width: 0; padding: 40px 50px 46px 32px; }
+.book-page + .book-page { padding: 40px 32px 46px 50px; }
+.book-ribbon { position: absolute; z-index: -2; height: 70px; bottom: -46px; left: calc(50% + 16px); width: 15px; pointer-events: none; background: linear-gradient(90deg, #6f120d, #b3261d 35%, #a01f18 70%, #6a100c);
+               clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 9px), 0 100%); }
+.book-title { display: flex; align-items: center; gap: 16px; }
+.book-title h1 { margin: 0; font: 400 38px/1.05 var(--display); color: var(--ink); overflow-wrap: anywhere; }
+.book-title h1::first-letter { color: var(--rubric); }
+.book-title .motto { color: var(--ink2); }
+.book-title .sub { font-style: italic; }
+.book .rec-row, .book-line { border-top: 0; border-bottom: 1px solid rgba(90,60,30,.22); }
+.book-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 4px 0; }
+.book-line b { font: 400 18px var(--display); white-space: nowrap; }
+.book section > .card-h, .book .hint-title { margin-bottom: 4px; }
+.tally small { color: var(--ink3); font-style: italic; }
+.tally .faded { opacity: .6; }
+.tally .tally-h th { padding-top: 10px; border-bottom-width: 1px; color: var(--rubric); }
+.tally .tally-h th:not(.left) { color: var(--ink2); }
+.tally thead .tally-h th { padding-top: 0; }
+.tally .none { text-align: right; color: var(--ink3); font-style: italic; }
+.book .spp-table .left { padding-left: 0; } .book .spp-table :is(th, td):last-child:not(.left) { padding-right: 0; text-align: right; }
+.book-tabs { display: flex; gap: 5px; padding: 0 24px; margin-bottom: -18px; }
+.book-tabs button { height: 40px; padding: 0 16px; border: 1px solid #20100a; border-bottom: 0; border-radius: 6px 6px 0 0; background: linear-gradient(#b89a62, #8d7143); color: var(--ink); font-weight: 800; font-size: 14px; }
+.book-tabs button.on { background: linear-gradient(#BC2A20, #8E1A14); color: #F6E7C1; }
+.book-tabs .book-edit { margin-left: auto; }
+.book-tabs + .coach-grid { margin-top: 18px; }
+@media (max-width: 800px) {
+    .book { padding: 9px 9px 15px 13px; background: var(--noise), linear-gradient(170deg, #6a2418, #3c110b); }
+    .book-pages { grid-template-columns: minmax(0, 1fr); }
+    .book-leaf { -webkit-mask: none; mask: none; border-radius: 0 4px 4px 0; left: 0 !important; }
+    .book-leaf.top { background-image: linear-gradient(90deg, rgba(60,30,10,.5), rgba(120,75,30,.16) 12px, transparent 30px), var(--parchment); }
+    .book-page { padding: 20px 14px 12px 24px; }
+    .book-page + .book-page { padding: 12px 14px 26px 24px; }
+    .book-ribbon { display: none; }
+    .book-tabs { padding: 0 12px; } .book-tabs button { padding: 0 11px; }
+}
+
 /* a league's front page: the next game, and a table whose teams open */
 .next-game { gap: 4px !important; }
 .ng-h { font: 400 17px var(--sc); color: var(--rubric); }

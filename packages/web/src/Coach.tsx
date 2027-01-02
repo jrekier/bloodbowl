@@ -24,87 +24,94 @@ export function CoachPage({ name }: { name: string }) {
     useEffect(() => { void fetchIt(); }, [name]);   // eslint-disable-line react-hooks/exhaustive-deps
     if (!c) return <Page><div className="empty">{err ?? 'Asking around the tavern…'}</div></Page>;
     const crest = c.crest ?? c.races[0]?.race ?? c.teams[0]?.race ?? null;
+    const games = c.record.played > 0;
     return (
         <Page wide>
-            <div className="team-head coach-head">
-                <span className="tc-banner big coach-crest">{crest && <Logo race={crest} size={48} />}</span>
-                <div className="grow">
-                    <h1 className="page-h">{c.username}</h1>
-                    {c.motto && <div className="motto">“{c.motto}”</div>}
-                    <div className="sub">{c.bot ? 'A computer coach' : 'Coach'} since {new Date(c.joined).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}{c.races[0] ? ` · mostly ${raceName(c.races[0].race)}` : ''}</div>
-                </div>
-                {c.me && !editing && <button className="btn sec small" onClick={() => setEditing(true)}>Edit</button>}
-            </div>
-            {editing && <EditProfile c={c} done={x => { if (x) setC(x); setEditing(false); }} />}
-            {c.trophies.length > 0 && (
-                <div className="trophies">{c.trophies.map(t => (
-                    <a key={t.leagueId + t.place} className={`coach-trophy p${t.place}`} {...link(`/leagues/${t.leagueId}`)}><b>{['Champion', 'Second', 'Third'][t.place - 1]}</b> {t.league} <span>with {t.team}</span></a>
-                ))}</div>
-            )}
-            {c.computerGames > 0 && (
-                <div className="seg fit">
-                    <button className={c.withComputer ? '' : 'on'} onClick={() => fetchIt(false)}>Against people</button>
-                    <button className={c.withComputer ? 'on' : ''} onClick={() => fetchIt(true)}>Computers too ({c.computerGames})</button>
-                </div>
-            )}
-            <div className="coach-grid">
-                <section className="card parchment">
-                    <h2 className="card-h">League record</h2>
-                    {c.record.played === 0 ? <div className="sub">{c.computerGames > 0 ? 'No league game against a person yet.' : 'No league game yet. Every legend starts somewhere.'}</div> : <>
-                        <div className="figs">
-                            <Figure n={c.record.played} label="games" />
-                            <Figure n={wdl(c.record)} label="won–drawn–lost" />
-                            <Figure n={`${c.record.tdFor}–${c.record.tdAgainst}`} label="touchdowns" title="For and against" />
-                            <Figure n={`${c.record.casFor}–${c.record.casAgainst}`} label="casualties" title="Caused and suffered" />
-                        </div>
-                        <Form list={c.form} />
+            {(c.computerGames > 0 || c.me) && (
+                <div className="book-tabs">
+                    {c.computerGames > 0 && <>
+                        <button className={c.withComputer ? '' : 'on'} aria-pressed={!c.withComputer} onClick={() => fetchIt(false)}>Against people</button>
+                        <button className={c.withComputer ? 'on' : ''} aria-pressed={c.withComputer} onClick={() => fetchIt(true)}>Computers too</button>
                     </>}
-                    {c.friendlies.played > 0 && <div className="sub">Friendlies on the table, apart: {wdl(c.friendlies)}.</div>}
+                    {c.me && <button className="book-edit" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? 'Close' : 'Edit'}</button>}
+                </div>
+            )}
+            {editing && <div className="coach-grid"><EditProfile c={c} done={x => { if (x) setC(x); setEditing(false); }} />{c.keeper && <Keeper c={c} />}</div>}
+            <Book left={<>
+                <div className="book-title">
+                    <span className="tc-banner big coach-crest">{crest && <Logo race={crest} size={48} />}</span>
+                    <div className="grow">
+                        <h1>{c.username}</h1>
+                        {c.motto && <div className="motto">“{c.motto}”</div>}
+                        <div className="sub">{c.bot ? 'A computer coach' : 'Coach'} since {new Date(c.joined).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}{c.races[0] ? `, mostly ${raceName(c.races[0].race)}` : ''}</div>
+                    </div>
+                </div>
+                {c.trophies.length > 0 && (
+                    <div className="trophies">{c.trophies.map(t => (
+                        <a key={t.leagueId + t.place} className={`coach-trophy p${t.place}`} {...link(`/leagues/${t.leagueId}`)}><b>{['Champion', 'Second', 'Third'][t.place - 1]}</b> {t.league} <span>with {t.team}</span></a>
+                    ))}</div>
+                )}
+                <section>
+                    <h2 className="card-h">League record</h2>
+                    {!games ? <div className="sub">{c.computerGames > 0 ? 'No league game against a person yet.' : 'No league game yet. Every legend starts somewhere.'}</div> : <>
+                        <Line k="Games" n={c.record.played} />
+                        <Line k="Won, drawn, lost" n={wdl(c.record)} />
+                        <Line k="Touchdowns, for and against" n={`${c.record.tdFor}–${c.record.tdAgainst}`} />
+                        <Line k="Casualties, caused and suffered" n={`${c.record.casFor}–${c.record.casAgainst}`} />
+                    </>}
+                    {c.friendlies.played > 0 && <Line k="Friendlies on the table, apart" n={wdl(c.friendlies)} />}
                 </section>
                 {c.play && (
-                    <section className="card parchment">
-                        <h2 className="card-h">On the pitch</h2>
-                        <div className="figs">
-                            <Figure n={c.play.style.blocks.toFixed(1)} label="blocks a game" />
-                            <Figure n={c.play.style.dodges.toFixed(1)} label="dodges" />
-                            <Figure n={c.play.style.passes.toFixed(1)} label="passes" />
-                            <Figure n={c.play.style.fouls.toFixed(1)} label="fouls" />
-                            <Figure n={`${Math.round(c.play.style.turnovers * 100)}%`} label="turns lost" title="Turns that ended in a turnover" />
-                            {c.play.style.turnsToScore !== null && <Figure n={c.play.style.turnsToScore.toFixed(1)} label="turns to score" />}
-                        </div>
-                        <div className="sub">From {c.play.style.matches} league match{c.play.style.matches === 1 ? '' : 'es'} in the app.</div>
+                    <section>
+                        <HintTitle title="A usual game"><p>Averages from {c.play.style.matches} league match{c.play.style.matches === 1 ? '' : 'es'} in the app.</p><p><b>Turns lost</b> are those that ended in a turnover.</p></HintTitle>
+                        <Line k="Blocks" n={c.play.style.blocks.toFixed(1)} />
+                        <Line k="Dodges" n={c.play.style.dodges.toFixed(1)} />
+                        <Line k="Passes" n={c.play.style.passes.toFixed(1)} />
+                        <Line k="Fouls" n={c.play.style.fouls.toFixed(1)} />
+                        <Line k="Turns lost" n={`${Math.round(c.play.style.turnovers * 100)}%`} />
+                        {c.play.style.turnsToScore !== null && <Line k="Turns to score" n={c.play.style.turnsToScore.toFixed(1)} />}
                     </section>
                 )}
-                {c.play && c.play.luck.tests > 0 && <section className="card parchment"><LuckCard l={c.play.luck} /></section>}
-                {c.rivals.length > 0 && (
-                    <section className="card parchment">
-                        <h2 className="card-h">Rivals</h2>
-                        <TallyTable rows={c.rivals.map(r => ({ key: r.coach, name: <CoachLink name={r.coach} />, t: r.tally }))} />
-                    </section>
-                )}
-                {c.stars.length > 0 && <section className="card parchment"><h2 className="card-h">Famous players</h2>{c.stars.map(s => <StarRow key={s.teamId + s.pid} s={s} sub={`${s.position}, ${s.team}`} />)}</section>}
-                {(c.leagues.length > 0 || c.races.length > 0) && (
-                    <section className="card parchment">
-                        <h2 className="card-h">By league and race</h2>
-                        <TallyTable rows={[...c.leagues.map(l => ({ key: l.id, name: <a className="name-link" {...link(`/leagues/${l.id}`)}>{l.name}</a>, t: l.tally })), ...c.races.map(r => ({ key: `r-${r.race}`, name: <span className="with-logo"><Logo race={r.race} size={18} />{raceName(r.race)}</span>, t: r.tally }))]} />
-                    </section>
-                )}
-                {c.teams.length > 0 && (
-                    <section className="card parchment">
-                        <h2 className="card-h">Teams</h2>
-                        {[...c.teams].sort((a, b) => Number(a.retired) - Number(b.retired)).map(t => (
-                            <a key={t.id} className={`rec-row ${t.retired ? 'faded' : ''}`} {...link(`/teams/${t.id}`)}>
-                                <span className={`tc-banner small ${light(t.colour) ? 'light' : ''}`} style={{ background: css(t.colour) }}><Logo race={t.race} size={24} /></span>
-                                <span className="grow"><b>{t.name}</b><span className="sub">{raceName(t.race)}{t.retired ? ' · retired' : ''}</span></span>
-                                {t.tally.played > 0 && <span className="rec-n">{wdl(t.tally)}</span>}
-                            </a>
-                        ))}
-                    </section>
-                )}
-                {c.keeper && <Keeper c={c} />}
-            </div>
+                {c.play && c.play.luck.tests > 0 && <section><LuckCard l={c.play.luck} /></section>}
+            </>} right={<>
+                <section>
+                    <h2 className="card-h">Latest games</h2>
+                    {games ? <Form list={c.form} /> : <div className="sub">Nothing written here yet.</div>}
+                </section>
+                {c.stars.length > 0 && <section><h2 className="card-h">Famous players</h2>{c.stars.map(s => <StarRow key={s.teamId + s.pid} s={s} sub={`${s.position}, ${s.team}`} />)}</section>}
+                {(c.teams.length > 0 || games) && <section><h2 className="card-h">The tally</h2><TallyTable groups={tallies(c)} none={c.computerGames > 0 && !c.withComputer ? 'no game against people' : 'no league game yet'} /></section>}
+            </>} />
+            {c.keeper && !c.me && <Keeper c={c} />}
         </Page>
     );
+}
+
+/** An open book on the table: two pages side by side, or one long page on a phone. */
+function Book({ left, right }: { left: ReactNode; right: ReactNode }) {
+    return (
+        <div className="book">
+            <div className="book-pages">
+                <i className="book-leaf" /><i className="book-leaf" /><i className="book-leaf" /><i className="book-leaf" /><i className="book-leaf top" />
+                <div className="book-page">{left}</div>
+                <div className="book-page">{right}</div>
+                <i className="book-ribbon" />
+            </div>
+        </div>
+    );
+}
+const Line = ({ k, n }: { k: string; n: ReactNode }) => <div className="book-line"><span>{k}</span><b>{n}</b></div>;
+
+interface TallyGroup { name: string; rows: { key: string; name: ReactNode; t: Tally; faded?: boolean }[] }
+/** Every way of counting a coach's games, for one table. Races only when they add something to the teams. */
+function tallies(c: CoachProfile): TallyGroup[] {
+    const teams = [...c.teams].sort((a, b) => Number(a.retired) - Number(b.retired));
+    const races = teams.length > c.races.length && c.races.length > 0 && teams.filter(t => t.tally.played > 0).length !== c.races.length ? c.races : [];
+    return [
+        { name: 'With', rows: teams.map(t => ({ key: t.id, faded: t.retired, t: t.tally, name: <span className="with-logo"><Logo race={t.race} size={18} /><a className="name-link" {...link(`/teams/${t.id}`)}>{t.name}</a>{t.retired && <small>retired</small>}</span> })) },
+        { name: 'By race', rows: races.map(r => ({ key: r.race, t: r.tally, name: <span className="with-logo"><Logo race={r.race} size={18} />{raceName(r.race)}</span> })) },
+        { name: 'In', rows: c.leagues.map(l => ({ key: l.id, t: l.tally, name: <a className="name-link" {...link(`/leagues/${l.id}`)}>{l.name}</a> })) },
+        { name: 'Against', rows: c.rivals.map(r => ({ key: r.coach, t: r.tally, name: <CoachLink name={r.coach} /> })) },
+    ].filter(g => g.rows.length > 0);
 }
 
 /** The last five league games, newest first: each opens its report. */
@@ -120,11 +127,18 @@ function Form({ list }: { list: Outcome[] }) {
     );
 }
 
-function TallyTable({ rows }: { rows: { key: string; name: ReactNode; t: Tally }[] }) {
+function TallyTable({ groups, none }: { groups: TallyGroup[]; none: string }) {
     return (
-        <table className="spp-table">
-            <thead><tr><th className="left" /><th>P</th><th>W</th><th>D</th><th>L</th><th title="Touchdowns for and against">TD</th></tr></thead>
-            <tbody>{rows.map(r => <tr key={r.key}><td className="left">{r.name}</td><td>{r.t.played}</td><td>{r.t.won}</td><td>{r.t.drawn}</td><td>{r.t.lost}</td><td>{r.t.tdFor}–{r.t.tdAgainst}</td></tr>)}</tbody>
+        <table className="spp-table tally">
+            <thead><tr className="tally-h"><th className="left">{groups[0]?.name}</th><th title="Played">P</th><th title="Won">W</th><th title="Drawn">D</th><th title="Lost">L</th><th title="Touchdowns for and against">TD</th></tr></thead>
+            {groups.map((g, i) => (
+                <tbody key={g.name}>
+                    {i > 0 && <tr className="tally-h"><th className="left" colSpan={6} scope="rowgroup">{g.name}</th></tr>}
+                    {g.rows.map(r => <tr key={r.key} className={r.faded ? 'faded' : ''}><td className="left">{r.name}</td>{r.t.played > 0
+                        ? <><td>{r.t.played}</td><td>{r.t.won}</td><td>{r.t.drawn}</td><td>{r.t.lost}</td><td>{r.t.tdFor}–{r.t.tdAgainst}</td></>
+                        : <td className="none" colSpan={5}>{none}</td>}</tr>)}
+                </tbody>
+            ))}
         </table>
     );
 }
